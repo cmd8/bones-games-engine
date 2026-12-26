@@ -40,8 +40,9 @@ typedef struct { WGPUBindGroup g; uint32_t n, id[32]; uint8_t kind[32]; } GrpRec
 // With BONES_LAZY=1 a pipeline is compiled when it is first used: `d` and `names` then hold its description, `v`, `f` and `l` what it refers to.
 // The parts of a shader between //#NAME and //#end are left out until bones_gpu_part asks for NAME: a branch that is never taken still slows a large shader.
 // Until then `mv` and `mf` have the whole text, and a compiled pipeline is `kept` ready to be made again; `with` tells the parts it has. Every name has a bit.
-typedef struct { uint32_t refs; uint64_t parts, first, with; WGPUShaderModule now; size_t n; char text[]; } Whole;
-typedef struct { WGPURenderPipeline r; WGPUComputePipeline c; uint32_t *d; uint8_t *names; size_t dn, nn; WGPUShaderModule v, f; WGPUPipelineLayout l; Whole *mv, *mf; int kept; uint64_t with; } PipeRec;
+// `wears`: the text has the light of the prelude, which bones_gpu_dress may put another in the place of. `cut` and `cut_now` tell which dress a module has, 0 for none.
+typedef struct { uint32_t refs, cut, cut_now; int wears; uint64_t parts, first, with; WGPUShaderModule now; size_t n; char text[]; } Whole;
+typedef struct { WGPURenderPipeline r; WGPUComputePipeline c; uint32_t *d; uint8_t *names; size_t dn, nn; WGPUShaderModule v, f; WGPUPipelineLayout l; Whole *mv, *mf; int kept; uint32_t cut; uint64_t with; } PipeRec;
 static PipeRec *pipe_of(uint32_t p);
 typedef struct { WGPUBuffer b; uint64_t size; int done; } Read;
 static WGPUInstance I; static WGPUAdapter A; static WGPUDevice D; static WGPUQueue Q; static WGPUSurface S;
@@ -267,6 +268,8 @@ static void message(uint32_t id, char *m) { uint32_t i = id & (SLOTS - 1); if (i
 static void show_text(const char *p, size_t n) { static FILE *f; static int asked_; if (!asked_) { asked_ = 1; const char *e = getenv("BONES_SHADERS"); if (e && *e) f = fopen(e, "wb"); } if (f) { fprintf(f, "%zu\n", n); fwrite(p, 1, n, f); fflush(f); } }
 static WGPUShaderModule module(const char *p, size_t n) { show_text(p, n); WGPUShaderSourceWGSL w = { .chain = { .sType = WGPUSType_ShaderSourceWGSL }, .code = sv(p, n) }; WGPUShaderModuleDescriptor d = { .nextInChain = &w.chain }; return wgpuDeviceCreateShaderModule(D, &d); }
 static Whole **wholes; static uint32_t wholen; static uint64_t asked;
+// The dress: functions of a drawn look that take the place of those of the same name in every shader with the light of the prelude. `cut` counts its changes, 0 while there is none.
+static char *dress; static size_t dressn; static uint32_t cut, cuts;
 static void drop_whole(Whole *w) { if (!w || --w->refs) return; if (w->now) wgpuShaderModuleRelease(w->now); free(w); }
 static void set_whole(uint32_t id, Whole *w) { uint32_t i = id & (SLOTS - 1); if (i >= wholen) { if (!w) return; wholes = realloc(wholes, (i + 64) * sizeof *wholes); memset(wholes + wholen, 0, (i + 64 - wholen) * sizeof *wholes); wholen = i + 64; } drop_whole(wholes[i]); wholes[i] = w; }
 static Whole *whole_of(uint32_t id) { uint32_t i = id & (SLOTS - 1); return id && i < wholen ? wholes[i] : NULL; }
@@ -274,6 +277,15 @@ static const char *find(const char *p, const char *end, const char *what) { size
 static void *copy(const void *p, size_t n) { void *q = malloc(n ? n : 1); memcpy(q, p, n); return q; }
 static uint64_t part_bit(const char *p, const char *end) { static char names[64][16]; static uint32_t n; size_t k = 0; while (p + k < end && p[k] >= 'a' && p[k] <= 'z') k++; if (!k) return 0; if (k > 15) { bones_fail("the name of a shader's part has more than 15 letters"); return 0; }
   for (uint32_t i = 0; i < n; i++) if (strlen(names[i]) == k && !memcmp(names[i], p, k)) return 1ull << i; if (n == 64) { bones_fail("shaders name more than 64 parts"); return 0; } memcpy(names[n], p, k); return 1ull << n++; }
+// What is asked for now: the part `ink` belongs to the dress and goes with it.
+static uint64_t asks(void) { static const char ink[] = "ink"; return cut ? asked | part_bit(ink, ink + 3) : asked; }
+void bones_gpu_dress(const uint8_t *p, size_t n) { if (n == dressn && (!n || !memcmp(p, dress, n))) return; free(dress); dress = n ? copy(p, n) : NULL; dressn = n; cut = n ? ++cuts : 0; }
+static int wears(const char *t, size_t n) { return find(t, t + n, "fn bones_light(surface") != NULL; }
+// A text in its dress: what the dress names anew is called NAME_true from then on, and the dress stands behind it all, so that messages name the right line.
+static char *dressed(const char *t, size_t n, size_t *out) { char *c = malloc(n + dressn + 1 + 5 * 64); memcpy(c, t, n); int k = 0; const char *end = dress + dressn;
+  for (const char *p = dress; k < 64 && (p = find(p, end, "\nfn bones_")); p += 10) { const char *a = p + 1, *z = a; while (z < end && *z != '(') z++; if (z == end) break; size_t m = (size_t)(z - a) + 1; char name[80]; if (m >= sizeof name) continue; memcpy(name, a, m); name[m] = 0;
+    char *at = (char *)find(c, c + n, name); if (!at) continue; at += m - 1; memmove(at + 5, at, (size_t)(c + n - at)); memcpy(at, "_true", 5); n += 5; k++; }
+  c[n] = '\n'; memcpy(c + n + 1, dress, dressn); *out = n + 1 + dressn; return c; }
 void bones_gpu_part(const uint8_t *p, size_t n) { asked |= part_bit((const char *)p, (const char *)p + n); }
 // Natively nothing is compiled beside the pictures, so what joins gently in a browser joins like any other part here.
 void bones_gpu_part_gently(const uint8_t *p, size_t n) { bones_gpu_part(p, n); }
@@ -287,14 +299,16 @@ static const char *next_mark(const char *t, const char *p, const char *end, size
 // an //#end before the next name begins no part, nor does `//#later`: it is a word to browsers, which draw without such a shader until it is made (engine/rhi/README.md).
 static WGPUShaderModule module_of(const char *t, size_t n, uint64_t *parts) { const char *end = t + n, *open = NULL, *a; size_t k; *parts = 0; if (!find(t, end, "//#")) return module(t, n); char *c = copy(t, n);
   for (a = t; (a = next_mark(t, a, end, &k)); a += 3) { if (k == 5 && !memcmp(a + 3, "later", 5)) continue; if (k != 3 || memcmp(a + 3, "end", 3)) { open = a; continue; } if (!open) continue;
-    uint64_t bit = part_bit(open + 3, end); *parts |= bit; if (!(bit & asked)) for (const char *q = open; q < a; q++) if (*q != '\n') c[q - t] = ' '; open = NULL; }
+    uint64_t bit = part_bit(open + 3, end); *parts |= bit; if (!(bit & asks())) for (const char *q = open; q < a; q++) if (*q != '\n') c[q - t] = ' '; open = NULL; }
   WGPUShaderModule m = module(c, n); free(c); return m; }
+static WGPUShaderModule module_in(const char *t, size_t n, int worn, uint64_t *parts) { if (!worn || !cut) return module_of(t, n, parts); size_t k; char *c = dressed(t, n, &k); WGPUShaderModule m = module_of(c, k, parts); free(c); return m; }
 // The module to build with now; it belongs to the shader.
-static WGPUShaderModule built(Whole *w, WGPUShaderModule m) { if (!w) return m; uint64_t want = w->parts & asked, all; if (want == w->first) return m;
-  if (!w->now || w->with != want) { if (w->now) wgpuShaderModuleRelease(w->now); w->now = module_of(w->text, w->n, &all); w->with = want; } return w->now; }
+static WGPUShaderModule built(Whole *w, WGPUShaderModule m) { if (!w) return m; uint64_t want = w->parts & asks(), all; uint32_t c = w->wears ? cut : 0; if (want == w->first && c == w->cut) return m;
+  if (!w->now || w->with != want || w->cut_now != c) { if (w->now) wgpuShaderModuleRelease(w->now); w->now = module_in(w->text, w->n, w->wears, &all); w->with = want; w->cut_now = c; } return w->now; }
 static uint64_t parts_of(const PipeRec *r) { return (r->mv ? r->mv->parts : 0) | (r->mf ? r->mf->parts : 0); }
-static uint32_t shader_of(const uint8_t *p, size_t n) { uint64_t parts; uint32_t id = put(SHAD, module_of((const char *)p, n, &parts)); message(id, NULL); if (!id) return 0; if (!(parts & ~asked)) { set_whole(id, NULL); return id; }
-  Whole *w = malloc(sizeof *w + n); *w = (Whole){ .refs = 1, .parts = parts, .first = parts & asked, .n = n }; memcpy(w->text, p, n); set_whole(id, w); return id; }
+static int may_dress(const PipeRec *r) { return (r->mv && r->mv->wears) || (r->mf && r->mf->wears); }
+static uint32_t shader_of(const uint8_t *p, size_t n) { uint64_t parts; int worn = wears((const char *)p, n); uint32_t id = put(SHAD, module_in((const char *)p, n, worn, &parts)); message(id, NULL); if (!id) return 0; if (!worn && !(parts & ~asked)) { set_whole(id, NULL); return id; }
+  Whole *w = malloc(sizeof *w + n); *w = (Whole){ .refs = 1, .cut = worn ? cut : 0, .wears = worn, .parts = parts, .first = parts & asks(), .n = n }; memcpy(w->text, p, n); set_whole(id, w); return id; }
 uint32_t bones_gpu_shader(const uint8_t *p, size_t n) { if (!D) return 0; if (!without_compute()) return shader_of(p, n); char *c = copy(p, n), *a = (char *)find(c, c + n, "const WEBGL2 = false;"); if (a) memcpy(a + 15, "true ", 5); if (software() && (a = (char *)find(c, c + n, "const SOFTWARE = false;"))) memcpy(a + 17, "true ", 5); uint32_t id = shader_of((const uint8_t *)c, n); free(c); return id; }
 uint32_t bones_gpu_try_shader(const uint8_t *p, size_t n) { trying = NULL; in_try = 1; uint32_t id = bones_gpu_shader(p, n); in_try = 0; if (!id) { free(trying); return 0; } message(id, trying); return id; }
 int32_t bones_gpu_shader_state(uint32_t id, uint8_t *o, size_t n) { static const char *none = "there is no such shader"; const char *m = get(SHAD, id) ? (id & (SLOTS - 1)) < smsgn ? smsg[id & (SLOTS - 1)] : NULL : none; if (!m) return 0; size_t k = strlen(m); if (k > n) k = n; memcpy(o, m, k); return (int32_t)k; }
@@ -357,11 +371,11 @@ static int lazy(void) { static int on = -1; if (on < 0) { const char *e = getenv
 // Gives up what a waiting pipeline holds.
 static void forget_pipe(PipeRec *r) { if (!r->names) return; drop_whole(r->mv); drop_whole(r->mf); r->mv = r->mf = NULL; r->kept = 0; wgpuShaderModuleRelease(r->v); if (r->f) wgpuShaderModuleRelease(r->f); if (r->l) wgpuPipelineLayoutRelease(r->l); free(r->d); free(r->names); r->d = NULL; r->names = NULL; }
 static void make_pipe(PipeRec *r) { bones_plat_making(); if (r->r) wgpuRenderPipelineRelease(r->r); if (r->c) wgpuComputePipelineRelease(r->c); r->r = NULL; r->c = NULL; WGPUShaderModule v = built(r->mv, r->v), f = built(r->mf, r->f);
-  if (r->d) r->r = render_pipe(r->d, r->dn, r->names, r->nn, v, f, r->l); else r->c = compute_pipe(v, r->l, r->names, r->nn); r->with = parts_of(r) & asked; if (parts_of(r) != r->with && (r->r || r->c)) r->kept = 1; else forget_pipe(r); }
+  if (r->d) r->r = render_pipe(r->d, r->dn, r->names, r->nn, v, f, r->l); else r->c = compute_pipe(v, r->l, r->names, r->nn); r->with = parts_of(r) & asks(); r->cut = may_dress(r) ? cut : 0; if ((parts_of(r) & ~asked || may_dress(r)) && (r->r || r->c)) r->kept = 1; else forget_pipe(r); }
 // Keeps what a pipeline is made of, and makes it unless that can wait.
 static uint32_t hold_pipe(PipeRec q, Whole *mv, Whole *mf) { wgpuShaderModuleAddRef(q.v); if (q.f) wgpuShaderModuleAddRef(q.f); if (mv) mv->refs++; if (mf) mf->refs++; q.mv = mv; q.mf = mf; PipeRec *r = malloc(sizeof *r); *r = q; if (!lazy()) { make_pipe(r); if (!r->r && !r->c) { free(r); return 0; } } return put(PIPE, r); }
 static PipeRec *pipe_of(uint32_t p) { PipeRec *r = get(PIPE, p); if (!r) return NULL;
-  if (r->names && (!r->kept || (parts_of(r) & asked) != r->with)) make_pipe(r);
+  if (r->names && (!r->kept || (parts_of(r) & asks()) != r->with || (may_dress(r) && r->cut != cut))) make_pipe(r);
   if (!r->r && !r->c) { bones_fail("pipeline %u could not be compiled", p); return NULL; } return r; }
 uint32_t bones_gpu_render_pipeline(const uint32_t *d, size_t dn, const uint8_t *names, size_t nn) { if (!D) return 0; SHORT(dn, 3, "render_pipeline"); SHORT(dn - 3, d[2], "render_pipeline");
   WGPUShaderModule v = get(SHAD, d[0]), f = d[1] ? get(SHAD, d[1]) : NULL; if (!v || (d[1] && !f)) return 0; WGPUPipelineLayout L = players(d + 3, d[2]); if (d[2] && !L) return 0;

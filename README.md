@@ -267,6 +267,7 @@ Each name links to a README with the API by example, and with measured costs and
 - **[seed](engine/seed/README.md)**: one seed for a whole game, from a number or words. Every part takes a branch of its own by name, number or place, so a new part changes no other.
 - **[gen](engine/gen/README.md)**: levels for 2D games from a short text and a seed, seen from above or from the side: rooms with a purpose, keys before their locks, caves, farms, platform levels. Every level is played before you get it.
 - **[pieces](engine/pieces/README.md)**: towns, castles and stations from pieces that fit together. A set of pieces is a text you write; every place has a way to its top, and players build on while the game runs.
+- **[worlds](engine/worlds/README.md)**: one map of a finite land that every maker reads and writes: places by wish, claims, roads with bridges, villages on land that is there.
 - **[dungeon](engine/dungeon/README.md)**: levels under a roof from a recipe or a sentence: crypt, sewer, mine, bunker or space station, with storeys, locks and keys, foes and lamps.
 - **[floorplan](engine/floorplan/README.md)**: a drawing of a floor plan read into walls, doors and rooms, then built as a house to walk through.
 - **[plans](engine/plans/README.md)**: such a plan as plain numbers, shared by `floorplan` and `town`.
@@ -441,19 +442,19 @@ The package READMEs name further limits.
 
 ## Packages
 
-78 packages under `engine/`. Most depend only on the foundation ones and take plain data from the others. `stage`, `cast`, `kit` and `theatre` are built from several.
+79 packages under `engine/`. Most depend only on the foundation ones and take plain data from the others. `stage`, `cast`, `kit` and `theatre` are built from several.
 
 | Group | Packages |
 | --- | --- |
 | Foundation | `rhi` graphics card · `plat` window, input, files, sound, network · `app` main loop · `input` keys, fingers, pads · `geo` meshes, ground, rays · `fewer` meshes with fewer triangles · `par` threads · `sorting` lists in order · `seed` one seed for a whole game · `gfx` renderer · `held` what a browser build leaves out · `kept` results from an earlier run |
 | Look | `sky` `gi` `rays` `mat` `press` `vgeo` `vfx` `wgsl` |
-| World | `globe` `stage` `terrain` `voxel` `foliage` `town` `pieces` `dungeon` `gen` `plans` `floorplan` `city` `water` `scene` |
+| World | `globe` `stage` `terrain` `voxel` `foliage` `town` `worlds` `pieces` `dungeon` `gen` `plans` `floorplan` `city` `water` `scene` |
 | Motion | `phys` `vehicle` `cloth` `ruin` `fluid` `anim` `cast` `figure` |
 | Play | `kit` `logic` `nav` `net` `lobby` `rtc` `p256` `ws` `realm` `organ` `graft` `nerve` `wasm` `residents` |
 | Senses | `mixer` `ui` `sprite` `art` `draw` `style` `puppet` `letters` `lines` `seq` `theatre` |
 | Making | `model` `live` `asset` `blocks` `gltf` `agent` `hotload` `episode` `bench` `pilot` `tester` |
 
-How they fit together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Commands for people: `tools/blood check`, `tools/test.sh NAME` (tests of one package; without a name all of them and 33 other suites), `tools/blood lint`.
+How they fit together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Commands for people: `tools/blood check`, `tools/test.sh NAME` (tests of one package; without a name all of them and 34 other suites), `tools/blood lint`.
 Use `tools/blood` instead of `blood`: it limits how many compilers run at once.
 
 ## Contributing

@@ -104,6 +104,12 @@ let p = k.plan(0)                                         // for floorplan.criti
 let k = town.Kit.from_plan("Lodge", drawing.plan, style, 7)?   // rooms, doors and windows from a drawing, furnished and roofed
 ```
 
+## On land that is there
+
+`recipe.build` lays a village on open ground and digs its river itself. `recipe.build_on(heights, ground)` builds on land that others have shaped: `town.Ground` is a grid that says for each cell
+`FREE`, `WATER`, `STEEP` or `TAKEN`, with the rivers as lines. Streets keep off all of it and cross the river on bridges, houses stand on free ground only, and what found no
+place is in `left_out`. `worlds.Chart.town` fills the ground in from a chart and claims what is built. `t.plots` is the ground of each house, `t.gardens` that of each fenced garden.
+
 ## Numbers
 
 1080p, 4x MSAA, `town_demo`, before textures and levels of detail against `View` now, on the same engine. RTX 5090, median of 200 frames, best of 3 runs:
@@ -125,7 +131,8 @@ CPU to update and record a frame: 0.4 to 0.7 ms. Building the 25-house village: 
 - Stairs in houses are straight. Dormers and a palace's small turrets cannot be entered; its great tower and wider towers can. Interiors have no light bounce.
 - The far shell is still geometry, there are no flat impostors.
 - Drawn rooms are rectangles; walls run along the two axes. `from_plan` makes one storey, and flat roofs when the outline is no rectangle.
-- One river at most, on its own course; it does not join water the land already has.
+- One river at most, on its own course; it does not join water the land already has. `build_on` digs none and bridges the river of the land instead.
+- On given ground a street may still have something of its own on it, or lie up to half a metre off the ground: 14 of 200 villages in `games/isle_demo`. `Town.check` names the place.
 - The wall of a village cannot be climbed, nor its gates closed; a castle's can. A castle needs 40 m of fairly level ground. Its brick walls are of cut stone between brick
   towers, for the triangles: a castle has 0.17 (adobe), 0.66 (stone) or 1.1 million (brick) in full detail, of which `View` draws 0.28 million from the front.
 - A ruin is drawn whole, rooms and all, not in shells. Rubble is one low hull to walk over; loose stones do not collide. Nothing falls while one looks.

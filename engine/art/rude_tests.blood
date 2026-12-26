@@ -183,3 +183,25 @@ test "rude: tiles that all show one large picture are drawn up to a sum" {
     for n in m.notes { if n.contains("too many pixels") { said = true } }
     assert said
 }
+/// Waits as a game does, frame by frame, but not for ever.
+fn taken(mut p: Png) -> Option<sprite.Art> needs { plat.Plat } {
+    while !p.done { if p.take() is .Some(a) { return .Some(a) } }
+    .None
+}
+test "more pictures than can be open at once may be missing, and the next one is read" {
+    provide { plat.Plat } {
+        for i in 0..300u32 {
+            let p = Png.ask("nowhere$i.png")
+            assert taken(mut p) is .None
+        }
+        let sheet = sprite.Sheet.new()
+        let s = Shelf.new()
+        for i in 0..300u32 { let _ = s.look("nowhere$i.aseprite") }
+        while !s.ready() { let _ = s.tick(mut sheet) }
+        assert s.errors().len() == 300
+        plat.Plat.file_put("there.png", png(sprite.Art.new(4, 3))?)
+        let p = Png.ask("there.png")
+        let .Some(a) = taken(mut p) else { fail Error { message: "there.png was not read" } }
+        assert a.w == 4 && a.h == 3
+    }
+}

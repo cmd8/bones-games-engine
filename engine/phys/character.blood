@@ -33,6 +33,10 @@ namespace phys
     /// A number of your own.
     pub user: u32 = 0
 }
+/// What `nav.Walker.of` wants to know, so that ways are planned for this very body.
+pub fn CharacterDesc.stride(d: CharacterDesc) -> geo.Stride {
+    geo.Stride { radius: d.radius, height: d.height, step: d.step, slope: d.max_slope, jump: d.jump_height, gravity: 9.81 * d.gravity }
+}
 /// What the player wants in one tick.
 @derive(Copy) pub struct Walk {
     /// Metres per second over the ground. `y` is not used.
@@ -213,8 +217,12 @@ fn Character.slide(mut c: Character, mut w: World, move_: math.Vec3, steep: f32,
         rest = dir.scale(l - far)
         if shove { c.shove(mut w, h, dir) }
         let n = h.nrm
-        // To someone on foot, a slope too steep to stand on is a wall.
-        if c.grounded && n.y.abs() < steep { n = unit_or(v3(n.x, 0.0, n.z), n) }
+        // To someone on foot, a slope too steep to stand on is a wall. Going down beside it one meets its face from above, which no
+        // upright wall turns aside: there the slope's own normal leads along the gutter.
+        if c.grounded && n.y.abs() < steep {
+            let wall = unit_or(v3(n.x, 0.0, n.z), n)
+            if n.y <= 0.0 || wall.dot(dir) < -1.0e-4 { n = wall }
+        }
         // Brushing past an edge closer than the skin: no step along it would turn enough to come free, so first a little away.
         let into = -h.nrm.dot(dir)
         if far == 0.0 && into < 0.2 {

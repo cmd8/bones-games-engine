@@ -148,8 +148,12 @@ fn land(m: Mesh, from: math.Vec3, nx: f32, nz: f32, barred: [Zone]) -> Option<La
         if !s.found() { continue }
         let low = s.pos.y < from.y - k.step
         if !low && d - step > k.jump_far { continue }
-        for hop in [0.25f32, 0.6f32, 1.0f32] {
-            if (s.pos.y - from.y).max(0.0) + hop > k.jump_up + 0.6 { break }
+        let rise = (s.pos.y - from.y).max(0.0)
+        if k.run > 0.0 && !low && d - step > k.leap(rise) { continue }
+        for least in [0.25f32, 0.6f32, 1.0f32] {
+            // The lowest arc is made lower still for a ledge as high as it can jump.
+            let hop = if least == 0.25 { least.min((k.jump_up + k.hop - rise).max(0.05)) } else { least }
+            if least > 0.25 && rise + hop > k.jump_up + k.hop { break }
             if arc_clear(m, from, s.pos, hop, nx, nz) { return .Some(Landing { at: s, hop }) }
         }
     }

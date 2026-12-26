@@ -68,8 +68,8 @@ fn Erosion.new(w: Work, k: Erode) -> Erosion needs { std.tasks.Tasks } {
     let h = resample(whole, w.n, sizes[sizes.len() - 1])
     Erosion { k, seed: w.seed + k.seed * 131 + 977, whole, sizes, h, flow: Flow.new(2) }
 }
-/// Goes on for about as long as one round takes on a grid of a thousand samples a side. True when the land is done.
-fn Erosion.step(mut e: Erosion, mut w: Work) -> bool needs { std.tasks.Tasks } {
+/// Goes on for as long as one round takes on a grid of `samples` samples, and for one round at least. True when the land is done.
+fn Erosion.step(mut e: Erosion, mut w: Work, samples: u32) -> bool needs { std.tasks.Tasks } {
     if e.level >= e.sizes.len() {
         let mix = sat(e.k.amount * 2.5)
         for i in 0..e.h.len() { w.h[i] = lerp(e.whole[i], e.h[i], mix) }
@@ -81,7 +81,7 @@ fn Erosion.step(mut e: Erosion, mut w: Work) -> bool needs { std.tasks.Tasks } {
         e.enter(w, m)
         return false
     }
-    for _ in 0..std.num.max(1048576 / (m * m), 1) { if e.round < e.rounds { e.rain(w, m) } }
+    for _ in 0..std.num.max(samples / (m * m), 1) { if e.round < e.rounds { e.rain(w, m) } }
     if e.round >= e.rounds {
         e.goal = []
         e.level += 1

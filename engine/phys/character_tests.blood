@@ -41,6 +41,21 @@ test "it climbs stairs and comes down them without leaving the ground, but not a
     assert top > 2.35 && flew == 0
     assert (c.pos.x - 11.15).abs() < 0.03 && c.pos.y < 0.05
 }
+test "it walks down a slope along the foot of a bank too steep for it" {
+    // Ground that falls 0.8 m on each metre of z, and a bank beside it that rises twice as fast as anyone climbs.
+    let w = World.new()
+    let g = w.heights(geo.Heights.from_fn(41, 0.5) { x, z => -0.8 * z + if x < 0.0 { -2.2 * x } else { 0.0 } })
+    let _ = w.add(BodyDesc { shape: g, kind: .Static })
+    for lean in [0.0f32, -0.1, -0.4] {
+        let c = w.character(CharacterDesc { pos: v3(0.4, 7.0, -8.0) })
+        provide { std.tasks.PoolTasks } {
+            walk(mut c, mut w, Walk {}, 30)
+            walk(mut c, mut w, Walk { go: v3(3.0 * lean, 0.0, 3.0) }, 300)
+            assert c.pos.z > 4.0 && c.pos.y < -2.5
+        }
+        w.remove(c.body)
+    }
+}
 test "it walks up a slope it can stand on, stands still there, and slides down a steeper one" {
     for (angle, can) in [(0.7f32, true), (1.0, false)] {
         let w = floor_world()
