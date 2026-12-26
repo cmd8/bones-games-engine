@@ -1,7 +1,7 @@
 // The recipes a game holds as text: in its source and as files of its assets. `bones check GAME` has them read by the engine's own readers, so that a wrong word is told
 // with its line and the words that exist, and not first by a game that shows flat land.
-import { readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs'
+import { dirname, join, sep } from 'node:path'
 import { ROOT, rel } from './core.mjs'
 import { program } from './make.mjs'
 import { blocksOf } from './organ.mjs'
@@ -44,8 +44,7 @@ export function kindOf({ text, before = '', open }) {
   if (call === 'land_from' || /^terrain \w+=/.test(first) || first === 'terrain' && text.includes('\n')) return 'terrain'
   // A text with places to fill in is whole only when the game runs, and says there what is wrong with it. Of a land the lines stand alone, so the others can be read.
   if (open || !text.includes('\n') && !/^\d/.test(first)) return
-  // `use` and `include` bring in files that the game hands over itself, and `style art=` a style.
-  if (/^model [\w-]+/.test(first)) return /^\s*(use|include)\s|^\s*style .*\bart=/m.test(text) ? undefined : 'model'
+  if (/^model [\w-]+( [\w-]+=\S+)*$/.test(first)) return 'model'
   if (/^effect [\w-]+$/.test(first)) return 'effect'
   if (/^sound [\w-]+( |$)/.test(first)) return 'sound'
   if (/^about \S/.test(first)) return 'material'
@@ -57,11 +56,12 @@ const FILES = { '.land': 'terrain', '.sfx': 'sound', '.vfx': 'effect', '.mat': '
 const walk = d => { try { return readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]) } catch { return [] } }
 /// Everything of a game that is a recipe: { kind, text, at(line) }. Tests are left out: they write mistakes on purpose.
 export function recipesOf(g) {
-  const dir = join(ROOT, 'games', g), out = []
+  const dir = join(ROOT, 'games', g), assets = join(dir, 'assets') + sep, out = []
   for (const f of walk(dir).sort()) {
     const ext = /\.\w+$/.exec(f)?.[0]
     if (ext === '.blood' && !/(_tests|\/package)\.blood$/.test(f.replaceAll('\\', '/'))) {
       for (const l of literals(readFileSync(f, 'utf8'))) { const kind = kindOf(l); if (kind) out.push({ kind, text: kind === 'terrain' ? l.text.replace(/^.*\u0002.*$/gm, '') : l.text, at: n => `${rel(f)}:${l.line + (l.tall && n ? n - 1 : 0)}` }) }
+    } else if (ext === '.txt' && f.startsWith(assets)) { const text = readFileSync(f, 'utf8'); if (kindOf({ text }) === 'model') out.push({ kind: 'model', name: f.slice(assets.length).replaceAll('\\', '/'), text, at: n => `${rel(f)}${n ? ':' + n : ''}` })
     } else if (FILES[ext]) out.push({ kind: FILES[ext], text: readFileSync(f, 'utf8'), scene: ext === '.scene' ? f : undefined, at: n => `${rel(f)}${n ? ':' + n : ''}` })
   }
   return out
@@ -69,9 +69,11 @@ export function recipesOf(g) {
 /// The mistakes in the recipes of a game, one line each, and how many recipes there are.
 export async function misread(ctx, g) {
   const all = recipesOf(g); if (!all.length) return { count: 0, wrong: [] }
-  const file = ctx.session.path('work', `recipes-${process.pid}.txt`), scene = all.find(r => r.scene)?.scene
-  writeFileSync(file, all.map(r => `\u0001${r.kind}\n${r.text}`).join('')); let r; try { r = await program(ctx, 'studio', ['recipes', file], scene ? await blocksOf(ctx, scene) : {}) } finally { rmSync(file, { force: true }) }
-  const wrong = r.text.split('\n').map(l => /^(\d+)\t(.*)$/.exec(l)).filter(Boolean).map(([, i, why]) => { const x = all[+i], n = +(/\bline (\d+)/i.exec(why)?.[1] ?? 0); const at = x.at(n), told = at !== x.at(0) || n === 1 && !/ words$/.test(x.kind); return `${at} ${x.kind}: ${told && why.match(/\bline \d+/gi).length === 1 ? why.replace(/^line \d+(, |: )/i, '') : why}` })
+  const assets = join(ROOT, 'games', g, 'assets'), file = ctx.session.path('work', `recipes-${process.pid}.txt`), scene = all.find(r => r.scene)?.scene
+  writeFileSync(file, all.map(r => `\u0001${r.kind}${r.name ? ' ' + r.name : ''}\n${r.text}`).join('')); let r; try { r = await program(ctx, 'studio', ['recipes', file, assets], { BONES_PROJECT: ROOT, ...scene ? await blocksOf(ctx, scene) : {} }) } finally { rmSync(file, { force: true }) }
+  const wrong = r.text.split('\n').map(l => /^(\d+)\t(.*)$/.exec(l)).filter(Boolean).map(([, i, why]) => { const x = all[+i], used = x.kind === 'model' && /^(\S+\.txt) line (\d+)(?:, |: )(.*)$/.exec(why), there = used && [join(dirname(join(assets, x.name ?? '')), used[1]), join(assets, used[1]), join(ROOT, used[1])].find(existsSync)
+    if (there) return `${rel(there)}:${used[2]} model, used by ${x.at(0)}: ${used[3]}` // the fault lies in a file that the recipe uses
+    const n = +(/\bline (\d+)/i.exec(why)?.[1] ?? 0); const at = x.at(n), told = at !== x.at(0) || n === 1 && !/ words$/.test(x.kind); return `${at} ${x.kind}: ${told && why.match(/\bline \d+/gi).length === 1 ? why.replace(/^line \d+(, |: )/i, '') : why}` })
   if (r.sig || r.code && !wrong.length) wrong.push(`the recipes could not be read: ${r.text.slice(-400)}`)
   return { count: all.length, wrong }
 }
