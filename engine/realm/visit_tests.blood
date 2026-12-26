@@ -136,6 +136,41 @@ test "a first start makes its folder, in the folder where it was started or in o
         let _ = secret_of("${dir.path()}/not/yet")?
     }
 }
+/// Breaks the simulated disk at its `at`th write; at 0 it is full, from 1000 on it is well again.
+fn ail(at: u64) needs { std.sim.Disk } { std.sim.Disk.faults(std.sim.SimFsFaults { eio_at: if at >= 1000 { 0 } else { at }, space: if at == 0 { 1 } else { 0 } }) }
+test "a first start that is cut short does not stand in the way of the next, and a key that was told stays" {
+    let (cuts, wrong): (u64, Vec<str>) = (0, [])
+    for at in 0..8u64 {
+        for seed in 1..41u64 {
+            provide { std.sim.SimDisk, std.sys.SimFs, std.sys.Random.Live } {
+                std.sys.Fs.make_dir_all("/srv")?
+                ail(at)
+                let told: Option<[u8; 32]> = try secret_of("/srv/games/realm-data")
+                if told is .None { cuts += 1 }
+                ail(1000)
+                // Even seeds: the server was only killed. Odd ones: the power went.
+                if seed % 2 == 1 { std.sim.Disk.crash(seed) }
+                let next: Option<[u8; 32]> = try secret_of("/srv/games/realm-data")
+                if next is .Some(n) { if told is .Some(k) && !same(k, n) { wrong.push("write $at, seed $seed: another key") } } else { wrong.push("write $at, seed $seed: no start") }
+                if std.sys.Fs.exists("/srv/games/realm-data/server.key.part")? { wrong.push("write $at, seed $seed: a rest") }
+            }
+        }
+    }
+    for w in wrong { dbg(w.clone()) }
+    assert wrong.is_empty() && cuts >= 80
+}
+test "a file that is no key is left alone, and the message says what to do" {
+    provide { std.sim.SimDisk, std.sys.SimFs, std.sys.Random.Live } {
+        std.sys.Fs.make_dir_all("/d")?
+        std.sys.Fs.write("/d/server.key", [1u8, 2])?
+        let why = try { std.text.show(secret_of("/d")?[0]) } catch {
+            std.sys.IoError { path, .. } => path
+            std.os.Errno { .. } => "no random numbers"
+        }
+        assert why.contains("put your copy of it there")
+        assert std.sys.Fs.read("/d/server.key")? == [1u8, 2]
+    }
+}
 test "settings come from the environment and the command line, and nonsense is refused" {
     provide { std.sys.Env.Test } {
         std.sys.Env.Test.set("REALM_PLAYERS", "300")

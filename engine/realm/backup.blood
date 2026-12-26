@@ -12,7 +12,7 @@ pub fn back_up(from: str, to: str) -> u64 needs { std.sys.Clock, std.sys.Fs } fa
     try {
         if !std.sys.Fs.exists("$from/about")? { fail Trouble { why: "'$from' is not a realm's folder" } }
         if std.sys.Fs.exists(to)? { fail Trouble { why: "'$to' is there already" } }
-        std.sys.Fs.make_dir_all(above(to))?
+        make_above(to)?
         let part = "$to.part"
         if std.sys.Fs.exists(part)? { fail Trouble { why: "'$part' is there already" } }
         std.sys.Fs.create_dir_mode(part, 448)?

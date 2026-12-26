@@ -84,12 +84,28 @@ pub fn Disk.open_with(folder: str, log: u64) -> Disk needs { std.sys.Fs } fails 
     let cut = db.stats().wal_torn_bytes
     Disk { folder: folder.clone(), log, lock, db: .Some(db), cut }
 }
-fn take(folder: str) -> std.os.Fd needs { std.sys.Fs } fails { std.sys.IoError } {
-    if !std.sys.Fs.exists(folder)? {
-        // Password hashes will live here: nobody else on the machine may read them.
-        std.sys.Fs.make_dir_all(above(folder))?
-        std.sys.Fs.create_dir_mode(folder, 448)?
+/// Makes the folders that are missing above `path`. Back from here a power cut does not take them any more: what a folder is called stands in the one above it.
+fn make_above(path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fresh: Vec<str> = []
+    let at = above(path)
+    while !std.sys.Fs.exists(at)? {
+        fresh.push(at.clone())
+        at = above(at)
     }
+    if fresh.is_empty() { return }
+    std.sys.Fs.make_dir_all(above(path))?
+    for f in fresh { std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(above(f)))? }
+}
+/// The same for a folder that only its owner can read, and those above it.
+fn make_home(folder: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if std.sys.Fs.exists(folder)? { return }
+    make_above(folder)?
+    std.sys.Fs.create_dir_mode(folder, 0o700)?
+    std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(above(folder)))?
+}
+fn take(folder: str) -> std.os.Fd needs { std.sys.Fs } fails { std.sys.IoError } {
+    // Password hashes will live here: nobody else on the machine may read them.
+    make_home(folder)?
     let fd = std.sys.Fs.open("$folder/lock", .ReadWriteCreate)?
     errdefer std.sys.close_quiet(move fd)
     std.sys.Fs.lock(fd, .ExclusiveNonBlocking)?
