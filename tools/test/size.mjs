@@ -1,8 +1,8 @@
 // node tools/test/size.mjs [GAME…]: builds games for browsers and fails when one is a tenth larger than it was, so that no engine change makes every
 // download longer unseen. Larger on purpose? Say so in the change log and write the new number here; smaller by a tenth asks for that too.
 // Then what keeps parts of the engine out of a game (tools/wasm/held.mjs) against small games of its own, and what takes the comments out of shaders (tools/wasm/lean.mjs).
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, statSync, rmSync } from 'node:fs'; import { spawn } from 'node:child_process'; import { tmpdir } from 'node:os'; import { join, dirname } from 'node:path'
-import { PARTS, named } from '../wasm/held.mjs'; import { shader, lean, seeks } from '../wasm/lean.mjs'
+import { readdirSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, statSync, rmSync } from 'node:fs'; import { spawn } from 'node:child_process'; import { tmpdir } from 'node:os'; import { join, dirname } from 'node:path'
+import { PARTS, named } from '../wasm/held.mjs'; import { shader, lean, seeks } from '../wasm/lean.mjs'; import * as art from '../web-styles.mjs'
 /** Thousands of bytes of game.wasm in 0.6.0, as it was released. */
 const WAS = { start_race: 3691, start_third: 7622, start_first: 6802, start_side: 6777, start_top: 10765, start_party: 8417, starter: 5331, show_players: 7106, start_tiles: 1949, start_boat: 3614 }
 const bad = [], fail = s => { bad.push(s); console.error(`size: ${s}`) }
@@ -51,6 +51,15 @@ try {
   same('a comment that code looks for', lean('x // glow here\ny // other\n', ['// glow here']), `x // glow here\ny ${b(8)}\n`)
   same('what is looked for', seeks('let a = wgsl.replace("// my\\n", "x")\nlet b = "${t.split("  // cut").len()}"\nconst AT: str = "PUT_HERE"\nt.replace(AT, "y")\nt.find("hand")\n// t.replace("// no")\nlet u = "https://x.org"\n"""\n// nor this\n"""').sort(), ['  // cut', '// my', 'PUT_HERE'])
   for (const [t, is] of [['@fragment fn f() {}', true], ['fn half(x: f32) -> f32 { return x * 0.5; } // half', true], ['fn half(x: f32) -> f32 { x * 0.5 } // Blood, on a page about Blood', false], ['see https://bones.example // or not', false], ['entity a // a scene\n  at 1 2 3;', false]]) same(`a shader? ${t}`, shader(t), is) }
+// The drawn looks that come with a game (tools/web-styles.mjs), and the marks in their files, which the kit reads: those stay where such a text lies in the code itself.
+{ const same = (what, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) fail(`web-styles.mjs: ${what}: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`) }, all = ['cel', 'oil', 'clay']
+  same('what a game names', [art.named(['scene x\n  style art=cel line=2\n'], all), art.named(['let d = KitDesc { style: "oil steps=3" }'], all), art.named(['k.draw_as(if on { "clay" } else { "" })', 'let s = "cel"'], all), art.named(['let s = "cel oil"'], all), art.named(['style: "cel line=2 + clay"', 'k.draw_as("+ oil")'], all)], [['cel'], ['oil'], ['cel', 'clay'], [], ['cel', 'clay', 'oil']])
+  const files = { 'oil.style': 'style oil\ncamera bend=1 shader=paint\n', 'paint.wgsl': '//@with marks.wgsl\n//@light\n', 'marks.wgsl': '//@with noise.wgsl\n// not //@with this.wgsl\n', 'noise.wgsl': '//@with marks.wgsl\n' }
+  same('what a look takes in', art.wanted(['oil.style'], f => files[f] ?? ''), ['oil.style', 'paint.wgsl', 'marks.wgsl', 'noise.wgsl'])
+  same('conditions without brackets', art.unbracketed('if (a && b || c) {}\nif ((a && b) || c) {}\nlet x = a || b; let y = c && d; // a && b || c\nf(a || b, c && d);\nif (a && (b || c) && d == e) {}\nif (a || f(b) && c) {}'), [1, 6])
+  for (const f of readdirSync('library/styles').filter(f => f.endsWith('.wgsl'))) same(`library/styles/${f}, conditions without brackets in line`, art.unbracketed(readFileSync(`library/styles/${f}`, 'utf8')), [])
+  const code = readFileSync('engine/kit/ink.blood', 'utf8') + readFileSync('engine/gfx/ink.blood', 'utf8') + readFileSync('engine/gfx/filter.blood', 'utf8'), look = 'const A = 1.0; // plain\n//@with marks.wgsl\n//@light\nfn a() -> f32 { return A; }\n//@page\n//@shot\n'
+  same('its marks in a text of the code', lean(look, seeks(code, false)), look.replace('// plain', '        ')) }
 
 const asked = process.argv.slice(2), odd = asked.filter(g => !WAS[g]); if (odd.length) { console.error(`size: no number for ${odd.join(', ')}; there are ${Object.keys(WAS).join(', ')}`); process.exit(2) }
 const left = asked.length ? asked : Object.keys(WAS)

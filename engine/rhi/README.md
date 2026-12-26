@@ -183,6 +183,9 @@ In Chrome the pipelines come in this order: what a submit cannot do without, at 
 
 A picture with `App.loading` set, as `agent.loading` sets it, is a loading screen and not that first picture. A world that is first drawn after it would hold the last loading screen still until all its pipelines are there, a third to half a second for a street in the rain. `App.rehearse` lets a game draw its world unseen for three frames instead. What these submits still lack they wait for in `late`, and the frames of the loading screen are sent above them, writes and all (`above` in `host.js`), until `App.making` is 0. Only Chrome does this; elsewhere `making` stays 0 and all is as without it.
 
+## Other light for every shader
+`rhi.dress(wgsl)` puts a text into every shader with the light of `gfx.PRELUDE`, those of packages and games too, and opens their parts `//#ink`. A function `fn bones_NAME(` in it takes the place of the shader's own, which goes on as `bones_NAME_true`. Pipelines are made anew when they are next used, natively a hitch, in a browser a moment before the next picture. `rhi.dress("")` takes it off again. `gfx.Frame.wear` is what a game calls.
+
 ## Windows
 [docs/WINDOWS.md](../../docs/WINDOWS.md) tells how a game is built for Windows, what a player needs, and what was tried. For work on this package:
 

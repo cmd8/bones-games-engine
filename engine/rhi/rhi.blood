@@ -248,6 +248,10 @@ pub fn part(name: str) needs { Host } { Host.part(name) }
 /// The same for a part that may come a moment late: in a browser a running game goes on with the pipelines it has until those with the part are made, and no
 /// picture waits for them. Natively it is `part`.
 pub fn part_gently(name: str) needs { Host } { Host.part_gently(name) }
+/// WGSL that joins every shader with the light of `gfx.PRELUDE`, those made already too: each `fn bones_NAME(` in it, at the start of a line, takes the place
+/// of the prelude's own, which goes on as `bones_NAME_true`. As long as there is a dress, parts between `//#ink` and `//#end` are there as well. Pipelines are
+/// made again when they are next used, as with `part`; an empty text brings the old ones back. `gfx.Frame.wear` is what a game calls.
+pub fn dress(wgsl: str) needs { Host } { Host.dress(wgsl) }
 
 @derive(Eq) pub enum ShaderState { Pending, Ready, Failed { why: str } }
 /// Compiles WGSL written by someone else: mistakes do not reach `take_error`, they are answered by `shader_state` and stand in the log.
