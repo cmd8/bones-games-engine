@@ -13,7 +13,7 @@ import { compile, toFile, fromFile, isFile, chunks, EV, PADS, PAD_NUMBERS, padNa
 import { encode, decode, compare, sheet, suspicious, shrink } from '../png.mjs'
 import { items, search, signature } from '../docs.mjs'
 import { plan, techniques } from '../gameplay.mjs'
-import { shorten, create, kinds } from '../build.mjs'
+import { shorten, refusals, create, kinds } from '../build.mjs'
 import { digest, report, regressions, saveBaseline, trace } from '../profile.mjs'
 import { checked, OPS, TROUBLE } from '../ops.mjs'
 import { difference } from '../browser.mjs'
@@ -287,6 +287,18 @@ test('docs answer a symbol with its signature', () => {
   assert.match(search('gfx.Batch.push'), /fn Batch\.push\(mut b: Batch, model: u32, m: math\.Mat4\)/); assert.match(search('Agent.goal'), /walks\s+to the marker/); assert.match(search('gfx.Camera'), /fov: f32 = 0\.9/); assert.match(search('BONES_SCRIPT'), /docs\/ENGINE\.md/); assert.equal(search('zzzzqq'), '')
   assert.equal(signature('g.app.end'), 'fn App.end(mut a: App) needs { plat.Plat, rhi.Host }')
   const x = items('namespace a\n/// Adds.\n/// Twice.\npub fn T.add(\n    x: u32,\n) -> u32 needs { rhi.Host } { x }\npub const S: str = """\npub fn fake() {}\n"""\n', 'f'); assert.deepEqual(x.map(i => i.name), ['a.T.add', 'a.S']); assert.equal(x[0].doc, 'Adds. Twice.'); assert.match(x[0].sig, /needs \{ rhi\.Host \}$/)
+})
+test('models need no graphics driver, and a program that does names the command that fetches it', () => {
+  // What the packages of a program ask for, down to the last.
+  const all = new Set(), take = n => {
+    if (all.has(n)) return; all.add(n); const f = ['engine', 'games', 'organs'].map(d => join(ROOT, d, n, 'package.blood')).find(existsSync)
+    if (f) for (const m of readFileSync(f, 'utf8').matchAll(/Dep \{ name: "(\w+)"/g)) take(m[1])
+  }
+  take('model_demo'); assert.ok(all.has('gltf') && all.has('model')); for (const n of ['rhi', 'plat', 'app', 'gfx', 'kit']) assert.ok(!all.has(n), `model_demo needs ${n}, so nobody without the driver can export a model`)
+  for (const t of ["engine/rhi/native/gpu.c:2:10: fatal error: 'webgpu/webgpu.h' file not found", 'clang: error: no such file or directory: \'engine/rhi/third_party/wgpu/linux/lib/libwgpu_native.a\'\nengine/plat/third_party/sdl3: not found', 'ld: cannot find -lSDL3']) {
+    const r = refusals(`error: native link failed for studio.main\n${t}`); assert.equal(r.length, 1); assert.match(r[0], /fix: sh tools\/fetch-native\.sh/)
+  }
+  assert.doesNotMatch(refusals("error: native link failed\nmy.c:2:10: fatal error: 'mine.h' file not found").join(), /fetch-native/)
 })
 test('compiler errors shrink to place, reason and fix', () => {
   const s = shorten('[check] rejected type_mismatch: expected `str`, found `u64` (hello.init) at games/hello/hello.blood:38:25 (expr 7)\n  --> games/hello/hello.blood:38:25\n   |\n38 |     let sh = rhi.shader(3)\nerror: 1 definition(s) refused')

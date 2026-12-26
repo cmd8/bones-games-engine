@@ -57,6 +57,28 @@ pub struct Motion {
     pub times: Vec<f32>
     pub values: Vec<math.Vec3>
 }
+/// What a line of a recipe asked for and did not get, or left out. It is only noted while the model is built; `report` says it in words.
+@derive(Copy, Eq) pub enum Slip {
+    /// A `bevel=` or `round=` wider than half of the thinnest side: `asked`, and at most `got` fits.
+    Wide
+    /// No height: `got` metres.
+    Short
+    /// A cut. `got` is how many of its copies took something away.
+    Cut
+    /// A `bevel=` or `round=` that folded the surface over at the edge of a cut.
+    Torn
+}
+/// The same slip of all copies of a line.
+pub struct Slipped {
+    pub what: Slip
+    /// The line, and its file when that is not the recipe itself.
+    pub line: u32
+    pub file: str = ""
+    /// Index of the part that is cut or torn; for the others the lines tell which.
+    pub part: u32 = 0
+    pub asked: f32 = 0.0
+    pub got: f32 = 0.0
+}
 /// A modelled object before baking: parts, looks, bones and motions.
 pub struct Kit {
     pub name: str = ""
@@ -69,6 +91,8 @@ pub struct Kit {
     /// Pictures on sides of parts: a finish whose `print` names one shows it. Every one belongs to one part.
     pub prints: Vec<Print> = []
     pub pictures: Vec<geo.Image> = []
+    /// What went another way than its line says, for `report`.
+    pub slips: Vec<Slipped> = []
 }
 /// What `finish` adds to the bare shapes.
 @derive(Copy) pub struct Bake {
@@ -89,6 +113,8 @@ pub struct Kit {
     /// That is more to draw, so games leave it off. The shapes and colours are the same. See `Kit.pivots`.
     pub apart: bool = false
 }
+/// How a level bakes its models: quick, and good enough beside others. `export --light` writes files the same way.
+pub const LEVEL_BAKE: Bake = Bake { ao_rays: 12, refine: false, texture: 128 }
 
 pub fn Kit.world(k: Kit) -> Vec<math.Transform> {
     let w: Vec<math.Transform> = []

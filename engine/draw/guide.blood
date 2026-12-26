@@ -1,12 +1,46 @@
 namespace draw
 
 const TOPICS: str = "recipes use shapes looks text place frames variants example"
-/// Short focused help for agents. Call without a topic for the list.
+/// Short focused help for agents: without a topic the one page to begin with, else a topic or several, as in `shapes,looks`.
 pub fn guide(topic: str) -> str {
-    let t = topic.trim()
-    if t == "recipes" { GUIDE_RECIPES.trim() } else if t == "use" { GUIDE_USE.trim() } else if t == "shapes" { GUIDE_SHAPES.trim() } else if t == "looks" { GUIDE_LOOKS.trim() } else if t == "text" { GUIDE_TEXT.trim() } else if t == "place" { GUIDE_PLACE.trim() } else if t == "frames" { GUIDE_FRAMES.trim() } else if t == "variants" { GUIDE_VARIANTS.trim() } else if t == "example" { GUIDE_EXAMPLE.trim() } else {
-        "${if t.is_empty() { "" } else { "no topic `${t}`${model.meant(t, TOPICS.split(" "))}\n" }}Topics: ${TOPICS}. Start with recipes, then example. Loop: write a recipe, `draw` it, look at the picture, read the notes, fix, draw again." }
+    let list = [t.clone() for t in topic.replace(",", " ").split(" ") if !t.is_empty()]
+    if list.is_empty() { return GUIDE_CARD.trim() }
+    std.text.join([about(t) for t in list], "\n\n")
 }
+fn about(t: str) -> str {
+    if t == "recipes" { GUIDE_RECIPES.trim() } else if t == "use" { GUIDE_USE.trim() } else if t == "shapes" { GUIDE_SHAPES.trim() } else if t == "looks" { GUIDE_LOOKS.trim() } else if t == "text" { GUIDE_TEXT.trim() } else if t == "place" { GUIDE_PLACE.trim() } else if t == "frames" { GUIDE_FRAMES.trim() } else if t == "variants" { GUIDE_VARIANTS.trim() } else if t == "example" { GUIDE_EXAMPLE.trim() } else {
+        "no topic `${t}`${model.meant(t, TOPICS.split(" "))}\nTopics: ${TOPICS}. Without a topic: the one page to begin with." }
+}
+/// What an agent needs before its first picture, on one page. The first block, up to the empty line, is enough to begin: `tools/agent/make.mjs` prints
+/// the page without building anything, and puts that block into the description of the MCP tool.
+const GUIDE_CARD: str = """
+A picture is text, one statement a line; x runs right, y runs DOWN, in units of your own; turns are clockwise. `# ` starts a comment.
+  picture NAME view=(250,350) size=500      needed once: the view in your units, the width in pixels; back=COLOUR, else see-through
+  color ruby = #c01830                      a name for a colour, for a gradient too: color dusk = linear(90, navy, orange)
+  NAME: SHAPE sizes key=value …             a shape, centred on at=(x,y); later lines lie on top
+Shapes: rect (w,h) round=r | circle r | ellipse (rx,ry) | polygon sides r | star points r inner | gear teeth r | arc r from=-90 to=45
+  polygon [(x,y),…] round=r | line [(x,y),…] smooth=1 closed=1 | path "M0 0 L10 0 C10 5 5 10 0 10 Z" | text "Hello" size=20
+Looks: a colour alone fills: red #c01830 #c0183080 ruby linear(90, white, blue) radial(white, blue). stroke=ink width=2 edge=inside
+  a line or an outline needs stroke=, or a colour alone on a line; opacity=0.5 | mix(a,b,0.5) lighter(a,0.2) darker(a,0.2) fade(a,0.5)
+Text: font=sans bold heavy serif | align=left center right | valign=top middle base | fit=60 smaller when wider | wrap=80
+  picture badge view=(100,100) size=256
+  color sea = linear(90, #2f8783, #173f4a)
+  plate: circle 46 at=(50,50) sea stroke=#f2bd4b width=4 edge=inside
+  ring i 8 r=33 at=(50,50)
+    dot: circle 2 #f2bd4b
+  star: star 5 20 9 at=(50,48) round=1.5 #fff4d9
+  word: text "SAIL" size=9 font=bold at=(50,76) align=center white
+
+Place: turn=45 scale=2 flip=x about=(x,y) | group NAME at=(…) turn=30 opacity=0.5, with indented lines
+Many, each with indented lines: repeat i 5 | row i 5 step=20 center=1 | grid i 4 3 step=(20,30) center=1 | ring i 6 r=40 | mirror x at=50
+  shape pip r=9, your own shape: `a: pip 20 at=(…)` | if i>2 … else … | i counts from 0
+Cut: cut NAME: SHAPE … takes away from NAME | clip NAME, with indented lines: they show only on NAME
+  param rank=7 | let r = 5+rank | at(list,i) if(i%2==0,a,b) sin(30) cos min max rand(0,1). Outside brackets no spaces in a sum
+A sheet: each `frame NAME`, with indented lines, is a picture of its own; --save cards.png writes cards.json with their names beside it
+  tools/bones sprite draw FILE --save build/x.png        the picture, and notes on what leaves it or cannot be read
+  tools/bones sprite draw FILE --with "rank=8 size=64"   other params, colours, size
+More, only when a line needs it: tools/bones sprite guide shapes,looks | recipes text place frames variants use example
+"""
 const GUIDE_RECIPES: str = """
 A picture as text, one statement per line. x runs right and y runs DOWN, in units of your own. Turns are degrees, clockwise.
 `#` and a space start a comment.
