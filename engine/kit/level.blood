@@ -1398,6 +1398,18 @@ pub fn Level.find(l: Level, name: str) -> Option<math.Vec3> {
     let .Some(i) = b.flat.find(name) else { return .None }
     .Some(b.flat.items[i.to_u64()].pos())
 }
+/// The view that a `camera` block of the scene describes, by the name of its entity: `wide=18` in it makes one without perspective. For `Kit.aim`, a map or a game that draws by itself.
+pub fn Level.camera(l: Level, name: str) -> Option<gfx.Camera> {
+    let .Some(b) = l.built else { return .None }
+    let .Some(n) = b.flat.find(name) else { return .None }
+    let i = b.flat.items[n.to_u64()]
+    let .Some(c) = i.block("camera") else { return .None }
+    let (at, wide) = (l.schemas.vec(c, "target"), l.schemas.num(c, "wide"))
+    let fov = l.schemas.num(c, "fov") * std.f32.PI / 180.0
+    if wide <= 0.0 { return .Some(gfx.Camera { eye: i.pos(), target: at, fov }) }
+    let p = gfx.parallel(at, i.pos().sub(at), wide)
+    .Some(gfx.Camera { snap: true, ..p })
+}
 /// Where every entity tagged `tag` is now, scripts included, in the order of the file: swinging hazards, checkpoints, platforms.
 pub fn Level.tagged(l: Level, tag: str) -> Vec<math.Vec3> {
     let .Some(b) = l.built else { return [] }

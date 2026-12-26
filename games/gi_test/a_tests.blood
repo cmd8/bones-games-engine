@@ -3,14 +3,14 @@ namespace gi_test
 
 const SIZE: u32 = 96
 
-struct Stage { frame: gfx.Frame, batch: gfx.Batch, gi: gi.Gi, parts: Vec<(u32, u32, math.Mat4)>, lights: Vec<gfx.Light>, env: gfx.Environment }
+struct Stage { frame: gfx.Frame, batch: gfx.Batch, gi: gi.Gi, parts: Vec<(u32, u32, math.Mat4)>, lights: Vec<gfx.Light>, env: gfx.Environment, cam: gfx.Camera }
 
 fn v(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
 fn Stage.new(q: gi.Quality) -> Stage needs { rhi.Host, plat.Plat } {
     assert plat.Plat.open("gi_test", SIZE, SIZE, 1) == 0
     let f = gfx.Frame.new()
     let light = gi.Gi.new(mut f, gi.GiDesc { quality: q, timer: 0 })
-    Stage { batch: gfx.Batch.new(f), gi: light, frame: f, parts: [], lights: [], env: gfx.Environment { sun_dir: v(0.3, 0.8, 0.2), fog_density: 0.0 } }
+    Stage { batch: gfx.Batch.new(f), gi: light, frame: f, parts: [], lights: [], env: gfx.Environment { sun_dir: v(0.3, 0.8, 0.2), fog_density: 0.0 }, cam: gfx.Camera { eye: v(0.0, 0.0, 1.8), target: v(0.0, -0.2, 0.0), fov: 1.2, near: 0.05 } }
 }
 fn Stage.place(mut s: Stage, size: math.Vec3, at: math.Vec3, k: geo.Material) needs { rhi.Host } {
     let m = geo.box(size)
@@ -33,7 +33,7 @@ fn Stage.run(mut s: Stage, frames: u32) needs { rhi.Host } {
             s.gi.push(p.1, p.2)
         }
         s.batch.upload()
-        s.frame.begin(SIZE, SIZE, 0.0, gfx.Camera { eye: v(0.0, 0.0, 1.8), target: v(0.0, -0.2, 0.0), fov: 1.2, near: 0.05 }, s.env, s.lights)
+        s.frame.begin(SIZE, SIZE, 0.0, s.cam, s.env, s.lights)
         s.gi.upload(mut s.frame)
         let c = rhi.Cmd.new()
         s.gi.compute(s.frame, mut c)
@@ -170,6 +170,29 @@ test "a glowing panel lights a closed room" {
         assert c.x > 0.05
         assert c.x / c.y > 1.7 && c.x / c.y < 2.3
         assert rhi.take_error() == ""
+    }
+}
+test "a camera without perspective sees the bounce light that a lens sees" {
+    provide { rhi.Host, plat.Plat } {
+        for q in [gi.Quality.Low, gi.Quality.Medium, gi.Quality.High] {
+            let s = Stage.new(q)
+            s.shell(GREY, true)
+            s.place(v(0.05, 3.9, 3.9), v(-1.95, 0.0, 0.0), geo.Material { albedo: v(0.8, 0.02, 0.02), rough: 0.9 })
+            s.place(v(0.5, 0.05, 0.5), v(0.0, 1.9, 0.0), geo.Material { albedo: v(0.0, 0.0, 0.0), emissive: v(20.0, 20.0, 20.0) })
+            let lens = gfx.Camera { eye: v(0.0, 0.0, 1.8), target: v(0.0, 0.0, 0.0), fov: 1.2, near: 0.05 }
+            s.cam = lens
+            s.run(120)
+            // The middle of the wall at the back, 2 m across, 3.8 m from the lens.
+            let half = 0.5 / (3.8 * (0.6f32).tan())
+            let one = s.mean(0.5 - half, 0.5 - half, 0.5 + half, 0.5 + half)
+            // It begins to see within the room: the wall behind it would be in the way.
+            s.cam = gfx.Camera { wide: 3.6, near: 0.05, ..lens }
+            s.run(120)
+            let other = s.mean(0.5 - 1.0 / 3.6, 0.5 - 1.0 / 3.6, 0.5 + 1.0 / 3.6, 0.5 + 1.0 / 3.6)
+            if one.x < 0.05 || one.sub(other).length() > one.length() * 0.1 { rhi.Host.say("a lens sees ${one.x} ${one.y} ${one.z}, without perspective ${other.x} ${other.y} ${other.z}") }
+            assert one.x > 0.05 && one.x > one.z * 1.05 && one.sub(other).length() < one.length() * 0.1
+            assert rhi.take_error() == ""
+        }
     }
 }
 test "switching off gives the sky ambient of a frame without gi" {

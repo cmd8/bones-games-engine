@@ -132,7 +132,6 @@ fn bones_sky_ray(uv: vec2f) -> vec3f {
 //#end
   return normalize(bones_world_from_depth(uv, 0.5) - bones.eye.xyz);
 }
-fn bones_world_from_depth(uv: vec2f, z: f32) -> vec3f { let p = bones.inv_vp * vec4f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, z, 1.0); return p.xyz / p.w; }
 
 struct BonesSurface { albedo: vec3f, rough: f32, normal: vec3f, metal: f32, emissive: vec3f, ao: f32, clearcoat: f32, sheen: f32, translucency: f32, ior: f32 };
 fn bones_surface(albedo: vec3f, normal: vec3f, rough: f32, metal: f32) -> BonesSurface { var s: BonesSurface; s.albedo = albedo; s.rough = rough; s.normal = normal; s.metal = metal; s.ao = 1.0; s.ior = 1.5; return s; }
@@ -520,6 +519,7 @@ fn bones_fog_solid(c: vec3f, world: vec3f) -> vec3f {
   let eye = bones_eye_of(world); let d = world - eye; let len = length(d); if (bones_sky_k.air.x <= 0.0) { let h = bones_haze_from(eye, d, len); return mix(c, h.rgb, h.a); }
   let a = bones_air_before(bones.vp * vec4f(world, 1.0), len); return mix(c, a.rgb / max(1.0 - a.a, 1e-5), 1.0 - a.a);
 }
+fn bones_world_from_depth(uv: vec2f, z: f32) -> vec3f { let p = bones.inv_vp * vec4f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, z, 1.0); return p.xyz / p.w; }
 """
 
 /// Prepend to shadow-pass vertex shaders instead of PRELUDE: `bones_cast.vp * vec4f(world, 1)`.

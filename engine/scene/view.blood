@@ -311,7 +311,14 @@ pub fn Built.map(b: Built, d: Doc, s: Schemas, ground: |f32, f32| -> f32 from {}
                 let t = s.vec(q, "target").sub(p)
                 let l = std.f32.max((t.x * t.x + t.z * t.z).sqrt(), 0.001)
                 let a = s.num(q, "fov") * 0.8 * std.f32.PI / 180.0
+                let wide = s.num(q, "wide") * k2 * 0.5
                 for side in [-1.0f32, 1.0f32] {
+                    if wide > 0.0 {
+                        // Without perspective both sides of the picture lie along the same way.
+                        let (ox, oy) = (-t.z / l * wide * side, t.x / l * wide * side)
+                        c.line(x + ox, y + oy, x + ox + t.x / l * 60.0, y + oy + t.z / l * 60.0, 2.0, 0.0, Ink { r: 150, g: 200, b: 255, a: 0.8 })
+                        continue
+                    }
                     let (sn, cs) = (a * side).sin_cos()
                     c.line(x, y, x + (t.x * cs - t.z * sn) / l * 60.0, y + (t.x * sn + t.z * cs) / l * 60.0, 2.0, 0.0, Ink { r: 150, g: 200, b: 255, a: 0.8 })
                 }

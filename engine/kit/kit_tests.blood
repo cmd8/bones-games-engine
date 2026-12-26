@@ -672,3 +672,21 @@ fn area_from_above(m: geo.Mesh) -> f32 {
     }
     sum
 }
+test "a camera of the scene is a view, with and without perspective" {
+    let l = bare_level()
+    let d = scene.parse("scene views\n\nentity near at=0,2,6\n  camera target=0,1,0 fov=60\nentity plan at=10,9,10\n  camera target=0,1,0 wide=18\n", l.schemas)
+    l.built = .Some(d.build(l.schemas, { _m => .None }, { _x, _z => 0.0 }))
+    let .Some(near) = l.camera("near") else {
+        assert false
+        return
+    }
+    assert near.wide == 0.0 && near.eye == math.Vec3.new(0.0, 2.0, 6.0) && (near.fov - std.f32.PI / 3.0).abs() < 1e-5
+    let .Some(plan) = l.camera("plan") else {
+        assert false
+        return
+    }
+    let way = plan.eye.sub(plan.target)
+    assert plan.wide == 18.0 && plan.target == math.Vec3.Y && plan.snap && plan.near < 0.0
+    assert way.normalize_or_zero().distance(math.Vec3.new(10.0, 8.0, 10.0).normalize_or_zero()) < 1e-5 && (way.length() - plan.reach()).abs() < 1e-3
+    assert l.camera("nobody").is_none()
+}
