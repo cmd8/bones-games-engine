@@ -75,7 +75,7 @@ fn fault_in(kind: str, text: str, blocks: scene.Schemas) -> str needs { std.task
             let _ = style.parse(text) catch { style.Bad { text: why } => return why }
         }
         // Words, not recipes: a sound and an effect come out of any, so only what was not understood tells.
-        "sound words" => if mixer.Sfx.preset(text, 1).is_none() { return lost(mixer.Sfx.unknown(text)) }
+        "sound words" => return mixer.Sfx.doubt(text)
         "effect words" => if vfx.preset(text).is_none() { return lost(vfx.Effect.describe(text).unknown) }
         _ => return "studio reads no recipes of the kind $kind"
     }

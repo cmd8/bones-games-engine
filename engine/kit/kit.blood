@@ -767,7 +767,7 @@ pub fn Kit.light(mut k: Kit, l: gfx.Light) { k.lights.push(l) }
 /// Teaches the kit a sound: the name of a preset, or words such as `soft wooden knock`.
 pub fn Kit.sound(mut k: Kit, name: str, words: str) {
     let r = mixer.Sfx.preset(words, 1) ?? mixer.Sfx.describe(words)
-    if mixer.Sfx.preset(words, 1).is_none() && !mixer.Sfx.understands(words) { k.app.mistake("sound $name: \"$words\" names nothing that makes a sound, so it is a wooden knock; `bones sound list` has names") }
+    if mixer.Sfx.preset(words, 1).is_none() && !mixer.Sfx.understands(words) { k.app.mistake("sound $name: \"$words\" names nothing that makes a sound, so it is a wooden knock; `bones sound list` has names") } else if std.os.target() is .Wasm {} else if !mixer.Sfx.doubt(words).is_empty() { k.app.log("sound $name: \"$words\": ${mixer.Sfx.doubt(words)}") }
     k.add_sound(name, r)
 }
 pub fn Kit.add_sound(mut k: Kit, name: str, r: mixer.Recipe) { k.sounds.push(Known { name: name.clone(), sound: k.mix.add_recipe(r) }) }
