@@ -359,6 +359,7 @@ pub struct Batch {
     palette: Vec<f32> = []
     /// How much of it is this frame's. It keeps its length, for to write into what is there is much faster than to push.
     filled: u64 = 0
+    stay: Stay = Stay {}
     /// Where each set of joints begins in it, in matrices.
     sets: Vec<u32> = []
     /// See `between`.
@@ -1030,8 +1031,8 @@ fn pack_short(idx: [u32]) -> Vec<u32> {
 pub fn Batch.clear(mut b: Batch) {
     b.count = 0
     b.keys.clear()
-    b.filled = 0
     b.sets.clear()
+    b.settle_poses()
     for h in 0..b.herds.len() { b.herds[h].clear() }
     if b.mirrors { for p in mut b.parts { p.mirrored = false } }
     b.mirrors = false
@@ -1158,16 +1159,23 @@ fn joined(a: Ball, b: Ball) -> Ball {
 pub fn Batch.push_many(mut b: Batch, model: u32, at: [math.Mat4]) { for m in at { b.push(model, m) } }
 /// `joints` are skinning matrices: joint world (in model space) times inverse bind.
 pub fn Batch.push_skinned(mut b: Batch, model: u32, m: math.Mat4, joints: [math.Mat4]) {
-    let base = b.begin_set()
-    b.push_joints(joints)
+    let stood = b.stood(model, joints)
+    let (base, balls): (u32, u64) = (0, 0)
+    if stood is .Some(i) {
+        base = b.stay.all[i].word
+        balls = b.stay.all[i].ball.to_u64()
+    } else {
+        base = b.begin_set()
+        b.push_joints(joints)
+    }
     let white = half2(1.0, 1.0)
     let l = b.ladder_of[model.to_u64()]
-    if l != NONE { b.herds[l.to_u64()].push(carried(b.ladders[l.to_u64()].centre, b.ladders[l.to_u64()].radius, m, joints)) }
+    if l != NONE { b.herds[l.to_u64()].push(if stood is .Some(_) { b.stay.balls[balls + b.models[model.to_u64()].len()].moved(m) } else { carried(b.ladders[l.to_u64()].centre, b.ladders[l.to_u64()].radius, m, joints) }) }
     for k in 0..b.models[model.to_u64()].len() {
         let p = b.models[model.to_u64()][k]
         let (bend, swell) = b.bend(p, base, [])
         let q = b.parts[p.to_u64()]
-        let (at, ball): (math.Mat4, Option<Ball>) = if q.kind == RIGID { (m.mul(q.local), .None) } else { (m, .Some(carried(q.centre, q.radius, m, joints))) }
+        let (at, ball): (math.Mat4, Option<Ball>) = if q.kind == RIGID { (m.mul(q.local), .None) } else { (m, .Some(if stood is .Some(_) { b.stay.balls[balls + k].moved(m) } else { carried(q.centre, q.radius, m, joints) })) }
         b.put(p, at, (white, white), bend, ball, swell)
     }
 }
@@ -1520,7 +1528,9 @@ pub fn Batch.upload(mut b: Batch) needs { rhi.Host } {
     }
     if n > 0 { rhi.write_u32(b.lots[0].buf, 0, b.sorted[0..n * 16]) }
     b.sync()
-    if b.filled > 0 { rhi.write_f32(b.pal_buf, 0, b.palette[0..b.filled]) }
+    // Poses that stand are sent once.
+    if b.filled > b.stay.sent { rhi.write_f32(b.pal_buf, b.stay.sent * 4, b.palette[b.stay.sent..b.filled]) }
+    b.stay.sent = b.stay.floats
     b.make_levels()
 }
 /// Makes room for materials and joints, sends new materials, and binds whatever changed.
@@ -1530,6 +1540,7 @@ fn Batch.sync(mut b: Batch) needs { rhi.Host } {
         b.pal_room = std.num.max(b.filled * 2, 48)
         if b.pal_buf.id != 0 { rhi.destroy_buffer(b.pal_buf) }
         b.pal_buf = rhi.buffer(b.pal_room * 4, rhi.BUF_STORAGE | rhi.BUF_COPY_DST)
+        b.stay.sent = 0
         stale = true
     }
     if b.mat_room == 0 || b.materials.len() > b.mat_room {
