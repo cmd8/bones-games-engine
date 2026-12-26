@@ -54,10 +54,12 @@ Against a 10 cm grid of any-angle paths: mean length 1.003, worst 1.10; routes 1
 
 Taking the ground as triangles, one core of an Intel Core Ultra 9 285K (Linux, shared machine), before → after: `games/same`'s town 10.1 → 9.0 ms, the arena 118 → 117, a valley of 512 m with voxels of 0.3 m 311 → 334 (3 % more polygons). Memory within 1 %, `height` and a crowd's tick as before.
 
+`finer` in ten places of that valley: 1 % more time with `times` 2, 4 % with 3, and 65 or 173 KB for each tile. The whole valley twice as fine: 2.8 times the time, 3.7 times the memory, and `height` takes 3 times as long there.
+
 ## Limits
 - Voxels wider than the radius make ways that bodies cannot follow: about half the radius is right, and up to 0.85 of it was tried.
 - A land given as a triangle mesh (`add`, `place`) instead of `ground` is a little looser: a voxel counts as walkable when any triangle in it is, so that kerbs and stairs stay whole. With voxels of 0.2 m 8 ways in 1,000 led up a bank.
-- `finer` works by whole tiles, and a finer tile costs about the square of `times` in time and memory. A tile has at most 144 voxels a side.
+- `finer` works by whole tiles, so a small box makes up to four tiles finer. A tile has at most 144 voxels a side.
 - Walkers on one mesh share its size; bake one per size. Baked polygons keep `Walker.radius` from walls, so bigger bodies scrape.
 - Agents squeeze by up to a quarter of their radius in a jam. A gap 2 m wide lets fewer than two people a second through.
 - A path to a goal that is cut off searches all the ground it can reach.
