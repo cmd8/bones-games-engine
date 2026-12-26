@@ -67,7 +67,7 @@ u.canvas.speak()                           // each frame, before `paint.draw`; w
 | settings over blur | 307 | 12 us | 0.69 + 0.06 blur | 11 + 5 blur (noisy) |
 | canvas + 20 000 boxes | 20 529 | 0.3 ms | 0.46 ms | |
 
-One draw per layer; a dialog adds a blur and a second draw. A glyph costs about 0.05 ms the first time it is seen. Timer slots 61 (shapes) and 62 (blur). Buffers grow as needed.
+One draw per layer; a dialog adds a blur and a second draw. The blur works only on what lies behind the panels and a little around them, in up to four boxes, so small panels cost little and one over the whole screen costs all of it. A glyph costs about 0.05 ms the first time it is seen. Timer slots 61 (shapes) and 62 (blur). Buffers grow as needed.
 
 ## Limits
 
