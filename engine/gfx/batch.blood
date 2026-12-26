@@ -183,6 +183,8 @@ fn shade(i: O, front: bool) -> Shade {
   bones_rest = vec4f(i.spot.xyz, 1); bones_mark = f32(i.k.x); bones_what = u32(m.t.z); bones_living = m.f.w < 0.0;
   // A plain thing may still say what it is: ground in its material, see `Batch.is_ground`, and a body in one material, which has no pictures, in its texture coordinates.
   if (m.t.z == 0.0) { if (m.t.w < 0.0) { bones_what = BONES_GROUND; } else if (bones_living && i.uv.x > 100.5 && all(map < vec4i(0))) { bones_what = u32(i.uv.x - 99.5); } }
+  // Strands of hair with holes between them have a line only before what is well behind them (0.5, see `page_lines`), not before each other and the face.
+  if (bones_what == BONES_HAIR && m.f.y > 0.0) { bones_line = 0.5; }
   let gw = normalize(cross(px, py) + vec3f(0, 1e-20, 0)); let gl = normalize(cross(lx, ly) + vec3f(0, 1e-20, 0)); let tw = normalize(px + vec3f(1e-12, 0, 0)); let tl = normalize(lx + vec3f(1e-12, 0, 0));
   bones_turn = mat3x3f(tw, cross(gw, tw), gw) * transpose(mat3x3f(tl, cross(gl, tl), gl)); bones_unit = length(px) / max(length(lx), 1e-9);
 //#end

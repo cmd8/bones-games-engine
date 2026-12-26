@@ -142,7 +142,10 @@ fn page_lines(at: vec2f, wide: vec2f) -> vec2f {
       // What is hardly wider than its line would be all ink: a stalk, a petal, a wire. The line of such a thing is faint.
       let into = select(-d, d, a >= b); let least = near * 0.93; k *= LOOK_THIN + (1.0 - LOOK_THIN) * (0.25 * step(least, page_near(uv + into * 2.5)) + 0.75 * step(least, page_near(uv + into * 5.0)));
       // The line belongs to what is nearest, and that may have none.
-      if (k > most) { most = min(k, max(most, min(page_lined(uv + into * select(1.0, 0.0, m >= near)), page_lined(uv + into * 1.6)))); } }
+      if (k > most) { let inside = page_lined(uv + into * 1.6); var own = min(page_lined(uv + into * select(1.0, 0.0, m >= near)), inside);
+        // Just a half: strands of hair, which have a line only before what is a third of a metre behind them.
+        if (abs(inside - 0.5) < 0.02) { own = step(0.35, 1.0 / max(min(min(a, b), m), 1e-5) - 1.0 / near); }
+        most = min(k, max(most, own)); } }
     o.x = most * select(1.0, fade, far < 9e4); }
   if (wide.y > 0.0 && fade > 0.0 && page_lined(uv) > 0.5) { let e = max(wide.y * scale * 0.5, 0.75) * look.size.zw; let a = page_normal(uv + vec2f(e.x, 0)); let b = page_normal(uv - vec2f(e.x, 0)); let c = page_normal(uv + vec2f(0, e.y)); let d = page_normal(uv - vec2f(0, e.y));
     o.y = smoothstep(0.25, 0.5, max(1.0 - dot(a, b), 1.0 - dot(c, d)));
