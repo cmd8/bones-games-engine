@@ -12,19 +12,19 @@ PATCH goes up when things are only repaired or made faster. Entries that ask som
 
 * shaders compile in about half the time, so the first picture of a first visit comes sooner: `starter` after 1.26 instead of 1.49 s, `show_players` after 1.15 instead of 1.36 (Chromium, Linux, RTX 5090);
 * the graphics card draws solid things nearest first and leaves out the far sides of closed models: an NVIDIA GB10 has two fifths less work with `start_top`, a sixth less with `start_third`, an eighth less with `start_first`, and as much as before with `starter`;
-* many copies of a fine model get their levels of detail by themselves: 100,000 copies take 2.06 instead of 3.06 ms a frame (Chromium, Linux, RTX 5090);
+* many copies of a fine model get their levels of detail by themselves: with 100,000 copies the card has 1.07 instead of 2.88 ms of work for a picture (Chromium, Linux, RTX 5090);
 * what is new in the picture, such as a first effect, no longer costs a picture when its shader is ready in time;
 * the camera of `kit` no longer jumps to the player's back at a wall: 3 jumps instead of 53 in twelve minutes of random walking through `start_third`;
 * TODO(number: first picture at the first and second visit, thread and card of the twelve untouched starters, 0.6.0 → 0.7.0, the frozen commit on the DGX Spark).
 
-New to work with: a whole scene as one file for Blender or three.js (`bones scene export`), promises in model recipes that are measured (`must leg on ground`), models cut open and at any moment of a clip, a check of the shape of files from elsewhere, rock with flat faces, two looks for models that are no toys, and a playtester that watches the camera.
+New to work with: a whole scene as one file for Blender or three.js (`bones scene export`), promises in model recipes that are measured (`must leg on ground`), models cut open and at any moment of a clip, a check of the shape of files from elsewhere, rock with flat faces, two looks for models that are no toys, and a playtester that watches the camera, motion capture from `.bvh` files on every figure, and flat pictures that bend where pins move them.
 
 What it costs:
 
-* `game.wasm` grows, for the solid shapes of models can do more: `start_third` by some 0.2 MB of 7.6. TODO(number: `game.wasm` of all starters and shows, as it is and with gzip, 0.6.0 → 0.7.0, Linux x86-64).
+* `game.wasm` grows, for the solid shapes of models can do more: `start_third` by some 0.2 MB of 7.6. TODO(number: `game.wasm` of all starters and shows, as it is and with gzip, 0.6.0 → 0.7.0, Linux x86-64). A game that reads a `.bvh` gets 90 KB larger over the line, one with a bent picture 63 KB; one that uses neither 0.4 KB.
 * Rounding an edge after a cut takes about 3.4 ms a part instead of 0.9, and hollowing a part with cuts about 21 instead of 0.8. Both used to spoil shapes: of 300 made-up parts with cuts, 15 had holes after rounding and 263 passed through themselves after hollowing; now none does.
 * `bones model check` takes about a fifth longer, for it looks for more.
-* A scene of 40,000 large things that stand still takes as long as before, 2.10 and 1.97 ms a frame: the card needs two fifths less, the thread that draws 0.25 ms more.
+* What the levels of detail take off the card they ask in part of the thread that draws: with 40,000 large things that stand still it needs 0.69 instead of 0.44 ms a picture, the card 0.66 instead of 1.13.
 * In a browser the ground turns wet, and a new kind of effect shows, a moment later when this first happens in play.
 
 **Beside three.js** (r188, WebGPU, both drawing the same): `show_isle` shows 1.35 to 2.7 times as many pictures a second on three machines, `show_worlds` 1.37 times on one. Bones is behind where thousands of small things each move or each have a material of their own, in the memory of the card, and in the longest pause of a first visit. With hardly anything on the screen the browser's own work decides, and nobody can be much faster there. These are numbers of 0.6.0; TODO(number: the same with 0.7.0, five games and nine small scenes, Mac mini M4, RTX 5080 on Windows, RTX 5090 on Linux). [All of it, the losses too](docs/PERFORMANCE.md#beside-threejs).
@@ -43,6 +43,7 @@ A game written for 0.6.0 needs no change to build. What may look or behave other
 - `bones assets check` ends with exit code 1 when the shape of a file has a fault, not only its format. If a script of yours counts on the old meaning, take `tools/assets.sh check --format`.
 - `bones model look` draws 1120 x 868 pixels instead of 1680 x 1302, about 1,300 instead of 2,900 tokens for an agent that reads it, with as many rays a pixel as before. In 20 recipes, 16 of them with a planted fault, the large picture showed nothing that the small one hid. `--large` gives the old size.
 - **13 models of the library look different**, listed under Fixed. A copy in your game stays as it is until you copy it again.
+- **Moves from files hold the feet.** With `Cast.learn` and `bones character film WHO --move FILE` a foot that stands in the file stands still on the new body too; before, it slid with the difference between the two pairs of legs. Hips and knees of such a move are up to a few centimetres elsewhere than before, so look at moves that must reach something. `Anim.retargeted` is as it was.
 - `gltf.read` gives the lights of a file in `Import.lights`, which was empty before. A game that lights those itself must not do it twice.
 - What a game in a worker writes appears once on the console of its page, also for tools that listen over the browser's debugging protocol.
 - Shaders of your own: `bones_lamps_crowded`, which no paper named, is gone; `bones_lamps` does its work.
@@ -62,6 +63,11 @@ A game written for 0.6.0 needs no change to build. What may look or behave other
   - `round=(0.1,6,upright)`, and `bevel=` with the same word, take only the edges that go up, as at a table top, a phone or a tray; `top` and `bottom` take the rim of that side. Without a word it is every edge, as before.
   - Two art styles for models that shall not look like toys: `style art=used` (dark worn wood, dull metal, patchy colour) and `style art=real` (new things in quiet colours). Both take strong colours back and give round shapes their sides by size, with new settings that any style can use: `worn=(edges, patches)`, `tone=(colour, light)` and `within=` metres. They are chosen, not usual: a model without a style is the same byte for byte. A barrel takes 10,444 instead of 7,772 triangles with them.
 - **Files from elsewhere**: `bones assets check` judges the shape of a finished file and not only its format, in every kind that comes in: glb, gltf, fbx, obj, stl and ply. It names holes that one looks into, bodies turned inside out, two colours in one plane and a size that is a unit off, each with its place, and notes what hangs in the air, lies twice in one place, is never seen or lies on its back.
+- **Motion capture**
+  - A `.bvh` file plays on every figure, built from a recipe or loaded from a `.glb`, like any other move. With `kit`: `hero.learn_file(mut k, "dance", "dance.bvh", kit.Take { looped: true })`, then `hero.act("dance")` and `hero.stop()`. Skeletons of the CMU collection, Mixamo and Blender are known; unit, way up, front and frame rate are found out, and a faulty file is told with its line ([how](docs/CHARACTERS.md#a-model-from-elsewhere)).
+  - `Hero.learn_file` takes a clip of a `.glb` or `.fbx` as well; `Kit.recorded` and `Kit.take` give a recorded move for anybody else; `Hero.stop` ends a move softly.
+  - Without the kit: `Anim.grounded` puts a recording on another body with its feet held, `Anim.part` cuts a stretch out of a clip, `Anim.looping` finds a loop in a recording; `gltf.read_bvh`, and `.bvh` in `read_any`; `cast.learn_on` for a body of which there is only the skeleton.
+- **Flat pictures that bend**: `puppet.bent(art, PINS)` puts pins into a picture, a flag, a fish, a plant, one line each, and moves, springs or the game move them. `Player.put` holds a pin to a place, `art.Png` loads the picture, `bones puppet show flag.txt` paints its moves ([how](docs/RECIPES.md#a-picture-that-bends-where-its-pins-move-it)).
 - **Playing and testing**
   - `bones playtest` watches the camera and names one that jumps, stands behind a wall or loses its player, each with a picture and a replay; a jump shows the frame before it and its own side by side. Games on `kit` need nothing for it. Others are watched through `agent.view` and `agent.player`, and may tell more with `agent.films`.
   - `bones play` and the link: `camera` in the state, where the camera is and how far from the player.
@@ -105,6 +111,7 @@ Nothing to do for any of it but to build again. Each was measured alone, on the 
 - **Library: 13 models look different**, because the new checks and a look at the clips found what their recipes said and nobody saw. `chest` opens its lid outwards, no longer into itself; `traffic_cone` and `buoy` have their white bands, `hammer` the slot in its claw, `ship` all its gun ports, `tree_stump` its mushrooms and moss, `car` its louvres, `shield` its small stars, `tower` its upper roof rings, `submarine` a seat and a wheel behind the glass. The sails of `windmill` are 0.4 m shorter and turn clear of porch and door. `biplane` and `sci_crate` lost what lay double or hidden. Smaller mends: `astronaut` no longer waves its arm through its own chest, and the rim of `bucket` no longer crosses its own wall.
 - **People**
   - A figure from a `.glb` or `.fbx` file no longer spreads its chest like a hood when it lifts its arms. The skin under the arm draws in as on the people of Bones. Figures whose arms are pieces of their own stay as they were.
+  - A skeleton with a joint `LHipJoint` or `LeftHip` between the hips and a leg of its own had its thighs taken for shins, and left and right swapped.
   - Browser builds keep the paint of people when only a text file of the game asks for it with `look painted`; they came out in one plain colour.
 - **What was cut short, by a kill, a full disk or a power cut, can be repeated or taken back.** Thanks to drj613, who found the first five.
   - `realm`: a first start that was cut short left a `server.key` that was none, and every later start ended with "is not a key". Now the next start makes one and runs; the same goes for the copy in a zone's folder, also for one that an older version left there. And a power cut soon after the first start can no longer cost the key that players were already given. If an older version left you an empty `server.key` and no player ever got in, delete it ([#1](https://github.com/spacemandev-git/bones-games-engine/issues/1)).
@@ -123,6 +130,8 @@ Nothing to do for any of it but to build again. Each was measured alone, on the 
 ### Known limits
 - The camera of `kit` can still hop by up to half a metre where a thin post or a corner comes between it and the player.
 - `bones scene export` leaves out sky, grass, water, people, effects and sounds.
+- Motion capture: while somebody turns on one foot, that foot can slide for moments, by up to 20 cm a second. Fingers one by one, faces, two people who touch and stairs are left out; feet are held on level ground only.
+- A picture with pins gets slimmer at the shoulders when arms are raised far.
 - Recipes: an edge without any room for its `round=` or `bevel=` stays sharp without a word, and `round=` on a `rock` does nothing. Twelve recipes of the library have small folds that `bones model check` does not name. `shell=` refuses a part that it cannot make clean, one of 300 made-up ones.
 
 ## [0.6.0] - 2026-12-25
