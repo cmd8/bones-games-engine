@@ -247,6 +247,8 @@ fn enlarge(uv: vec2f) -> vec3f {
   return clamp(sum / t, lo, hi);
 }
 @fragment fn edges(i: O) -> @location(0) vec4f { return vec4f(smooth_edges(i.uv, 1.0 / vec2f(textureDimensions(src))), 1); }
+/// `finish` without sharpening and without a choice: for a processor every step counts at each pixel of the screen.
+@fragment fn stretch(i: O) -> @location(0) vec4f { return textureSampleLevel(src, lin, i.uv, 0.0); }
 const SHARPER = 0.9;
 @fragment fn finish(i: O) -> @location(0) vec4f {
   let same = all(look.size.xy == look.out.xy);
@@ -316,6 +318,9 @@ struct Chain {
     steady: f32 = 0.0
     steady_at: [f32; 3] = [0.0, 0.0, 0.0]
     dt: f32 = 0.0
+    /// Pictures so far. The map for local exposure is coarse and slow: where the processor draws it rests three pictures of four.
+    shown: u32 = 0
+    soft: bool = false
     io: rhi.Layout
     meter_io: rhi.Layout
     bloom_io: rhi.Layout
@@ -345,6 +350,8 @@ struct Chain {
     lens: Lens = Lens {}
     taa: Taa = Taa {}
     tone: rhi.Pipeline = rhi.Pipeline {}
+    /// The last step where the processor draws.
+    plain: rhi.Pipeline = rhi.Pipeline {}
     tone_past: rhi.Pipeline = rhi.Pipeline {}
     edges: rhi.Pipeline = rhi.Pipeline {}
     last: rhi.Pipeline = rhi.Pipeline {}
@@ -456,6 +463,8 @@ fn Chain.equip(mut p: Chain) needs { rhi.Host } {
     p.splat = rhi.compute(m, "splat", [p.meter_io])
     p.spread = rhi.compute(m, "spread", [p.meter_io])
     p.twin = if computes { .None } else { .Some(MeterTwin.new()) }
+    p.soft = !computes && rhi.caps().software
+    if p.soft { p.plain = post_pipe(p.code, "stretch", p.io, rhi.Format.BGRA8, .None) }
 }
 fn Chain.target(mut p: Chain, w: u32, h: u32, mips: u32, format: rhi.Format) -> rhi.Texture needs { rhi.Host } {
     p.picture(w, h, mips, format, rhi.TEX_RENDER | rhi.TEX_BIND)
@@ -708,7 +717,7 @@ fn Chain.finish(p: Chain, mut c: rhi.Cmd, s: Post, depth: bool, resolved: bool) 
         for i in 1..n { draw_to(mut c, p.bloom[i], false, p.shrink, p.bloom_read[i - 1], 0) }
     }
     // The meter reads the second bloom level, a quarter of the picture, before the levels are blended together.
-    let m = Metering { count: s.auto_exposure > 0.0, expose: p.steady < STEADY, local: s.highlights != 1.0 || s.shadows != 1.0 }
+    let m = Metering { count: s.auto_exposure > 0.0, expose: p.steady < STEADY, local: (s.highlights != 1.0 || s.shadows != 1.0) && (!p.soft || p.shown % 4 == 1) }
     if p.twin is .Some(t) { t.record(mut c, m, p.twin_groups, p.meter) } else { p.measure(mut c, m) }
     if computes {
         c.compute(0)
@@ -725,7 +734,7 @@ fn Chain.finish(p: Chain, mut c: rhi.Cmd, s: Post, depth: bool, resolved: bool) 
         draw_to(mut c, p.ldr[1 - at].view(), false, p.edges, p.read[2 + at], 0)
         at = 1 - at
     }
-    draw_to(mut c, p.out, false, p.last, p.read[set + 2 + at], TIMER_FINAL)
+    draw_to(mut c, p.out, false, if p.soft && s.sharpen <= 0.0 { p.plain } else { p.last }, p.read[set + 2 + at], TIMER_FINAL)
 }
 /// What of the meter a frame needs: the brightness counted, exposure brought up to date, and the map for local exposure.
 @derive(Copy) struct Metering { count: bool, expose: bool, local: bool }
@@ -735,6 +744,7 @@ const STEADY: f32 = 20.0
 fn Chain.settle(mut p: Chain, s: Post, exposure: f32, first: bool) {
     // Nothing is metered then, and the meter still has to learn it.
     if p.bare { return }
+    p.shown += 1
     let set = [s.min_ev, s.max_ev, exposure]
     if s.auto_exposure > 0.0 || p.steady_at != set { p.steady = 0.0 } else if p.steady < STEADY { p.steady += p.dt * std.f32.min(s.adapt_bright, s.adapt_dark) }
     // The first picture takes the exposure it wants at once.

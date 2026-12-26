@@ -23,6 +23,12 @@ const needs = (adapter, mode) => {
 }
 // A browser may never answer when it is asked for a graphics card. After forty seconds nobody waits any longer, and nobody asks it again. Not sooner: on a machine
 // crowded with other work answers came after 16 to 26 seconds, and all was well then.
+// What a browser without a graphics card draws WebGL with has a name. Where one of these stands there is no card to wait for, and no fast processor passes for a slow card (webgl.js measures the nameless).
+const byHand = () => { try { const gl = (globalThis.OffscreenCanvas ? new OffscreenCanvas(1, 1) : document.createElement('canvas')).getContext('webgl2'), of = k => String(gl.getParameter(k)); let n = of(gl.RENDERER); if (/^WebKit/.test(n)) { const e = gl.getExtension('WEBGL_debug_renderer_info'); if (e) n = of(e.UNMASKED_RENDERER_WEBGL) } gl.getExtension('WEBGL_lose_context')?.loseContext(); return /swiftshader|llvmpipe|softpipe|basic render/i.test(n) } catch { return false } }
+// `page.tried` when that is known: nobody asks for WebGPU any more.
+const BARE = 99
+// Told where somebody tests, for no player reads it: agents have tuned games for half an hour for a browser that no player has.
+const NO_CARD = "[bones] This browser has no graphics card, as headless browsers mostly start: the processor draws, and Bones makes the picture smaller and plainer by itself. Players have WebGPU, so leave the game as it is. To test what they see: `tools/bones screenshot GAME --web`, or in a script of your own `launch()` from tools/browser.mjs (on a Mac also Playwright's chromium.launch({ channel: 'chromium' }))"
 const within = (what, ms = 40000) => Promise.race([what, new Promise((_, no) => setTimeout(no, ms, Error('the graphics card does not answer')))])
 // tools/build-web.sh writes false here for a game that has no build for several threads.
 const FONTS = []
@@ -217,6 +223,7 @@ const hire = async (wasmUrl, canvas, stopped, page) => {
   const last = globalThis.crossOriginIsolated ? new SharedArrayBuffer(1 << 18) : null
   try {
     w = new Worker(src, { type: 'module' }); const ready = new Promise((yes, no) => { does.ready = yes; does.cannot = (why, tried) => { page.tried = tried; no(Error(why)) }; w.onerror = e => { e.preventDefault(); no(Error(e.message || 'a worker cannot start')) }; bell = setTimeout(no, 5000, Error('the worker does not answer')); does.here = () => { clearTimeout(bell); bell = setTimeout(no, 5000, Error('the worker stopped while it made its helpers')) }; does.crewed = () => { clearTimeout(bell); bell = setTimeout(no, 50000, Error('the worker does not get ready')) } }); ready.then(() => clearTimeout(bell), () => {})
+    does.said = (how, words) => console[how](...words) // the page says what the game writes: who listens to the page over the browser's debugging protocol hears no worker
     w.onmessage = ({ data }) => { if (data) does[data[0]](...data.slice(1)) }
     const reply = (id, f) => f().then(v => post(['reply', id, v], v.bytes ? [v.bytes] : []), e => post(['reply', id, null, String(e?.message ?? e)]))
     does.fetch = (id, url, how) => reply(id, async () => { const r = await page.fetch(url, how); return { ok: r.ok, bytes: r.ok ? await r.arrayBuffer() : null } }); does.cap = n => { page.cap(n); post(['room', size = page.room()]) }; does.compile = (id, url) => reply(id, async () => page.compile(url, { signal: (stops[url] ??= new AbortController()).signal })); does.stop = url => { stops[url]?.abort(); delete stops[url] }
@@ -259,6 +266,7 @@ const hire = async (wasmUrl, canvas, stopped, page) => {
 // The other end, in the worker: an object like the one of `face`, and the game with it.
 export const serve = () => {
   const calls = new Map(), lines = new Map(), owed = new Map(), on = {}, events = [], post = (m, give = []) => postMessage(m, give); let n = 0, room, hidden, pads = [], kept, full = Infinity, staged = false, words = null, state, was = []
+  for (const k of ['log', 'info', 'warn', 'error', 'debug']) console[k] = (...a) => post(['said', k, a.map(x => typeof x === 'object' && x ? String(x.stack ?? x) : x)])
   const ask = (name, ...a) => new Promise((yes, no) => { calls.set(++n, [yes, no]); post([name, n, ...a]) })
   const page = { on, events, hidden: () => hidden, room: () => room, pads: () => pads, limit: () => {}, compile: (url, how) => { how?.signal?.addEventListener('abort', () => post(['stop', url])); return ask('compile', url) }, fetch: async (url, how) => { const r = await ask('fetch', url, how && { redirect: how.redirect }); return { ok: r.ok, arrayBuffer: async () => r.bytes } },
     kept: k => kept.get(k) ?? null, keep: (k, t) => { const more = t.length - (kept.get(k)?.length ?? 0); if (more >= full) throw Error('the browser keeps no more'); if (more < 0) full -= more; kept.set(k, t); owed.set(++n, [k, t]); post(['keep', n, k, t]) },
@@ -349,10 +357,11 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   let hosted, unhosted; const hosts = new Promise((r, no) => { hosted = r; unhosted = no }), single = () => page.compile(wasmUrl).then(m => { step('game file'); return m })
   // Firefox (162, Linux) once in some hundred times never comes back from `new Worker` in a worker. So the page is told when that is done, and starts the game itself if it hears nothing.
   const crowd = helpers(params) ? threaded(many(wasmUrl), hosts, step, page) : null, alone = crowd ? null : single(); page.crewed?.(); hosts.catch(() => {}); alone?.catch(() => {})
-  let adapter, D, why; const other = () => import('./webgl.js' + BUILD); if (page.tried > 1) other().catch(() => {}); for (let i = page.tried ?? 0; i < (page.stage ? 3 : 10) && !D && !old; page.tried = ++i) { if (i) await new Promise(r => setTimeout(r, 50 * i)); try { adapter = await within(navigator.gpu.requestAdapter({ powerPreference: 'high-performance' })); step('adapter'); if (adapter) D = await within(adapter.requestDevice(needs(adapter, mode))) } catch (e) { why = e; if (/does not answer/.test(e.message)) { page.tried = 10; break } } if (!D && i === 1 && !page.stage) other().catch(() => {}) }
+  let adapter, D, why; const other = () => import('./webgl.js' + BUILD); if (page.tried > 1) other().catch(() => {}); for (let i = page.tried ?? 0; i < (page.stage ? 3 : 10) && !D && !old; page.tried = ++i) { if (i) await new Promise(r => setTimeout(r, 50 * i)); try { adapter = await within(navigator.gpu.requestAdapter({ powerPreference: 'high-performance' })); step('adapter'); if (adapter) D = await within(adapter.requestDevice(needs(adapter, mode))) } catch (e) { why = e; if (/does not answer/.test(e.message)) { page.tried = 10; break } } if (!D && !i && byHand()) { page.tried = BARE; break } if (!D && i === 1 && !page.stage) other().catch(() => {}) }
   if (page.stage) canvas = await page.stage(D).catch(e => { unhosted(e); throw e })
-  if (!D) D = await other().then(m => m.open(canvas, params.get('gpu') === 'software')).catch(e => { console.warn('[bones] no WebGL2 either: ' + (e.message || e)) })
+  const chosen = params.get('gpu') === 'software'; if (!D) D = await other().then(m => m.open(canvas, chosen || page.tried === BARE || byHand())).catch(e => { console.warn('[bones] no WebGL2 either: ' + (e.message || e)) })
   if (!D) { unhosted(Error('no graphics card')); throw Error('This game needs WebGPU. A current Chrome, Edge or Safari has it.', { cause: why }) }
+  if (D.software && !chosen) console.info(NO_CARD)
   const Q = D.queue; step('device'); page.limit(D.limits.maxTextureDimension2D)
   let errs = '', errCount = 0, mem, X, quit = false; const noted = new Set()
   const fail = m => { errCount++; if (errs.length < 4000) errs += m + '\n'; console.error('[bones gpu]', m); page.news?.() }
@@ -426,9 +435,11 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   // Timers of submits that waited belong to that frame, not to the next one's sum.
   let fresh = false, behind = false, due = false, calm
   // At the next picture. A page that nobody sees gets none: there the clock below says when.
-  const next = new Set(), soonest = f => { const g = () => { if (next.delete(g)) f() }; next.add(g); requestAnimationFrame(g) }
+  const next = new Set(), soonest = f => { const g = t => { if (next.delete(g)) f(t) }; next.add(g); requestAnimationFrame(g) }
+  // `loop` asks before these are called, and its frame was left out if a picture still waited. It is made up for in the same picture, or each such wait would cost one more.
+  let missed = 0
   const settled = async () => { do { await flush(); fresh = false; send(); await Q.onSubmittedWorkDone(); step('graphics card done') } while (late.length && !quit) }
-  const settle = () => { fresh = false; behind = true; ahead = heap = 0; calm = new Promise(r => { const go = () => { qnow = new Set(); if (!quit) show(); soonest(() => { behind = false; r() }) }; settled().then(go, go) }) }
+  const settle = () => { fresh = false; behind = true; ahead = heap = 0; calm = new Promise(r => { const go = () => { qnow = new Set(); if (!quit) show(); soonest(t => { behind = false; r(); if (t && t === missed) round(t) }) }; settled().then(go, go) }) }
   // A picture among what waits is shown in its turn, but not when another came a moment ago and one more follows. `state.frames`, by
   // which pages know that there is a picture, leaves out the frames that run ahead of it.
   let pictures = 0, last = 0, ran = false; const hang = () => { let hung = false; due = false; pictures++; late.push(() => { if (hung) return; hung = true; if (--pictures && performance.now() - last < 200) return; coming = true; const put = () => new Promise(r => { if (!quit) { due = true; show(); last = performance.now(); state.frames++; page.news?.() } soonest(r) }); send(); return Q.onSubmittedWorkDone().then(put, () => {}) }) }
@@ -442,6 +453,8 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   // Each mark stands alone on its line, and a name without an //#end before the next name is a comment like any other: `//#region`, `//#ffcc00`.
   const parts = code => { const l = []; let open = null; for (const m of code.matchAll(/^[ \t]*\/\/#([a-z]+)[ \t]*\r?$/gm)) if (m[1] === 'end') { if (open) l.push([open[1], open.index, m.index]); open = null } else if (m[1] !== 'later') open = m; return l }
   const joined = new Set(), wholes = new WeakMap(); let asks = 0; const part = name => { if (!joined.has(name)) { joined.add(name); asks++; unpack() } }
+  // A part that joins gently, as wet ground does when rain begins: once the game runs, what is drawn with a pipeline stays so until the one with the part is made, and no picture waits.
+  const gentle = new Set(), gently = name => { if (!joined.has(name)) gentle.add(name); part(name) }, waited = names => names.split(/[;,]/).filter(n => n && !gentle.has(n)).join()
   const cut = (code, all = parts(code)) => { let t = '', at = 0; for (const [name, a, z] of all) if (!joined.has(name)) { t += code.slice(at, a) + code.slice(a, z).replace(/[^\n]/g, ' '); at = z } return { code: t + code.slice(at) } }
   // Firefox on Windows (tried with 162) forgets the first instance where a vertex shader hands on, as a whole, the struct that brought `instance_index`: every
   // model then stands at the places of the first ones, without an error. An index written into the shader's own copy once more is right. In one line, so that messages keep theirs.
@@ -474,7 +487,9 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   const remember = () => { const t = drawn.map(l => [...l].join(' ')).join('|'); if (!D.webgl && drawn[0].size && t !== told) try { page.keep(DRAWN, told = t) } catch { } }
   const pipeline = (key, of, make, soon, until) => { const twin = twins.get(key); if (twin) { twin.holds++; return put(PIPE, twin) }
     const d = of(), q = { key, until, holds: 1, from: STAGES.filter(k => d[k]).map(k => d[k].module) }, parts = STAGES.filter(k => d[k] && wholes.has(d[k].module)), has = () => parts.map(k => wholes.get(d[k].module).has()).join(';')
-    const all = () => { const now = has(); q.asks = asks; if (q.has === now) return; q.has = now; build(q, { ...d, ...Object.fromEntries(parts.map(k => [k, whole(d[k])])) }, make, soon) }; all(); if (parts.length) q.again = all; for (const m of q.from) m.holds++; twins.set(key, q); return put(PIPE, q) }
+    const all = () => { const now = has(), was = q.has; q.asks = asks; if (was === now) return; q.has = now; const e = { ...d, ...Object.fromEntries(parts.map(k => [k, whole(d[k])])) }; q.next = null
+      if (!q.p || starting || waited(was) !== waited(now) || params.get('BONES_WHOLE') === '1') return build(q, e, make, soon)
+      const next = q.next = { key, holds: 1, from: q.from }; const calm = [fresh, made]; build(next, e, make, soon); [fresh, made] = calm; want(next, 1).then(() => { if (q.next === next && next.p) { q.p = next.p; q.next = null; unpack() } }) }; all(); if (parts.length) q.again = all; for (const m of q.from) m.holds++; twins.set(key, q); return put(PIPE, q) }
   // When a page takes its cover away. Many games build their world in one long frame after a few short ones, so that is at the eighth picture. A game that shows no
   // picture while it loads (Kit.loading) has said itself when its world is there: then the second will do.
   let veiled = false
@@ -602,7 +617,7 @@ const play = async (wasmUrl, canvas, stopped, page) => {
     write_texture: (t, r, rn, p, n) => writeTex(t, [...u32(r, rn)], u8(p, n)), write_texture_f32: (t, r, rn, p, n) => writeTex(t, [...u32(r, rn)], u8(p, n * 4)),
     view: (p, n) => { const d = u32(p, n), r = get(TEX, d[0]); if (r.plain) { firm(r); r.plain = null } const t = r.t; heed(r); if (d[0] === 1) stays = true; const v = t.createView({ dimension: VD[d[1]], baseMipLevel: d[2], mipLevelCount: d[3] || undefined, baseArrayLayer: d[4], arrayLayerCount: d[5] || undefined, aspect: ['all', 'stencil-only', 'depth-only'][d[6]], format: form[d[7]] }); seenIn.set(v, t); return put(VIEW, v) },
     sampler: (p, n) => { const d = u32(p, n); return put(SAMP, D.createSampler({ addressModeU: WRAP[d[0]], addressModeV: WRAP[d[1]], addressModeW: WRAP[d[2]], magFilter: LN[d[3]], minFilter: LN[d[4]], mipmapFilter: LN[d[5]], compare: CMP[d[6]], maxAnisotropy: d[7] || 1, lodMinClamp: F(d[8]), lodMaxClamp: F(d[9]) })) },
-    shader: (p, n) => (fresh = true, put(SHAD, shader(str(p, n)))), more: () => part('more'), part: (p, n) => part(str(p, n)),
+    shader: (p, n) => (fresh = true, put(SHAD, shader(str(p, n)))), more: () => part('more'), part: (p, n) => part(str(p, n)), part_gently: (p, n) => gently(str(p, n)),
     try_shader: (p, n) => { D.pushErrorScope('validation'); const m = shader(str(p, n)), s = { t: null }; read(m); tried.set(m, s); D.popErrorScope()
       m.made.getCompilationInfo().then(i => { s.t = i.messages.filter(x => x.type === 'error').map(x => `wgsl:${x.lineNum}:${x.linePos} ${x.message}`).join('\n') }, e => { s.t = String(e) }); return put(SHAD, m) },
     shader_state: (id, p, n) => { const m = T[SHAD][id & SLOT], s = m && gen[SHAD][id & SLOT] === id >>> 20 ? tried.get(m) : { t: 'there is no such shader' }; return !s ? 0 : s.t === null ? -1 : out(s.t, p, n) },
@@ -745,7 +760,7 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   page.on.watch = () => { if (perf) return false; watch().then(measure); return true }
   // Whoever plays with others goes on 20 times a second while the graphics card is busy with something new: they would take a longer silence for a farewell.
   const talks = () => socks.some(s => s)
-  const round = t0 => { seen = performance.now(); if (!ran) step('first frame'); if (starting && !behind && quiet > 2) started(true); const idle = !(t0 - began > 45 && talks()); if (link?.hold || idle && (!starting || short) && crowded() && !link?.fast || behind && ((quiet > 2 || heap > 19) && idle || soon() || ahead++ > 200)) return; if (!behind) fit(); began = t0; do { made = short = touched = false; inside = true; try { frame() } catch (e) { quit = true; setTimeout(() => threads?.end(), 500) /* a helper that trapped first still says why */; stopped('The game stopped: ' + (e.message || e)); throw e } finally { inside = false; release(false) } ran = true; if (!due && !state.frames) veiled = true; if (!behind && due) state.frames++; if (quiet < 3) quiet = made || !due ? 0 : quiet + 1; if (behind && due) heap++; if (late.length && due) hang(); if (!behind) { if (fresh) settle(); else show() } send() } while (!behind && link?.fast && performance.now() - t0 < 14); page.news?.() }, loop = t0 => { if (quit) return; beats(t0); if ((!page.hidden() || quiet < 3) && (starting || behind || link || wants || !holds(t0))) round(t0); requestAnimationFrame(loop) }
+  const round = t0 => { seen = performance.now(); if (!ran) step('first frame'); if (starting && !behind && quiet > 2) started(true); const idle = !(t0 - began > 45 && talks()); if (link?.hold || idle && (!starting || short) && crowded() && !link?.fast || behind && ((quiet > 2 || heap > 19) && idle || soon() || ahead++ > 200)) { missed = behind ? t0 : 0; return } if (!behind) fit(); began = t0; do { made = short = touched = false; inside = true; try { frame() } catch (e) { quit = true; setTimeout(() => threads?.end(), 500) /* a helper that trapped first still says why */; stopped('The game stopped: ' + (e.message || e)); throw e } finally { inside = false; release(false) } ran = true; if (!due && !state.frames) veiled = true; if (!behind && due) state.frames++; if (quiet < 3) quiet = made || !due ? 0 : quiet + 1; if (behind && due) heap++; if (late.length && due) hang(); if (!behind) { if (fresh) settle(); else show() } send() } while (!behind && link?.fast && performance.now() - t0 < 14); page.news?.() }, loop = t0 => { if (quit) return; beats(t0); if ((!page.hidden() || quiet < 3) && (starting || behind || link || wants || !holds(t0))) round(t0); requestAnimationFrame(loop) }
   // Browsers ask nothing of a page that nobody sees, but Chrome and Safari go on asking its workers: `loop` leaves those frames out once the start is over, or a
   // game would play, sound and heat the machine in a hidden tab. A game would stand still while the others in the room wait for it. As long as it talks to somebody
   // it goes on, 20 times a second, by the clock of a worker, which browsers do not slow down. So does its start, for many a game opens its line in the first frame:

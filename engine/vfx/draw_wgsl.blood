@@ -23,43 +23,93 @@ fn glyph(p: vec2f, seed: u32, age: f32, e: f32) -> f32 {
 fn crack(p: vec2f, seed: u32, e: f32) -> f32 { let r = length(p); let a = atan2(p.y, p.x); var g = 0.0; for (var i = 0u; i < 11u; i++) { let h = hash01(seed, i); let len = 0.45 + 0.55 * hash01(seed, i + 20u); let w = (n3(vec3f(r * 0.9, h * 7.0, f32(seed % 97u) * 0.13)).r - 0.5) * 1.1 + (n3(vec3f(r * 1.3, h * 5.0, 0.3)).r - 0.5) * 0.5; var d = a - (f32(i) + h * 0.8) / 11.0 * 6.2831853 - w; d = abs(d - round(d / 6.2831853) * 6.2831853) * r; g = max(g, line(d, 0.034 * (1.0 - r / len) + 0.001, e * 0.7 + 0.003) * smoothstep(len, len * 0.7, r)); } return g; }
 fn puff(uv: vec2f, seed: u32, stage: f32) -> array<vec4f, 2> { let f = clamp(stage, 0.0, 1.0) * 14.999; let l = i32(seed % 4u) * 16 + i32(f); let t = vec2f(uv.x, -uv.y) * 0.5 + 0.5; let k = fract(f); return array<vec4f, 2>(mix(textureSampleLevel(puff_a, bones_linear, t, l, 0), textureSampleLevel(puff_a, bones_linear, t, l + 1, 0), k), mix(textureSampleLevel(puff_b, bones_linear, t, l, 0), textureSampleLevel(puff_b, bones_linear, t, l + 1, 0), k)); }
 
+/// How a sprite looks. Each stands in a part of its own, see `LOOK_PARTS` and `Vfx.join_looks`.
 fn pattern(look: u32, uv: vec2f, seed: u32, age: f32, erode: f32, detail: f32, e: f32) -> Pat {
   var o = Pat(0.0, 1.0, vec3f(0, 0, 1), vec3f(0), vec3f(-1), 0.0); let r = length(uv); let h = hash01(seed, 3u); let hz = hash01(seed, 4u) * 7.0; let k = saturate(1.0 - r);
   switch (look) {
+//#lookb
     case 1u, 2u: { let p = puff(uv, seed, erode); o.six = vec3f(p[0].rb, p[1].r); o.neg = vec3f(p[0].ga, p[1].g); let c = p[1].b; let f = n3(vec3f(uv * 0.34 * detail + h * 3.0, hz + age * 0.12)); o.a = saturate(c * 1.15 - (1.0 - f.r) * (0.25 + 0.5 * erode) * (1.0 - c) * 1.6);
       if (look == 2u) { let w = n3(vec3f(uv * 0.42 * detail + h * 5.0 + (f.rg - 0.5) * 0.35, hz + age * 0.35)); o.heat = saturate(o.a * 1.1 * smoothstep(0.0, 1.0, w.g * 0.95 + w.b * 0.25 - erode * 0.45 + (o.six.z - 0.5) * 0.9 + 0.1)); } }
+//#end
+//#lookd
     case 3u: { let v = uv.y * 0.5 + 0.5; let n = n3(vec3f(uv.x * 0.22 * detail + h, v * 0.34 * detail - age * 0.85 + h * 3.0, hz + age * 0.25)); let m = n3(vec3f(uv.x * 0.5 * detail - h, v * 0.6 * detail - age * 1.5, hz)); let x = uv.x + (n.r - 0.5) * 1.5 * v; let w = mix(0.62, 0.10, pow(v, 0.85)) * smoothstep(0.0, 0.16, v);
       let b = 1.0 - abs(x) / max(w, 0.02) - (1.0 - m.g) * (0.2 + 0.9 * v) - erode * 1.2 - smoothstep(0.72, 1.0, v) * 0.6 + 0.35; o.a = smoothstep(0.0, 0.45, b) * smoothstep(1.0, 0.85, abs(uv.x)); o.heat = saturate(b * 0.95) * (1.0 - 0.35 * v); }
+//#end
+//#looke
     case 4u: { let x = abs(uv.x); o.a = pow(saturate(1.0 - x), 2.0) * smoothstep(-1.0, 0.7, uv.y) * smoothstep(1.0, 0.82, uv.y); o.heat = o.a; }
+//#end
+//#lookf
     case 5u: { let s = abs(uv); o.a = saturate(exp(-s.x * 26.0) * pow(saturate(1.0 - s.y), 2.0) + exp(-s.y * 26.0) * pow(saturate(1.0 - s.x), 2.0) + 0.9 * exp(-r * r * 26.0) + 0.16 * k * k * k); o.heat = o.a; }
+//#end
+//#lookg
     case 6u: { let n = n3(vec3f(uv * 0.5 * detail + h, hz + age * 0.2)); let w = r + (n.r - 0.5) * 0.08; let rim = smoothstep(0.62, 0.92, w); o.a = rim * rim * smoothstep(0.985, 0.93, w) * smoothstep(erode * 1.1 - 0.25, erode * 1.1 + 0.15, n.g * 0.7 + n.b * 0.4) + 0.06 * smoothstep(0.2, 0.9, r) * smoothstep(1.0, 0.92, r); o.heat = o.a; }
+//#end
+//#lookh
     case 7u: { let n = n3(vec3f(uv * 0.6, age * 0.15)); o.a = glyph(uv, seed, age, e) * smoothstep(erode * 1.2 - 0.2, erode * 1.2, n.g); o.heat = o.a; }
+//#end
+//#looki
     case 8u: { o.a = saturate(rune(uv * 1.25, seed, 0.07, e * 1.3) + 0.30 * rune(uv * 1.25, seed, 0.16, 0.16)) * smoothstep(1.0, 0.8, max(abs(uv.x), abs(uv.y))); o.heat = o.a; }
+//#end
+//#lookj
     case 9u, 22u: { let w = select(0.42, 0.55, look == 22u) * (1.0 - pow(abs(uv.y), 2.2)) * (1.0 + 0.25 * uv.y); let c = uv.x + 0.12 * uv.y * uv.y; o.a = smoothstep(w + e, w - e, abs(c)) * step(abs(uv.y), 0.98); let vein = line(abs(c), 0.025, e) + 0.5 * line(abs(fract((uv.y + abs(c) * 0.8) * 5.0) - 0.5) * 0.2, 0.012, e); o.heat = 1.0 - 0.35 * saturate(vein); o.n = normalize(vec3f(sign(c) * 0.45 + (h - 0.5) * 0.9, (hz / 7.0 - 0.5) * 0.9, 1)); }
+//#end
+//#lookk
     case 10u, 20u, 21u: { let a = atan2(uv.y, uv.x); var w = 0.0; for (var i = 0u; i < 5u; i++) { let q = (f32(i) + 0.7 * hash01(seed, i + 60u)) * 1.2566371; w = max(w, dot(uv, vec2f(cos(q), sin(q))) / (0.42 + 0.36 * hash01(seed, i + 70u))); } o.a = smoothstep(1.0 + e, 1.0 - e, w); let f = floor((a + h * 6.0) * 0.96); o.n = normalize(vec3f((hash01(seed, u32(f + 20.0)) - 0.5) * 1.6, (hash01(seed, u32(f + 40.0)) - 0.5) * 1.6, 1)); o.heat = 0.8 + 0.4 * h; }
+//#end
+//#lookl
     case 11u: { let z = sqrt(saturate(1.0 - r * r)); let rim = pow(1.0 - z, 3.0) * step(r, 1.0); let g = exp(-dot(uv - vec2f(-0.42, 0.45), uv - vec2f(-0.42, 0.45)) * 60.0) + 0.5 * exp(-dot(uv - vec2f(0.4, -0.5), uv - vec2f(0.4, -0.5)) * 40.0); o.a = saturate(rim * 0.9 + g + 0.06) * smoothstep(1.0, 0.96, r); o.heat = saturate(rim + g * 1.6 + 0.1); o.n = vec3f(uv, z); }
+//#end
+//#lookm
     case 12u: { let q = vec2f(uv.x / max(0.25 + 0.55 * saturate(0.5 - uv.y * 0.5), 0.05), uv.y); let z = length(q); o.a = smoothstep(1.0, 0.82, z); o.n = normalize(vec3f(q, sqrt(saturate(1.0 - z * z)) + 0.05)); o.clear = 0.85; o.heat = pow(saturate(dot(o.n, normalize(vec3f(-0.4, 0.6, 0.7)))), 40.0) * 2.0 + 0.25 * pow(z, 4.0); }
+//#end
+//#lookn
     case 13u: { let a = atan2(uv.y, uv.x); let arm = pow(abs(cos(a * 3.0)), 18.0) * smoothstep(1.0, 0.2, r) + pow(abs(cos(a * 3.0 + 0.5)), 40.0) * smoothstep(0.7, 0.3, r); o.a = saturate(mix(k * k * 2.2, arm + exp(-r * r * 14.0), 0.45)); }
+//#end
+//#looko
     case 14u: { let f = n3(vec3f(uv * 0.16 * detail + h * 3.0, hz + age * 0.16)); let q = uv + (f.rb - 0.5) * 0.9; let w = n3(vec3f(q * vec2f(0.34, 0.12) * detail + h * 9.0, hz * 3.0 + age * 0.22)); o.a = pow(saturate(w.b * 1.05 - erode * 0.5), 9.0) * smoothstep(1.0, 0.25, r) * 1.6 + 0.10 * k * k; o.heat = saturate(o.a); }
+//#end
+//#lookp
     case 15u: { let m = vec2f(0.62, 0.20) * detail; let at = vec3f(uv * m + h * 3.0, hz + age * 0.25); let f = n3(at); let g = n3(vec3f(uv * m * 2.7 + h * 5.0, hz)); let ridge = f.b * 0.6 + g.b * 0.5 - 0.62; let s = (1.0 - r) * 0.9 + ridge * 1.3 + (f.g - 0.6) * 0.7 - erode * 0.95; o.a = smoothstep(0.02, 0.5, s) * smoothstep(1.0, 0.7, r);
       let q = n3(at + vec3f(0.03, 0, 0)); let p = n3(at + vec3f(0, 0.03, 0)); o.n = normalize(vec3f((f.b - q.b) * 5.0 + uv.x * 0.5, (f.b - p.b) * 5.0 + uv.y * 0.3, 1)); o.clear = 0.55 * smoothstep(0.7, 0.2, s); o.heat = smoothstep(0.55, 0.95, f.b * 0.6 + g.b * 0.45) + 0.12; }
+//#end
+//#lookq
     case 16u: { let a = atan2(uv.y, uv.x) / 6.2831853; let l = log(max(r, 0.02)); let f = n3(vec3f(a * 2.0 + l * 0.35 - age * 0.08, l * 0.22 * detail + age * 0.22, a + h)); let g = n3(vec3f(a * 3.0 + l * 0.6 - age * 0.16, l * 0.4 * detail + age * 0.4, a * 2.0)); let q = f.b * f.b * 0.9 + g.g * 0.5 - 0.35; o.a = saturate(q * 1.7) * smoothstep(1.0, 0.82, r + (f.r - 0.5) * 0.12) + smoothstep(0.86, 0.95, r) * smoothstep(1.0, 0.96, r) * 0.9; o.a = max(o.a, smoothstep(1.0, 0.9, r) * 0.6); o.heat = saturate(q * 1.5 * (0.2 + r * r) + smoothstep(0.85, 0.97, r) * 0.8); }
+//#end
+//#lookr
     case 17u: { let f = n3(vec3f(uv * 0.28 * detail + vec2f(h, h - age * 0.45), hz + age * 0.2)); let g = n3(vec3f(uv * 0.28 * detail + vec2f(h + 0.37, h - age * 0.45), hz + 0.5)); o.n = vec3f((f.r - 0.5) * 2.0, (g.r - 0.5) * 2.0, 0); o.a = smoothstep(1.0, 0.3, r); }
+//#end
+//#looks
     case 18u: { let w = smoothstep(0.55, 0.9, r) * smoothstep(1.0, 0.9, r); o.n = vec3f(uv / max(r, 1e-3), 0) * 0.12; o.a = w; o.heat = w; }
+//#end
+//#lookt
     case 19u: { let z = sqrt(saturate(1.0 - r * r)); let s = vec3f(uv, z); let f = n3(s * 0.42 * detail + vec3f(h, age * 0.12, hz)); let g = n3(s * 0.9 * detail - vec3f(age * 0.2, h, 0)); let rim = pow(1.0 - z, 2.2); o.a = saturate(rim * 1.1 + pow(f.b, 10.0) * 0.9 + pow(g.b, 14.0) * 0.4 + 0.04) * smoothstep(1.0, 0.97, r) * smoothstep(erode * 1.2 - 0.2, erode * 1.2, f.g); o.heat = o.a; o.n = s; }
+//#end
+//#lookx
     case 23u: { let f = n3(vec3f(uv * 0.4 * detail, hz)); let a = atan2(uv.y, uv.x) / 6.2831853; let ray = n3(vec3f(a * 3.0, r * 0.12, h * 5.0)); o.a = smoothstep(1.0, 0.05, r + (f.r - 0.5) * 0.5 + (ray.g - 0.5) * 0.9 * r) * 0.94; o.heat = pow(saturate(1.0 - r * 1.25), 1.5) * smoothstep(0.5, 0.75, f.b); }
+//#end
+//#looky
     case 24u: { o.a = crack(uv, seed, e); o.heat = o.a; }
+//#end
+//#lookz
     case 25u: { let f = n3(vec3f(uv * 0.55 * detail, hz)); let g = n3(vec3f(uv * 1.7 * detail, hz + 1.3)); o.a = smoothstep(0.0, 0.12, 0.62 - r + (f.r - 0.5) * 0.9 + (g.a - 0.5) * 0.5 - erode); o.n = normalize(vec3f((f.r - 0.5) * 1.2, (f.b - 0.5) * 1.2, 1)); }
+//#end
     // Dust: no outline at all, and lit evenly, for a sprite is only a breath of the cloud. The cloud's own grid makes its edge the bright part.
+//#lookzc
     case 28u: { let f = n3(vec3f(uv * 0.30 * detail + h * 5.0, hz + age * 0.15)); let g = n3(vec3f(uv * 0.95 * detail - h * 9.0, hz * 2.0 - age * 0.2)); let c = saturate(1.0 - r * r); o.a = c * c * smoothstep(erode - 0.2, erode + 0.6, f.r * 0.65 + g.r * 0.35); o.six = vec3f(0.5, 1.1, 0.5); o.neg = vec3f(0.5, 0.7, 0.70 - 0.35 * o.a); }
-    default: { let c = saturate(1.0 - r * r); o.a = pow(1.0 + 40.0 * r * r, -1.4) * c * c; o.heat = 1.0; }
+//#end
+    case 0u, 26u, 27u: { let c = saturate(1.0 - r * r); o.a = pow(1.0 + 40.0 * r * r, -1.4) * c * c; o.heat = 1.0; }
+    // A pattern that has not joined yet: nothing, for a moment.
+    default: { }
   }
   return o;
 }
 fn view_depth(z: f32) -> f32 { return bones.proj[3][2] / max(z, 1e-6); }
 fn fogged(rgb: vec3f, cover: f32, haze: vec4f) -> vec4f { return vec4f(rgb * haze.w + haze.rgb * cover, cover); }
-fn haze_at(w: vec3f) -> vec4f { let a = bones_fog(vec3f(0), w); let b = bones_fog(vec3f(1), w); return vec4f(a, saturate(b.g - a.g)); }
+fn haze_at(w: vec3f) -> vec4f { let h = bones_haze(w); return vec4f(h.rgb * h.w, saturate(1.0 - h.w)); }
 """
+
+/// The parts of `pattern` with the looks they draw, by their code in `LOOKS`. A short list repeats its first.
+const LOOK_PARTS: [(str, [u32; 3]); 22] = [("lookb", [1, 2, 1]), ("lookd", [3, 3, 3]), ("looke", [4, 4, 4]), ("lookf", [5, 5, 5]), ("lookg", [6, 6, 6]), ("lookh", [7, 7, 7]), ("looki", [8, 8, 8]), ("lookj", [9, 22, 9]), ("lookk", [10, 20, 21]), ("lookl", [11, 11, 11]), ("lookm", [12, 12, 12]), ("lookn", [13, 13, 13]), ("looko", [14, 14, 14]), ("lookp", [15, 15, 15]), ("lookq", [16, 16, 16]), ("lookr", [17, 17, 17]), ("looks", [18, 18, 18]), ("lookt", [19, 19, 19]), ("lookx", [23, 23, 23]), ("looky", [24, 24, 24]), ("lookz", [25, 25, 25]), ("lookzc", [28, 28, 28])]
 
 /// The first line of every see-through shader: all of it, or in a late pass that was split, what is before the nearest
 /// glass or behind it. See `gfx.Frame.begin_behind`.
@@ -184,7 +234,7 @@ struct O { @builtin(position) p: vec4f, @location(0) w: vec3f, @location(1) n: v
 @vertex fn vs(@location(0) p: vec3f, @location(1) n: vec3f, @builtin(instance_index) i: u32) -> O { let q = place(p, n, i); if (!q.ok) { return O(vec4f(0, 0, 0, 1), vec3f(0), vec3f(0), vec3f(0), vec3f(0)); } return O(bones.vp * vec4f(q.w, 1), q.w, q.n, vec3f(f32(q.def), q.t, hash01(q.seed, 71u)), p); }
 @fragment fn fs(i: O, @builtin(front_facing) front: bool) -> @location(0) vec4f { let def = u32(i.k.x); let d = def * DEF; let A = lut(def, 0u, i.k.y); if (A.w < fract(52.9829189 * fract(dot(floor(i.p.xy), vec2f(0.06711056, 0.00583715))))) { discard; } let n = normalize(i.n); let look = u32(defs[d + 10u].x);
   var s = bones_surface(A.rgb * (1.0 + (i.k.z - 0.5) * 0.7 * (0.3 + defs[d + 14u].z)), select(-n, n, front), select(0.85, 0.12, look == 21u), 0.0); if (look == 22u) { s.translucency = 0.6; } if (look == 21u) { s.clearcoat = 1.0; s.translucency = 0.5; }
-  s.emissive = lut(def, 1u, i.k.y).rgb * (0.25 + 1.5 * pow(saturate(dot(sin(i.o * 9.0 + i.k.z * 20.0), vec3f(0.33)) * 0.5 + 0.5), 3.0)); return bones_weigh(bones_fog(bones_light(s, i.w, i.p.xy), i.w)); }
+  s.emissive = lut(def, 1u, i.k.y).rgb * (0.25 + 1.5 * pow(saturate(dot(sin(i.o * 9.0 + i.k.z * 20.0), vec3f(0.33)) * 0.5 + 0.5), 3.0)); return bones_weigh(bones_fog_solid(bones_light(s, i.w, i.p.xy), i.w)); }
 """
 /// Debris told once more for `gfx.twin`, with the same holes while it fades. Where a piece was before is not known.
 const MESH_LABEL: str = """

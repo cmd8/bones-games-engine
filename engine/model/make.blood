@@ -23,6 +23,11 @@ fn Builder.sides(b: Builder, mut a: Args, r: f32) -> u32 fails { Bad } {
 fn Builder.soften(b: Builder, thin: f32, wide: f32) -> f32 { b.soft * b.v.bevel * fmin(thin * 0.09, wide * 0.03) }
 /// Edge width and pieces from `bevel=` or `round=`, or the default softness.
 fn Builder.rim(mut b: Builder, mut a: Args, thin: f32, wide: f32) -> (f32, u32) fails { Bad } {
+    // Rounding of some edges only is done to the finished shape, by `change`.
+    for q in a.items { if q.0 == "round" || q.0 == "bevel" { if q.1 is .List { items } { for w in items { if w is .Word { v } {
+        let _ = picked(a.no, q.0, v)?
+        return (0.0, 1)
+    } } } } }
     let r = a.nums("round")?
     if r.len() > 0 {
         b.fits(a.no, r[0], thin)
@@ -118,8 +123,8 @@ fn Builder.make(mut b: Builder, mut a: Args) -> (Solid, Option<math.Transform>) 
             v3(t.x, len, t.y)
         } else { a.size("size", math.Vec3.ONE)? }
         let thin = fmin(v.x, fmin(v.y, v.z))
-        let round = a.has("round")
         let r = b.rim(mut a, thin, fmax(v.x, fmax(v.y, v.z)))?
+        let round = r.0 > 0.0 && a.has("round")
         return (box(v, fmin(r.0, thin * 0.5), if round { std.num.max(r.1, 1u32) } else if r.1 > 1 { r.1 } else { 0 }), line_up)
     }
     if k == "ball" {

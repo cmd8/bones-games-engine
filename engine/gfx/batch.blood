@@ -61,9 +61,9 @@ ${BATCH_SKIN}fn skin_of(t: BonesItem, s: Skin) -> mat3x4f { return skin_at(t.k.x
 struct Bent { p: vec3f, n: vec3f, joints: u32 };
 ${BATCH_BEND}fn tint_of(t: BonesItem) -> vec4f { return vec4f(unpack2x16float(t.k.z), unpack2x16float(t.k.w)); }
 """
-/// Said before `BATCH_DRAW`: whether this shader is for skin, eyes and hair. In all others the compiler drops what only those need.
-const DEAD: str = "const LIVING = false;\n"
-const ALIVE: str = "const LIVING = true;\n"
+/// Said before `BATCH_DRAW`: what this shader is for besides plain surfaces, see `rhi.shader`. Clear coats, cloth and what light shines through; and all that with skin, eyes and hair.
+const RICH: str = "const KNOWS_COATS = true;\n"
+const ALIVE: str = "const KNOWS_COATS = true; const KNOWS_LIVING = true;\n"
 const BATCH_DRAW: str = """
 // `mid`, `lay` and `spot` hold place, normal, uv, `local` and alpha once more, in the middle of the pixel. Derivatives come from these alone: beside an edge
 // they look at pixels that the triangle does not cover, where a centroid is undefined and another one in every run.
@@ -81,11 +81,14 @@ fn combed(o0: O, v: V, m: mat3x4f) -> O {
 
 // Hash without Sine, David Hoskins, MIT: see THIRD_PARTY.md.
 fn hash3(p: vec3f) -> vec3f { var q = fract(p * vec3f(0.1031, 0.1030, 0.0973)); q += dot(q, q.yxz + 33.33); return fract((q.xxy + q.yxx) * q.zyx); }
+//#if KNOWS_COATS
 /// Metal flakes in paint: each cell of a fine grid tilts the normal its own way. Cells grow with distance, so they never shimmer.
 fn flakes(n: vec3f, p: vec3f, foot: f32, amount: f32) -> vec3f {
   let level = max(log2(max(foot * 1.2, 1e-5) / 0.0005), 0.0); let a = floor(level); var t = vec3f(0);
   for (var k = 0; k < 2; k++) { let cell = floor(p / (0.0005 * exp2(a + f32(k)))) + 7.0; t += (hash3(cell) * 2.0 - 1.0) * select(1.0 - fract(level), fract(level), k == 1); } return normalize(n + t * amount * 0.35 / (1.0 + level * 0.25));
 }
+//#end if
+//#if KNOWS_LIVING
 /// Smooth noise 0..1 in w, about a hill per unit, and its slope.
 fn hills(p: vec3f) -> vec4f {
   let i = floor(p); let f = p - i; let u = f * f * (3.0 - 2.0 * f); let d = 6.0 * f * (1.0 - f); var h = array<f32, 8>(); for (var k = 0; k < 8; k++) { h[k] = hash3(i + vec3f(f32(k & 1), f32((k >> 1u) & 1), f32(k >> 2u)) + 91.0).x; }
@@ -119,9 +122,14 @@ fn eyeball(c: vec4f, uv: vec2f, n: vec3f, v: vec3f, across: vec3f, down: vec3f) 
   let out = length(uv); let vein = smoothstep(0.66, 0.80, hills(vec3f(uv * 3.2, 1.0)).w) * smoothstep(1.3, 2.6, out); let white = mix(mix(vec3f(0.58, 0.55, 0.51), vec3f(0.52, 0.34, 0.30), smoothstep(1.5, 2.9, out) * 0.65), vec3f(0.55, 0.14, 0.11), vein * 0.35);
   let edge = smoothstep(0.93, 1.09, out); return Ball(mix(iris, white, edge) * c.a, mix(0.30, 0.42, edge), mix(-into * 0.35 + n * 0.65 - normalize(across) * uv.x * 0.5 - normalize(down) * uv.y * 0.5, n, edge));
 }
+//#end if
 struct Shade { s: BonesSurface, alpha: f32 };
 fn shade(i: O, front: bool) -> Shade {
-  let m = materials[i.k.x]; let map = layers_of(m); let ahead = front || (LIVING && m.t.z == KIND_HAIR) || m.t.z >= KIND_PAINT; let base = normalize(select(-i.n, i.n, ahead)); let uv = vec2f(i.mid.w, i.lay.w); let dx = dpdx(uv) * bones.ground.w; let dy = dpdy(uv) * bones.ground.w; let px = dpdx(i.mid.xyz); let py = dpdy(i.mid.xyz); let lx = dpdx(i.spot.xyz); let ly = dpdy(i.spot.xyz);
+  let m = materials[i.k.x]; let map = layers_of(m); var ahead = front || m.t.z >= KIND_PAINT;
+//#if KNOWS_LIVING
+  ahead = ahead || m.t.z == KIND_HAIR;
+//#end if
+  let base = normalize(select(-i.n, i.n, ahead)); let uv = vec2f(i.mid.w, i.lay.w); let dx = dpdx(uv) * bones.ground.w; let dy = dpdy(uv) * bones.ground.w; let px = dpdx(i.mid.xyz); let py = dpdy(i.mid.xyz); let lx = dpdx(i.spot.xyz); let ly = dpdy(i.spot.xyz);
   var c = vec4f(m.a.rgb, 1.0) * i.c; var n = base; var turn = normalize(select(-i.lay.xyz, i.lay.xyz, ahead)); var orm = vec3f(1, m.b.x, m.b.y); var glow = m.e.rgb; var spread = 0.0;
   if (map.x >= 0) { c *= textureSampleGrad(colours, wrap, i.uv, map.x, dx, dy); }
   if (map.z >= 0) { let o = textureSampleGrad(data, wrap, i.uv, map.z, dx, dy).rgb; orm = vec3f(o.r, o.g * m.b.x, o.b * m.b.y); }
@@ -130,26 +138,36 @@ fn shade(i: O, front: bool) -> Shade {
     let q = textureSampleGrad(data, wrap, uv, map.y, dx, dy).xyz * 2.0 - 1.0; let len = clamp(length(q), 0.3, 1.0); spread = (1.0 - len) / len;
     let det = dx.x * dy.y - dy.x * dx.y; let g = select(-1.0, 1.0, det >= 0.0); let t = (px * dy.y - py * dx.y) * g; let b = (py * dx.x - px * dy.x) * g; let k = max(dot(t, t), dot(b, b)); if (k > 0.0) { let tilt = (t * q.x - b * q.y) * inverseSqrt(k); n = normalize(tilt + base * q.z); turn = normalize(tilt + turn * q.z); }
   }
-  if (LIVING && m.t.z == KIND_HAIR) { let way = i.local - base * dot(i.local, base); bones_strand = vec4f(way * inverseSqrt(max(dot(way, way), 1e-12)), m.t.w); }
+//#if KNOWS_LIVING
+  if (m.t.z == KIND_HAIR) { let way = i.local - base * dot(i.local, base); bones_strand = vec4f(way * inverseSqrt(max(dot(way, way), 1e-12)), m.t.w); }
+//#end if
   // Roughness grows where the normal turns within a pixel, which stops highlights from sparkling (Tokuyoshi and Kaplanyan 2019).
   let nx = dpdx(turn); let ny = dpdy(turn); let a = orm.g * orm.g; let r = sqrt(sqrt(saturate(a * a + min(0.5 * (dot(nx, nx) + dot(ny, ny)) + spread, 0.18))));
-  var s = bones_surface(c.rgb, n, clamp(r, 0.03, 1.0), saturate(orm.b)); s.ao = orm.r; s.emissive = glow; s.clearcoat = m.b.z; s.sheen = m.b.w; s.translucency = m.e.w; s.ior = m.f.x; bones_groups = u32(abs(m.f.w)); bones_decal_groups = select(bones_groups, (bones_groups & ~1u) | ((bones_groups & 1u) << 1u), m.f.w < 0.0);
-  bones_flat_normal = base; bones_skin = 0.0;
-  if (LIVING && (m.t.z == KIND_SKIN || m.t.z == KIND_FACE)) {
+  var s = bones_surface(c.rgb, n, clamp(r, 0.03, 1.0), saturate(orm.b)); s.ao = orm.r; s.emissive = glow; s.ior = m.f.x; bones_groups = u32(abs(m.f.w)); bones_decal_groups = select(bones_groups, (bones_groups & ~1u) | ((bones_groups & 1u) << 1u), m.f.w < 0.0);
+  bones_flat_normal = base;
+//#if KNOWS_COATS
+  s.clearcoat = m.b.z; s.sheen = m.b.w; s.translucency = m.e.w;
+//#end if
+//#if KNOWS_LIVING
+  bones_skin = 0.0;
+  if (m.t.z == KIND_SKIN || m.t.z == KIND_FACE) {
     let f = flesh(i.c, i.local, max(length(px), length(py))); s.albedo = m.a.rgb * f.colour; bones_skin = 1.0; var shine = 0.35; if (m.t.z == KIND_FACE) { shine = i.uv.x; s.ao *= i.uv.y; }
     let g = cross(py, base); let h = cross(base, px); let det = dot(px, g); let slope = (g * dot(f.slope, lx) + h * dot(f.slope, ly)) * sign(det) / max(abs(det), 1e-12); let steep = min(length(slope), 0.6) / max(length(slope), 1e-4);
     s.normal = normalize(base - slope * steep); s.rough = clamp(s.rough * f.rough * mix(1.20, 0.62, shine), 0.2, 1.0); if (m.t.z == KIND_FACE) { let open = smoothstep(0.02, 0.45, i.uv.y); s.ior = mix(1.0, s.ior, open); s.rough = mix(1.0, s.rough, open); if (i.uv.y < 0.1) { bones_skin = 0.0; } }  // nothing glints inside a mouth, nor does light come through its walls
-  } else if (LIVING && m.t.z == KIND_EYE) {
+  } else if (m.t.z == KIND_EYE) {
     let det = dx.x * dy.y - dy.x * dx.y; let turn = sign(det) / max(abs(det), 1e-12) * bones.ground.w; let b = eyeball(i.c, i.uv, base, normalize(bones.eye.xyz - i.w), (px * dy.y - py * dx.y) * turn, (py * dx.x - px * dy.x) * turn);
     s.albedo = b.colour; s.rough = b.rough; s.normal = normalize(b.inner);
     // The light every painter puts into an eye: a window high to the left, as bright as the day around.
     let v = normalize(bones.eye.xyz - i.w); let left = normalize(cross(v, vec3f(0, 1, 0)) + vec3f(1e-5)); let window = normalize(v + vec3f(0, 0.62, 0) + left * 0.42); let q = dot(reflect(-v, base), window);
     s.emissive += bones_irradiance(window, i.w) * 2.2 * smoothstep(0.965, 0.985, q) * i.c.a * smoothstep(1.25, 0.95, length(i.uv));  // on the cornea only: on the white it looks like a notch
   }
+//#end if
+//#if KNOWS_COATS
   if (m.b.z > 0.0) { bones_coat_normal = base; if (s.metal > 0.05) { s.normal = flakes(n, i.local, max(length(px), length(py)), s.metal); } }
+//#end if
   return Shade(s, c.a * m.a.a);
 }
-@fragment fn fs(i: O, @builtin(front_facing) front: bool) -> @location(0) vec4f { let q = shade(i, front); return bones_weigh(bones_fog(bones_light(q.s, i.w, i.p.xy), i.w)); }
+@fragment fn fs(i: O, @builtin(front_facing) front: bool) -> @location(0) vec4f { let q = shade(i, front); return bones_weigh(bones_fog_solid(bones_light(q.s, i.w, i.p.xy), i.w)); }
 /// Cut-outs come twice: first only their shape, as depth and coverage; then `fs` lights what is still in front, once a pixel.
 @fragment fn fs_shape(i: O) -> @location(0) vec4f {
   let m = materials[i.k.x]; let uv = vec2f(i.mid.w, i.lay.w); let dx = dpdx(uv) * bones.ground.w; let dy = dpdy(uv) * bones.ground.w; var a = i.spot.w * m.a.a; if (layers_of(m).x >= 0) { a *= textureSampleGrad(colours, wrap, uv, layers_of(m).x, dx, dy).a; }
@@ -274,6 +292,8 @@ struct Part {
     paint: bool = false
     /// Skin, eyes or hair: drawn by a shader that knows them.
     living: bool = false
+    /// Has a clear coat, sheen, or light that shines through: drawn by a shader that knows those. Not beside `living`, whose shader knows them too.
+    rich: bool = false
     ink: bool = false
     /// Room in the buffers for so many vertices and indices, once `remesh` had to make larger ones.
     room: u64 = 0
@@ -355,9 +375,10 @@ pub struct Batch {
     dark: rhi.Shader = rhi.Shader {}
     painted: rhi.Shader = rhi.Shader {}
     alive: rhi.Shader = rhi.Shader {}
+    rich: rhi.Shader = rhi.Shader {}
     /// PIPES rigid ones, then as many skinned and as many bent: solid, cut-out, shadow, cut-out shadow, blended far side and near
     /// side, glass far side, glass colour, glass light, shape of a cut-out, painted, contour, colour and light of a clear pane. Then the same again for skin, eyes and hair,
-    /// without shadows. Id 0 until `prepare` is asked for one.
+    /// and for coats, cloth and leaves, both without shadows. Id 0 until `prepare` is asked for one.
     pipes: Vec<rhi.Pipeline>
     /// Error in pixels that levels of detail may show. Below 1 is finer, 2 is twice as coarse.
     pub detail: f32 = 1.0
@@ -409,8 +430,11 @@ pub fn Batch.new(f: Frame) -> Batch needs { rhi.Host } {
     let own = rhi.layout([rhi.Slot.read(0, vf), rhi.Slot.read(1, rhi.VERTEX), rhi.Slot.read(2, vf), rhi.Slot.read(3, rhi.VERTEX)])
     let shelf = Shelf.new(f.press)
     let maps = shelf.layout
-    Batch { shelf, layout: own, scene: [f.layout, own, maps], shadow: [f.cast_layout, own, maps], pipes: Vec.filled(PIPES * 6, rhi.Pipeline {}), lots: [Lot {}], shot: rhi.layout([rhi.Slot.uniform_dynamic(0, vf)]), traced: rhi.has_rays() }
+    Batch { shelf, layout: own, scene: [f.layout, own, maps], shadow: [f.cast_layout, own, maps], pipes: Vec.filled(PIPES * 9, rhi.Pipeline {}), lots: [Lot {}], shot: rhi.layout([rhi.Slot.uniform_dynamic(0, vf)]), traced: rhi.has_rays() }
 }
+/// Asks for what nearly every game in space draws its ground, walls and things with, before the first of them comes. In a browser it is then made while the game still
+/// builds its world, where the first picture would wait for it afterwards. For a batch with a prelude of its own, call it after `extend`. Natively it does nothing.
+pub fn Batch.expect(mut b: Batch) needs { rhi.Host } { if std.os.target() is .Wasm { b.prepare(0, 0, PLAIN, false) } }
 /// Gives back all GPU memory of a batch: models, textures, instances. For viewers and tools that change what they show.
 pub fn Batch.free(move b: Batch) needs { rhi.Host } {
     for p in b.parts { {
@@ -430,7 +454,7 @@ pub fn Batch.free(move b: Batch) needs { rhi.Host } {
     for t in b.shelf.desks { if t.id != 0 { rhi.destroy_texture(t) } }
     for p in b.shelf.fill { rhi.destroy_pipeline(p) }
     for p in b.shelf.halve { rhi.destroy_pipeline(p) }
-    for s in [b.lit, b.dark, b.painted, b.alive] { if s.id != 0 { rhi.destroy_shader(s) } }
+    for s in [b.lit, b.dark, b.painted, b.alive, b.rich] { if s.id != 0 { rhi.destroy_shader(s) } }
     for l in [b.layout, b.shot, b.shelf.layout, b.shelf.blit_layout] { rhi.destroy_layout(l) }
     for s in [b.shelf.lin, b.shelf.aniso] { rhi.destroy_sampler(s) }
     rhi.destroy_texture(b.shelf.blank)
@@ -438,18 +462,25 @@ pub fn Batch.free(move b: Batch) needs { rhi.Host } {
 /// A picture can do without glass until its pipelines are made.
 const SEE_THROUGH: str = "//#later fs_blend fs_glass_far fs_glass_tint fs_glass_add fs_pane_tint fs_pane_add\n"
 /// Where the pipelines of a kind of part begin.
-fn pipe_row(kind: u64, living: bool) -> u64 { (kind + if living { 3 } else { 0 }) * PIPES }
+fn pipe_row(kind: u64, tone: u64) -> u64 { (kind + tone * 3) * PIPES }
+const PLAIN: u64 = 0
+const LIVING: u64 = 1
+const COATED: u64 = 2
+/// Which of the three shaders for lit surfaces a part needs. Each has the light that its materials ask for and nothing else: what no pixel uses would still be compiled.
+fn Part.tone(p: Part) -> u64 { if p.living { LIVING } else if p.rich { COATED } else { PLAIN } }
+fn is_rich(k: geo.Material) -> bool { k.clearcoat > 0.0 || k.sheen > 0.0 || k.translucency > 0.0 }
 /// Builds the pipelines one kind of part needs, the first time a model brings such a part. A game without glass or
 /// skinned meshes never waits for theirs.
-fn Batch.prepare(mut b: Batch, look: u32, kind: u64, living: bool, pane: bool) needs { rhi.Host } {
-    let row = pipe_row(kind, living)
+fn Batch.prepare(mut b: Batch, look: u32, kind: u64, tone: u64, pane: bool) needs { rhi.Host } {
+    let row = pipe_row(kind, tone)
     let first = row + if pane { PANE } else { [0u64, 1u64, 4u64, 7u64][look.to_u64()] }
     if b.pipes[first].id != 0 { return }
     let whole = if b.extra.is_some() { b.prelude } else { PRELUDE }
-    if living && b.alive.id == 0 { b.alive = rhi.shader("${SEE_THROUGH}${whole}${BATCH_IO}${ALIVE}${BATCH_DRAW}") }
-    if !living && b.lit.id == 0 { b.lit = rhi.shader("${SEE_THROUGH}${whole}${BATCH_IO}${DEAD}${BATCH_DRAW}") }
+    if tone == LIVING && b.alive.id == 0 { b.alive = rhi.shader("${SEE_THROUGH}${whole}${BATCH_IO}${ALIVE}${BATCH_DRAW}") }
+    if tone == COATED && b.rich.id == 0 { b.rich = rhi.shader("${SEE_THROUGH}${whole}${BATCH_IO}${RICH}${BATCH_DRAW}") }
+    if tone == PLAIN && b.lit.id == 0 { b.lit = rhi.shader("${SEE_THROUGH}${whole}${BATCH_IO}${BATCH_DRAW}") }
     if b.dark.id == 0 { b.dark = rhi.shader("${SHADOW_PRELUDE}${BATCH_IO}${BATCH_CAST}") }
-    let (s, k) = (if living { b.alive } else { b.lit }, b.dark)
+    let (s, k) = ([b.lit, b.alive, b.rich][tone], b.dark)
     let hdr = rhi.Target { format: HDR }
     if look < 2 {
         let mask = look == 1
@@ -457,7 +488,7 @@ fn Batch.prepare(mut b: Batch, look: u32, kind: u64, living: bool, pane: bool) n
         b.pipes[first] = rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, vs_entry: "vs$tail", layouts: b.scene.clone(), cull: .None, depth_format: DEPTH, depth_write: !mask, depth_cmp: if mask { .Equal } else { .Greater }, samples: SAMPLES, targets: [hdr], buffers: batch_vertices(kind != RIGID) })
         if !mask && kind == RIGID { b.pipes[row + SHUT] = rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, layouts: b.scene.clone(), cull: .Back, until: b.pipes[first], depth_format: DEPTH, samples: SAMPLES, targets: [hdr], buffers: batch_vertices(false) }) }
         if mask { b.pipes[row + SHAPE] = rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, vs_entry: "vs$tail", fs_entry: "fs_shape", layouts: b.scene.clone(), cull: .None, depth_format: DEPTH, samples: SAMPLES, alpha_to_coverage: true, targets: [rhi.Target { format: HDR, mask: 0 }], buffers: batch_vertices(kind != RIGID) }) }
-        let cast = pipe_row(kind, false) + 2 + look.to_u64()
+        let cast = pipe_row(kind, PLAIN) + 2 + look.to_u64()
         if b.pipes[cast].id == 0 { b.pipes[cast] = rhi.pipeline(rhi.PipelineDesc { vs: k, fs: if mask { k } else { rhi.Shader {} }, vs_entry: if mask { "vs_mask$tail" } else { "vs$tail" }, fs_entry: if mask { "fs_mask" } else { "fs" }, layouts: b.shadow.clone(), cull: .None, depth_format: DEPTH, depth_cmp: .Less, depth_bias: 2, depth_slope: 2.0, buffers: batch_vertices(kind != RIGID) }) }
     } else if look == 2 {
         let over = rhi.Target { format: HDR, blend: .Premul }
@@ -474,7 +505,7 @@ fn Batch.prepare(mut b: Batch, look: u32, kind: u64, living: bool, pane: bool) n
 fn Batch.prepare_paint(mut b: Batch, kind: u64) needs { rhi.Host } {
     let first = kind * PIPES + PAINT
     if b.pipes[first].id != 0 { return }
-    if b.painted.id == 0 { b.painted = rhi.shader("${if b.extra.is_some() { b.prelude } else { PRELUDE }}${BATCH_IO}${DEAD}${BATCH_DRAW}${BATCH_PAINT}") }
+    if b.painted.id == 0 { b.painted = rhi.shader("${if b.extra.is_some() { b.prelude } else { PRELUDE }}${BATCH_IO}${RICH}${BATCH_DRAW}${BATCH_PAINT}") }
     let s = b.painted
     let tail = ["", "_skin", "_bent"][kind]
     for k in 0..2u64 { b.pipes[first + k] = rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, vs_entry: "${["vs", "vs_ink"][k]}$tail", fs_entry: ["fs_paint", "fs_ink"][k].clone(), layouts: b.scene.clone(), cull: if k == 0 { .None } else { .Front }, depth_format: DEPTH, samples: SAMPLES, targets: [rhi.Target { format: HDR }], buffers: batch_vertices(kind != RIGID) }) }
@@ -770,7 +801,7 @@ pub fn Batch.add_mapped(mut b: Batch, m: geo.Model, maps: [Maps]) -> u32 needs {
             // These textures may bring bumps and rough places.
             if b.parts[p].pane && (t.normal.id != 0 || t.orm.id != 0) {
                 b.parts[p].pane = false
-                b.prepare(3, b.parts[p].kind, b.parts[p].living, false)
+                b.prepare(3, b.parts[p].kind, b.parts[p].tone(), false)
             }
         }
     }
@@ -896,8 +927,9 @@ fn Batch.part(mut b: Batch, m: geo.Mesh, mats: [geo.Material], shelves: [u64], b
     let ib = if level { rhi.buffer_u32(if short { pack_short(m.idx) } else { m.idx.clone() }, rhi.BUF_INDEX | rhi.BUF_COPY_SRC) } else { index_buffer(m.idx, short) }
     let living = k.paint is .Off && (k.skin != 0.0 || k.strands > 0.0)
     let pane = look == 3 && n > 0 && clear_pane(k, box.max.sub(box.min).mul(math.Vec3.new(local.x_axis.truncate().length(), local.y_axis.truncate().length(), local.z_axis.truncate().length())))
-    b.prepare(look, kind, living, pane)
     let paint = look == 0 && !(k.paint is .Off)
+    let rich = !living && !paint && is_rich(k)
+    b.prepare(look, kind, if living { LIVING } else if rich { COATED } else { PLAIN }, pane)
     if paint { b.prepare_paint(kind) }
     let morph = if kind == BENT { b.keep_morphs(m) } else { NONE }
     let first = if look == 0 && kind != BENT { places_of(v, joints) } else { [] }
@@ -910,7 +942,7 @@ fn Batch.part(mut b: Batch, m: geo.Mesh, mats: [geo.Material], shelves: [u64], b
     } }
     let scale = largest_scale(local)
     let glass = if n == 0 { 0 } else if k.alpha is .Blend { half2(0.03 * scale * std.f32.min(box.max.x - box.min.x, std.f32.min(box.max.y - box.min.y, box.max.z - box.min.z)) + 0.0001, 0.0) } else { glass_bits(box.max.sub(box.min).scale(scale)) }
-    let id = b.keep_part(Part { vb: rhi.buffer_u32(v, if level { rhi.BUF_VERTEX | rhi.BUF_COPY_SRC } else { rhi.BUF_VERTEX }), asked: !level, words: v.len(), skin, ib, outline, count: m.idx.len().to_u32(), short, look, casts: k.casts, material: base + which.to_u32(), shelf: shelves[which], local, centre, radius, half: if n == 0 { math.Vec3.ZERO } else { box.max.sub(box.min).scale(0.5) }, glass, pane, vertices: n.to_u32(), heaped, heap_ib: if heaped { index_buffer(sorted, short) } else { rhi.Buffer {} }, thin, stamp: b.changed + 1, kind, morph, lit: k.emissive_tex < 0 && std.num.max(k.emissive.x, std.num.max(k.emissive.y, k.emissive.z)) >= 0.5, paint, ink: paint && k.contour > 0.0, living, seamless: tight })
+    let id = b.keep_part(Part { vb: rhi.buffer_u32(v, if level { rhi.BUF_VERTEX | rhi.BUF_COPY_SRC } else { rhi.BUF_VERTEX }), asked: !level, words: v.len(), skin, ib, outline, count: m.idx.len().to_u32(), short, look, casts: k.casts, material: base + which.to_u32(), shelf: shelves[which], local, centre, radius, half: if n == 0 { math.Vec3.ZERO } else { box.max.sub(box.min).scale(0.5) }, glass, pane, vertices: n.to_u32(), heaped, heap_ib: if heaped { index_buffer(sorted, short) } else { rhi.Buffer {} }, thin, stamp: b.changed + 1, kind, morph, lit: k.emissive_tex < 0 && std.num.max(k.emissive.x, std.num.max(k.emissive.y, k.emissive.z)) >= 0.5, paint, ink: paint && k.contour > 0.0, living, rich, seamless: tight })
     if tight { b.sifts.push(Sift.of(id, b.parts[id.to_u64()].stamp, m.idx, v, first)) }
     if heaped {
         while b.heaps.len() <= id.to_u64() { b.heaps.push([]) }
@@ -1580,9 +1612,9 @@ fn Batch.ink(b: Batch, mut c: rhi.Cmd, mut pen: Pen, lot: u64, part: u32, pipe: 
     }
 }
 /// What draws this part where a rigid, plain one has `pipe`. All cast shadows alike.
-fn Batch.pipe_for(b: Batch, p: Part, pipe: u64) -> rhi.Pipeline { b.pipes[(if pipe == 0 && p.paint { PAINT } else { pipe }) + pipe_row(p.kind, p.living && pipe != 2 && pipe != 3)] }
+fn Batch.pipe_for(b: Batch, p: Part, pipe: u64) -> rhi.Pipeline { b.pipes[(if pipe == 0 && p.paint { PAINT } else { pipe }) + pipe_row(p.kind, if pipe == 2 || pipe == 3 { PLAIN } else { p.tone() })] }
 /// The same for closed parts that are seen from outside, in the camera's pass.
-fn Batch.shut_pipe(b: Batch, p: Part) -> rhi.Pipeline { b.pipes[if p.paint { PAINT_SHUT } else { pipe_row(RIGID, p.living) + SHUT }] }
+fn Batch.shut_pipe(b: Batch, p: Part) -> rhi.Pipeline { b.pipes[if p.paint { PAINT_SHUT } else { pipe_row(RIGID, p.tone()) + SHUT }] }
 /// The step of every instance of every herd in this view, by lot and herd.
 fn Batch.choose(b: Batch, view: Option<View>) -> Vec<Vec<Vec<u8>>> {
     [[l.levels(h, b.ladders[h.ladder.to_u64()], view, b.detail) for h in l.herds] for l in b.lots]

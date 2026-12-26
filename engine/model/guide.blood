@@ -1,6 +1,6 @@
 namespace model
 
-const TOPICS: str = "recipes use shapes changes place materials prints blobs rig drawing quality example variants ink export"
+const TOPICS: str = "recipes use shapes changes place materials prints blobs rig drawing quality example variants ink export promises"
 /// Short focused help for agents: without a topic the one page to begin with, else a topic or several, as in `shapes,changes`.
 pub fn guide(topic: str) -> str {
     let list = [t.clone() for t in topic.replace(",", " ").split(" ") if !t.is_empty()]
@@ -8,7 +8,7 @@ pub fn guide(topic: str) -> str {
     std.text.join([about(t) for t in list], "\n\n")
 }
 fn about(t: str) -> str {
-    if t == "recipes" { GUIDE_RECIPES.trim() } else if t == "use" { GUIDE_USE.trim() } else if t == "shapes" { GUIDE_SHAPES.trim() } else if t == "changes" { GUIDE_CHANGES.trim() } else if t == "place" { GUIDE_PLACE.trim() } else if t == "prints" { GUIDE_PRINTS.trim() } else if t == "blobs" { GUIDE_BLOBS.trim() } else if t == "rig" { GUIDE_RIG.trim() } else if t == "drawing" { GUIDE_DRAWING.trim() } else if t == "quality" { GUIDE_QUALITY.trim() } else if t == "example" { GUIDE_EXAMPLE.trim() } else if t == "variants" { GUIDE_VARIANTS.trim() } else if t == "ink" { GUIDE_INK.trim() } else if t == "export" { GUIDE_EXPORT.trim() } else if t == "materials" {
+    if t == "recipes" { GUIDE_RECIPES.trim() } else if t == "use" { GUIDE_USE.trim() } else if t == "shapes" { GUIDE_SHAPES.trim() } else if t == "changes" { GUIDE_CHANGES.trim() } else if t == "place" { GUIDE_PLACE.trim() } else if t == "prints" { GUIDE_PRINTS.trim() } else if t == "blobs" { GUIDE_BLOBS.trim() } else if t == "rig" { GUIDE_RIG.trim() } else if t == "drawing" { GUIDE_DRAWING.trim() } else if t == "quality" { GUIDE_QUALITY.trim() } else if t == "example" { GUIDE_EXAMPLE.trim() } else if t == "variants" { GUIDE_VARIANTS.trim() } else if t == "ink" { GUIDE_INK.trim() } else if t == "export" { GUIDE_EXPORT.trim() } else if t == "promises" { GUIDE_PROMISES.trim() } else if t == "materials" {
         "${GUIDE_MATERIALS.trim()}\nMaterials: ${std.text.join(finish_names(), " ")}\nColour words: ${std.text.join(colour_words(), " ")}"
     } else { "no topic `${t}`${meant(t, TOPICS.split(" "))}\nTopics: ${TOPICS}. Without a topic: the one page to begin with." }
 }
@@ -42,7 +42,7 @@ Materials, a word alone or mat=: steel iron chrome aluminium gunmetal brass gold
   hoop: torus 0.12 0.008 at=(0,0.15,0) iron
 
 Change, on a part's line: bevel=w round=w every edge | shell=(w,top) hollow, open there | taper=0.5 twist=90 bend=(y,x,45) mirror=x
-  noise=(height,size) subdiv=1 sink=w | later: edit PART: …, but no bevel after a cut
+  noise=(height,size) subdiv=1 sink=w | later: edit PART: …, also bevel, round and shell after a cut
   cut PART: SHAPE … | join PART: … | common PART: …      same coordinates as any line; make a tool longer than its hole
 Many, each with indented lines: repeat i 5 | ring i 8 r=0.4 axis=y start=0 turn=360 | mirror x | along i 9 points=[…] | group NAME at=(…)
   stack NAME, layers | if i>2 … else … | shape leg h=1, your own shape: `a: leg h=2 at=(…)`. i counts from 0
@@ -50,10 +50,11 @@ Many, each with indented lines: repeat i 5 | ring i 8 r=0.4 axis=y start=0 turn=
 Soft bodies: blob NAME blend=0.1 mat=skin cell=0.04, with ball, limb, box … indented below: they melt together
 Moving: a group turns about its at=, a part about pivot=back.bottom
   anim open lid rx=110 time=1 | anim roll wheel spin=(x,1) time=1 | anim idle arm swing=(z,8) time=3
+Promises for look: must seat.top < 0.5 | must leg on ground | must gap(lid,box) > 0.002 | must open clear
 Good: the outline first, then trim and seams; let parts sink into each other, none wholly; two colours in one plane flicker.
   tools/bones model look FILE                       pictures from all sides, and the faults, each with its line and what to write
   tools/bones model export FILE --save build/x.glb  every part a node with its name and pivot
-More, only when a line needs it: tools/bones model guide shapes,changes | place materials prints blobs rig drawing use variants ink quality export
+More, only when a line needs it: tools/bones model guide shapes,changes | place materials prints blobs rig drawing use promises variants ink quality export
 """
 const GUIDE_RECIPES: str = """
 One statement per line; metres and degrees; +Y up, front is -Z, right is +X. `#` and a space start a comment.
@@ -126,6 +127,7 @@ Most take from=(x,y,z) to=(x,y,z) instead of a height: struts, limbs, ropes.
 const GUIDE_CHANGES: str = """
 Written on a part's line (or `edit PART: …`), run from left to right:
   bevel=w | (w,steps)     round=w | (w,steps)     edges that bend more than 28 degrees
+  round=(w,6,upright)     only edges that go up, as at a table top or a phone; top or bottom: the rim of that side
   shell=w | (w,top)       hollow, open at that side        panel=(front,rim,-depth,glass)  sunk or raised faces
   taper=0.5 | (z,1,0.8,0) sizes from the low to the high end along an axis (y unless named)
   twist=90 | (x,90)       bend=(y,x,45)  bends the y axis towards x      noise=(height,bump size,seed)
@@ -201,6 +203,7 @@ Lines with the same clip name play together. Mirrored parts move as reflections.
 Skeleton for a blob made with skin=yes:
   bone hips from=(0,0.8,0) to=(0,1.1,0) / bone spine to=(0,1.5,0) in=hips     starts where its parent ends
   anim walk spine swing=(y,5)      eye: ball 0.03 at=(…) bone=head
+check runs every clip: what goes into what. See a moment: look FILE --clip "open 0.8"; without seconds twelve of them.
 """
 const GUIDE_DRAWING: str = """
 extrude takes points=[(x,y),…] or path="M0 0 L1 0 Q1.2 0.5 1 1 Z" (SVG letters M L H V C S Q T A Z, but y points up).
@@ -214,7 +217,8 @@ const GUIDE_QUALITY: str = """
 3 Two or three main colours, one accent. Vary tint a little between planks, stones, scales.
 4 Let parts sink into each other (sink=, overlap) instead of touching; nothing should float. Two colours in one plane flicker: check() says where.
 5 Curves need sides, silhouettes need a bend: taper, bend and rand() keep things from looking like boxes.
-6 Read check(): lines with ! must go. `add (0,-0.1,0) to its at=` can be written as it stands: at=(0,-0.1,0)+(…). Then look at the close-ups and wires, not only at the front.
+6 What is inside: look FILE --cut x (y, z, or a place in metres, y=0.4) leaves the half towards you away and stripes what it cuts through.
+7 Read check(): lines with ! must go. `add (0,-0.1,0) to its at=` can be written as it stands: at=(0,-0.1,0)+(…). Then look at the close-ups and wires, not only at the front.
 `bones model look` and `view` with --transparent give the model alone, as RGBA for icons, pages and sprites.
 """
 const GUIDE_EXAMPLE: str = """
@@ -269,6 +273,20 @@ No spaces around =. A value with spaces stands in quotes or brackets. Each name 
   bones model export king.txt --variants kings.txt --save games/NAME/assets/kings
       kings/red-king.glb and so on
 A wrong line stops all: nothing is written. The pivot of each picture is the middle of the model's base (with --fit each: below the middle).
+"""
+const GUIDE_PROMISES: str = """
+`must` says what has to be so. look and check measure it on the finished model and tell each promise that is broken: what is, what was wanted, by
+how much. The model itself is the same with and without, also in a game. Write down what you were asked for; it holds when somebody changes the recipe later.
+  must model.height < 2                    metres, on the model as it stands at the end; the line may stand anywhere
+  must 0.42 < seat.top < 0.48              < > <= >= == !=, with sums and params: must seat.top == h+0.02. == lets 1 mm or a thousandth pass
+  must model.triangles < 3000
+  must gap(lid,body) > 0.002               the shortest way between two parts; below 0 it is how deep they are in each other
+  must leg on ground | must lamp on table  they touch, on whatever side
+  must open clear                          the clip `open` runs into nothing, not even as little as check lets pass
+  must gap(leaf,wall) > 0.01 in open       at every moment of a clip; also must model.width < 2 in open
+Measures: PART.width height depth length (the longest side) top bottom left right front back (places on the axes: front is the lowest z)
+  triangles parts materials. PART is a part, a group, `door.leaf` in a group, or `model` for all.
+Every copy of a name must hold it. Inside repeat, ring, mirror or a shape of your own a name means the part of this round.
 """
 const GUIDE_EXPORT: str = """
 A model as a file for other programs, or for a game that moves its parts by name.
