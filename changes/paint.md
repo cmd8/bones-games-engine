@@ -3,6 +3,3 @@
 - `library/styles/hand.wgsl`, for looks of your own by `//@with hand.wgsl`: where a mark lies on a thing, how it keeps its size on the screen, and light as a painter sees it.
 - `bones style list` names the looks of a running game in one line; `bones style list --what looks` says what each is.
 - `SHOW_TIMES=all build/show_styles` tells what each look costs, in the yard and in the hall.
-
-### Fixed
-- Files that are not there kept one of the 255 places for open files for ever: after some hundred missing pictures, sheets or recorded moves, or some eighty changes of look, a game could read nothing more.
