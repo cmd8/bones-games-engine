@@ -1,7 +1,7 @@
 namespace gfx
 
 // Thousands of copies that are somewhere else in every frame. What is pushed is worked out in two halves: a push only writes down where and in which colour, and `upload` does the
-// rest for all together, on several threads. Both halves fill the same 16 words, so nothing is kept twice.
+// rest for all together, in a browser on several threads. Both halves fill the same 16 words, so nothing is kept twice.
 
 /// So many copies of one part in a row are pushed as ever: a few are not worth a second look.
 const ROUGH_FROM: u64 = 64
@@ -31,19 +31,30 @@ struct Grouped { first: u64, count: u64, chunks: Vec<(Ball, (f32, f32))> }
 }
 /// Its words as the card wants them, in place of what was written down.
 @inline(always) fn Shape.finish(s: Shape, mut w: [u32], o: u64) {
-    let (x, y, z, a) = (std.f32.from_bits(w[o + 12]), std.f32.from_bits(w[o + 13]), std.f32.from_bits(w[o + 14]), std.f32.from_bits(w[o + 15]))
-    let m = s.place(w, o)
-    pack_item(mut w, o, m, 0, s.material, (half2(x, y), half2(z, a)))
+    let c = w[o + 12..o + 16]
+    let tint = (half2(std.f32.from_bits(c[0]), std.f32.from_bits(c[1])), half2(std.f32.from_bits(c[2]), std.f32.from_bits(c[3])))
+    if !s.home {
+        let m = s.place(w, o)
+        pack_item(mut w, o, m, 0, s.material, tint)
+        return
+    }
+    // The matrix stands there already as the card wants it.
+    w[o + 12] = 0
+    w[o + 13] = s.material
+    w[o + 14] = tint.0
+    w[o + 15] = tint.1
 }
 /// Whether copies of a part may be written down first. How thick glass is depends on its size, and what bends has more to say than where it is.
-fn Part.plain(p: Part) -> bool { p.kind == RIGID && p.look != 3 && p.count > 0 }
+@inline(always) fn Part.plain(p: Part) -> bool { p.kind == RIGID && p.look != 3 && p.count > 0 }
 /// The slots from `from` on, just enrolled, are only written down.
 fn Batch.roughen(mut b: Batch, from: u64) {
     let last = b.rough.len()
     if last > 0 && b.rough[last - 1].to == from && b.rough[last - 1].first == b.since { b.rough[last - 1].to = b.count } else { b.rough.push(Rough { first: b.since, from, to: b.count }) }
 }
 /// Works out all that was only written down: its balls, their chunks, and the words as the card wants them.
-fn Batch.finish(mut b: Batch) {
+fn Batch.finish(mut b: Batch) { provide { par.Web } { b.pack_rough() } }
+fn Batch.pack_rough(mut b: Batch) needs { std.tasks.Tasks } {
+    b.again = NONE
     if b.rough.len() == 0 { return }
     let rough = std.mem.take(mut b.rough)
     let (words, balls) = (std.mem.take(mut b.words), std.mem.take(mut b.balls))
@@ -52,7 +63,7 @@ fn Batch.finish(mut b: Batch) {
         let q = b.parts[part]
         let s = Shape { home: q.home, local: q.local, material: q.material, centre: q.centre, radius: q.radius }
         let raw = words.view_of()
-        par.spread(mut balls.items.slice_mut(r.from, r.to), ROUGH_TURN) { i, mut row => for k in 0..row.len() { row[k] = s.ball(raw, (r.from + i * ROUGH_TURN + k) * 16) } }
+        par.chunks(mut balls.items.slice_mut(r.from, r.to), ROUGH_TURN) { i, mut row => for k in 0..row.len() { row[k] = s.ball(raw, (r.from + i * ROUGH_TURN + k) * 16) } }
         let mirrored = false
         for i in r.from..r.to { if balls[i].radius < 0.0 {
             balls[i].radius = 0.0 - balls[i].radius
@@ -65,12 +76,12 @@ fn Batch.finish(mut b: Batch) {
         let known = Grouped { first: r.first, count: r.to - r.first, chunks: Vec.filled((r.to - r.first - 1) / CHUNK + 1, (Ball { at: math.Vec3.ZERO, radius: 0.0 }, (0.0, 0.0))) }
         let all = balls[r.first..r.to]
         let chunks = known.chunks.len()
-        par.spread(mut known.chunks.items.slice_mut(0, chunks), ROUGH_TURN / CHUNK) { i, mut row => for k in 0..row.len() {
+        par.chunks(mut known.chunks.items.slice_mut(0, chunks), ROUGH_TURN / CHUNK) { i, mut row => for k in 0..row.len() {
             let from = i * ROUGH_TURN + k * CHUNK
             row[k] = group_of(all[from..std.num.min(from + CHUNK, all.len())])
         } }
         b.grouped.push(known)
-        par.spread(mut words.items.slice_mut(r.from * 16, r.to * 16), ROUGH_TURN * 16) { _, mut row => for k in 0..row.len() / 16 { s.finish(mut row, k * 16) } }
+        par.chunks(mut words.items.slice_mut(r.from * 16, r.to * 16), ROUGH_TURN * 16) { _, mut row => for k in 0..row.len() / 16 { s.finish(mut row, k * 16) } }
     }
     b.words = words
     b.balls = balls
@@ -144,6 +155,8 @@ pub fn Batch.push_all(mut b: Batch, model: u32, count: u64, f: |u64, mut [Copies
         b.roughen(first)
     } }
     b.pens = pens
+    // Natively only who pushes has threads to give, and `upload` would do it alone: 1.0 ms and not 0.3 for 20,000 copies.
+    if !(std.os.target() is .Wasm) && total >= ROUGH_TURN { b.pack_rough() }
 }
 
 test "no two threads that push copies write to one line of memory" {

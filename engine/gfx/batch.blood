@@ -447,6 +447,8 @@ pub struct Batch {
     /// Where the row of `latest` began, and which copies are only written down so far: see throng.blood.
     since: u64 = 0
     rough: Vec<Rough> = []
+    /// The model whose next copy only has to be written down, for the one before was: until anything else is pushed, or `finish`.
+    again: u32 = NONE
     grouped: Vec<Grouped> = []
     pens: Vec<Copies> = []
     /// The lists of rolls.blood, and how many numbers they have room for.
@@ -1220,6 +1222,7 @@ pub fn Batch.clear(mut b: Batch) {
     b.sets.clear()
     b.grouped.clear()
     b.rough.clear()
+    b.again = NONE
     b.since = 0
     b.jumbled = false
     b.latest = 0
@@ -1231,6 +1234,15 @@ pub fn Batch.clear(mut b: Batch) {
 }
 pub fn Batch.push(mut b: Batch, model: u32, m: math.Mat4) { b.push_tinted(model, m, math.Vec4.splat(1.0)) }
 pub fn Batch.push_tinted(mut b: Batch, model: u32, m: math.Mat4, tint: math.Vec4) {
+    if model == b.again && b.count < b.part_of.len() && b.parts[b.latest.to_u64()].plain() {
+        let i = b.count
+        b.count = i + 1
+        b.part_of[i] = b.latest
+        b.tally[b.latest.to_u64()] += 1
+        b.rough[b.rough.len() - 1].to = i + 1
+        rough_words(mut b.words[i * 16..i * 16 + 16], m, tint)
+        return
+    }
     let l = b.ladder_of[model.to_u64()]
     if l == NONE && b.count >= b.since + ROUGH_FROM && b.models[model.to_u64()].len() == 1 {
         let p = b.models[model.to_u64()][0]
@@ -1238,6 +1250,7 @@ pub fn Batch.push_tinted(mut b: Batch, model: u32, m: math.Mat4, tint: math.Vec4
             let i = b.enroll(p, 1)
             rough_words(mut b.words[i * 16..i * 16 + 16], m, tint)
             b.roughen(i)
+            b.again = model
             return
         }
     }
@@ -1415,6 +1428,7 @@ fn Batch.put(mut b: Batch, part: u32, m: math.Mat4, tint: (u32, u32), palette: u
     let i = b.count
     if i + n > b.part_of.len() { b.widen(i + n) }
     b.count = i + n
+    b.again = NONE
     for k in i..i + n { b.part_of[k] = part }
     if part < b.latest { b.jumbled = true }
     if part != b.latest || i == 0 { b.since = i }
@@ -2032,7 +2046,8 @@ fn Batch.record_run(b: Batch, mut c: rhi.Cmd, mut pen: Pen, l: u64, r: u64, look
         let spare = (part.corners(fine) - part.corners(coarse)).to_u64()
         let each = spare > 0 && (part.each || spare >= worth.to_u64())
         let by: u64 = if spare * (to - from) > DRAW_WORTH.to_u64() * 6 && still { CHUNK / 4 } else { CHUNK }
-        let singly = run.ball.is_some() && (each || !(v.holds(whole.at, whole.radius) is .Whole))
+        let cuts = if run.ball.is_some() { v.cuts(whole.at, whole.radius) } else { 0 }
+        let singly = run.ball.is_some() && (each || cuts != 0)
         let i = from
         while i < to {
             let end = std.num.min(i + by, to)
@@ -2043,7 +2058,7 @@ fn Batch.record_run(b: Batch, mut c: rhi.Cmd, mut pen: Pen, l: u64, r: u64, look
             }
             if singly && run.ball is .Some(ball) { for o in i..end {
                 let (one, slot) = (lot.balls[ball + o], run.first + o.to_u32())
-                let held = v.holds(one.at, one.radius)
+                let held = v.within(cuts, one.at, one.radius)
                 if held is .Out { continue }
                 let s = if each { part.step(v, one.at, one.radius, one.radius, b.detail) } else { step }
                 if pen.lists {
