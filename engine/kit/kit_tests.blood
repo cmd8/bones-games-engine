@@ -573,7 +573,8 @@ test "what a scene's recipes worked out lies beside it, for every one with its s
         let text = "scene all min=-9,-1,-9 max=9,9,9\ninclude rocks.scene\nentity a\n  model file=post.txt\nentity b\n  model file=post.txt with=\"high=2\"\nentity c at=2,0,0\n  model file=post.txt\nentity d of=boulder\nentity e\n  model file=wrong.txt\nentity f\n  model file=lost.txt\nentity g\n  model file=old.glb\n"
         let (file, n) = bake(text, [lib.clone()], 0.0) { name => given(all, name) }
         let shelf = kept.Shelf.read(file)
-        assert n == 3 && shelf.len() == 3
+        // What takes long of three recipes, and perhaps what is known of their far sides.
+        assert n == 3 && (shelf.len() == 3 || shelf.len() == 4 && !shelf.find(sides_key()).is_empty())
         let s = schemas()
         let d = scene.parse(text, s)
         d.link(scene.parse(lib, s))
@@ -590,6 +591,30 @@ test "what a scene's recipes worked out lies beside it, for every one with its s
             assert shelf.find(make_prop(b, files, shelf, mut woven, std.f32.MAX)?.0).is_empty()
         } }
         assert found == 4
+    }
+}
+test "a level knows from its baked file what a batch would have to find out about its houses and models" {
+    provide { std.tasks.PoolTasks } {
+        let text = "scene all min=-9,-1,-9 max=9,9,9\nentity a\n  building kind=house style=timber seed=3\nentity b at=5,0,0\n  mesh kind=arch size=1,2,0.4\nentity c\n  model file=ball.glb"
+        // A hollow in a ball: nothing that shows at once.
+        let ball = geo.sphere(1.0, 12)
+        let n = ball.vertex_count().to_u32()
+        let hollow = ball.clone()
+        for i in 0..ball.vertex_count() { let _ = hollow.add(ball.at(i).scale(0.5), math.Vec3.Y, 0.0, 0.0) }
+        for i in 0..ball.idx.len() / 3 { hollow.tri(n + ball.idx[i * 3], n + ball.idx[i * 3 + 2], n + ball.idx[i * 3 + 1]) }
+        let all = [model.File { name: "ball.glb", bytes: gltf.write(geo.Model { meshes: [hollow], materials: [geo.Material { sides: .Any }] })? }]
+        let (file, recipes) = bake(text, [], PRICE) { name => given(all, name) }
+        assert recipes == 0 && bake(text, [], PRICE) { name => given(all, name) }.0 == file
+        let known: Vec<u64> = kept.read(kept.Shelf.read(file).find(sides_key())) ?? []
+        let s = Sides {}
+        let m = gltf.read(all[0].bytes, gltf.Options {})?.model
+        s.note(m)
+        assert s.known.len() == 1 && known.contains(s.known[0]) && s.known[0] & 1 == 1
+        let h = Sides {}
+        for q in built(town.House { kind: "house", style: "timber", seed: 3 }).models { h.note(q) }
+        for v in h.known { assert known.contains(v) }
+        // A scene of plain solids has no such file, and none is asked for.
+        assert bake("scene all\nentity b\n  mesh kind=arch size=1,2,0.4", [], PRICE) { _ => [] }.0.is_empty()
     }
 }
 fn given(all: [model.File], name: str) -> Vec<u8> {
