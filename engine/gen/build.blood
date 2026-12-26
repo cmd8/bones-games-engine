@@ -32,7 +32,8 @@ pub fn Builder.step<H: Hero>(mut b: Builder<H>) -> bool {
         }
         return true
     }
-    b.work += if b.m.stage >= 2 && b.m.stage <= 4 { 1000 } else { b.m.lv.cells.len() }
+    // Standing places of the search from the side cost the most by far.
+    b.work += if b.m.r.side && b.climb is .Some(_) { 60000 } else if b.m.stage >= 2 && b.m.stage <= 4 { 1000 } else { b.m.lv.cells.len() }
     if b.work > WORK_MOST { return b.end("it is too much work for one level; ask for a smaller one or for less in it") }
     let r = if b.m.r.side { b.side_on() } else { b.m.top_on() }
     match r { .On => true, .Good => b.took(), .Bad(why) => b.again(why) }

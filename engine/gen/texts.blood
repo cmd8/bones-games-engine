@@ -160,7 +160,7 @@ piece rest for=way tension=0..0.2 a=1..4
   .......
   <.....>
   #######
-piece cave for=secret once
+piece cave for=secret
   ##########
   <..$.$.$.#
   ##########
@@ -171,6 +171,7 @@ fill
 
 place coin coin 20..35 on=jump_arc if=clear
 place coin coin 8..14 on=jump_arc if=storm
+place loot gem 1..2 in=secret on=$
 place foe crab 3..6 on=ground flat>=5 from=start:20 apart=12
 
 prove goal

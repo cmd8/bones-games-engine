@@ -93,19 +93,22 @@ fn Maker.trail(mut m: Maker, reach: Reach) -> str {
         if aside < ends.len() && t.x >= ends[aside].0 {
             let q = ends[aside].1.clone()
             aside += 1
-            if !m.aside(mut t, reach, q, way.pull(part), until - (t.y - to).abs() * 2, mut d) { m.missing.push((q.line, "branch ends=${q.ends}: no room above or below the way; make the level higher, such as size=${m.r.w}x${std.num.min(m.r.h * 5 / 4, SIDE_MOST)}, or the piece smaller")) }
+            let bad = m.aside(mut t, reach, q, way.pull(part), until - (t.y - to).abs() * 2, mut d)
+            if !bad.is_empty() { m.missing.push((q.line, "branch ends=${q.ends}: $bad")) }
             continue
         }
         let pull = way.pull(part)
         let k = if count >= most { -1 } else { m.choose(t, reach, ["way"], pull, if kept == keeps.len() { until } else { until - (t.y - to).abs() * 2 - 4 }, mut d) }
         if k >= 0 {
             let p = m.r.pieces[(k / 2).to_u64()].clone()
-            off = std.num.max(off, std.num.max(p.tension.lo - pull, pull - p.tension.hi))
+            let far = std.num.max(p.tension.lo - pull, pull - p.tension.hi)
             let rows = m.cut(k, reach, pull, mut d)
-            if m.takes(t, rows, if kept == keeps.len() { until } else { until - (t.y - to).abs() * 2 }) {
+            // In the last bit only narrow pieces fit: rather level ground than one that is out of place.
+            if (far <= 20 || until - t.x > 24) && m.takes(t, rows, if kept == keeps.len() { until } else { until - (t.y - to).abs() * 2 }) {
                 m.set(mut t, rows, p.maybe, "way", p.name, std.num.clamp(pull, p.tension.lo, p.tension.hi), mut d)
                 t.used.push(k.to_u64() / 2)
                 count += 1
+                off = std.num.max(off, far)
                 continue
             }
         }
@@ -159,11 +162,11 @@ fn Maker.choose(m: Maker, t: Trail, reach: Reach, roles: [str], pull: i32, until
     }; if best >= 0 { break } }
     best
 }
-/// A side way that ends somewhere: below the way, in through a hole in the ground, or above it, up over planks.
-fn Maker.aside(mut m: Maker, mut t: Trail, reach: Reach, q: Want, pull: i32, until: i32, mut d: seed.Dice) -> bool {
+/// A side way that ends somewhere: below the way, in through a hole in the ground, or above it, up over planks. Says what is wrong, or "".
+fn Maker.aside(mut m: Maker, mut t: Trail, reach: Reach, q: Want, pull: i32, until: i32, mut d: seed.Dice) -> str {
     let from = Trail { y: m.lv.h / 2, ..t.clone() }
     let k = m.choose(from, reach, [q.ends.clone(), "branch"], pull, m.lv.w + t.x, mut d)
-    if k < 0 { return false }
+    if k < 0 { return "there is no piece for it, or each one with `once` is used up; draw one with for=${q.ends}" }
     let rows = m.cut(k, reach, pull, mut d)
     let p = m.r.pieces[(k / 2).to_u64()].clone()
     let (a, w, h) = (std.num.max(doorstep(rows).0, 0), rows[0].len().to_i32(), rows.len().to_i32())
@@ -172,7 +175,7 @@ fn Maker.aside(mut m: Maker, mut t: Trail, reach: Reach, q: Want, pull: i32, unt
     let down = std.num.max(a, 1) + 1
     let below = down <= reach.high && t.y + down + (h - a) < m.lv.h - 1 && t.x + w + 6 <= until
     let above = t.plank != 0 && t.y - stairs * step - a >= 1 && t.x + stairs * 3 + w + 1 <= until
-    if !below && !above { return false }
+    if !below && !above { return "no room above or below the way; make the level higher, such as size=${m.r.w}x${std.num.min(m.r.h * 5 / 4, SIDE_MOST)}, or the piece smaller" }
     let (x, y) = (t.x, t.y)
     let old = (t.depth, m.lv.rooms.len())
     if below && (!above || d.chance(0.5)) {
@@ -199,7 +202,7 @@ fn Maker.aside(mut m: Maker, mut t: Trail, reach: Reach, q: Want, pull: i32, unt
     t.y = y
     t.depth = old.0
     if !p.name.is_empty() { t.used.push(k.to_u64() / 2) }
-    true
+    ""
 }
 /// Ground below the pieces, now thick, now thin.
 fn Maker.bury(mut m: Maker, f: Fill, s: seed.Seed) {
