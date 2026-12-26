@@ -47,3 +47,51 @@ if c.settle(style.Pick {})? is .Some(a) { … a.v.main, a.v.contour, a.says(.Dra
 | a new style: its file, and the guides `make` and `settings` | 210 to write, 778 to read |
 
 So for three recipes, once, a name does not pay for its reading; from about six recipes on, or when the look changes a second time, it does.
+
+## A running game in a style
+
+One line, and the whole game is drawn so: people, houses, ground, grass, water and sky, natively, with WebGPU and with WebGL2.
+```
+style art=cel line=3 cool=#7f86c8                // in a scene, inside an entity such as `air`
+KitDesc { style: "cel line=3", … }               // or in code; a scene's word counts first
+k.draw_as("cel")   k.draw_as("")                 // while it runs; "" is the light of the engine
+BONES_STYLE="cel line=3" build/my_game           // for a picture; in a browser ?BONES_STYLE=…
+```
+Behind the name stand settings: the colours by role, those of `style.game_settings()`, and the style's own. A game that names no style draws the same to the bit and holds none of this.
+
+`games/show_styles` has a yard, a valley and a hall to try a look in: `BONES_STYLE=NAME SHOW_PLACE=0 tools/shot.sh show_styles build/a.png 200 1920x1080`, places 0 to 2.
+
+### Making a look
+
+Two files in `library/styles/`: `NAME.style`, as above, with a line `game`, and `NAME.wgsl`, named by it. Nothing is registered: the name in a game is enough, `tools/build-web.sh` and `tools/pack.sh` take both files along, and in a checkout a game finds them without a build. So **edit the .wgsl and start the game again: nothing is compiled but the shader.**
+```
+game shader=NAME steps=2 cool=#a2a4d2 line=2.4 inner=1.2 beat=0      # may be several lines; what is left out has the value of `style.game_settings()`
+own hair=0.6 0 1 how bright the band of light in hair is            # a number of your own: value, lowest, highest, what it is
+own bark=#6b4a30 colour of trunks                                   # a colour of your own
+```
+Every setting is a constant in the shader: `LOOK_LINE`, `LOOK_COOL` (linear), `LOOK_HAIR`. So a number costs nothing, but another one means new pipelines: a hitch, never every frame.
+
+`NAME.wgsl` has up to three parts. What stands before `//@light` belongs to both halves, then comes the light of all things, and behind `//@page` the finished picture. **Leave out what you do not need**: a plain one stands in.
+
+| Function | Gets | Gives |
+| --- | --- | --- |
+| `look_light(q: Ink) -> vec3f` | a point of anything solid: models, people, ground, grass, leaves, cloth, voxels | its colour |
+| `look_water(q: InkWater) -> vec3f` | water of a scene (`water`), with depth, foam and what lies under it | its colour |
+| `look_sky(c: vec3f, d: vec3f) -> vec3f` | the colour of the game's own sky, clouds, moon and stars in it, and the direction | the sky, so day and weather stay the game's |
+| `look_other(c: vec3f) -> vec3f` | what brings its own light: flames, smoke, sparks, glass | its colour |
+| `look_air(c: vec3f, w: vec3f, haze: vec4f) -> vec3f` | a finished colour, its place, the haze before it (`a`: how much) | the colour in the distance |
+| `look_page(q: Page) -> vec3f` | a pixel of the picture: `c`, `far` in metres, `n`, `line`, `inner`, `place` seen from the eye; `page_c(uv)` and `page_near(uv)` read others | what the screen shows: lines, paper, dots |
+
+- **Colours are linear, and 1 is the white of the screen.** What `look_page` returns is what one sees: exposure, tone curve and grade do nothing under a look. A colour `#bc3541` comes out as `#bc3541`.
+- **`Ink`** (engine/gfx/ink.blood has it with a remark on each field): `albedo`, `n`, `v`, `w`, `facing` (cosine to the sun), `shadow` (1 in the open), `cloud`, `warm` and `cool` (white in the sun and in the shade, as bright as the day), `lamps` (on white), `glow`, `rough`, `metal`, `ao`, `foot` (metres a pixel), `px`, `day`, `time`, `beat`.
+- **Marks stick to things**: draw strokes and dots by `q.at`. That is the place on the *resting* thing where `q.sticks` is true, before bones move it, so they walk along with a figure; else the place in the world. `q.mark` is a number for its material. Divide `q.at` by a power of two near `q.foot` times the distance you want, and mix two of them, so that strokes keep their distance on the screen when the camera comes near.
+- **`q.what`** says what it is: `BONES_THING HAIR SKIN FACE EYE GRASS LEAF GROUND WATER SKY`.
+- **Lines** come from depth (`q.line`, round things) and from normals (`q.inner`, where a side bends), as wide as `line=` and `inner=` say, thinner far away. Set `bones_line = 0.0` in `look_light` for what shall have none; grass and leaves have none.
+- **`beat=12`** draws by hand twelve times a second: `q.beat` is the time held for that long, for strokes and lines that breathe. `k.worn().number("beat")` gives it to the game.
+- **The old light** is still there: every function that a look replaces goes on under its name with `_true`, such as `bones_light_true(s, w, px)`. `bones_shadow`, `bones_irradiance(n, w)`, `bones_reflection(d, rough, w)` and the rest of `gfx.PRELUDE` may be used in the light, not in the page.
+- **Helpers for both halves**: `ink_cut(x, at, soft)` (a border as sharp as a pixel), `ink_noise(vec2f)`, `ink_noise3(vec3f)`, `ink_hash`, `ink_grey`. In the light also `ink_day()`, `ink_shown(c)` (light of the world as the screen would show it).
+- `fwidth` and `dpdx` behind an `if` need `@diagnostic(off, derivative_uniformity)` before `fn`, or Chrome refuses the shader.
+
+**How it gets everywhere.** `gfx.Frame.wear` hands the text to `rhi.dress`, which puts it into every shader that has the light of `gfx.PRELUDE`, those of packages and games too, and makes their pipelines anew when they are next used. What does not go through that light says what it is between `//#ink` and `//#end` (grass, water, sky, painted people): such parts are there only while a look is on.
+
+**What does not follow yet**: the sea, rivers and lakes of the package `water` (only `water` of a scene does), mirrors, held poses for `beat`.

@@ -1,0 +1,126 @@
+namespace kit
+
+/// The drawn look of a game: which was asked for, its files on their way, and what the frame wears.
+struct Dress {
+    /// `NAME KEY=VALUE …`, by the game and by its scene; the scene's counts while it is there.
+    asked: str = ""
+    scene: str = ""
+    /// What the files below are for, and what is on.
+    of: str = ""
+    worn: str = ""
+    file: Option<Paper> = Option.None
+    code: Option<Paper> = Option.None
+    style: Option<style.Style> = Option.None
+    text: str = ""
+    game: style.Game = style.Game { id: "" }
+}
+/// A small text on its way, with the place where it lies in a checkout, seen from games/NAME/assets, when the game has no own.
+struct Paper { ticket: u32, other: str }
+fn Kit.paper(k: Kit, file: str) -> Paper needs { plat.Plat } { Paper { ticket: plat.Plat.file_open(k.path("styles/$file")), other: if plat.Plat.is_web() != 0 { "" } else { k.path("../../../library/styles/$file") } } }
+/// The text once it is there, empty when it is nowhere.
+fn Paper.read(mut p: Paper) -> Option<str> needs { plat.Plat } {
+    let n = plat.Plat.file_size(p.ticket)
+    if n == -1 { return .None }
+    if n < 0 {
+        if p.other.is_empty() { return .Some("") }
+        p.ticket = plat.Plat.file_open(p.other)
+        p.other = ""
+        return p.read()
+    }
+    let b: Vec<u8> = Vec.filled(n.to_u64(), 0u8)
+    if n > 0 { let _ = plat.Plat.file_read(p.ticket, mut b) }
+    .Some(std.text.from_utf8_slice(b) ?? "")
+}
+/// Draws the game in an art style from now on: `k.draw_as("pencil line=3 main=#c04020")`, a name of library/styles/ or of the game's own styles/NAME.style, and what differs
+/// from it. An empty text brings the light of the engine back. What a scene says by `style art=NAME` counts first. A change of numbers alone needs no files, but new
+/// pipelines: a hitch, so not every frame.
+pub fn Kit.draw_as(mut k: Kit, words: str) { k.dress.asked = words.clone() }
+/// The style that is drawn now, with all its numbers (`k.worn().number("beat")`); its `id` is empty while there is none.
+pub fn Kit.worn(k: Kit) -> view style.Game { k.dress.game }
+fn first_word(t: str) -> str { t.split(" ")[0].clone() }
+
+/// Puts on what was asked for once its files have come. True while they are on their way.
+fn Kit.put_on(mut k: Kit) -> bool needs { rhi.Host, plat.Plat } {
+    let want = if k.dress.scene.is_empty() { k.dress.asked.clone() } else { k.dress.scene.clone() }
+    if want == k.dress.worn { return false }
+    let name = first_word(want)
+    if name.is_empty() {
+        k.dress = Dress { asked: k.dress.asked.clone() }
+        k.frame.wear(.None)
+        return false
+    }
+    if name != k.dress.of {
+        k.dress.of = name.clone()
+        k.dress.style = .None
+        k.dress.code = .None
+        k.dress.file = .Some(k.paper("$name.style"))
+    }
+    if k.dress.style is .None {
+        let .Some(f) = k.dress.file.take() else { return false }
+        let .Some(t) = f.read() else {
+            k.dress.file = .Some(f)
+            return true
+        }
+        if t.is_empty() { return k.no_style(want, "there is no style `$name`: neither styles/$name.style among the game's files nor library/styles/$name.style; `bones style list` names them") }
+        let s = style.parse(t) catch { style.Bad { text } => { return k.no_style(want, "styles/$name.style: $text") } }
+        let code = ""
+        for q in s.game { if q.0 == "shader" { code = q.1.clone() } }
+        k.dress.style = .Some(s)
+        k.dress.text = ""
+        k.dress.code = if code.is_empty() { .None } else { .Some(k.paper("$code.wgsl")) }
+    }
+    if k.dress.code is .Some(c0) {
+        let c = Paper { ticket: c0.ticket, other: c0.other.clone() }
+        let .Some(t) = c.read() else {
+            k.dress.code = .Some(c)
+            return true
+        }
+        if t.is_empty() { return k.no_style(want, "the shader that the style $name names is not beside it") }
+        k.dress.text = t
+        k.dress.code = .None
+    }
+    let .Some(s) = k.dress.style else { return false }
+    let g = s.play(want[name.len()..want.len()]) catch { style.Bad { text } => { return k.no_style(want, text) } }
+    k.frame.wear(.Some(gfx.Ink { name, code: k.dress.text.clone(), set: constants(g), glow: g.number("glow"), creases: g.number("creases") }))
+    k.dress.game = g
+    k.dress.worn = want
+    false
+}
+fn Kit.no_style(mut k: Kit, want: str, why: str) -> bool needs { plat.Plat } {
+    app.log("style: $why")
+    k.dress.worn = want.clone()
+    false
+}
+/// The numbers of a style as its shader reads them.
+fn constants(g: style.Game) -> str {
+    let out = ""
+    for s in g.settings {
+        let name = capitals(s.name)
+        if s.color is .Some(c) { out.push("const LOOK_$name = vec3f(${part(c >> 16)}, ${part(c >> 8)}, ${part(c)});\n") } else { out.push("const LOOK_$name: f32 = ${decimal(s.x)};\n") }
+    }
+    out
+}
+fn part(c: u32) -> str {
+    let v = (c & 255).to_f32() / 255.0
+    decimal(if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).pow(2.4) })
+}
+fn capitals(t: str) -> str { std.text.from_utf8_slice([if c >= 'a' && c <= 'z' { c - 32 } else { c } for c in std.bytes.of_str(t)]) ?? "" }
+/// A number as WGSL reads it: never without a point.
+fn decimal(x: f32) -> str {
+    let t = "$x"
+    if t.contains(".") || t.contains("e") { t } else { "$t.0" }
+}
+/// The line `style` of a scene, without its name; empty when there is none.
+fn style_of(f: scene.Flat) -> str {
+    for i in f.items { if i.block("style") is .Some(b) {
+        let out = b.raw("art").to_owned()
+        for a in b.args { if a.key != "art" { out.push(" ${a.key}=${a.value}") } }
+        return out
+    } }
+    ""
+}
+
+test "numbers and colours of a style become constants of its shader" {
+    let g = style.Game { id: "x", settings: [style.Setting { name: "line", x: 2.0 }, style.Setting { name: "cool", color: .Some(0xff0000) }] }
+    assert constants(g) == "const LOOK_LINE: f32 = 2.0;\nconst LOOK_COOL = vec3f(1.0, 0.0, 0.0);\n"
+}

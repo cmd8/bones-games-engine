@@ -84,6 +84,10 @@ pub struct Style {
     pub shader: bool = false
     /// What the file sets, as it is written.
     pub set: Vec<(str, str)> = []
+    /// What its lines `game` set, and the settings of its own shader (`own`). `plays`: it has such a line, so a running game can wear it.
+    pub game: Vec<(str, str)> = []
+    pub own: Vec<Own> = []
+    pub plays: bool = false
 }
 
 /// Each setting: its name, `c`olour, `n`umber, `p`air or `w`ord, lowest and highest number or the words, `2`D, `3`D or both, and what it is.
@@ -301,10 +305,14 @@ pub fn parse(text: str) -> Style fails { Bad } {
             for k in w[1..w.len()] { if w[0] == "for" && k == "2d" { s.flat = true } else if w[0] == "for" && k == "3d" { s.solid = true } else if w[0] == "needs" && k == "shape" { s.shape = true } else if w[0] == "needs" && k == "shader" { s.shader = true } else { errors.push("line ${no}: ${if w[0] == "for" { "for takes 2d and 3d" } else { "needs takes shape and shader" }}, not `${brief(k)}`") } }
             continue
         }
+        if w[0] == "game" || w[0] == "own" {
+            s.game_line(w) catch { Bad { text: why } => errors.push("line ${no}: ${why}") }
+            continue
+        }
         for k in w {
             let (key, value) = halves(k)
             if value.is_empty() {
-                errors.push("line ${no}: `${brief(k)}` is no setting; lines are style, about, for, needs, or settings as KEY=VALUE")
+                errors.push("line ${no}: `${brief(k)}` is no setting; lines are style, about, for, needs, game, own, or settings as KEY=VALUE")
                 break
             }
             for q in s.set { if q.0 == key { errors.push("line ${no}: ${key} is set twice") } }
@@ -332,6 +340,8 @@ pub fn Style.text(s: Style) -> str {
     let out = "style ${s.id} version=${s.version}\nabout ${s.about}\nfor${if s.flat { " 2d" } else { "" }}${if s.solid { " 3d" } else { "" }}\n"
     if s.shape || s.shader { out.push("needs${if s.shape { " shape" } else { "" }}${if s.shader { " shader" } else { "" }}\n") }
     for q in s.set { out.push("${q.0}=${q.1}\n") }
+    for o in s.own { out.push("own ${o.name}=${o.value}${if o.value.starts_with("#") { "" } else { " ${o.low} ${o.high}" }} ${o.about}\n") }
+    if s.plays { out.push("game${std.text.join([" ${q.0}=${q.1}" for q in s.game], "")}\n") }
     out
 }
 /// What the style decides, before anybody changes it.

@@ -12,4 +12,5 @@ if [ -d "$src" ]; then
   node tools/font-licences.mjs "$src" "$out/licences" >&2
 fi
 node tools/web-fonts.mjs "$1" "$out/assets" >&2 # the packs its texts need, for `speak`
+node tools/web-styles.mjs "$1" "$out/assets" >&2 # the art styles it names
 chmod -R u+rwX,go+rX "$out/assets" "$out/licences" # the pack was written for our own user only; players and web servers are others

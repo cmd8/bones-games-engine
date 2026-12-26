@@ -1,0 +1,101 @@
+/// One small game in every drawn look: walk with W A S D or let the hero walk, Q and E change the look, 1 to 3 the place.
+/// `BONES_STYLE="pencil line=3"` and `SHOW_PLACE=2` start with them, for pictures.
+namespace show_styles
+
+/// The looks, as `Kit.draw_as` takes them; the first is the light of the engine.
+const LOOKS: [str; 2] = ["", "cel"]
+const PLACES: [str; 3] = ["yard", "valley", "hall"]
+
+pub struct Game {
+    k: kit.Kit
+    level: kit.Level
+    hero: kit.Hero
+    look: u64 = 1
+    place: u64 = 0
+    /// Ticks since somebody steered: after two seconds the hero walks alone.
+    alone: u32 = 200
+}
+
+pub fn init() -> Game needs { rhi.Host, plat.Plat } {
+    let k = kit.Kit.open(kit.KitDesc { title: "Drawn Worlds", tagline: "One world, many hands", assets: "games/show_styles/assets", style: LOOKS[1], camera: "orbit distance 4.6 height 1.5 pitch -12 recenter 2.5" })
+    k.bind("run", "Run", app.KEY_LSHIFT, kit.PAD_X)
+    k.bind("last", "Look before", app.KEY_Q, 4)
+    k.bind("next", "Next look", app.KEY_E, 5)
+    for i in 0..PLACES.len() { k.bind("place$i", "Place: ${PLACES[i]}", app.KEY_1 + i.to_u32(), 0) }
+    k.ready()
+    let place = (std.num.parse_u64(app.env("SHOW_PLACE") ?? "0") ?? 0) % PLACES.len()
+    let l = kit.Level.open(k, PLACES[place])
+    let h = kit.Hero.cast(mut k, mut l.world, "rambler", cast.Options {}, math.Vec3.ZERO, 0.0)
+    Game { k, level: l, hero: h, place }
+}
+fn Game.restart(mut g: Game) {
+    let (pos, yaw) = g.level.spawn_of("player")
+    g.hero.place(mut g.level.world, pos, yaw)
+    g.k.rig.face(yaw, -0.2)
+}
+fn Game.go(mut g: Game, place: u64) needs { rhi.Host, plat.Plat } {
+    g.place = place
+    g.k.fx.clear()
+    g.level = kit.Level.open(g.k, PLACES[place])
+    g.hero = kit.Hero.cast(mut g.k, mut g.level.world, "rambler", cast.Options {}, math.Vec3.ZERO, 0.0)
+    g.k.start()
+}
+fn Game.step(mut g: Game) needs { std.tasks.Tasks } {
+    if g.k.ticks == 1 { g.restart() }
+    let go = g.k.move_world()
+    g.alone = if go.length() > 0.1 { 0 } else { g.alone + 1 }
+    // Round a circle of four metres before the place where it began.
+    if g.alone > 120 {
+        let a = g.k.ticks.to_f32() / 60.0 * 0.4
+        go = math.Vec3.new(a.cos(), 0.0, a.sin()).scale(0.55)
+    }
+    g.hero.step(mut g.level.world, go, g.k.actions.held("run"), false, true)
+    g.level.step(mut g.k, g.hero.body.pos)
+}
+fn name_of(look: str) -> str { if look.is_empty() { "as the engine draws" } else { look.split(" ")[0].clone() } }
+
+pub fn frame(mut g: Game) needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
+    if !g.k.begin() { return }
+    if g.level.follow(mut g.k) { g.restart() }
+    let turn: u64 = 0
+    let to = g.place
+    if g.level.ready { while g.k.tick() {
+        if g.k.actions.pressed("next") { turn = 1 }
+        if g.k.actions.pressed("last") { turn = LOOKS.len() - 1 }
+        for i in 0..PLACES.len() { if g.k.actions.pressed("place$i") { to = i } }
+        g.step()
+    } }
+    if turn > 0 {
+        g.look = (g.look + turn) % LOOKS.len()
+        g.k.draw_as(LOOKS[g.look])
+    }
+    if to != g.place { g.go(to) }
+    g.hero.film(mut g.k, g.level.world)
+    if !g.k.drawing() { return }
+    g.level.draw(mut g.k)
+    g.hero.draw(mut g.k)
+    if g.k.playing() && !g.k.app.headless {
+        let u = g.k.ui
+        u.open("look", ui.Area { anchor: .Bottom, dy: 26.0 })
+        u.scene_text("Q  ${name_of(LOOKS[g.look])}  E", 24.0)
+        u.close()
+        g.k.ui = u
+    }
+    g.k.show()
+}
+pub fn main() -> u8 {
+    provide { rhi.Host, plat.Plat, std.tasks.PoolTasks } {
+        let g = init()
+        while !g.k.app.quit { frame(mut g) }
+        app.log("gpu ms: opaque ${rhi.timing(1)} late ${rhi.timing(2)} post ${rhi.timing(3)}, cpu ${g.k.cpu_ns / 1000} us")
+        0
+    }
+}
+@export("bones_start") pub fn web_start() -> u64 { provide { rhi.Host, plat.Plat } { std.hot.box_new(init()) } }
+@export("bones_frame") pub fn web_frame(h: u64) {
+    provide { rhi.Host, plat.Plat, par.Web } {
+        let g: Game = std.hot.box_take(h)
+        frame(mut g)
+        std.hot.box_put(h, move g)
+    }
+}

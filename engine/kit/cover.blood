@@ -107,6 +107,9 @@ fn c_other(v: u32, cell: vec2f) -> O {
   let n = select(3u, 9u, ring == 0u); let k = v / n; return c_blade(v % n, t.xy + vec2f(f32(k & 15u), f32(k >> 4u)), ring);
 }
 @fragment fn fs(i: O) -> @location(0) vec4f {
+//#ink
+  if (bones.eye.w >= 0.0) { bones_what = BONES_GRASS; return bones_weigh(bones_fog_solid(bones_light(bones_surface(i.a, normalize(i.n), 0.95, 0.0), i.w, i.p.xy), i.w)); }
+//#end
   if (bones.counts.x == 0u) { return bones_weigh(i.c.rgb); } bones_pixel = i.p.xy; return bones_weigh(i.c.rgb + bones_lamps(bones_surface(i.a, normalize(i.n), 0.95, 0.0), normalize(bones.eye.xyz - i.w), i.w) * i.c.a);
 }
 """

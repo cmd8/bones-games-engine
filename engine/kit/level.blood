@@ -1135,6 +1135,7 @@ fn Level.weather(l: Level, mut k: Kit, f: scene.Flat) needs { rhi.Host, plat.Pla
         k.frame.post.ao_radius = old.1
     }
     let s = l.schemas
+    if held.drawn() { k.dress.scene = style_of(f) }
     for i in f.items {
         if i.block("sun") is .Some(b) {
             let (a, h) = (s.num(b, "azimuth"), s.num(b, "height"))

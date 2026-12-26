@@ -39,6 +39,9 @@ pub struct KitDesc {
     pub assets: str = ""
     /// How menus and words look: `Midnight`, `Parchment`, `Redline`, `Meadow` or `Relay` (`ui.themes()`). Empty takes the first.
     pub theme: str = ""
+    /// Draws the whole game in an art style: `pencil`, or with what differs from it `pencil line=3 main=#c04020`. `bones style list` names those of library/styles/, and
+    /// styles/NAME.style among the game's files is one of its own. A scene says it with `style art=pencil`. `Kit.draw_as` changes it while the game runs. Empty draws as ever.
+    pub style: str = ""
     /// The face of titles and counters: `comic`, `paper`, `block`, `stencil`, `carved`, `racing`, `bubble` or `future`; the name of a theme or of an art
     /// style for the one that belongs to it; or `NAME` for `fonts/NAME.ttf` among the game's files. Empty keeps the letters of all other text.
     pub letters: str = ""
@@ -98,6 +101,8 @@ pub struct Kit {
     pub desc: KitDesc
     pub app: app.App
     pub agent: agent.Agent
+    /// The drawn look, see `Kit.draw_as`.
+    dress: Dress = Dress {}
     /// `speak` has finished the interface of this frame already.
     spoke: bool = false
     /// Whether the interface of this frame has begun: frames that a tool only simulates do without.
@@ -299,6 +304,10 @@ pub fn Kit.open(move d: KitDesc) -> Kit needs { rhi.Host, plat.Plat } {
         batch, fx: if bare { vfx.Vfx.bare(f, vfx.VfxDesc {}) } else { vfx.Vfx.new(f, vfx.VfxDesc {}) }, mix: mixer.Mixer.new(), ui: u, settings: s, actions: logic.Actions.new(), pools: if bare { Pools.bare(f) } else { Pools.new(f) }, paint: ui.Painter.new(), pad: ui.Pad.new(), pads: app.Pads.new(), shaker: app.Shaker.new(), gyro: app.Gyro.new(), agent: bot
         rig, air, app: a, frame: f, desc: d, unequipped: bare
     }
+    if held.drawn() {
+        k.dress.asked = app.env("BONES_STYLE") ?? k.desc.style.clone()
+        let _ = k.put_on()
+    }
     k.edited = app.env("BONES_HOT").is_some()
     k.asks = plat.Plat.is_web() != 0
     // `pads` rounds off the sticks already.
@@ -400,6 +409,7 @@ pub fn Kit.begin(mut k: Kit) -> bool needs { rhi.Host, plat.Plat } {
     }
     if !k.agent.begin(mut k.app) { return false }
     k.began = std.perf.now_ns()
+    if held.drawn() { if k.put_on() && k.dress.worn.is_empty() { k.loading() } }
     if held.takes() && k.wanted.len() > 0 { k.fetch_takes() }
     k.ui.wear(k.desc.letters)
     if k.reel.is_some() { k.quality.fix(2) }

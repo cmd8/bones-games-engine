@@ -135,6 +135,10 @@ const RESOLVE_WGSL: str = """
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0, 0.0, 1.0); }
 /// Weighs samples as the eye will see them, so edges against bright things stay smooth.
 @fragment fn resolve(@builtin(position) p: vec4f) -> @location(0) vec4f {
+//#ink
+  // Colours of the screen are averaged as they are, and alpha tells where the page of a look may draw lines.
+  if (p.x >= 0.0) { let q = vec2i(p.xy); return 0.25 * (textureLoad(ms, q, 0) + textureLoad(ms, q, 1) + textureLoad(ms, q, 2) + textureLoad(ms, q, 3)); }
+//#end
   var c = vec3f(0); var t = 0.0; for (var i = 0; i < 4; i++) { var s = textureLoad(ms, vec2i(p.xy), i).rgb; s = select(vec3f(0), clamp(s, vec3f(0), vec3f(6e4)), s == s); let w = 1.0 / (1.0 + max(s.r, max(s.g, s.b)) * meter.x); c += s * w; t += w; } return vec4f(c / t, 1);
 }
 @fragment fn depth(@builtin(position) p: vec4f) -> @location(0) vec4f { return vec4f(textureLoad(ms_depth, vec2i(p.xy), 0), 0, 0, 1); }
@@ -207,6 +211,10 @@ fn develop(c: vec3f) -> vec3f {
   return clamp(pow(max(x * look.gain.rgb + look.lift.rgb * (1.0 - x), vec3f(0)), 1.0 / look.gamma.rgb), vec3f(0), vec3f(1));
 }
 fn toned(i: O) -> vec3f {
+//#ink
+  // A drawn look has said already what the screen shows.
+  if (look.size.x > 0.0) { let c = clamp(light_at(i.uv), vec3f(0), vec3f(1)); return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c < vec3f(0.0031308)) + (noise(i.p.xy) - 0.5) / 255.0; }
+//#end
   let raw = light_at(i.uv); var c = mix(raw, textureSampleLevel(bloom_map, lin, i.uv, 0.0).rgb, look.bloom.x); let e = meter.x;
   var ev = 0.0; if (any(look.local.xy != vec2f(1))) {
     let l = clamp(log2(max(luma(c), 1e-6)), -13.9, 7.9); let g = textureSampleLevel(grid_map, lin, vec3f(i.uv, (l + 14.0) / 22.0), 0.0).xy; let base = select(l, g.x / max(g.y, 1e-5), g.y > 1e-4) + log2(e) + 2.474;
@@ -791,12 +799,15 @@ const EFFECT_END: str = """
 /// `Frame.set_effect`. With `hdr` it runs on linear light before bloom and tone mapping, otherwise on the
 /// finished 0..1 display colours. Check `rhi.take_error()` afterwards: it holds any compile error.
 pub fn Frame.add_effect(mut f: Frame, wgsl: str, hdr: bool) -> u32 needs { rhi.Host } {
+    f.chain.effects.push(f.effect_of(wgsl, hdr))
+    (f.chain.effects.len() - 1).to_u32()
+}
+fn Frame.effect_of(f: Frame, wgsl: str, hdr: bool) -> Effect needs { rhi.Host } {
     let s = rhi.shader("${POST_IO}${wgsl}${EFFECT_END}")
     let uni = rhi.buffer_f32([0.0, 0.0, 0.0, 0.0], rhi.BUF_UNIFORM)
     let format = if hdr { HDR } else { rhi.Format.RGBA8 }
     let pipe = rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, layouts: [f.chain.io, f.chain.fx_io], targets: [rhi.Target { format }] })
-    f.chain.effects.push(Effect { pipe, uni, group: rhi.group(f.chain.fx_io, [rhi.Bind.buffer(0, uni)]), hdr, on: pipe.id != 0 })
-    (f.chain.effects.len() - 1).to_u32()
+    Effect { pipe, uni, group: rhi.group(f.chain.fx_io, [rhi.Bind.buffer(0, uni)]), hdr, on: pipe.id != 0 }
 }
 /// Switches an effect on or off and sets its `params`. Call before recording `finish`.
 pub fn Frame.set_effect(mut f: Frame, id: u32, on: bool, params: math.Vec4) needs { rhi.Host } {

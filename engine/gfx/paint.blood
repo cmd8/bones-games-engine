@@ -22,6 +22,9 @@ fn paint_rich(c: vec3f, k: f32) -> vec3f { let l = dot(c, vec3f(0.30, 0.59, 0.11
 //#decals
   if (bones.decals.x > 0u) { s = bones_decals(s, i.w, bones_flat_normal); }
 //#end
+//#ink
+  if (bones.eye.w >= 0.0) { bones_what = select(select(BONES_THING, BONES_SKIN, s.translucency > 0.0), BONES_HAIR, m.t.z == KIND_PAINTED_HAIR); return bones_weigh(bones_fog_solid(bones_light(s, i.w, i.p.xy), i.w)); }
+//#end
   let n = s.normal; let hair = m.t.z == KIND_PAINTED_HAIR; let skin = s.translucency > 0.0;
   bones_pixel = i.p.xy;
 //#wet
@@ -92,5 +95,9 @@ fn inked(o: O) -> O {
 @vertex fn vs_ink(v: V) -> O { return inked(out_of(v, v.p, unfold(v.n))); }
 @vertex fn vs_ink_skin(v: V, s: Skin) -> O { let m = skin_of(items[v.i], s); return inked(out_of(v, vec4f(v.p, 1) * m, vec4f(unfold(v.n), 0) * m)); }
 @vertex fn vs_ink_bent(v: V, s: Skin, @builtin(vertex_index) i: u32) -> O { let q = bent(items[v.i], i, v.p, unfold(v.n)); let m = skin_at(q.joints, s); return inked(out_of(v, vec4f(q.p, 1) * m, vec4f(q.n, 0) * m)); }
-@fragment fn fs_ink(i: O) -> @location(0) vec4f { let m = materials[i.k.x]; let c = paint_rich(m.a.rgb * i.c.rgb, 1.2) * 0.16 + vec3f(0.004, 0.006, 0.010); return bones_weigh(bones_fog(c * (bones_irradiance(vec3f(0, 1, 0), i.w) + 0.05 * bones.sun_color.rgb * bones.sun_dir.w), i.w)); }
+@fragment fn fs_ink(i: O) -> @location(0) vec4f {
+//#ink
+  if (bones.eye.w >= 0.0) { discard; }
+//#end
+  let m = materials[i.k.x]; let c = paint_rich(m.a.rgb * i.c.rgb, 1.2) * 0.16 + vec3f(0.004, 0.006, 0.010); return bones_weigh(bones_fog(c * (bones_irradiance(vec3f(0, 1, 0), i.w) + 0.05 * bones.sun_color.rgb * bones.sun_dir.w), i.w)); }
 """
