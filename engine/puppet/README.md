@@ -57,7 +57,8 @@ In a `move`, `up down forward back` move a pin by hundredths of the height of th
 | 1,000 | 3.6 µs each | 9.4 µs each | 4.6 µs each | 18 µs each | 216,703 |
 
 All are one draw with the other sprites. Large figures take more pieces than small ones. A figure in play takes about 45 KB, its clips 48 to 98 KB once for all; the pictures of the knight fill 8 % of the sheet, of the dragon 15 %, of the others 1 % or less.
-In the browser, a game grows by 526 KB for recipes or 284 KB for the DragonBones reader alone; games without `puppet` do not grow by it.
+In the browser, a game grows by 526 KB for recipes or 284 KB for the DragonBones reader alone; games without `puppet` do not grow by it. A picture with pins alone adds 170 KB (63 KB packed), 392 KB (166 KB packed) with a PNG read by `art.Png` (`start_tiles`, version 0.7).
+Fifty pictures with pins (12 squares along the longer side, 5 to 9 pins) take 0.03 ms for the tick and 0.15 ms to draw natively, 0.4 ms together in Chromium (Windows, Ryzen 7 5800X; other work ran beside it).
 
 ## Limits
 

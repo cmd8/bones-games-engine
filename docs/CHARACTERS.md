@@ -388,7 +388,7 @@ fn taught(mut a: cast.Actor, bytes: [u8]) fails { cast.Bad, gltf.Error } {
 }
 ```
 
-**Motion capture** as `.bvh` goes the same way: put `dance.bvh` into the `assets` of your game, look with `bones character film ranger --move games/my_game/assets/dance.bvh`, and with `kit` two lines are all:
+**Motion capture** as `.bvh` goes the same way: put `dance.bvh` into the `assets` of your game, look with `bones character film ranger --move games/my_game/assets/dance.bvh`, and with `kit` two lines are all (a browser game grows by 200 KB for it, 90 KB packed, and by the file):
 
 ```blood
 fn begin(mut h: kit.Hero, mut k: kit.Kit) needs { plat.Plat } {
