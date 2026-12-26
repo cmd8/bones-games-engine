@@ -15,9 +15,9 @@ const BONES_UNSAID = 1u; const BONES_GROUND = 2u; const BONES_WATER = 3u; const 
 const TWIN_LABEL: str = """
 struct BonesLabel { @location(0) what: vec4u, @location(1) was: vec4f };
 struct BonesDeepLabel { @location(0) what: vec4u, @location(1) was: vec4f, @builtin(frag_depth) depth: f32 };
-fn bones_what(z: f32, n: vec3f, id: u32, kind: u32) -> vec4u { let q = vec3u(vec3i(round(clamp(normalize(n), vec3f(-1), vec3f(1)) * 127.0)) & vec3i(255)); return vec4u(bitcast<u32>(z), id, q.x | (q.y << 8u) | (q.z << 16u), kind); }
-fn bones_label(p: vec4f, normal: vec3f, id: u32, kind: u32, was: vec4f) -> BonesLabel { return BonesLabel(bones_what(p.z, normal, id, kind), was); }
-fn bones_label_deep(z: f32, normal: vec3f, id: u32, kind: u32, was: vec4f) -> BonesDeepLabel { return BonesDeepLabel(bones_what(z, normal, id, kind), was, z); }
+fn bones_tag(z: f32, n: vec3f, id: u32, kind: u32) -> vec4u { let q = vec3u(vec3i(round(clamp(normalize(n), vec3f(-1), vec3f(1)) * 127.0)) & vec3i(255)); return vec4u(bitcast<u32>(z), id, q.x | (q.y << 8u) | (q.z << 16u), kind); }
+fn bones_label(p: vec4f, normal: vec3f, id: u32, kind: u32, was: vec4f) -> BonesLabel { return BonesLabel(bones_tag(p.z, normal, id, kind), was); }
+fn bones_label_deep(z: f32, normal: vec3f, id: u32, kind: u32, was: vec4f) -> BonesDeepLabel { return BonesDeepLabel(bones_tag(z, normal, id, kind), was, z); }
 """
 const TWIN_MOTION: str = """
 struct BonesLabel { @location(0) was: vec4f };

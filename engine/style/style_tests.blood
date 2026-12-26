@@ -114,3 +114,20 @@ test "a choice comes from one text, with the names of its files in messages" {
     assert bad.starts_with("lib/a.style: line 4") && bad.contains("contour")
     assert (gather("")?.settle(Pick {})?) is .None
 }
+const PLAYED: str = "style pen version=1\nabout Lines.\nfor 3d\nground=#111 paper=#fff ink=#000 main=#a00 second=#0a0 accent=#00a light=#fff dark=#000\nown wave=0.5 0 2 how high waves are\nown bark=#6b4a30 colour of trunks\ngame shader=pen line=2 wave=1.5"
+test "a running game gets every setting, and what stands behind the name counts last" {
+    let s = parse(PLAYED)?
+    let g = s.play("")?
+    assert g.shader == "pen" && g.number("line") == 2.0 && g.number("wave") == 1.5 && g.number("steps") == 2.0
+    assert g.settings.any { q => q.name == "ink" && q.color == .Some(0) } && g.settings.any { q => q.name == "bark" && q.color == .Some(0x6b4a30) }
+    let h = s.play("line=4 ink=#ff0000 wave=0")?
+    assert h.number("line") == 4.0 && h.number("wave") == 0.0 && h.settings.any { q => q.name == "ink" && q.color == .Some(0xff0000) } && h.settings.len() == g.settings.len()
+    assert parse(s.text())?.text() == s.text()
+}
+fn unplayed(text: str, words: str) -> str { try { "${parse(text)?.play(words)?.settings.len()}" } catch { Bad { text } => text } }
+test "what a running game cannot take is said" {
+    assert unplayed(PLAYED, "lin=3").contains("did you mean `line`?") && unplayed(PLAYED, "line=99").contains("from 0") && unplayed(PLAYED, "wave=3").contains("wave is a number")
+    assert unplayed(PLAYED, "line").contains("is no setting") && unplayed(PLAYED.replace("game shader=pen line=2 wave=1.5", ""), "").contains("no line `game`")
+    assert unplayed("${PLAYED}\nown wave=1 0 2 again", "").contains("already") && unplayed("${PLAYED}\nown line=1 0 2 taken", "").contains("already") && unplayed("${PLAYED}\nown x=1", "").contains("own NAME=VALUE")
+    assert unplayed("${PLAYED}\nown low=5 0 2 too much", "").contains("low is a number from 0") && unplayed("${PLAYED}\ngame line=3", "").contains("set twice") && unplayed(PLAYED.replace("shader=pen", "shader=../x"), "").contains("shader names a file")
+}

@@ -149,6 +149,10 @@ fn shade(b: Body, px: vec2f, under: bool) -> vec3f {
     if (!SOFTWARE && deep < 9.0 && dist < 90.0 && sun.y > 0.03) { let s = -refract(-sun, vec3f(0, 1, 0), 0.75); let light = mix(1.0, caustic(hit.xz + s.xz / s.y * deep, deep), smoothstep(0.02, 0.5, deep) * smoothstep(9.0, 3.0, deep) * smoothstep(90.0, 40.0, dist) * b.focus); bottom *= mix(1.0, light, saturate(bones.sun_color.g * sun.y / (bones.sun_color.g * sun.y + 0.8))); }
     bottom *= exp(-b.absorb * deep * 0.6);
   }
+//#ink
+  { let own = sqrt(b.scatter / max(b.scatter + b.absorb, vec3f(1e-5))); let seen = textureLoad(bones_scene_color, vec2i(clamp(suv, vec2f(0), vec2f(0.999)) * bones.screen.xy), 0).rgb; let foam_ = foam_cover(b.foam, b.at, smoothstep(60.0, 400.0, dist), b.dx, b.dy).x;
+    let tone = mix(own / max(max(own.r, max(own.g, own.b)), 1e-4) * vec3f(0.24), vec3f(0.30, 0.25, 0.17), saturate(b.turbid)); return bones_fog(look_water(ink_water(b.world, b.n, tone, seen, select(max(b.world.y - hit.y, 0.0), 99.0, path >= 200.0), foam_, px)), b.world); }
+//#end
   let t = exp(-b.absorb * path * (1.0 + b.turbid * 6.0)); let veil = 1.0 - exp(-(b.absorb + 0.05) * path * (1.0 + b.turbid * 8.0)); let body = mix(glow, vec3f(0.42, 0.36, 0.25) * (sun_down() * 0.31831 * shadow + skylight), saturate(b.turbid));
   var c = bottom * t + body * veil;
   // Light through thin crests, seen towards the sun.

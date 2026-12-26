@@ -172,6 +172,12 @@ fn bloom(v: u32, i: u32) -> O {
 """
 const GRASS_PIXELS: str = """
 @fragment fn fs(i: O) -> @location(0) vec4f {
+//#ink
+  if (bones.eye.w >= 0.0) {
+    let e = (i.p.xy * bones.screen.zw * vec2f(2, -2) + vec2f(-1, 1)) / vec2f(bones.proj[0][0], bones.proj[1][1]); var g = bones.eye.xyz + (vec4f(e, -1, 0) * bones.view).xyz / i.p.w; let k = unpack4x8unorm(i.k.x); if (bones.proj[3][3] > 0.0) { g = bones_world_from_depth(i.p.xy * bones.screen.zw, i.p.z); }
+    bones_what = BONES_GRASS; return bones_weigh(bones_fog_solid(bones_light(bones_surface(k.rgb * k.rgb, normalize(unpack4x8snorm(i.k.y).xyz), 0.95, 0.0), g, i.p.xy), g));
+  }
+//#end
   if (bones.counts.x == 0u) { return bones_weigh(i.c.rgb); }
   let at = (i.p.xy * bones.screen.zw * vec2f(2, -2) + vec2f(-1, 1)) / vec2f(bones.proj[0][0], bones.proj[1][1]); var w = bones.eye.xyz + (vec4f(at, -1, 0) * bones.view).xyz / i.p.w;
 //#parallel
@@ -198,7 +204,7 @@ fn both(v: u32, i: u32, last: u32) -> T {
 @vertex fn known_flower(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> T { return both(v, i, 0u); }
 @fragment fn known_fs(i: T) -> BonesLabel { return bones_label(i.p, i.n + vec3f(0, 1e-6, 0), BONES_PLANT, BONES_PLANT, vec4f(i.was, 1)); }
 """
-fn grass_label() -> str { "${WIND}${TURF}${GRASS_DATA}${GRASS_LABEL}${GRASS_SHAPE.replace("bones.eye.w", "when").replace("unpack2x16float(b.c)", "push_of(b)")}" }
+fn grass_label(rolls: bool) -> str { "${WIND}${turf_code(rolls)}${GRASS_DATA}${GRASS_LABEL}${GRASS_SHAPE.replace("bones.eye.w", "when").replace("unpack2x16float(b.c)", "push_of(b)")}" }
 /// Blades within the first cascade as shadows: one of every four, five vertices, turned to face
 /// the sun, short and broad: true shadows of blades are thinner than the map can hold.
 const GRASS_CAST: str = """
@@ -260,9 +266,10 @@ pub fn Grass.new(f: gfx.Frame, t: Turf, d: GrassDesc) -> Grass needs { rhi.Host 
     let first: Vec<u32> = [0u32]
     for n in room { first.push(first[first.len() - 1] + n) }
     let caps = "const CAPS = array<u32, 6>(${listed(room)}); const BASES = array<u32, 6>(${listed(first[0..6])}); const FINE = ${d.fine};\n"
-    let grow = rhi.shader("${gfx.PRELUDE}${WIND}${TURF}${GRASS_DATA}${caps}${GRASS_GROW}")
-    let draw = rhi.shader(if d.fine { "//#later\n${gfx.PRELUDE}${WIND}${TURF}${GRASS_DATA}${CURVE}${GRASS_FINE}${GRASS_FINE_DRAW}" } else { "//#later\n${gfx.PRELUDE}${WIND}${far_light(false)}${TURF}${GRASS_DATA}${GRASS_LIT}${GRASS_SHAPE}${GRASS_PIXELS}" })
-    let cast = rhi.shader("${gfx.SHADOW_PRELUDE}${WIND}${TURF}${GRASS_DATA}${GRASS_CAST}")
+    let turf = turf_code(t.roll.is_some())
+    let grow = rhi.shader("${gfx.PRELUDE}${WIND}${turf}${GRASS_DATA}${caps}${GRASS_GROW}")
+    let draw = rhi.shader(if d.fine { "//#later\n${gfx.PRELUDE}${WIND}${turf}${GRASS_DATA}${CURVE}${GRASS_FINE}${GRASS_FINE_DRAW}" } else { "//#later\n${gfx.PRELUDE}${WIND}${far_light(false)}${turf}${GRASS_DATA}${GRASS_LIT}${GRASS_SHAPE}${GRASS_PIXELS}" })
+    let cast = rhi.shader("${gfx.SHADOW_PRELUDE}${WIND}${turf}${GRASS_DATA}${GRASS_CAST}")
     let params = rhi.buffer(80 + 64 + 16 + 512 + 512 + 384 + 16, rhi.BUF_UNIFORM | rhi.BUF_COPY_DST)
     let tiles = rhi.buffer(MAX_TILES * 16, rhi.BUF_STORAGE | rhi.BUF_COPY_DST)
     let blades = rhi.buffer(first[6].to_u64() * 32, rhi.BUF_STORAGE)
@@ -303,9 +310,12 @@ fn listed(v: [u32]) -> str {
     for x in v { s = if s == "" { "${x}u" } else { "$s, ${x}u" } }
     s
 }
+/// `Grass.upload` where the ground is `Turf.rolling`.
+pub fn Grass.upload_on(mut g: Grass, f: gfx.Frame, t: Turf, movers: [math.Vec4]) needs { rhi.Host } { if t.roll is .Some(r) { g.send(f, movers) { x, z => r.height(x, z) } } }
 /// Chooses the tiles to grow and sends the movers: spheres (xyz, radius) that press the grass aside, at most
 /// `MAX_MOVERS`. Call after `Frame.begin`.
-pub fn Grass.upload(mut g: Grass, f: gfx.Frame, land: geo.Heights, movers: [math.Vec4]) needs { rhi.Host } {
+pub fn Grass.upload(mut g: Grass, f: gfx.Frame, land: geo.Heights, movers: [math.Vec4]) needs { rhi.Host } { g.send(f, movers) { x, z => land.height(x, z) } }
+fn Grass.send(mut g: Grass, f: gfx.Frame, movers: [math.Vec4], ground: |f32, f32| -> f32 from {}) needs { rhi.Host } {
     if g.bare { return }
     let planes = view_planes(f.view_proj)
     let u = planes.clone()
@@ -323,7 +333,7 @@ pub fn Grass.upload(mut g: Grass, f: gfx.Frame, land: geo.Heights, movers: [math
             let (x, z) = ((i.to_f32() + 0.5) * w, (j.to_f32() + 0.5) * w)
             let d = ((x - eye.x) * (x - eye.x) + (z - eye.z) * (z - eye.z)).sqrt()
             if d > r.2 + w * 0.71 || d < r.1 * 0.75 - w * 0.71 { continue }
-            if behind(planes, math.Vec3.new(x, land.height(x, z) + 0.4, z), w * 0.75 + 1.0) { continue }
+            if behind(planes, math.Vec3.new(x, ground(x, z) + 0.4, z), w * 0.75 + 1.0) { continue }
             near.push(d.to_bits().to_u64() << 32 | (j - j0).to_u64() << 16 | (i - i0).to_u64())
         } }
         // Nearest first: if a ring runs out of room it is the far edge that goes short.
@@ -395,7 +405,7 @@ pub fn Grass.draw(g: Grass, t: Turf, mut c: rhi.Cmd) {
         if g.desc.fine { c.pipeline(g.draws[i]) } else if i == 0 || i == 4 {
             let p = g.draws[i / 4]
             c.pipeline(p)
-            gfx.twin(mut c, p) { rhi.Twin { wgsl: grass_label(), desc: rhi.PipelineDesc { vs: rhi.Shader {}, vs_entry: if i == 0 { "known" } else { "known_flower" }, fs_entry: "known_fs", layouts: [t.layout, g.draw_layout], topology: if i == 4 { .Triangles } else { .TriangleStrip }, cull: .None } } }
+            gfx.twin(mut c, p) { rhi.Twin { wgsl: grass_label(t.roll.is_some()), desc: rhi.PipelineDesc { vs: rhi.Shader {}, vs_entry: if i == 0 { "known" } else { "known_flower" }, fs_entry: "known_fs", layouts: [t.layout, g.draw_layout], topology: if i == 4 { .Triangles } else { .TriangleStrip }, cull: .None } } }
         }
         c.group(2, g.groups[i])
         c.draw_indirect(g.args, i * 16)

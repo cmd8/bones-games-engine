@@ -86,6 +86,7 @@ fn build(words: str) -> terrain.World needs { plat.Plat, std.tasks.Tasks } {
             continue
         } }
         app.log("built ${r.name} in ${(plat.Plat.now_ms() - t).round()} ms: ${w.map.water.rivers.len()} rivers, ${w.map.water.lakes.len()} lakes, print ${fingerprint(w.map.heights.h)}")
+        for l in w.map.left_out { app.log(l) }
         return w
     }
 }

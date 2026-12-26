@@ -166,6 +166,9 @@ fn Frame.new_sight(f: Frame) -> Sight needs { rhi.Host } {
     let p = f.chain.clone()
     p.meter = rhi.buffer_f32([1.0, 0.0, 0.0, 0.0], rhi.BUF_STORAGE | rhi.BUF_COPY_SRC | rhi.BUF_COPY_DST)
     p.steady = 0.0
+    p.told = true
+    p.tells = [1.0, 0.0]
+    p.lit = false
     p.sized = []
     p.views = []
     p.groups = []
@@ -179,6 +182,7 @@ fn Frame.new_sight(f: Frame) -> Sight needs { rhi.Host } {
     p.haze = []
     p.read = []
     p.bloom_read = []
+    p.twin_groups = [rhi.Group {}, rhi.Group {}]
     p.haze_read = []
     p.w = 0
     p.h = 0
@@ -213,9 +217,10 @@ fn SunMaps.free(mut m: SunMaps) needs { rhi.Host } {
 /// Pipelines and effects made since for one are good for the other.
 fn lend_tools(mut a: Chain, mut b: Chain) {
     std.mem.swap(mut a.effects, mut b.effects)
-    if b.defocus.id == 0 { b.defocus = a.defocus }
-    if b.streak.id == 0 { b.streak = a.streak }
-    if b.tone_past.id == 0 { b.tone_past = a.tone_past }
+    for i in 0..a.made.len() { if a.made[i].id == 0 { a.made[i] = b.made[i] } else { b.made[i] = a.made[i] } }
+    if a.wide.id == 0 { a.wide = b.wide } else { b.wide = a.wide }
+    if a.gauge.id == 0 { a.gauge = b.gauge } else { b.gauge = a.gauge }
+    if a.twin.is_none() { a.twin = b.twin } else { b.twin = a.twin }
     if b.lens.layout.id == 0 { b.lens = Lens { maps: [], groups: [], of: 0, ..a.lens.clone() } }
     if b.taa.uni.id == 0 { b.taa = Taa { on: b.taa.on, uni: a.taa.uni, layout: a.taa.layout, settle_io: a.taa.settle_io, settle: a.taa.settle, pipe: a.taa.pipe } }
 }

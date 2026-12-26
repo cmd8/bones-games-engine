@@ -144,6 +144,8 @@ pub struct Level {
     /// Not 0: walls broke or stand again, and in so many ticks the map of the ways learns it. Never in the tick of the blow, which has enough to do.
     broke: u32 = 0
     waiting: bool = false
+    /// An edit named files that have not come yet.
+    owed: bool = false
     /// It has said that the scene file is not there.
     told: bool = false
     /// Edits made to the scene before it is first built.
@@ -197,27 +199,34 @@ pub fn Level.follow(mut l: Level, mut k: Kit) -> bool needs { rhi.Host, plat.Pla
         l.told = true
         app.log("level: ${l.path} cannot be read")
     }
+    if l.owed && !fresh { if l.editor is .Some(e) { if l.fetch(mut k, e.doc) {
+        l.rebuild(mut k)
+        return false
+    } } }
     if l.text.is_empty() || !fresh { return l.wait(mut k) }
     l.waiting = true
     for t in l.lib_text { if t.is_empty() { return l.wait(mut k) } }
     let d = scene.parse(l.text, l.schemas)
     for t in l.lib_text { d.link(scene.parse(t, l.schemas)) }
-    if !l.fetch(k, d) { return l.wait(mut k) }
-    l.waiting = false
-    for p in d.problems { app.log("${l.path}: ${p.text()}") }
-    let old = l.editor.take()
-    if !reload && old is .Some(e0) && !(std.os.target() is .Wasm) {
-        // The file moved on: take over what changed as one step of its author.
-        let e = e0.clone()
-        let o = e.apply("file", e.rev, scene.diff(e.doc, d))
-        if !o.ok { app.log(o.text) }
-        l.editor = .Some(e)
-    } else {
-        let e = scene.Editor.new(d, l.schemas.clone())
+    // The file moved on: take over what changed as one step of its author. Else the scene begins anew, with the edits that it is opened with: they may name files too.
+    let (anew, said): (Option<scene.Editor>, str) = (.None, "")
+    if reload || std.os.target() is .Wasm {
+        let e = scene.Editor.new(d.clone(), l.schemas.clone())
         if !l.first.is_empty() {
             let o = e.apply_text("first", e.rev, l.first)
-            if !o.ok { app.log("level: ${o.text}") }
+            if !o.ok { said = "level: the edits of `Level.open_with` do not fit ${l.path}: ${o.text}" }
         }
+        anew = .Some(e)
+    }
+    let all = if anew is .Some(e) { l.fetch(mut k, e.doc) } else { l.fetch(mut k, d) }
+    if !all { return l.wait(mut k) }
+    l.waiting = false
+    for p in d.problems { app.log("${l.path}: ${p.text()}") }
+    if !said.is_empty() { app.log(said) }
+    if anew.is_some() { l.editor = anew } else if l.editor.take() is .Some(e0) {
+        let e = e0.clone()
+        let o = e.apply("file", e.rev, scene.diff(e.doc, d))
+        if !o.ok { app.log("level: ${l.path}: ${o.text}") }
         l.editor = .Some(e)
     }
     let first = !l.ready
@@ -230,8 +239,10 @@ pub fn Level.edit(mut l: Level, mut k: Kit, who: str, ops: str) -> str needs { r
     let old = l.editor.take() ?? { return "the scene is still loading" }
     let e = old.clone()
     let o = e.apply_text(who, e.rev, ops)
-    let done = l.fetch(k, e.doc)
+    let done = l.fetch(mut k, e.doc)
     l.editor = .Some(e)
+    // What is still on its way is built by `follow` when it has come.
+    if o.ok { l.owed = !done }
     if o.ok && done { l.rebuild(mut k) }
     o.text
 }
@@ -239,9 +250,11 @@ pub fn Level.edit(mut l: Level, mut k: Kit, who: str, ops: str) -> str needs { r
 pub fn Level.save(l: Level) -> str { if l.editor is .Some(e) { e.doc.text() } else { l.text.clone() } }
 
 /// True when every file the scene names is here, or known to be missing.
-fn Level.fetch(mut l: Level, k: Kit, d: scene.Doc) -> bool needs { plat.Plat } {
+fn Level.fetch(mut l: Level, mut k: Kit, d: scene.Doc) -> bool needs { rhi.Host, plat.Plat } {
     let want: Vec<str> = []
     let flat = d.flatten(l.schemas)
+    // The card needs long for the shader of the plants. Asked for now, it is made while the files come and the world is built, and not after both.
+    if held.greens() && k.cover.is_empty() && sown(flat, l.schemas) { k.cover.push(Cover.new(k.frame)) }
     for i in flat.items { for b in i.blocks {
         if b.word == "model" && b.raw("file").ends_with(".txt") { want.push(baked_file(l.path)) }
         if b.word == "model" || b.word == "sound" || b.word == "material" || b.word == "decal" || b.word == "effect" {
@@ -291,13 +304,15 @@ fn Level.fetch(mut l: Level, k: Kit, d: scene.Doc) -> bool needs { plat.Plat } {
     }
     // Recipes name others and pictures, and those may name more: asked for when all that can name one has come. The baked file names none, and it is the
     // largest: on a slow line these go beside it.
-    if l.all_named() { for n in l.recipe_wants(flat) { sides.push(Asset { name: n.clone(), ticket: 0, quiet: true }) } }
+    if l.all_named() { for n in l.recipe_wants(flat) { sides.push(Asset { name: n.clone(), ticket: 0, quiet: true, else_at: from_library(n) }) } }
     for q in sides { if !l.has(q.name) {
         all = false
         l.assets.push(Asset { name: q.name.clone(), ticket: plat.Plat.file_open(k.path(q.name)), else_at: q.else_at.clone(), quiet: q.quiet })
     } }
     all
 }
+/// A game made for others has what it takes from the library among its own files (tools/library-files.mjs); one that runs in the checkout finds it where it lies.
+fn from_library(name: str) -> Vec<str> { if name.starts_with("library/") && !(std.os.target() is .Wasm) { ["../../../$name"] } else { [] } }
 /// Everything has come, or is known to be missing, that could name another file.
 fn Level.all_named(l: Level) -> bool { !l.assets.any { a => a.state == 0 && a.name != baked_file(l.path) } }
 /// The recipe that a block names, with all that it uses and prints. What has not come yet has no bytes.
@@ -305,11 +320,20 @@ fn Level.recipe_files(l: Level, b: scene.Block) -> Vec<model.File> { recipe_file
 fn recipe_files(b: scene.Block, read: |str| -> Vec<u8> from {}) -> Vec<model.File> {
     model.collect(b.raw("file").to_owned(), model.Words {}, [b.raw("with").to_owned()]) { n => model.File { name: n.clone(), bytes: read(n) } }
 }
+/// The art styles that these recipes name.
+fn Level.style_files(l: Level, files: [model.File]) -> Vec<model.File> { [model.File { name: n.clone(), bytes: l.bytes(n) } for n in model.style_files(files)] }
 /// A recipe for a level, with what `shelf` holds of it.
-fn make_prop(b: scene.Block, files: Vec<model.File>, shelf: kept.Shelf, mut woven: model.Weaves, price: f32) -> (kept.Key, model.Made) needs { std.tasks.Tasks } fails { model.Bad } {
+fn make_prop(b: scene.Block, files: Vec<model.File>, shelf: kept.Shelf, mut woven: model.Weaves, price: f32, styles: Vec<model.File> = []) -> (kept.Key, model.Made) needs { std.tasks.Tasks } fails { model.Bad } {
     let (file, with) = (b.raw("file").to_owned(), b.raw("with").to_owned())
-    let key = model.key_of(file, files, with, BAKE, HULL)
-    (key, model.make(file, files.clone(), with, BAKE, HULL, mut woven, shelf.find(key), price)?)
+    let art = model.choice_of(styles)?
+    let key = model.key_of(file, files, with, BAKE, HULL, art)
+    (key, model.make(file, files.clone(), with, BAKE, HULL, mut woven, shelf.find(key), price, art)?)
+}
+/// All of a long list helps nobody in a log; `bones model check` shows it.
+fn cannot_build(file: str, why: str) -> str {
+    let all = why.lines()
+    let some = std.text.join([l.trim() for l in all.slice(0, std.num.min(all.len(), 3))], "; ")
+    "level: $file cannot be built: $some${if all.len() > 3 { "; and ${all.len() - 3} more" } else { "" }}"
 }
 /// Where a level looks for what its recipes had worked out when the game was built, beside the scene.
 fn baked_file(scene: str) -> str { "$scene.baked" }
@@ -330,7 +354,9 @@ pub fn bake(text: str, libs: [str], price: f32, read: |str| -> Vec<u8> from {}) 
         if b.word != "model" || !b.raw("file").ends_with(".txt") || seen.contains(prop_key(b)) { continue }
         seen.push(prop_key(b))
         // One that cannot be built says so when the level loads.
-        let (key, made) = make_prop(b, recipe_files(b, read), kept.Shelf {}, mut woven, price) catch { model.Bad { .. } => continue }
+        let files = recipe_files(b, read)
+        let styles = [model.File { name: s.clone(), bytes: read(s) } for s in model.style_files(files)]
+        let (key, made) = make_prop(b, files, kept.Shelf {}, mut woven, price, styles) catch { model.Bad { .. } => continue }
         shelf.add(key, made.kept)
         n += 1
     } }
@@ -342,7 +368,9 @@ fn Level.recipe_wants(l: Level, f: scene.Flat) -> Vec<str> {
     for i in f.items { for b in i.blocks {
         if b.word != "model" || !b.raw("file").ends_with(".txt") || seen.contains(prop_key(b)) { continue }
         seen.push(prop_key(b))
-        for q in l.recipe_files(b) { if !l.has(q.name) && !out.contains(q.name) { out.push(q.name.clone()) } }
+        let files = l.recipe_files(b)
+        for q in files { if !l.has(q.name) && !out.contains(q.name) { out.push(q.name.clone()) } }
+        for n in model.style_files(files) { if !l.has(n) && !out.contains(n) { out.push(n.clone()) } }
     } }
     out
 }
@@ -380,10 +408,10 @@ fn Level.rebuild(mut l: Level, mut k: Kit) needs { rhi.Host, plat.Plat, std.task
     l.bad_placement = false
     for p in bad {
         if p.severity is .Error { l.bad_placement = true }
-        app.log(p.text())
+        app.log("${l.path}: ${p.text()}")
     }
     let b = e.doc.build(l.schemas, { m => box_of(boxes, m) }, { x, z => height_of(map, land, x, z) })
-    for p in b.flat.problems { app.log(p.text()) }
+    for p in b.flat.problems { app.log("${l.path}: ${p.text()}") }
     let habit_was = l.habit
     l.habit = Habit {}
     for i in b.flat.items { if i.block("terrain").is_some() { if i.block("vary") is .Some(v) { l.habit = habit(v, l.schemas) } } }
@@ -423,6 +451,7 @@ fn Level.rebuild(mut l: Level, mut k: Kit) needs { rhi.Host, plat.Plat, std.task
     }
     if held.greens() { l.sow(mut k, b.flat, made > 0 || ground_moved) }
     l.built = .Some(b)
+    l.owed = false
     l.builds += 1
     l.editor = .Some(e)
     app.log("level: ${kept.len()} things, $made built, ${(std.perf.now_ns() - t0) / 1000000} ms (ground ${(t1 - t0) / 1000000}, models ${(t2 - t1) / 1000000}, things ${(t3 - t2) / 1000000}, ways ${(std.perf.now_ns() - t3) / 1000000})")
@@ -493,6 +522,7 @@ fn Level.shape_ground(mut l: Level, mut k: Kit, f: scene.Flat) -> bool needs { r
         if over.idx.len() > 0 && bare.idx.len() > 0 {
             l.trodden = l.add_mesh(mut k, bare, geo.Material { albedo: math.Vec3.ONE, rough: 0.95 })
             k.batch.name(l.trodden, "ground", "ground")
+            k.batch.is_ground(l.trodden)
             land = over
         }
     }
@@ -508,6 +538,7 @@ fn Level.shape_ground(mut l: Level, mut k: Kit, f: scene.Flat) -> bool needs { r
         l.add_model(mut k, grain.on(land, math.Vec3.splat(lift)))
     } else { l.add_mesh(mut k, land, geo.Material { albedo: math.Vec3.ONE, rough: 0.95 }) }
     k.batch.name(l.ground_model, "ground", "ground")
+    k.batch.is_ground(l.ground_model)
     l.ground_body = l.world.add(phys.BodyDesc { shape: l.world.heights(g), kind: .Static, ground: geo.GRASS, friction: 0.8 })
     k.fx.set_ground(g)
     for i in 0..laid.len() {
@@ -517,6 +548,10 @@ fn Level.shape_ground(mut l: Level, mut k: Kit, f: scene.Flat) -> bool needs { r
     }
     l.ground = .Some(g)
     true
+}
+/// Whether plants will grow on the ground of a scene.
+fn sown(f: scene.Flat, s: scene.Schemas) -> bool {
+    f.items.any { i => if i.block("cover") is .Some(c) { i.block("terrain").is_some() && s.value(c, "kind") != "none" } else { false } }
 }
 /// Covers the ground with what the scene's `cover` block says, where nothing stands.
 fn Level.sow(mut l: Level, mut k: Kit, f: scene.Flat, moved: bool) needs { rhi.Host } {
@@ -564,9 +599,10 @@ fn Level.keep_off(l: Level, g: geo.Heights, box: math.Aabb, mut look: Vec<f32>) 
 fn Level.shade_later(mut l: Level, mut k: Kit, b: scene.Block, file: str, key: str) -> bool needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
     if l.builds == 0 || l.baking || k.at_once() { return false }
     let (files, with) = (l.recipe_files(b), b.raw("with").to_owned())
-    if !l.shelf.find(model.key_of(file, files, with, BAKE, HULL)).is_empty() { return false }
     // What is wrong with it is said where it is made at once.
-    let q = model.build_files(file, files, with) catch { model.Bad { .. } => return false }
+    let art = model.choice_of(l.style_files(files)) catch { model.Bad { .. } => return false }
+    if !l.shelf.find(model.key_of(file, files, with, BAKE, HULL, art)).is_empty() { return false }
+    let q = model.build_files(file, files, with, art) catch { model.Bad { .. } => return false }
     if !q.bones.is_empty() { return false }
     let (hulls, box) = (q.hulls(HULL), q.bounds())
     let id = k.models.ask(mut k.batch, mut k.spare, model.Making.kit(q, BAKE, 0, true))
@@ -586,10 +622,12 @@ fn Level.load_prop(mut l: Level, mut k: Kit, b: scene.Block, mut woven: model.We
     if file.ends_with(".txt") {
         if l.shade_later(mut k, b, file, key) { return }
         let files = l.recipe_files(b)
-        let (kept_as, t) = (model.key_of(file, files, b.raw("with"), BAKE, HULL).text("ready"), plat.Plat.now_ms())
+        let styles = l.style_files(files)
+        let kept_as = model.key_of(file, files, b.raw("with"), BAKE, HULL, model.choice_of(styles) ?? style.Choice {}).text("ready")
+        let t = plat.Plat.now_ms()
         let made = app.recall<Ready>(kept_as) ?? {
-            let (_, m) = make_prop(b, files, l.shelf, mut woven, std.f32.MAX) catch { model.Bad { .. } => {
-                app.log("level: $file cannot be built; try: tools/bones model check $file")
+            let (_, m) = make_prop(b, files, l.shelf, mut woven, std.f32.MAX, styles) catch { model.Bad { text } => {
+                app.log(cannot_build(file, text))
                 return
             } }
             let box = m.kit.bounds()
@@ -630,9 +668,9 @@ fn Level.load_prop(mut l: Level, mut k: Kit, b: scene.Block, mut woven: model.We
         let q = (gltf.read_any(file, bytes, gltf.Options { level: i }) ?? { break }).model
         gltf.turn(mut q)
         let from = coarse_from(hi.sub(lo).length(), triangles(q).to_f32() / std.num.max(triangles(m), 1).to_f32())
-        coarse.push(Coarse { model: k.batch.add(still(move q)), from })
+        coarse.push(Coarse { model: k.batch.add(alive(still(move q), b, true)), from })
     }
-    let id = l.add_model(mut k, still(move m))
+    let id = l.add_model(mut k, alive(still(move m), b, false))
     k.batch.name(id, stem(file), class_of(file))
     for c in coarse { k.batch.name(c.model, stem(file), class_of(file)) }
     l.props.push(Prop { key, model: id, hulls: parts, box: math.Aabb { min: lo, max: hi }, coarse })
@@ -649,6 +687,17 @@ fn still(move m: geo.Model) -> geo.Model {
         g.joints = []
         g.weights = []
     }
+    o
+}
+/// The model with the skin, hair and eyes that its block speaks of.
+fn alive(move m: geo.Model, b: scene.Block, quiet: bool) -> geo.Model needs { plat.Plat } {
+    let o = move m
+    if !b.has("skin") && !b.has("hair") && !b.has("eyes") { return o }
+    let e = o.enliven(geo.Living { skin: b.raw("skin").to_owned(), hair: b.raw("hair").to_owned(), eyes: b.raw("eyes").to_owned() }) catch { geo.NoMaterial { why } => {
+        if !quiet { app.log("level: ${b.raw("file")}: $why") }
+        return o
+    } }
+    if !quiet { for w in e.notes { app.log("level: ${b.raw("file")}: $w") } }
     o
 }
 fn triangles(m: geo.Model) -> u64 {
@@ -700,7 +749,11 @@ fn varied(h: Habit, grown: bool, n: u32, block: u32, at: math.Mat4) -> (math.Mat
     let lean = math.Quat.from_rotation_x((scene.chance(n, block, 35) - 0.5) * 0.08).mul(math.Quat.from_rotation_z((scene.chance(n, block, 36) - 0.5) * 0.08))
     (math.Mat4.from_scale_rotation_translation(math.Vec3.splat(big), lean.mul(math.Quat.from_rotation_y(yaw)), math.Vec3.ZERO), tint, big)
 }
-fn prop_key(b: scene.Block) -> str { if b.has("with") { "${b.raw("file")} ${b.raw("with")}" } else { b.raw("file").to_owned() } }
+fn prop_key(b: scene.Block) -> str {
+    let key = b.raw("file").to_owned()
+    for w in ["with", "skin", "hair", "eyes"] { if b.has(w) { key = if w == "with" { "$key ${b.raw(w)}" } else { "$key $w=${b.raw(w)}" } } }
+    key
+}
 
 /// Place, turn and size of a matrix without shear.
 fn split(m: math.Mat4) -> (math.Vec3, math.Quat, math.Vec3) {
@@ -899,7 +952,12 @@ fn Level.learn(l: Level, mut k: Kit, name: str, file: str, words: str) needs { p
         }
     } else if !held.sounds() {
         app.log("level: $file: ${held.missing("recordings")}")
-    } else if mixer.decode(file, l.bytes(file)) is .Ok(c) { k.sounds.push(Known { name: name.clone(), sound: k.mix.add(c) }) }
+    } else if !l.bytes(file).is_empty() {
+        match mixer.decode(file, l.bytes(file)) {
+            .Ok(c) => { k.sounds.push(Known { name: name.clone(), sound: k.mix.add(c) }) }
+            .Err(why) => app.log("level: $file cannot be heard: $why")
+        }
+    }
 }
 /// The effect of a `.vfx` file.
 fn Level.recipe(l: Level, file: view str) -> vfx.Effect needs { plat.Plat } {
@@ -1004,7 +1062,7 @@ fn walls_of(h: town.House, open: bool) -> Vec<(math.Vec3, math.Vec3)> {
         let long = w.from.distance(w.to)
         let way = w.to.sub(w.from).scale(1.0 / long)
         let doors: Vec<(f32, f32)> = [(o.at - o.w * 0.5, o.at + o.w * 0.5) for o in w.openings if !(o.fit is .Window)]
-        doors.sort_by { a, b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } }
+        sorting.by(mut doors) { a, b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } }
         let spans: Vec<(f32, f32)> = []
         let at: f32 = 0.0
         for d in doors {
@@ -1135,6 +1193,7 @@ fn Level.weather(l: Level, mut k: Kit, f: scene.Flat) needs { rhi.Host, plat.Pla
         k.frame.post.ao_radius = old.1
     }
     let s = l.schemas
+    if held.drawn() { k.dress.scene = style_of(f) }
     for i in f.items {
         if i.block("sun") is .Some(b) {
             let (a, h) = (s.num(b, "azimuth"), s.num(b, "height"))

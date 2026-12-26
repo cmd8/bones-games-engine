@@ -5,6 +5,9 @@ pub const BLOCKS: str = """
 block model role=shape doc="A model: a recipe (.txt, see engine/model) or a file of another program (.glb, .gltf, .fbx, .obj, .stl, .ply)."
   field file asset required=yes
   field with text doc="Recipe parameters in quotes: size=2 planks=5."
+  field skin text doc="Which materials of a file of another program are living skin, by name with commas between; auto finds skin, hair and eyes by the usual names, none is none. Giving one of skin, hair and eyes leaves the others to auto."
+  field hair text doc="The same for hair, brows and lashes."
+  field eyes text doc="The same for eyes, without the clear shell in front of them."
   field size vec3 unit=m default=1,1,1 doc="Used until the file is measured."
   field offset vec3 unit=m default=0,0,0
   field rot vec3 unit=deg default=0,0,0
@@ -27,6 +30,8 @@ block path role=path doc="A line to walk or to place things along. It is trodden
   field closed bool default=no
   field of choice of=earth,stones,cobbles,planks default=earth doc="What it is laid with."
   field color color doc="Of the stones or planks. Left out, what they usually have."
+block style open=yes doc="Draws the whole game in an art style: style art=pencil line=3 main=#c04020. bones style list names them; what follows the name are settings of the style (engine/style). Cameras such as tape stand in lines of their own below it."
+  field art text required=yes doc="A style of library/styles/, or styles/NAME.style among the game's files."
 block vary doc="Copies of a model differ a little, so that one tree many times looks like many trees. Beside the terrain it counts for the whole scene, on another entity for its own models."
   field how choice of=all,tint,none default=all doc="all: plants and rocks differ in size, turn and colour, other models in colour only, because a fence has to fit. tint: only colour."
   field size number range=0..0.5 default=0.2 doc="0.2 is a fifth smaller to a fifth larger."

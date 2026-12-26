@@ -120,7 +120,10 @@ fn floor_heights(q: vec2f, dx: vec2f, dy: vec2f) -> vec4f { let u = q / FLOOR_SI
 //#parallel
   if (bones.proj[3][3] > 0.0) { away = bones_range(i.w); v = bones_to_eye(i.w); }
 //#end
-  let px = away * 2.0 / (bones.proj[1][1] * bones.screen.y); let dx = dpdx(q0) / FLOOR_SIZE; let dy = dpdy(q0) / FLOOR_SIZE;
+  var px = away * 2.0 / (bones.proj[1][1] * bones.screen.y); var dx = dpdx(q0) / FLOOR_SIZE; var dy = dpdy(q0) / FLOOR_SIZE;
+//#ink
+  px *= max(LOOK_CALM, 0.01); dx *= LOOK_CALM; dy *= LOOK_CALM; bones_what = BONES_GROUND;
+//#end
   let m = turf_mask(q0); let a = fw_noise(q0 * 2.3); let b = fw_noise(q0 * 11.0 + 5.0); let d = fw_noise(q0 * 0.31); let green = smoothstep(0.1, 0.6, m.r + (b - 0.5) * 0.3); let path = smoothstep(0.25, 0.75, m.b + (a - 0.5) * 0.45 + (b - 0.5) * 0.3); let tuft = (b - 0.5) * 0.22 + (fw_noise(q0 * 37.0) - 0.5) * 0.16; let mossy = max(smoothstep(0.52, 0.64, d * 0.6 + a * 0.4 + tuft), smoothstep(0.25, 0.75, green + tuft * 2.0) * 0.8) * (1.0 - path); let thatch = smoothstep(0.45, 0.8, m.r + tuft * 0.5) * (1.0 - path); let w = vec4f((1.0 - path - mossy) * (1.0 - thatch), path, mossy * (1.0 - thatch), thatch);
   let deep = FLOOR_DEEP * (1.0 - smoothstep(0.008, 0.02, px)); let slide = v.xz / max(v.y, 0.16) * deep; var s = FLOOR_LEVEL; var q = q0;
   if (deep > 0.0) {

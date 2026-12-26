@@ -83,6 +83,8 @@ pub struct Forest {
     /// The device has no compute shaders: `compute` then culls on the processor, with `hand`.
     by_hand: bool
     hand: Hand = Hand {}
+    /// Whose plants lie where, when they come from `Woods`.
+    held: Held
 }
 
 fn vertex_layout(with_slot: bool) -> Vec<rhi.VertexBuffer> {
@@ -202,7 +204,7 @@ pub fn Forest.of_plants(f: gfx.Frame, move plants: Vec<Plant>, d: ForestDesc) ->
         far_draw: [two_step(draw, "far_vs", e, [f.layout, layout], slot_layout()) for e in ["far_pre", "far_fs"]]
         near_cast: rhi.pipeline(rhi.PipelineDesc { vs: cast, fs: cast, layouts: [f.cast_layout, layout], cull: .None, depth_format: gfx.DEPTH, depth_cmp: .Less, depth_bias: 2, depth_slope: 2.0, buffers: vertex_layout(true) })
         far_cast: rhi.pipeline(rhi.PipelineDesc { vs: cast, fs: cast, vs_entry: "far_vs", fs_entry: "far_fs", layouts: [f.cast_layout, layout], cull: .None, depth_format: gfx.DEPTH, depth_cmp: .Less, depth_bias: 2, depth_slope: 2.0, buffers: slot_layout() })
-        by_hand: !whole, hand: Hand { kinds }
+        by_hand: !whole, hand: Hand { kinds }, held: Held.new()
     }
     o.paint(f, plants)
     o.plants = move plants
@@ -387,28 +389,41 @@ pub fn Forest.place(mut o: Forest, mut s: Scatter) needs { rhi.Host } {
     s.changed.clear()
     let l = arrange(s, o.plants, o.kinds)
     let n = s.plants.len().to_u32()
-    for b in [o.plant_buf, o.chunk_buf, o.list, o.bucket_buf, o.slots, o.args, o.args_zero] { if b.id != 0 { rhi.destroy_buffer(b) } }
-    for g in [o.group, o.find_group, o.cull_group] { if g.id != 0 { rhi.destroy_group(g) } }
     o.used = n
-    o.room = n + o.desc.spare
     o.chunks = (l.chunks.len() / 8).to_u32()
     // Chunks added later may hold a single plant each.
-    let chunk_room = (o.chunks + o.desc.spare).to_u64()
-    let st = rhi.BUF_STORAGE | rhi.BUF_COPY_DST
-    o.plant_buf = rhi.buffer(o.room.to_u64() * 16, st)
-    o.chunk_buf = rhi.buffer(chunk_room * 32, st)
+    o.lay(n + o.desc.spare, o.chunks + o.desc.spare, [c + o.desc.spare for c in l.counts])
     if n > 0 {
         rhi.write_u32(o.plant_buf, 0, l.words)
         rhi.write_u32(o.chunk_buf, 0, l.chunks)
     }
+    if o.by_hand {
+        o.hand.words = l.words.clone()
+        o.hand.chunks = l.chunks.clone()
+    }
+    o.counts = l.counts.clone()
+    o.where_is = l.where_is.clone()
+    o.held = Held.new()
+    o.goes_by_place()
+}
+/// Far plants are left out by chance. Where they come and go, their place throws the dice instead of their number, so nothing changes when they move on the card.
+fn Forest.goes_by_place(o: Forest) needs { rhi.Host } { rhi.write_f32(o.movers, PUSHERS * 16 + 28, [if o.held.on { 1.0 } else { 0.0 }]) }
+/// Makes the buffers for `room` plants in `chunk_room` chunks, and draws for as many of each kind as `most` says. What was there before goes.
+fn Forest.lay(mut o: Forest, room: u32, chunk_room: u32, most: [u32]) needs { rhi.Host } {
+    for b in [o.plant_buf, o.chunk_buf, o.list, o.bucket_buf, o.slots, o.args, o.args_zero] { if b.id != 0 { rhi.destroy_buffer(b) } }
+    for g in [o.group, o.find_group, o.cull_group] { if g.id != 0 { rhi.destroy_group(g) } }
+    o.room = room
+    let st = rhi.BUF_STORAGE | rhi.BUF_COPY_DST
+    o.plant_buf = rhi.buffer(o.room.to_u64() * 16, st)
+    o.chunk_buf = rhi.buffer(chunk_room.to_u64() * 32, st)
     let buckets: Vec<u32> = []
     let args: Vec<u32> = []
     o.bases.clear()
     let at: u32 = 0
     for view in 0..VIEWS { for k in 0..o.kinds { for lod in 0..DRAWS {
-        let all = l.counts[k.to_u64()] + o.desc.spare
-        let most: u32 = if view == 0 { if lod == 0 { 4096 } else if lod == 1 { 16384 } else if lod == 2 { 65536 } else { all } } else if lod == 0 { 0 } else if lod < 3 { 16384 } else if lod == 3 { 262144 } else { 0 }
-        let cap = std.num.min(all, most)
+        let all = most[k.to_u64()]
+        let top: u32 = if view == 0 { if lod == 0 { 4096 } else if lod == 1 { 16384 } else if lod == 2 { 65536 } else { all } } else if lod == 0 { 0 } else if lod < 3 { 16384 } else if lod == 3 { 262144 } else { 0 }
+        let cap = std.num.min(all, top)
         buckets.push(at)
         buckets.push(cap)
         o.bases.push(if o.by_hand { 0 } else { at })
@@ -425,12 +440,10 @@ pub fn Forest.place(mut o: Forest, mut s: Scatter) needs { rhi.Host } {
         // A plant is in the picture and in four shadow maps, in each at most twice while it changes its level.
         o.slots = rhi.buffer(std.num.min(at, o.room * 10).to_u64() * 4, rhi.BUF_VERTEX | rhi.BUF_COPY_DST)
         o.args = rhi.buffer(args.len() * 4, rhi.BUF_INDIRECT | rhi.BUF_COPY_DST)
-        o.hand.words = l.words.clone()
-        o.hand.chunks = l.chunks.clone()
         o.hand.args = args
         o.hand.caps = [buckets[i * 2 + 1] for i in 0..buckets.len() / 2]
     } else {
-        o.list = rhi.buffer(chunk_room * 4, st)
+        o.list = rhi.buffer(chunk_room.to_u64() * 4, st)
         o.bucket_buf = rhi.buffer_u32(buckets, rhi.BUF_STORAGE)
         o.slots = rhi.buffer(at.to_u64() * 4, st | rhi.BUF_VERTEX)
         o.args = rhi.buffer(args.len() * 4, st | rhi.BUF_INDIRECT)
@@ -440,8 +453,6 @@ pub fn Forest.place(mut o: Forest, mut s: Scatter) needs { rhi.Host } {
     }
     let array = rhi.ViewDesc { dim: .D2Array }
     o.group = rhi.group(o.layout, [rhi.Bind.buffer(0, o.plant_buf), rhi.Bind.buffer(1, o.kind_buf), rhi.Bind.view(2, rhi.view(o.pictures, array)), rhi.Bind.sampler(3, o.repeat), rhi.Bind.view(4, rhi.view(o.far_color, array)), rhi.Bind.view(5, rhi.view(o.far_normal, array)), rhi.Bind.sampler(6, o.clamp), rhi.Bind.buffer(7, o.movers)])
-    o.counts = l.counts.clone()
-    o.where_is = l.where_is.clone()
 }
 fn Forest.last_quad(o: Forest) -> u32 {
     let r = o.ranges[o.ranges.len() - 1]
@@ -460,7 +471,7 @@ pub fn Forest.push(o: Forest, balls: [math.Vec4]) needs { rhi.Host } {
 }
 /// Keeps the view free: leaves nearer than `radius` to the line from `eye` to `to` are left out of the picture, not out
 /// of the shadows. For a camera that follows somebody through a thicket. Radius 0 turns it off.
-pub fn Forest.open_view(o: Forest, eye: math.Vec3, to: math.Vec3, radius: f32) needs { rhi.Host } { rhi.write_f32(o.movers, PUSHERS * 16, [eye.x, eye.y, eye.z, radius, to.x, to.y, to.z, 0.0]) }
+pub fn Forest.open_view(o: Forest, eye: math.Vec3, to: math.Vec3, radius: f32) needs { rhi.Host } { rhi.write_f32(o.movers, PUSHERS * 16, [eye.x, eye.y, eye.z, radius, to.x, to.y, to.z]) }
 /// Sends plants added, removed or repainted since the last call. Cheap when nothing changed.
 pub fn Forest.sync(mut o: Forest, mut s: Scatter) needs { rhi.Host } {
     if s.changed.len() == 0 { return }
@@ -540,14 +551,14 @@ pub fn Forest.compute(o: Forest, f: gfx.Frame, mut c: rhi.Cmd) needs { rhi.Host 
     if o.used == 0 { return }
     let px = f.h.to_f32() * 0.5 / (f.camera.fov * 0.5).tan()
     if o.by_hand {
-        let l = o.hand.sort(Sights.new(f), o.desc.detail * px / 1118.0, px, std.f32.max(o.desc.shade, 0.01))
+        let l = o.hand.sort(Sights.new(f), o.desc.detail * px / 1118.0, px, std.f32.max(o.desc.shade, 0.01), o.held.on)
         if !l.slots.is_empty() { rhi.write_u32(o.slots, 0, l.slots) }
         rhi.write_u32(o.args, 0, l.args)
         return
     }
     rhi.write_u32(o.params, 0, [o.chunks, (o.desc.detail * px / 1118.0).to_bits(), px.to_bits(), o.kinds])
     rhi.write_f32(o.params, 16, view_planes(f.view_proj))
-    rhi.write_f32(o.params, 96, [std.f32.max(o.desc.shade, 0.01), 0.0, 0.0, 0.0])
+    rhi.write_f32(o.params, 96, [std.f32.max(o.desc.shade, 0.01), if o.held.on { 1.0 } else { 0.0 }, 0.0, 0.0])
     c.copy_buffer(o.groups_zero, 0, o.groups, 0, 12)
     c.copy_buffer(o.args_zero, 0, o.args, 0, o.bases.len() * 20)
     c.compute(o.timer)

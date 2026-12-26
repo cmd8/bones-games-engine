@@ -87,7 +87,7 @@ const PLANT_IN: str = """
 @group(1) @binding(4) var f_far_color: texture_2d_array<f32>;
 @group(1) @binding(5) var f_far_normal: texture_2d_array<f32>;
 @group(1) @binding(6) var f_clamp: sampler;
-@group(1) @binding(7) var<uniform> f_movers: array<vec4f, 10>;  // eight pushers, then a line of sight to keep free: from and radius, to
+@group(1) @binding(7) var<uniform> f_movers: array<vec4f, 10>;  // eight pushers, then a line of sight to keep free: from and radius, to; the last number: 1 when plants come and go
 // Leaves and stems give way to whatever walks through; what stands higher above the root gives more.
 fn f_push(w0: vec3f, root: vec3f) -> vec3f { var w = w0; for (var i = 0u; i < 8u; i++) { let m = f_movers[i]; if (m.w <= 0.0) { break; } let d = w - m.xyz; let r = length(d.xz); if (r >= m.w || abs(d.y) > m.w * 2.0) { continue; }
   let k = (1.0 - r / m.w) * (1.0 - smoothstep(1.0, 2.0, abs(d.y) / m.w)) * smoothstep(0.02, 0.45, w0.y - root.y); let s = d.xz / max(r, 0.02) * k * m.w * 0.8; w += vec3f(s.x, -k * min(w0.y - root.y, m.w) * 0.35, s.y); } return w; }
@@ -109,7 +109,7 @@ fn f_far(v: u32, e: u32, toward_eye: vec3f, sun: bool, time: f32, wind: vec4f, p
   let s = f_plants[e & 0xffffffu]; let k = f_kinds[s.k & 31u]; let y = f_yaw(s.k); var scale = f_scale(s.k); var o: FFar;
   let c0 = s.p + vec3f(0, k.size.z * scale, 0); let dist = distance(toward_eye, c0);
   // Beyond a few pixels, fewer and larger plants stand for all (stochastic simplification, Cook et al. 2007).
-  let keep = saturate(px * k.size.y * 2.0 * scale / dist / 5.0); let rank = fw_hash(vec2f(f32(e & 0xffffffu), 3.0)); scale *= saturate((keep - rank) * 8.0 + 0.5 * step(1.0, keep) + 0.5) / sqrt(max(keep, 0.05)) * saturate((1.0 - dist / k.lod.w) * 6.0);
+  let keep = saturate(px * k.size.y * 2.0 * scale / dist / 5.0); let rank = fw_hash(select(vec2f(f32(e & 0xffffffu), 3.0), floor(s.p.xz * 8.0), f_movers[9].w > 0.0)); scale *= saturate((keep - rank) * 8.0 + 0.5 * step(1.0, keep) + 0.5) / sqrt(max(keep, 0.05)) * saturate((1.0 - dist / k.lod.w) * 6.0);
   let c = s.p + vec3f(0, k.size.z * scale, 0); let d = select(normalize(toward_eye - c), wind.xyz, sun); let dl = f_back(d, y);
   let r = f_right(d); let u = cross(d, r); let h = f_half(d, k.size); let q = vec2f(f32(v & 1u), f32(v >> 1u)) * 2.0 - 1.0; let rel = r * q.x * h.x + u * q.y * h.y; let l = f_back(rel, y);
   let g = f_frame_at(dl); let b = min(floor(g), vec2f(F_GRID - 2.0)); let f = g - b; let mid = select(vec2f(0, 1), vec2f(1, 0), f.x > f.y); // A view that hardly counts is left out, so most pixels read one or two of the three.
@@ -357,7 +357,7 @@ fn emit(view: u32, kind: u32, lod: u32, e: u32) { let b = (view * P.kinds + kind
     let ring = 3u + u32(clamp(log2(max(dist, 1.0) / 85.0) * 1.3 + 1.0, 0.0, 4.0));
     let big = P.px * k.size.y * 2.0 * scale / dist / 5.0;
     if (lod < 3u) { let f = (1.0 - d / k.lod[lod]) * 26.0; if (f < 1.0) { let q = max(u32(f * 126.0), 1u); emit(0u, kind, lod, i | (q << 24u)); emit(0u, kind, select(lod + 1u, ring, lod == 2u), i | ((q + 128u) << 24u)); } else { emit(0u, kind, lod, i); } }
-    else if (big >= 1.0 || fw_hash(vec2f(f32(i), 3.0)) < big + 0.0625) { emit(0u, kind, ring, i); }
+    else if (big >= 1.0 || fw_hash(select(vec2f(f32(i), 3.0), floor(s.p.xz * 8.0), P.shade.y > 0.0)) < big + 0.0625) { emit(0u, kind, ring, i); }  // shade.y: plants come and go, so not their number but their place says which are left out
   }
   let small = k.more.x < 3.0; let e = d / P.shade.x; var dark = 3u; for (var j = 0u; j < 3u; j++) { if (e < k.lod[j]) { dark = j; break; } }
   // Casters are one level coarser than what is drawn, and fade too: a crown that changes its caster at once flashes.

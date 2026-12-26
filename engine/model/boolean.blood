@@ -90,7 +90,7 @@ fn pair_fins(ring: [Fin], way: D3, mut twin: Vec<u32>) {
         there.push((around(d.dot(x), d.dot(e.cross(x))), q))
     }
     // Going down from a face that runs along the edge one is inside, up to the next that runs against it.
-    there.sort_by() { (a: (f64, Fin), b: (f64, Fin)) -> Ordering => if a.0 != b.0 { if a.0 > b.0 { Ordering.Less } else { Ordering.Greater } } else { a.1.h.cmp(b.1.h) } }
+    sorting.by(mut there) { (a: (f64, Fin), b: (f64, Fin)) -> Ordering => if a.0 != b.0 { if a.0 > b.0 { Ordering.Less } else { Ordering.Greater } } else { a.1.h.cmp(b.1.h) } }
     let open: Vec<u32> = []
     for _twice in 0..2 { for q in there {
         if twin[q.1.h.to_u64()] != NONE { continue }
@@ -372,7 +372,7 @@ fn Meeting.hits(m: Meeting, first: bool) -> Vec<Hit> {
         let (c, d) = (a.low(b), a.high(b))
         if !boxes_meet(c, d, l, u) { continue }
         tree.touching(c.sub(pad).vec(), d.add(pad).vec(), mut near)
-        near.sort()
+        sorting.few(mut near)
         for t in near {
             let r = m.edge_face(h, who[t.to_u64()], first)
             if r.n != 0 { out.push(Hit { edge: h, face: who[t.to_u64()], n: r.n, at: r.at }) }
@@ -443,7 +443,7 @@ fn Meeting.wraps(m: Meeting, first: bool, hits: [Hit]) -> Vec<i32> {
 /// The pieces between ends of one edge: the first beginning with the first end, and so on.
 fn pieces(mut e: Vec<End>, mut out: Vec<(u32, u32)>) {
     out.clear()
-    e.sort_by() { (a: End, b: End) -> Ordering => if a.begins != b.begins { if a.begins { Ordering.Less } else { Ordering.Greater } } else if a.t != b.t { if a.t < b.t { Ordering.Less } else { Ordering.Greater } } else { a.v.cmp(b.v) } }
+    sorting.by(mut e) { (a: End, b: End) -> Ordering => if a.begins != b.begins { if a.begins { Ordering.Less } else { Ordering.Greater } } else if a.t != b.t { if a.t < b.t { Ordering.Less } else { Ordering.Greater } } else { a.v.cmp(b.v) } }
     let n = e.len() / 2
     for i in 0..n { out.push((e[i].v, e[n + i].v)) }
 }
@@ -566,7 +566,7 @@ fn boolean_two(a: Solid, b: Solid, op: Op) -> Solid {
             for q in parts { j.rim(gl, gr, q.0, q.1) }
         }
     }
-    news.sort_by() { (a: End, b: End) -> Ordering => if a.key != b.key { a.key.cmp(b.key) } else { a.v.cmp(b.v) } }
+    sorting.by(mut news) { (a: End, b: End) -> Ordering => if a.key != b.key { a.key.cmp(b.key) } else { a.v.cmp(b.v) } }
     let from: u64 = 0
     while from < news.len() {
         let to = from
@@ -603,7 +603,7 @@ fn Joining.regroup(mut j: Joining, s: Solid, k: Skin, base: u32, cut: [bool], to
         seeds.push((n.dot(n), t))
     } }
     // The largest first: its plane is the surest.
-    seeds.sort_by() { (a: (f64, u32), b: (f64, u32)) -> Ordering => if a.0 != b.0 { if a.0 > b.0 { Ordering.Less } else { Ordering.Greater } } else { a.1.cmp(b.1) } }
+    sorting.by(mut seeds) { (a: (f64, u32), b: (f64, u32)) -> Ordering => if a.0 != b.0 { if a.0 > b.0 { Ordering.Less } else { Ordering.Greater } } else { a.1.cmp(b.1) } }
     let todo: Vec<u32> = []
     for q in seeds {
         if j.group[(base + q.1).to_u64()] != NONE { continue }
@@ -653,7 +653,7 @@ fn Joining.close(mut j: Joining, a: Solid, b: Solid, m: Meeting, np: u32) -> Sol
     for g in 0..n {
         line.clear()
         for e in sorted[start[g].to_u64()..start[g + 1].to_u64()] { line.push((j.p[e.0.to_u64()].dot(D3 { x: 0.61, y: 0.53, z: 0.59 }), e.0)) }
-        line.sort_by() { (a: (f64, u32), b: (f64, u32)) -> Ordering => if a.0 != b.0 { if a.0 < b.0 { Ordering.Less } else { Ordering.Greater } } else { a.1.cmp(b.1) } }
+        sorting.by(mut line) { (a: (f64, u32), b: (f64, u32)) -> Ordering => if a.0 != b.0 { if a.0 < b.0 { Ordering.Less } else { Ordering.Greater } } else { a.1.cmp(b.1) } }
         for i in 0..line.len() {
             let k = i + 1
             while k < line.len() && line[k].0 - line[i].0 <= hair {
@@ -827,7 +827,7 @@ fn flat_ways(n: D3) -> (D3, D3) {
 fn Joining.walk(j: Joining, g: u32, rims: [(u32, u32)], mut loops: Vec<(u32, Vec<u32>)>) {
     let e: Vec<(u32, u32)> = [q for q in rims if q.0 != q.1]
     if e.len() == 0 { return }
-    e.sort_by() { (a: (u32, u32), b: (u32, u32)) -> Ordering => if a.0 != b.0 { a.0.cmp(b.0) } else { a.1.cmp(b.1) } }
+    sorting.by(mut e) { (a: (u32, u32), b: (u32, u32)) -> Ordering => if a.0 != b.0 { a.0.cmp(b.0) } else { a.1.cmp(b.1) } }
     let gone: Vec<bool> = Vec.filled(e.len(), false)
     // An edge there and back again encloses nothing.
     for i in 0..e.len() {

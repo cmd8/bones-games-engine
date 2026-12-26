@@ -39,6 +39,9 @@ fn slope(p: vec2f) -> vec2f { let i = floor(p); let f = fract(p); let u = f * f 
     let caps = smoothstep(0.45, 0.95, crest) * smoothstep(-0.1, 0.5, froth + crest * 0.2) * smoothstep(0.06, 0.2, g.size.w);
     foam = max(foam, sea * max(surf * min(g.size.w * 8.0, 0.85), caps * 0.6 / (1.0 + far * 0.004)));
   }
+//#ink
+  if (t >= 0.0) { return bones_weigh(bones_fog(look_water(ink_water(i.w, n, g.color.rgb, under, deep, foam, i.p.xy)), i.w)); }
+//#end
   var c = mix(body, bones_reflection(vec3f(r.x, abs(r.y), r.z), 0.05 + blur * 0.3, i.w), f * edge) + bones.sun_color.rgb * glint * edge;
   // Lamps glitter on it: a long path towards the eye, as wide as the ripples are steep.
   var wet = bones_surface(vec3f(0), n, 0.14 + min(g.size.w, 0.3) * 0.8, 0.0); wet.ior = 1.33; c += bones_lamps(wet, v, i.w) * edge;

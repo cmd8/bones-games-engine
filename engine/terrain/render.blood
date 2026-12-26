@@ -157,7 +157,8 @@ pub struct View {
     ground_group: rhi.Group
     relief_pipe: rhi.Pipeline
     sun_pipe: rhi.Pipeline
-    bake_pipe: rhi.Pipeline
+    /// One for each page.
+    bake_pipes: Vec<rhi.Pipeline>
     bake_group: rhi.Group
     halves: Vec<Half> = []
     baked: bool = false
@@ -248,7 +249,7 @@ fn View.build(f: gfx.Frame, m: Map, d: ViewDesc, fine: bool) -> View needs { rhi
         ground_group: cast_group
         relief_pipe: rhi.compute(relief, "relief", [job_layout, cast_layout])
         sun_pipe: rhi.compute(relief, "far_shadow", [job_layout, cast_layout])
-        bake_pipe: rhi.compute(rhi.shader(BAKE_WGSL), "bake", [bake_layout])
+        bake_pipes: [rhi.compute(rhi.shader(bake_text(k.to_u64())), "bake", [bake_layout]) for k in 0..PAGES]
         bake_group: rhi.group(bake_layout, [rhi.Bind.view(0, rhi.view(paint, rhi.ViewDesc { layers: PAGES, ..one })), rhi.Bind.view(1, rhi.view(paint, rhi.ViewDesc { layer: PAGES, layers: PAGES, ..one }))])
         halves
         rocks: Rocks.new(f, layout, cast_layout, d.fine > 0.0)
@@ -550,9 +551,11 @@ pub fn View.compute(mut v: View, mut c: rhi.Cmd, timer: u32) needs { rhi.Host } 
 }
 /// Paints the pages of all materials and their mips.
 fn View.bake(v: View, mut c: rhi.Cmd) {
-    c.pipeline(v.bake_pipe)
-    c.group(0, v.bake_group)
-    c.dispatch(v.pages / 8, v.pages / 8, 9)
+    for p in v.bake_pipes {
+        c.pipeline(p)
+        c.group(0, v.bake_group)
+        c.dispatch(v.pages / 8, v.pages / 8, 1)
+    }
     for h in v.halves { if h.once { h.run(mut c) } }
 }
 fn Half.run(h: Half, mut c: rhi.Cmd) {

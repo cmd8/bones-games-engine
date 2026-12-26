@@ -267,7 +267,7 @@ fn View.lay(mut v: View, picks: Vec<Pick>) -> Vec<Lot> needs { rhi.Host } {
     rhi.write_f32(v.rows, v.used * ROW_WORDS * 4, v.words.view_of()[0..n * ROW_WORDS])
     if v.noting { rhi.write_f32(v.past, v.used * ROW_WORDS * 4, v.past_words.view_of()[0..n * ROW_WORDS]) }
     v.used += n
-    runs.sort_by { a, b => if a.dist < b.dist { .Less } else if a.dist > b.dist { .Greater } else { .Equal } }
+    sorting.by(mut runs) { a, b => if a.dist < b.dist { .Less } else if a.dist > b.dist { .Greater } else { .Equal } }
     runs
 }
 fn View.bind(v: View, mut c: rhi.Cmd) {
@@ -395,7 +395,11 @@ struct V { @builtin(position) p: vec4f, @location(0) world: vec3f, @location(1) 
 }
 fn look(i: V, front: bool) -> vec4f {
   let k = kinds[i.kind]; var n = normalize(i.n); if (!front) { n = -n; }
-  let g = textureSampleBias(grains, grain_samp, i.uv, u32(k.b.x), -0.6); let x = dpdx(i.world); let y = dpdy(i.world); let u = dpdx(i.uv); let v = dpdy(i.uv);
+  var even = -0.6;
+//#ink
+  even += log2(max(LOOK_CALM, 0.01));
+//#end
+  let g = textureSampleBias(grains, grain_samp, i.uv, u32(k.b.x), even); let x = dpdx(i.world); let y = dpdy(i.world); let u = dpdx(i.uv); let v = dpdy(i.uv);
   if (i.kind == 7u) { return bones_weigh(bones_fog_solid(i.c * vec3f(5.0, 2.7, 0.95), i.world)); }
   bones_flat_normal = n;
   if (i.kind == 6u) { let s = bones_surface(i.c * 0.3 + 0.012, n, 0.07, 0.0); return bones_weigh(bones_fog_solid(bones_light(s, i.world, i.p.xy), i.world)); }

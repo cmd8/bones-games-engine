@@ -11,6 +11,8 @@ pub struct Game {
     step: u32 = 0
     /// Sounds made so far.
     made: u32 = 0
+    /// Everything is built; and the street is there to be seen.
+    built: bool = false
     ready: bool = false
     play: Option<market.Play> = Option.None
     next: Next
@@ -134,9 +136,12 @@ pub fn frame(mut g: Game) needs { rhi.Host, plat.Plat } {
     if !g.k.begin() { return }
     if !g.ready {
         let from = plat.Plat.now_ms()
-        g.ready = build(mut g)
-        while !g.ready && (g.k.app.headless || g.step >= 5 && plat.Plat.now_ms() - from < 12.0) { g.ready = build(mut g) }
-        if !g.ready {
+        if !g.built { g.built = build(mut g) }
+        while !g.built && (g.k.app.headless || g.step >= 5 && plat.Plat.now_ms() - from < 12.0) { g.built = build(mut g) }
+        // A browser makes the pipelines of the street behind the loading screen.
+        let unseen = g.built && g.k.app.rehearse()
+        g.ready = g.built && !unseen && g.k.app.making == 0
+        if !g.ready && !unseen {
             g.k.agent.loading(mut g.k.app)
             if !g.k.drawing() { return }
             g.night.wait(g.k.app.w, g.k.app.h, 0.1 + 0.8 * g.next.done(), g.k.app.time.to_f32())

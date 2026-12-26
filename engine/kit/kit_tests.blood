@@ -503,6 +503,13 @@ test "every material of a wreck cracks, breaks and lands with a sound of its own
     assert loudness(100.0) < loudness(1000.0) * 0.6 && loudness(1000000.0) == 1.0
 }
 
+test "a scene says before its files are there whether plants grow in it" {
+    let s = schemas()
+    for (says, grows) in [("  terrain size=16\n  cover meadow", true), ("  terrain size=16\n  cover none", false), ("  terrain size=16", false), ("  cover meadow", false)] {
+        assert sown(scene.parse("scene a min=-9,-1,-9 max=9,9,9\nentity ground\n$says", s).flatten(s), s) == grows
+    }
+}
+
 /// Lets a scene ask for files until it wants no more, as `Level.fetch` does, and gives the level and the scene.
 fn arrived(text: str, all: [model.File]) -> (Level, scene.Flat) {
     let l = Level { world: phys.World.new(), schemas: schemas(), file: scene.Watch.new(""), path: "", places: nav.World.new(), crowd: nav.Crowd.new(), search: nav.Search.new() }
@@ -689,4 +696,42 @@ test "a camera of the scene is a view, with and without perspective" {
     assert plan.wide == 18.0 && plan.target == math.Vec3.Y && plan.snap && plan.near < 0.0
     assert way.normalize_or_zero().distance(math.Vec3.new(10.0, 8.0, 10.0).normalize_or_zero()) < 1e-5 && (way.length() - plan.reach()).abs() < 1e-3
     assert l.camera("nobody").is_none()
+}
+test "a recipe that cannot be built says why in one line" {
+    assert cannot_build("a.txt", "line 1: this\n  line 2: that") == "level: a.txt cannot be built: line 1: this; line 2: that"
+    assert cannot_build("a.txt", "1\n2\n3\n4\n5") == "level: a.txt cannot be built: 1; 2; 3; and 2 more"
+}
+test "a name that nobody taught the kit is told with those there are" {
+    assert untaught("sound", "jmup", ["jump", "land"]) == "kit: no sound is called `jmup`, so nothing happens; there are jump, land"
+    assert untaught("decal", "x", []).ends_with("the game has taught the kit none")
+    assert untaught("effect", "x", ["$i" for i in 0..14u32]).ends_with("10, 11 and 2 more")
+}
+test "a block says which materials of its file are skin, hair and eyes, and the same file without the words stays as it was" {
+    let d = scene.parse("scene all\nentity a\n  model file=man.glb\nentity b\n  model file=man.glb skin=Body hair=none\nentity c\n  model file=man.glb eyes=auto\nentity d\n  model file=man.glb skin=Fell\n", schemas())
+    assert d.problems.len() == 0
+    let (got, keys): (Vec<str>, Vec<str>) = ([], [])
+    provide { plat.Plat } {
+        for i in d.flatten(schemas()).items { for b in i.blocks {
+            if !b.has("file") { continue }
+            let m = alive(geo.Model { materials: [geo.Material {}, geo.Material {}, geo.Material { albedo_tex: 0 }], material_names: ["Body", "Hair", "Eye"], textures: [geo.Image { w: 1, h: 1, pixels: [9, 9, 9, 255] }] }, b, true)
+            got.push(std.text.join([if k.skin > 0.0 { "s" } else if k.skin < 0.0 { "e" } else if k.strands > 0.0 { "h" } else { "-" } for k in m.materials], ""))
+            assert !keys.contains(prop_key(b))
+            keys.push(prop_key(b))
+        } }
+    }
+    assert got == ["---", "s-e", "-he", "---"] && keys[0] == "man.glb"
+}
+test "looks can change for ever: files that a game has not, and empty ones, give their place back" {
+    provide { plat.Plat } {
+        plat.Plat.file_put("lib/there.style", std.bytes.of_str("style there"))
+        plat.Plat.file_put("lib/empty.style", [])
+        for i in 0..300u32 {
+            let there = Paper { ticket: plat.Plat.file_open("styles/there.style"), other: "lib/there.style" }
+            assert there.read() == .Some("style there")
+            let empty = Paper { ticket: plat.Plat.file_open("lib/empty.style"), other: "" }
+            assert empty.read() == .Some("")
+            let nowhere = Paper { ticket: plat.Plat.file_open("styles/nowhere.style"), other: "lib/nowhere.style" }
+            assert nowhere.read() == .Some("")
+        }
+    }
 }

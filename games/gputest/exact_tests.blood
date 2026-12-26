@@ -254,3 +254,35 @@ test "a painter lights a mesh of two colours as it lights two of one, and one wi
         assert far_apart(seen[3], seen[4]) == 0
     }
 }
+/// The constants of a drawn look (engine/style), with what `words` change.
+fn look_set(words: str) -> str needs { rhi.Host } {
+    let s = style.Style { id: "t", plays: true }
+    let g = s.play(words) catch { style.Bad { text } => {
+        rhi.Host.say(text)
+        style.Game { id: "" }
+    } }
+    assert g.settings.len() > 0
+    "${numbers(g)}const LOOK_INK: vec3f = vec3f(0.0);\n"
+}
+test "a written colour stays itself under a drawn look, whose page turns all others round" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        for tier in 0..4u32 { for bloom in [0.0f32, 0.3] { for flat in [false, true] {
+            let f = gfx.Frame.new()
+            f.post = heavy(bloom)
+            f.post.flat = flat
+            f.grade(tier, 1.0)
+            let k = gfx.Ink { name: "turned", code: "//@page\nfn look_page(q: Page) -> vec3f { return vec3f(1) - q.c; }\n", set: look_set("line=3 inner=2 air=0"), glow: bloom }
+            f.post = k.over(f.post)
+            f.wear(.Some(k))
+            let px = painted_over(mut f, over(f, chart("bones_written(c)", true), .None, false), 3, 0.4)
+            let off = chart_off(px, SIDE / 2)
+            if off > 1 { rhi.Host.say("tier $tier, bloom $bloom, flat $flat") }
+            assert off <= 1
+            // The glowing ball beside it is white, so the page makes it dark.
+            let c = pixel(px, SIDE / 2 + 4, SIDE / 2)
+            assert c.r < 60 && c.g < 60 && c.b < 60
+            f.wear(.None)
+        } } }
+    }
+}

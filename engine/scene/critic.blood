@@ -140,7 +140,7 @@ pub fn criticise(d: Doc, s: Schemas, b: Built, ground: |f32, f32| -> f32 from {}
     people(mut n, d, s, b, reach)
     darkness(mut n, s, b, t)
     n.count.for_each { k, c => if c > t.list { n.all.push(Finding { severity: .Note, code: k.clone(), entity: "", what: "and ${c - t.list} more like this" }) } }
-    n.all.sort_by { a, c => rank(a.severity).cmp(rank(c.severity)) }
+    sorting.by(mut n.all) { a, c => rank(a.severity).cmp(rank(c.severity)) }
     n.all
 }
 fn rank(s: Severity) -> u32 { match s { .Error => 0, .Warning => 1, .Note => 2 } }
@@ -187,7 +187,7 @@ fn contacts(mut n: Notes, d: Doc, b: Built, ground: |f32, f32| -> f32 from {}, t
     let grow = t.float_gap
     let order: Vec<u32> = Vec.from_fn(b.solids.all.len()) { i => i.to_u32() }
     let xs: Vec<f32> = [q.lo.x for q in b.solids.all]
-    order.sort_by { p, q => if xs[p.to_u64()] < xs[q.to_u64()] { std.Ordering.Less } else if xs[p.to_u64()] > xs[q.to_u64()] { std.Ordering.Greater } else { p.cmp(q) } }
+    sorting.by(mut order) { p, q => if xs[p.to_u64()] < xs[q.to_u64()] { std.Ordering.Less } else if xs[p.to_u64()] > xs[q.to_u64()] { std.Ordering.Greater } else { p.cmp(q) } }
     let boxes: Vec<Obb> = [q.obb() for q in b.solids.all]
     let of_unit: Vec<u32> = [b.flat.items[q.item.to_u64()].unit for q in b.solids.all]
     let soft: Vec<bool> = Vec.from_fn(units) { u => b.soft(u.to_u32()) }
@@ -338,7 +338,7 @@ fn limits(mut n: Notes, d: Doc, s: Schemas, b: Built, t: Taste) {
     same.for_each { k, v =>
         if v.len() >= 3 {
             let z: Vec<f32> = [x.0 for x in v]
-            z.sort_by { p, q => if p < q { std.Ordering.Less } else if p > q { std.Ordering.Greater } else { std.Ordering.Equal } }
+            sorting.by(mut z) { p, q => if p < q { std.Ordering.Less } else if p > q { std.Ordering.Greater } else { std.Ordering.Equal } }
             let mid = z[z.len() / 2]
             for x in v { if x.0 > mid * t.scale_ratio || x.0 * t.scale_ratio < mid { odd.push((k.clone(), x.0, mid, x.1)) } }
         }

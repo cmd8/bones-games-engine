@@ -216,3 +216,41 @@ test "parallel: labels tell metres, and what lies behind the eye is seen" {
         assert s.ids[row + (SIDE / 2).to_u64()] == 0 && (s.camera.wide - 5.0).abs() < 0.001
     }
 }
+/// How many pixels a look has drawn a line over.
+fn lines_in(a: [u8], b: [u8]) -> i32 {
+    let n: i32 = 0
+    for y in 0..SIDE { for x in 0..SIDE { if pixel(b, x, y).g - pixel(a, x, y).g > 40 { n += 1 } } }
+    n
+}
+test "parallel: a drawn look has its lines and its light where a lens at the same distance has them" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let f = plain()
+        let b = gfx.Batch.new(f)
+        // Near by: no line is wider than 2 cm.
+        let chalk = geo.Material { albedo: math.Vec3.splat(0.8), rough: 0.9 }
+        b.push(b.add_mesh(geo.box(math.Vec3.new(8.0, 0.2, 8.0)), chalk), placed_at(0.0, -0.1, 0.0))
+        let post = b.add_mesh(geo.box(math.Vec3.new(0.4, 0.4, 0.4)), chalk)
+        for x in 0..2u32 { for z in 0..2u32 { b.push(post, placed_at(x.to_f32() - 0.5, 0.2, z.to_f32() - 0.5)) } }
+        let sunny = gfx.Environment { fog_density: 0.0 }
+        // From straight above a lens shows the floor as a parallel camera does, but for the sides of the posts.
+        let c = gfx.parallel(math.Vec3.ZERO, math.Vec3.new(0.0, 1.0, 0.001), 2.4)
+        let counts: Vec<i32> = []
+        for from in [c, as_lens(c)] {
+            f.wear(.Some(gfx.Ink { name: "plain", set: look_set("steps=1 cool=#ffffff") }))
+            let bare = shoot_from(mut f, mut b, from, sunny, [])
+            f.wear(.Some(gfx.Ink { name: "lined", set: look_set("steps=1 cool=#ffffff line=12") }))
+            counts.push(lines_in(shoot_from(mut f, mut b, from, sunny, []), bare))
+        }
+        rhi.Host.say("pixels of lines: ${counts[0]}, through a lens ${counts[1]}")
+        assert counts[0] > 100 && (counts[0] - counts[1]).abs() * 10 < counts[1] * 4
+        // From the corner a floor is no border, however slanted, and every post has one all round.
+        let s = gfx.parallel(math.Vec3.ZERO, slant(), 2.4)
+        let drawn = shoot_from(mut f, mut b, s, sunny, [])
+        f.wear(.Some(gfx.Ink { name: "plain", set: look_set("steps=1 cool=#ffffff") }))
+        let lined = lines_in(drawn, shoot_from(mut f, mut b, s, sunny, []))
+        rhi.Host.say("from the corner: $lined")
+        assert lined > 100 && lined < (SIDE * SIDE / 3).to_i32()
+        f.wear(.None)
+    }
+}

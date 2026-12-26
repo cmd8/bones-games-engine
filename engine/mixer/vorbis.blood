@@ -162,7 +162,7 @@ fn Book.plant(mut k: Book, lens: [u8]) fails { Fault } {
     }
     // A code of one entry still takes a bit, whichever it is.
     if used == 1 && lens[only] == 1 { for x in mut k.quick { x = (only.to_u32() << 6) | 1 } }
-    long.sort_by { x, y => if x.0 < y.0 { Ordering.Less } else if x.0 > y.0 { Ordering.Greater } else { Ordering.Equal } }
+    sorting.by(mut long) { x, y => if x.0 < y.0 { Ordering.Less } else if x.0 > y.0 { Ordering.Greater } else { Ordering.Equal } }
     for x in long {
         k.codes.push(x.0)
         k.names.push(x.1)
@@ -217,7 +217,7 @@ fn Floor.read(b: [u8], mut q: Bits, books: u64) -> Floor fails { Fault } {
     if m > 65 { fail Fault { why: "a floor has $m points, more than the 65 allowed" } }
     f.order = [i for i in 0..m]
     let x = f.x.clone()
-    f.order.sort_by { i, j => if x[i] < x[j] { Ordering.Less } else if x[i] > x[j] { Ordering.Greater } else { Ordering.Equal } }
+    sorting.by(mut f.order) { i, j => if x[i] < x[j] { Ordering.Less } else if x[i] > x[j] { Ordering.Greater } else { Ordering.Equal } }
     for i in 1..m { if x[f.order[i]] == x[f.order[i - 1]] { fail Fault { why: "a floor has two points in one place" } } }
     f.low = Vec.filled(m, 0u64)
     f.high = Vec.filled(m, 1u64)

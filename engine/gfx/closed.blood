@@ -164,6 +164,7 @@ fn Batch.sift(mut b: Batch) {
             b.sifts.truncate(k)
         }
         left -= std.num.min(left, n)
+        if b.sifts.len() == 0 { for s in 0..b.sheets.len() { b.shut_rows(s) } }
     }
 }
 
@@ -226,7 +227,7 @@ fn Batch.outside_pushed(b: Batch, v: View, r: Run, whole: Ball, from: u64, to: u
     let p = b.parts[r.part.to_u64()]
     for i in from..to {
         if r.ball is .Some(ball) && v.outside(b.lots[0].balls[ball + i..ball + i + 1]) { continue }
-        let .Some(s) = stand_of(b.sorted, (r.first.to_u64() + i) * 16, p.centre, p.half) else { return false }
+        let .Some(s) = stand_of(b.sent().view_of(), (r.first.to_u64() + i) * 16, p.centre, p.half) else { return false }
         if !v.beside(s) { return false }
     }
     true

@@ -64,6 +64,7 @@ test('without a style the bytes are those of a game that has no styles.txt', asy
 })
 test('styles are listed in short, shown, seen side by side, and explained', async () => {
   const l = (await good('style', { do: 'list' })).text; for (const n of ['comic-ink', 'cut-paper', 'low-poly']) assert.match(l, new RegExp(`^${n}@\\d+  2d 3d.*: .+$`, 'm')); assert.ok(l.length < 900, l)
+  assert.match(l, /^looks of a running game .*: .*\bcel, .*\boil, /m); const k = (await good('style', { do: 'list', what: 'looks' })).text; assert.match(k, /^oil@\d+  3d.*: .+$/m); assert.doesNotMatch(k, /^low-poly/m); assert.ok((await tool('style', { do: 'list', what: 'oil' })).bad)
   assert.match((await good('style', { do: 'show', what: 'comic-ink contour=2' })).text, /main=#[\s\S]*in a model file: .*needs a shader/)
   const s = await good('style', { do: 'sheet', what: 'cut-paper', out: 'build/style-test/sheet.png' }); assert.equal(s.pictures, 1)
   assert.match((await good('style', { do: 'guide', what: 'make' })).text, /bones style check/); assert.match((await good('guide', { topic: 'comic' })).text, /styles\.txt/)

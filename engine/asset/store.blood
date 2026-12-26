@@ -253,7 +253,7 @@ fn Store.gather(mut s: Store, i: u64) -> bool needs { plat.Plat } {
     let (name, kind) = (s.slots[i].name.clone(), s.slots[i].kind)
     let want: Vec<str> = []
     if s.slots[i].searched == 0 {
-        if kind == Kind.List { want = list_names(s.slots[i].raw) } else if kind == Kind.Model && !s.slots[i].packed {
+        if kind == Kind.List { want = list_names(s.slots[i].raw) } else if kind == Kind.Model && !s.slots[i].packed && reads_models() {
             want = gltf.depends_any(name, s.slots[i].raw) catch { gltf.Error { .. } => [] }
         }
         s.slots[i].searched = 1
@@ -263,13 +263,13 @@ fn Store.gather(mut s: Store, i: u64) -> bool needs { plat.Plat } {
     if s.slots[i].searched == 1 {
         // A material file names textures of its own.
         want.clear()
-        for p in s.slots[i].parts { if kind == Kind.Model && std.text.ascii_lower_str(p.name).ends_with(".mtl") && s.bytes(p.handle) is .Some(b) { want.append_move(gltf.mtl_depends(b)) } }
+        for p in s.slots[i].parts { if kind == Kind.Model && reads_models() && std.text.ascii_lower_str(p.name).ends_with(".mtl") && s.bytes(p.handle) is .Some(b) { want.append_move(gltf.mtl_depends(b)) } }
         s.slots[i].searched = 2
         s.ask(i, want)
         if !s.arrived(i) { return false }
     }
     // Pictures of an FBX that are not where it says: one usual place after the other.
-    while kind == Kind.Model && s.slots[i].searched < 32 {
+    while kind == Kind.Model && reads_models() && s.slots[i].searched < 32 {
         want.clear()
         for k in 0..s.slots[i].parts.len() {
             let p = s.slots[i].parts[k].name.clone()
@@ -318,6 +318,8 @@ fn Store.ask(mut s: Store, i: u64, want: [str]) needs { plat.Plat } {
         s.slots[i].parts.push(Part { name: w.clone(), handle: h })
     }
 }
+/// Whether this build holds `gltf`. Motion capture is a model without a mesh.
+priv fn reads_models() -> bool { held.models() || held.takes() }
 priv struct Value { model: Vec<geo.Model> = [], picture: Vec<geo.Image> = [], bytes: Vec<Vec<u8>> = [], warnings: Vec<str> = [], size: u64 = 0 }
 fn Store.decode(s: Store, i: u64) -> Value fails { Error } {
     let x = s.slots[i]
@@ -325,6 +327,7 @@ fn Store.decode(s: Store, i: u64) -> Value fails { Error } {
     match x.kind {
         .Model => {
             if x.packed { v.model.push(decode_model(x.raw, s.desc.budget)?) } else {
+                if !reads_models() { fail Error { message: "\"${x.name}\": ${held.missing("models of other programs")}" } }
                 let files: Vec<gltf.File> = []
                 for p in x.parts { if s.bytes(p.handle) is .Some(b) { files.push(gltf.File { name: p.name.clone(), bytes: b.to_vec() }) } }
                 let r = gltf.read_any(x.name, x.raw, gltf.Options { files: move files, max_bytes: s.desc.budget }) catch { e => fail Error { message: e.message } }
@@ -336,7 +339,7 @@ fn Store.decode(s: Store, i: u64) -> Value fails { Error } {
         .Image => {
             // Packs keep a picture as it was when that is smaller.
             if x.packed && image.probe(x.raw, image.Caps {}) is .None { v.picture.push(decode_image(x.raw, s.desc.budget)?) } else {
-                let p = image.decode(x.raw, image.Caps {}) catch { _ => fail Error { message: "\"${x.name}\" is not a PNG, JPEG, WebP, BMP or QOI that can be read" } }
+                let p = held.picture(x.raw, image.Caps {}) catch { _ => fail Error { message: if held.unread(x.raw) != "" { "\"${x.name}\": ${held.unread(x.raw)}" } else { "\"${x.name}\" is not a PNG, JPEG, WebP, BMP or QOI that can be read" } } }
                 v.picture.push(geo.Image { w: p.w, h: p.h, pixels: move p.pixels })
             }
             v.size = v.picture[0].pixels.len()

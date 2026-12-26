@@ -169,6 +169,7 @@ pub fn Kit.views(mut k: Kit) -> Vec<Shown> needs { rhi.Host, plat.Plat } {
     k.lone = false
     if !k.arranged { k.arrange() }
     k.arranged = false
+    if held.drawn() { k.look_through() }
     let out: Vec<Shown> = []
     let who = k.watchers()
     let (w, h) = (k.app.w.to_f32().max(1.0), k.app.h.to_f32().max(1.0))
@@ -290,6 +291,7 @@ pub fn Kit.open_view(mut k: Kit, v: Shown) -> rhi.Cmd needs { rhi.Host, plat.Pla
         k.agent.views(k.due.len().to_u32())
         if k.agent.begins() { k.fx.renew() }
         k.fx.lights(mut k.lights)
+        if held.drawn() { k.batch.hold(k.frame.beat(k.app.time)) }
         k.batch.upload()
         k.fx.look_back(k.back())
         k.fx.upload()
