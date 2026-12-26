@@ -25,6 +25,8 @@ pub struct Map {
     pub painted: Vec<u8> = []
     /// Where `Flatten` and `Road` steps levelled the ground, 0..255: fine tiles add no relief there. Empty without them.
     pub calm: Vec<u8> = []
+    /// What the recipe asked for and this land cannot give, in words: rivers that never gather enough rain.
+    pub left_out: Vec<str> = []
     /// Samples changed since the last upload.
     pub dirty: Option<Rect> = Option.None
 }
@@ -95,6 +97,7 @@ pub fn Builder.step(mut b: Builder) -> bool needs { std.tasks.Tasks } fails { Ba
                 water.lakes = ponds(mut f, b.w.h, b.w.cell, half, b.recipe)
                 water.rivers = if b.w.rivers.len() > 0 { b.w.rivers.clone() } else { trace(f, b.w.cell, half, sea, b.recipe.streams(), 6.0, rain) }
             }
+            let left_out = b.recipe.dried(f, b.w.h, b.w.cell, water)
             let c = b.w.h.len()
             b.map = [Map {
                 recipe: b.recipe.clone()
@@ -106,6 +109,7 @@ pub fn Builder.step(mut b: Builder) -> bool needs { std.tasks.Tasks } fails { Ba
                 splat_b: Vec.filled(c * 4, 0u8)
                 water
                 calm: std.mem.take(mut b.w.calm)
+                left_out
             }]
         }
         3 if b.w.cell <= HOLDS => {
@@ -138,6 +142,30 @@ fn Recipe.streams(r: Recipe) -> f32 {
         _ => {}
     } }
     if drawn && r.pond > 0.0 { std.f32.INFINITY } else { least }
+}
+/// Why a `Rivers` step made none, if it did not.
+fn Recipe.dried(r: Recipe, f: Flow, h: [f32], cell: f32, w: Water) -> Vec<str> {
+    let out: Vec<str> = []
+    if w.rivers.len() > 0 { return out }
+    for s in r.steps { if s is .Rivers(k) {
+        if r.rain <= 0.0 { return ["there is no river: `rain` is 0"] }
+        let most: f32 = 0.0
+        for i in 0..h.len() { if h[i] > r.sea { most = std.f32.max(most, f.area[i]) } }
+        let have = most * cell * cell / 1000000.0
+        return ["there is no river: one begins where the rain of ${k.catchment} square kilometres gathers, and the most that gathers on this land is ${(have * 1000.0).round() / 1000.0}; write `rivers catchment=${std.f32.max((have * 400.0).floor() / 1000.0, 0.001)}`"]
+    } }
+    out
+}
+/// What the recipe asks for and will hardly get, before anything is built. `Map.left_out` says afterwards what is really missing.
+pub fn Recipe.doubts(r: Recipe) -> Vec<str> {
+    let land = r.size * r.size / 1000000.0
+    for s in r.steps { if s is .Island(k) { if !k.join { land = std.f32.min(land, k.radius * k.radius * 2.2 / 1000000.0) } } }
+    let out: Vec<str> = []
+    for s in r.steps { if s is .Rivers(k) {
+        // Half a round island drains to one side at most, and mostly a quarter.
+        if r.rain <= 0.0 { out.push("`rivers` without `rain` stay dry") } else if k.catchment > land * 0.25 { out.push("a river begins where the rain of ${k.catchment} square kilometres gathers, and the whole land has about ${(land * 100.0).round() / 100.0}: write `rivers catchment=${std.f32.max((land * 60.0).round() / 1000.0, 0.001)}` for one or two") }
+    } }
+    out
 }
 /// The average height of the land so far.
 fn Work.mean(w: Work) -> f32 {

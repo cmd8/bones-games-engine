@@ -68,6 +68,14 @@ impl Shape for Mountains {
         let bx = px + fbm(px * 1.3, pz * 1.3, seed + 1, 4, 0.5) * 0.35
         let bz = pz + fbm(px * 1.3 + 9.0, pz * 1.3, seed + 2, 4, 0.5) * 0.35
         let r = ridged(bx * 0.8, bz * 0.8, seed + 3, 8, 0.52)
+        if k.reach > 0.0 {
+            // One massif: its middle always stands, and the noise only shapes it and frays its foot.
+            let (c, s) = turn(k.angle)
+            let (dx, dz) = (x - k.x, z - k.z)
+            let d = ((dx * c + dz * s) / k.long).hypot(-dx * s + dz * c) / k.reach + fbm(px * 1.7 - 4.0, pz * 1.7, seed + 30, 4, 0.5) * 0.4
+            let body = 1.0 - smooth(0.0, 1.0, d)
+            return h + k.height * body * (0.45 * body + 0.75 * lerp(std.f32.sqrt(r), r * r * 1.1, k.sharp))
+        }
         let mass = fbm(px * 0.55, pz * 0.55, seed + 20, 3, 0.45) * 0.75 + 0.5
         let mask = smooth(1.0 - k.cover - 0.25, 1.0 - k.cover + 0.35, mass)
         let peak = lerp(std.f32.sqrt(r), r * r * 1.1, k.sharp)
@@ -193,7 +201,49 @@ impl Shape for Volcano {
         h + k.height * (std.f32.min(cone, if d < mouth { inside } else { cone }) - 0.06 * gully * smooth(mouth, mouth * 2.0 + 0.1, d) * r)
     }
 }
+/// `Flatten` that spares the rivers: how much of the pad each sample near it gets.
+fn Work.flatten_dry(mut w: Work, k: Flatten) {
+    let reach = k.radius + k.blend
+    let n = w.n.to_i32()
+    let lo_x = std.num.max(((k.x - reach + w.half) / w.cell).ceil().to_i32(), 0)
+    let hi_x = std.num.min(((k.x + reach + w.half) / w.cell).floor().to_i32(), n - 1)
+    let lo_z = std.num.max(((k.z - reach + w.half) / w.cell).ceil().to_i32(), 0)
+    let hi_z = std.num.min(((k.z + reach + w.half) / w.cell).floor().to_i32(), n - 1)
+    let beds: Vec<RiverPoint> = []
+    let water: f32 = if w.sea > -9998.0 { w.sea } else { std.f32.NEG_INFINITY }
+    for r in w.rivers { for p in r.points {
+        let d = (p.x - k.x).hypot(p.z - k.z)
+        if d < reach + p.width * 0.5 + 12.0 { beds.push(p) }
+        if d < k.radius + p.width * 0.5 + 6.0 { water = std.f32.max(water, p.y) }
+    } }
+    let dry: Vec<(u64, f32, f32)> = []
+    let (sum, count): (f32, f32) = (0.0, 0.0)
+    for j in lo_z..hi_z + 1 { for i in lo_x..hi_x + 1 {
+        let (x, z) = (i.to_f32() * w.cell - w.half, j.to_f32() * w.cell - w.half)
+        let d = (x - k.x).hypot(z - k.z)
+        if d >= reach { continue }
+        let bank: f32 = 1.0
+        for p in beds { bank = std.f32.min(bank, smooth(p.width * 0.5 + 1.0, p.width * 0.5 + 11.0, (p.x - x).hypot(p.z - z))) }
+        let c = (j * n + i).to_u64()
+        let level = 1.0 - smooth(k.radius, reach, d)
+        dry.push((c, bank * level, level))
+        if d <= k.radius + w.cell && bank > 0.9 {
+            sum += w.h[c]
+            count += 1.0
+        }
+    } }
+    if count == 0.0 && k.height <= -9998.0 { return }
+    let y = std.f32.max(if k.height <= -9998.0 { sum / count } else { k.height }, water + k.over)
+    for q in dry {
+        w.h[q.0] = lerp(w.h[q.0], y, q.1)
+        w.keep_calm(q.0, q.1)
+    }
+}
 fn Work.flatten(mut w: Work, k: Flatten) needs { std.tasks.Tasks } {
+    if k.over > 0.0 {
+        w.flatten_dry(k)
+        return
+    }
     let y = k.height
     if y <= -9998.0 {
         let (sum, count): (f32, f32) = (0.0, 0.0)
