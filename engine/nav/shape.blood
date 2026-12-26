@@ -227,7 +227,9 @@ fn outline(f: Floors, of: [u16], start: u64, start_x: u64, start_z: u64, pad: u6
 
 /// Metres a long side may float above or sink under the ground.
 const MAX_LIFT: f32 = 0.5
-/// Straightens an outline within `error` voxels. Corners where the far side changes stay, so neighbours agree.
+/// Voxels a side may be moved into a wall. A wall at 45 degrees needs 0.71.
+const MAX_INTO: f32 = 0.8
+/// Straightens an outline within `error` voxels, and into walls within `MAX_INTO`. Corners where the far side changes stay, so neighbours agree.
 fn straighten(c: [Corner], error: f32) -> Vec<Corner> {
     let n = c.len()
     let keep: Vec<bool> = Vec.filled(n, false)
@@ -247,9 +249,13 @@ fn straighten(c: [Corner], error: f32) -> Vec<Corner> {
         keep[a] = true
         keep[b] = true
     }
-    let i: u64 = 0
-    while i < n {
-        if !keep[i] {
+    let into = (error / MAX_INTO).max(1.0)
+    // Once round from a kept corner, or the stretch that runs over the outline's start would be split in its first half only.
+    let first: u64 = 0
+    while !keep[first] { first += 1 }
+    let i = first
+    while i < first + n {
+        if !keep[i % n] {
             i += 1
             continue
         }
@@ -257,7 +263,7 @@ fn straighten(c: [Corner], error: f32) -> Vec<Corner> {
         loop {
             let j = i + 1
             while !keep[j % n] { j += 1 }
-            let (p, q) = (c[i], c[j % n])
+            let (p, q) = (c[i % n], c[j % n])
             // Measured from the smaller end, so the region across picks the same corner.
             let flip = q.x < p.x || (q.x == p.x && q.z < p.z)
             let (a, b) = if flip { (q, p) } else { (p, q) }
@@ -266,7 +272,9 @@ fn straighten(c: [Corner], error: f32) -> Vec<Corner> {
                 let k = if flip { j - s } else { i + s }
                 let g = c[k % n]
                 let e = seg_dist2(g.x.to_f32(), g.z.to_f32(), a.x.to_f32(), a.z.to_f32(), b.x.to_f32(), b.z.to_f32())
-                if c[i].beyond >= OUT {
+                // Cutting off ground is only a pity; a side that runs into the wall leads bodies there.
+                if c[i % n].beyond == NONE16 && turn(p, q, g) > 0 { e = e * into * into }
+                if c[i % n].beyond >= OUT {
                     // Walls and tile borders also follow the ground, so long sides know their height.
                     let (ax, az, bx, bz) = ((g.x - a.x).to_f32(), (g.z - a.z).to_f32(), (b.x - a.x).to_f32(), (b.z - a.z).to_f32())
                     let lift = (g.y - a.y - (b.y - a.y) * (ax * bx + az * bz) / (bx * bx + bz * bz).max(1.0)) * error / MAX_LIFT
