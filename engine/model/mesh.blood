@@ -336,10 +336,16 @@ fn Solid.cut_face(s: Solid, f: u64) -> Vec<u32> {
     let q = s.flat(f)
     let convex = true
     for i in 0..q.len() { if cross2(q[i], q[(i + 1) % q.len()], q[(i + 2) % q.len()]) <= 0.0 { convex = false } }
-    if convex && n == 4 { return if q[0].distance_sq(q[2]) <= q[1].distance_sq(q[3]) * 1.0001 { [0, 1, 2, 0, 2, 3] } else { [0, 1, 3, 1, 2, 3] } }
+    if convex && n == 4 {
+        // A corner on the line between its neighbours gets the cut, however long: the neighbour across that line may have the same three corners.
+        let (even, odd) = (on_line(q[1], q[2], q[3]) || on_line(q[3], q[0], q[1]), on_line(q[0], q[1], q[2]) || on_line(q[2], q[3], q[0]))
+        return if if even != odd { even } else { q[0].distance_sq(q[2]) <= q[1].distance_sq(q[3]) * 1.0001 } { [0, 1, 2, 0, 2, 3] } else { [0, 1, 3, 1, 2, 3] }
+    }
     if s.bent(f) { return creases(q) }
     facets([p2(v) for v in q], [n])
 }
+/// Whether `b` lies on the way from a to c, but for a ten-thousandth of its length.
+fn on_line(a: math.Vec2, b: math.Vec2, c: math.Vec2) -> bool { cross2(a, b, c).abs() < a.distance_sq(c) * 0.0001 }
 /// Whether the corners of a face leave its plane by more than a thousandth of its size: then it matters where it is folded.
 fn Solid.bent(s: Solid, f: u64) -> bool {
     let v = s.face(f)

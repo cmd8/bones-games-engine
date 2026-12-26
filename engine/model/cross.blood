@@ -92,21 +92,30 @@ fn Solid.flaw(s: Solid, t: Bvh, closed: bool) -> Option<Flaw> {
         return .Some(Flaw { count: n, at: p[0].at })
     }
     if !closed { return .None }
-    // In front of every face there is nothing, so the surface wraps no time around a place there. One face speaks for all that hang together.
+    // In front of a face there is nothing, so the surface wraps no time around a place there; what hangs together does so in one way. Only where
+    // it touches another piece one face is not enough: then a few more are asked.
     let (id, n) = s.shells()
-    let best: Vec<(f32, u32)> = Vec.filled(n.to_u64(), (0.0f32, NONE))
+    let many: Vec<u32> = Vec.filled(n.to_u64(), 0u32)
+    let largest: Vec<(f32, u32)> = Vec.filled(n.to_u64(), (0.0f32, NONE))
     for f in 0..s.faces() {
-        let a = s.area_normal(f).length_sq()
-        if a > best[id[f].to_u64()].0 { best[id[f].to_u64()] = (a, f.to_u32()) }
+        let (g, a) = (id[f].to_u64(), s.area_normal(f).length_sq())
+        many[g] += 1
+        if a > largest[g].0 { largest[g] = (a, f.to_u32()) }
     }
     let hair = t.hi[0].sub(t.lo[0]).length() * 0.00002
-    for b in best {
-        if b.1 == NONE { continue }
-        let at = s.centre(b.1.to_u64())
-        if t.winding(at.add(s.normal(b.1.to_u64()).scale(hair))).abs() > 0.5 { return .Some(Flaw { at }) }
+    for g in 0..n.to_u64() {
+        let first = largest[g].1
+        if first == NONE || s.faces_out(t, first.to_u64(), hair) { continue }
+        let (out, i) = (false, 0u32)
+        for f in 0..s.faces() { if !out && id[f].to_u64() == g {
+            if i % (many[g] / 12 + 1) == 0 && s.normal(f).length_sq() > 0.5 { out = s.faces_out(t, f, hair) }
+            i += 1
+        } }
+        if !out { return .Some(Flaw { at: s.centre(first.to_u64()) }) }
     }
     .None
 }
+fn Solid.faces_out(s: Solid, t: Bvh, f: u64, hair: f32) -> bool { t.winding(s.centre(f).add(s.normal(f).scale(hair))).abs() < 0.5 }
 /// Names the parts that pass through themselves. Parts that sink into each other are meant, and no fault.
 fn Kit.crossed(k: Kit, s: Held, open: [u64], mut r: Report) {
     let rows: Vec<(u64, Vec<u64>, Vec<str>)> = []

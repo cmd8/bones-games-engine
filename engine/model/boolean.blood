@@ -729,13 +729,7 @@ fn Joining.close(mut j: Joining, a: Solid, b: Solid, m: Meeting, np: u32) -> Sol
         let t = facets([P2 { x: j.p[c.to_u64()].sub(zero).dot(x), y: j.p[c.to_u64()].sub(zero).dot(y) } for c in ids], ends)
         for i in 0..t.len() / 3 { o.tri(ids[t[i * 3].to_u64()], ids[t[i * 3 + 1].to_u64()], ids[t[i * 3 + 2].to_u64()], j.look[g]) }
     }
-    if o.open_edges() > 0 { for r in o.rims() { dbg("#rim ${r.0} ${r.1} f${r.2} old ${j.old} ${o.p[r.0.to_u64()].x} ${o.p[r.0.to_u64()].y} ${o.p[r.0.to_u64()].z} - ${o.p[r.1.to_u64()].x} ${o.p[r.1.to_u64()].y} ${o.p[r.1.to_u64()].z}") }
-        for l in loops { if l.1.contains(o.rims()[0].0) { dbg("#loop ${l.0} way ${j.ways[l.0.to_u64()].x} ${j.ways[l.0.to_u64()].y} ${j.ways[l.0.to_u64()].z}: ${std.text.join(["${c}(${o.p[c.to_u64()].x},${o.p[c.to_u64()].y},${o.p[c.to_u64()].z})" for c in l.1], " ")}") } }
-        for l in whole { if l.1.contains(o.rims()[0].0) { dbg("#whole: ${std.text.join(["${c}(${o.p[c.to_u64()].x},${o.p[c.to_u64()].y},${o.p[c.to_u64()].z})" for c in l.1], " ")}") } }
-    }
-    if o.open_edges() > 0 { dbg("#OPEN before ${o.open_edges()} loops ${loops.len()} whole ${whole.len()} a ${a.open_edges()} b ${b.open_edges()} groups ${j.ways.len()}") }
     o.clean()
-    if o.open_edges() > 0 { dbg("#OPEN after ${o.open_edges()}") }
     o
 }
 /// A face that runs along an edge and back over it: the way back is taken off, and the face on the other side of it gets the corner where they part.
