@@ -61,6 +61,27 @@ Behind the name stand settings: the colours by role, those of `style.game_settin
 
 `games/show_styles` has a yard, a valley and a hall to try a look in: `BONES_STYLE=NAME SHOW_PLACE=0 tools/shot.sh show_styles build/a.png 200 1920x1080`, places 0 to 2.
 
+### The painted looks
+
+| Name | What it does | Its own settings |
+| --- | --- | --- |
+| `watercolour` | washes on white paper that pool, dry to dark rims and run into each other; strong colours stay firm, so a figure does not fade | `pools firm bleed edge wander` |
+| `oil` | strokes on the things, warm in the light and cold in the shade, with ridges of paint; along edges the brush drags | `stroke mix thick smear` |
+| `gouache` | few matt tones with one crisp border, dry brush over them | `dry wander` |
+| `haze` | quiet planes that sink into bright air, a rim of light against the sun | `clear veil shine planes frame` |
+| `cut-paper` | dyed sheets with fibres, a white cut edge, a shadow on the sheet below | `core lift drop dyes` |
+| `clay` | thumb dents, rounded rims, a dull shine; `beat=12` for a film made by hand | `thumb dents prints rounded boil frame` |
+| `yarn` | stitches as wide as `stitch`, sewn where sides meet, fuzz round the rims | `stitch fuzz seams` |
+| `leaded-glass` | panes of deep colour in lead | `lead pane unlike ripple` |
+| `silhouette` | black figures before pale mist, without colour, with the grain of film | `clear floor blur film frame` |
+| `vaporwave` | pink marble, sea green, tiles with light in the joints, a striped sun | `tiles veins sun tape neon` |
+
+`library/styles/NAME.style` has each setting with its lowest and highest number and what it is. Marks lie on the things and walk along with a figure; far away they grow by twos, so that they keep their size on the screen. Paper, film grain and tape stay on the screen. Faces and hands get few marks.
+
+**What looks poor, or does not follow**: smoke, flames and glass keep their own drawing. Two alike, such as two barrels, have the same marks. Marks jump to twice their size on the way, each patch at its own moment in `oil` and all at once in the others. The painted edge of `watercolour`, `gouache` and `oil` is made on the picture, so it slides a little under a thing that moves. Leaves and grass are too thin for stitches, panes or dents and only take the colours. In `leaded-glass` panes lie by chance and not along the shape of a thing.
+
+`//@with hand.wgsl` behind `//@light` gives your own look the same hand: `hand_on(q)` where a mark lies, `hand_grow` how large it is here, `hand_sheet` a flat sheet to draw on, `hand_bump` a dent, `hand_key` how much light, `hand_kept` how many marks a thing bears.
+
 ### Making a look
 
 Two files in `library/styles/`: `NAME.style`, as above, with a line `game`, and `NAME.wgsl`, named by it. Nothing is registered: the name in a game is enough, `tools/build-web.sh` and `tools/pack.sh` take both files along, and in a checkout a game finds them without a build. So **edit the .wgsl and start the game again: nothing is compiled but the shader.**
