@@ -28,6 +28,11 @@ test "a compact model keeps its shape, textures and motion" {
     assert k.meshes[0].morphs[0].name == "breathe" && k.clips[1].morphs[0].values.len() == 33
     assert k.materials[0].clearcoat == 0.6 && k.materials[2].emissive == m.materials[2].emissive
 }
+test "a compact model knows which sides its materials show" {
+    let m = geo.Model { meshes: [geo.box(math.Vec3.ONE)], materials: [geo.Material {}, geo.Material { sides: .Front }, geo.Material { double_sided: true }] }
+    let k = decode_model(encode_model(m, Compact {}), 1_000_000)?.materials
+    assert k[0].sides is .Any && k[1].sides is .Front && k[2].sides is .Any && k[2].double_sided && !k[0].double_sided && !k[1].double_sided
+}
 test "KTX2 files stay as they are in a compact model" {
     let m = geo.Model { meshes: [geo.box(math.Vec3.ONE)] }
     m.textures = [geo.Image { w: 4, h: 4, pixels: Vec.filled(64, 9u8), ktx: [1, 2, 3, 4, 5] }, geo.Image { w: 8, h: 8, srgb: false, pixels: [], ktx: [7, 8] }, geo.Image { w: 4, h: 4, pixels: Vec.filled(64, 3u8) }]

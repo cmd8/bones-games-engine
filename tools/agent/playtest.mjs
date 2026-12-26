@@ -263,9 +263,10 @@ export class Pilot {
   }
   /// Where the player left the ground on its last walk.
   edge(trail) { let i = trail.length - 1; while (i > 0 && trail[i - 1].p[1] >= trail[i].p[1] - 0.001 && trail[i - 1].p[1] > trail[i].p[1] + 0.02) i--; return i }
-  /// Goes back to before the edge and remembers it as deadly.
+  /// Goes back to before the edge and remembers it as deadly. Who falls there again and again stands still first, longer each time: it may be a ferry, a lift or a door that has to come.
   async retreat(trail) {
-    const i = this.edge(trail), edge = trail[i] ?? { t: 0, p: this.w.start }, next = trail[Math.min(i + 1, trail.length - 1)]?.p ?? edge.p; await this.back(edge.t - 24); const spot = [next[0], next[2]]; this.deadly.add(JSON.stringify(spot)); return spot
+    const i = this.edge(trail), edge = trail[i] ?? { t: 0, p: this.w.start }, next = trail[Math.min(i + 1, trail.length - 1)]?.p ?? edge.p; await this.back(edge.t - 24); const spot = [next[0], next[2]]; this.deadly.add(JSON.stringify(spot))
+    const falls = this.falls ??= [], again = falls.filter(q => Math.hypot(q[0] - spot[0], q[1] - spot[1]) < 2.5).length; falls.push(spot); if (again) await this.run.step(Math.min(again * 40, 600)); return spot
   }
   /// Goes back to before the edge and tries to jump over what lies behind it, taking off a little earlier each time.
   async leap(trail, find) {
@@ -367,7 +368,7 @@ async function film(w, h, ticks, seconds = 8) {
       // The first picture waits for shaders: that is not play.
       if (state.tick <= EVERY) t0 = Date.now()
     }
-    return { times: (await r.link.ask('profile stop')).frames.map(f => [f[0], f[2]]), row, errors, state, log: readLog(r.p.r, 400) }
+    return { times: (await r.link.ask('profile stop')).frames.map(f => [f[0], f[2]]), row, errors, state, log: readLog(r.p.r, 4000) }
   } finally { r.close() }
 }
 
@@ -468,6 +469,7 @@ export async function playtest(ctx, g, o = {}) {
       if (spikes.length && o.crowded === undefined) { await new Promise(r => setTimeout(r, 1500)); crowded = gpuBusy() }   // others may have begun since; our own games are closed by now
       judge(o.load ?? busy())
       if (spikes.length) { const [k, ms] = spikes.toSorted((x, y) => y[1] - x[1])[0]; w.report('frame spike', `${spikes.length} slow frame${spikes.length > 1 ? 's' : ''}, every time the run was drawn; worst ${ms.toFixed(0)} ms at ${secs(k)}, usual ${mid.toFixed(1)} ms`, { events: best.events, t: k }, `profile it: bones profile ${g}`) }
+      const told = [...new Set(one.log.split('\n').filter(l => l.startsWith('mistake: ')))].map(l => l.slice(9)); if (told.length) w.report('mistake', told.slice(0, 8).join('\n   '), { events: [], t: 60 }, 'write one of the words it names: the game put something in its place')
       if (one.errors.length) w.report('GPU error', `${one.errors.reduce((s, e) => s + e.n, 0)} errors, first at ${secs(one.errors[0].t)}: ${/\[bones gpu\] (.*)/.exec(one.log)?.[1]?.slice(0, 200) || 'see the log'}`, { events: best.events, t: one.errors[0].t }, 'the message names the call; look for bad handles, sizes and layouts')
     }
     if (w.web && !broken && sure) {

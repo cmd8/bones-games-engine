@@ -40,6 +40,8 @@ pub const CoatDesc.BLOOD: CoatDesc = CoatDesc {}
 /// pillars. The mesh stays where it was when the coat was made. The same seed always runs the same way.
 pub struct Coat {
     desc: CoatDesc
+    /// Without compute shaders nothing of it is drawn: it reads four texels at once, which WebGL2 cannot.
+    can: bool
     w: u32
     h: u32
     x0: f32
@@ -277,7 +279,9 @@ pub fn Coat.new(f: gfx.Frame, model: geo.Model, at: math.Mat4, ground: geo.Heigh
         pool_pipe: rhi.pipeline(rhi.PipelineDesc { vs: look, fs: look, vs_entry: "vs_pool", fs_entry: "fs_pool", layouts: [f.layout, own], cull: .None, depth_format: gfx.DEPTH, depth_write: false, samples: gfx.SAMPLES, targets: [over] })
         stain_pipe: rhi.pipeline(rhi.PipelineDesc { vs: look, fs: look, vs_entry: "vs_stain", fs_entry: "fs_stain", layouts: [f.layout, own], cull: .Front, depth_format: gfx.DEPTH, depth_write: false, depth_cmp: .Always, samples: gfx.SAMPLES, targets: [rhi.Target { format: gfx.HDR, blend: .Multiply }] })
         desc
+        can: rhi.caps().compute
     }
+    if !c.can { rhi.without("`fluid.Coat` is left out") }
     c.start()
     c
 }
@@ -611,6 +615,10 @@ pub fn Coat.upload(mut c: Coat) needs { rhi.Host } {
 }
 /// Outside any pass, before drawing.
 pub fn Coat.compute(mut c: Coat, mut cmd: rhi.Cmd) {
+    if !c.can {
+        c.steps.clear()
+        return
+    }
     let first: u32 = 0
     for n in c.steps {
         cmd.render([rhi.Color { view: c.views[1 - c.cur], clear: .Some((0.0, 0.0, 0.0, 0.0)) }], .None, 17)
@@ -640,11 +648,13 @@ fn Coat.damp_block(c: Coat, x: i32, y: i32) -> bool {
 }
 /// In the opaque pass, before the mesh: the liquid where it hides the mesh, which then costs nothing there. `draw` adds the rest.
 pub fn Coat.draw_first(c: Coat, mut cmd: rhi.Cmd) {
+    if !c.can { return }
     cmd.group(1, c.draw_groups[c.cur])
     c.film(mut cmd, c.solid_pipe)
 }
 /// In the opaque pass, after the mesh itself.
 pub fn Coat.draw(c: Coat, mut cmd: rhi.Cmd) {
+    if !c.can { return }
     cmd.group(1, c.draw_groups[c.cur])
     if c.drops > 0 {
         cmd.pipeline(c.drop_pipe)
@@ -678,14 +688,14 @@ fn Coat.film(c: Coat, mut cmd: rhi.Cmd, pipe: rhi.Pipeline) {
 }
 /// In the opaque pass, after the ground and what grows on it.
 pub fn Coat.draw_pools(c: Coat, mut cmd: rhi.Cmd) {
-    if c.pools.len() == 0 { return }
+    if c.pools.len() == 0 || !c.can { return }
     cmd.group(1, c.pool_group)
     cmd.pipeline(c.pool_pipe)
     cmd.draw(6, c.pools.len().to_u32())
 }
 /// In the late pass, before the sky's own part.
 pub fn Coat.draw_late(c: Coat, mut cmd: rhi.Cmd) {
-    if c.pools.len() == 0 || !c.desc.stains { return }
+    if c.pools.len() == 0 || !c.desc.stains || !c.can { return }
     cmd.group(1, c.pool_group)
     cmd.pipeline(c.stain_pipe)
     cmd.draw(36, c.pools.len().to_u32())

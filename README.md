@@ -173,6 +173,7 @@ tools/blood check
 
 - **Build your game again** afterwards, for browsers too: more speed comes with the build, not with the checkout. If friends play it together, raise `version` in its `net.RoomDesc` before you put the new build out, or old and new builds meet in one room and drift apart.
 - **Publish all of `build/web/GAME`**, the new folder `fonts/` too: some letters lie there now and are fetched when they are first drawn.
+- **From 0.6.0 nothing has to change** for a game to build: the compiler and the libraries are the same. Look at lakes wider than 300 m, which are a sea now, and raise `version` in `net.RoomDesc` as said above.
 - **What your game may have to change** stands under Changed and Removed of each version in the [changelog](CHANGELOG.md), with what to do.
 - **The compiler comes by itself.** `workspace.blood` names Blood 0.0.23, and an older `blood` (0.0.19 or later) fetches it at the first command, into `~/.blood/toolchains` (about 230 MB). It is used in this folder only; your default stays. Tried on macOS and on Linux, x86-64 and arm64.
 - **Without that download**, set `BLOOD_TOOLCHAIN_AUTO=0`. `blood` then stops and names the version it lacks, and `blood toolchain install 0.0.23` fetches it when you want.
@@ -269,7 +270,7 @@ Each name links to a README with the API by example, and with measured costs and
 - **[plans](engine/plans/README.md)**: such a plan as plain numbers, shared by `floorplan` and `town`.
 - **[city](engine/city/README.md)**: roads, bridges, blocks and traffic, generated or read from an OpenStreetMap extract.
 - **[water](engine/water/README.md)**: sea, breakers, rivers, lakes, wakes. Physics can ask for the height of the waves.
-- **[scene](engine/scene/README.md)**: a level as text, with prefabs and placement rules (“on top of table”). A running game follows edits.
+- **[scene](engine/scene/README.md)**: a level as text, with prefabs and placement rules (“on top of table”). A running game follows edits. `tools/bones scene export my_game --save level.glb` writes all of it for Blender, three.js or another engine.
 
 ### Physics and vehicles
 - **[phys](engine/phys/README.md)**: rigid bodies, joints, ragdolls, casts, events, a walking character. The same bits on any number of threads, native and in the browser.
@@ -278,7 +279,7 @@ Each name links to a README with the API by example, and with measured costs and
 - **[ruin](engine/ruin/README.md)**: buildings from a short text that break where they are hit, bear their own weight and come down when it finds no way to the ground.
 
 ### Animation
-- **[anim](engine/anim/README.md)**: people and animals generated from numbers, walking on real ground without sliding, 30 ready moves, clips from text or glTF, blending, state machines, inverse kinematics. People who are hit stagger, fall and get up.
+- **[anim](engine/anim/README.md)**: people and animals generated from numbers, walking on real ground without sliding, 30 ready moves, clips from text or glTF, blending, state machines, inverse kinematics. People who are hit stagger, fall and get up. Motion capture (`.bvh`) plays on all of them, with feet that stay where they stand.
 - **[cast](engine/cast/README.md)**: finished characters from text recipes: faces that blink, hands with fingers, hair, clothes and gear. They use every move of `anim`. **[figure](engine/figure/README.md)** is all of it that needs no graphics card.
 
 ### Gameplay
@@ -304,14 +305,14 @@ Each name links to a README with the API by example, and with measured costs and
 - **[sprite](engine/sprite/README.md)**: 2D games with square, isometric and hex tiles, lights with shadows, platform movement, physics and paths.
 - **[letters](engine/letters/README.md)**: text shaping, from joined Arabic to Devanagari and Thai, with places for the caret; compared with another shaper word by word in 34 scripts, but not yet looked at by people who read them. Glyphs and places only: it draws nothing.
 - **[lines](engine/lines/README.md)**: the rules around it: which way text runs, where a letter ends, where a line may end, in every language. `ui` uses both. `tools/bones font cut` makes a font small: only the letters your texts need.
-- **[puppet](engine/puppet/README.md)**: figures of bones for 2D games, from a few lines of text or DragonBones files: walks whose feet stay on the ground, clothes that change, tails and cloaks that swing.
+- **[puppet](engine/puppet/README.md)**: figures of bones for 2D games, from a few lines of text or DragonBones files: walks whose feet stay on the ground, clothes that change, tails and cloaks that swing. Or one flat picture of your own that bends where you put pins.
 - **[art](engine/art/README.md)**: your own 2D art from the files a painter saves: pictures, `.aseprite` files, packed sheets, Tiled maps. A saved file changes the running game.
 - **[draw](engine/draw/README.md)**: cards, badges, icons and whole sheets of them from a text recipe, as transparent pictures, without a graphics card.
 - **[style](engine/style/README.md)**: one art style for drawings and models, as a small text file: colours by their role, outlines, shadows, faces, light. `low-poly`, `comic-ink` and `cut-paper` come with it, and for models `used` and `real`: no toys, but worn or new things. Change one line of a game's `assets/styles.txt`, make the pictures again, and all its cards look different.
 
 ### 3D modelling from text
 - **[model](engine/model/README.md)**: a recipe of a few lines becomes a finished model with parts, materials, wear, bones and clips.
-  The tool draws it from all sides, names faults such as floating parts or holes, and says in words how it differs from a reference picture.
+  The tool draws it from all sides, cut open or at any moment of a clip, names faults such as floating parts or holes, measures what the recipe promises (`must leg on ground`), and says in words how it differs from a reference picture.
 
 ```sh
 tools/blood build model_demo.main -o build/model_demo
@@ -335,7 +336,7 @@ build/model_demo guide              # the language on one page
 - **[blocks](engine/blocks/README.md)**: compresses textures into BC, ASTC, ETC2 and EAC, decodes them, and reads and writes KTX2 files.
 - **[press](engine/press/README.md)**: keeps textures compressed on the graphics card: packs them while a game starts, or takes KTX2 files as they are.
 - **[asset](engine/asset/README.md)**: loads files by name in the background, reloads them when they change, packs them for release.
-- **[gltf](engine/gltf/README.md)**: reads and writes glTF, OBJ, STL and PLY. **FBX:** versions 6000 to 7700, with skeletons and moves. `tools/bones assets info FILE` says what was left out. Ship .glb: it is smaller and loads faster.
+- **[gltf](engine/gltf/README.md)**: reads and writes glTF, OBJ, STL and PLY. **FBX:** versions 6000 to 7700, with skeletons and moves. `tools/bones assets info FILE` says what was left out, and `assets check FILE` whether its shape has holes, sides turned inside out or the wrong size. Ship .glb: it is smaller and loads faster.
 
 ### Foundation
 - **[app](engine/app/README.md)**: window, main loop and input. **[geo](engine/geo/README.md)**: meshes, materials, ground. **[par](engine/par/README.md)**: work for all cores, in browsers too. **[sorting](engine/sorting/README.md)**: lists in order, with one copy of the code for all of them. **[live](engine/live/README.md)**: models thought up during play, made a little in each frame. **[rhi](engine/rhi/README.md)**: graphics card. **[plat](engine/plat/README.md)**: window, files, sound and network of the machine. **[input](engine/input/README.md)**: keys, fingers and pads without a window. **[kept](engine/kept/README.md)**: results kept under a key of all that they were made from, in browsers also for the player's next visit. **[held](engine/held/README.md)**: what a browser build leaves out because no file of the game names it.
@@ -377,7 +378,7 @@ tools/bones docs shadows                             # searches the guides and s
 | compare | The difference from a reference, in words. | vfx, model, seq |
 | fit | Searches the settings that come closest to a reference. | vfx |
 
-The playtester walks towards the goals that the game declares, tries every control, and reports crashes, soft locks, falls out of the world and slow frames, each with a script that replays it.
+The playtester walks towards the goals that the game declares, tries every control, and reports crashes, soft locks, falls out of the world, slow frames and a camera that jumps, stands in a wall or loses its player, each with a script that replays it.
 From start to finish: [docs/AGENTS_GUIDE.md](docs/AGENTS_GUIDE.md). The first page for agents: [AGENTS.md](AGENTS.md). Rules for work on the engine: [docs/ENGINE.md](docs/ENGINE.md).
 
 ## Where it runs
@@ -398,7 +399,9 @@ From start to finish: [docs/AGENTS_GUIDE.md](docs/AGENTS_GUIDE.md). The first pa
 
 Unless a line says otherwise: one Apple M4 with 10 cores, 1920 × 1080, before 0.5, **while many other programs were using it**. Most are the best times seen: read them as what is possible, not as a promise. No quiet machine has been available yet. Each package README says how its numbers were taken.
 
-What 0.6.0 changed, the losses too: [docs/PERFORMANCE.md](docs/PERFORMANCE.md#060-beside-050). How the five demos of 0.5.0 did in four browsers, and beside the same games written with three.js, where Bones is ahead in some things and behind in others: [docs/PERFORMANCE.md](docs/PERFORMANCE.md#beside-threejs).
+What 0.7.0 changed, the losses too: [docs/PERFORMANCE.md](docs/PERFORMANCE.md#070-beside-060).
+
+**Beside three.js** (r188, WebGPU, both drawing the same): `show_isle` shows 1.35 times as many pictures a second on a Mac mini M4 and 2.7 times on an RTX 5080, `show_worlds` 1.37 times there, `show_players` 1.36 on a MacBook M4 Max, all with Bones 0.6.0. Bones is behind where thousands of small things each move or have a material of their own, in the memory of the card, and in the longest pause of a first visit; with next to nothing on the screen the browser's own work decides, and nobody can be much faster. TODO(number: the same with 0.7.0, Mac mini M4 and RTX 5080). [All scenes, the losses first](docs/PERFORMANCE.md#beside-threejs).
 
 | What | Cost | Conditions |
 | --- | --- | --- |
@@ -450,7 +453,7 @@ The package READMEs name further limits.
 | Senses | `mixer` `ui` `sprite` `art` `draw` `style` `puppet` `letters` `lines` `seq` `theatre` |
 | Making | `model` `live` `asset` `blocks` `gltf` `agent` `hotload` `episode` `bench` `pilot` `tester` |
 
-How they fit together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Commands for people: `tools/blood check`, `tools/test.sh NAME` (tests of one package; without a name all of them and 31 other suites), `tools/blood lint`.
+How they fit together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Commands for people: `tools/blood check`, `tools/test.sh NAME` (tests of one package; without a name all of them and 33 other suites), `tools/blood lint`.
 Use `tools/blood` instead of `blood`: it limits how many compilers run at once.
 
 ## Contributing

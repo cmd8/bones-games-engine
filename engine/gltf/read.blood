@@ -296,6 +296,8 @@ fn Reader.materials(mut r: Reader, mut m: geo.Model, mut art: Art) fails { Error
             k.alpha = if mode == "MASK" { .Mask } else if mode == "BLEND" { .Blend } else { .Opaque }
             k.cutoff = number(j, "alphaCutoff", 0.5)
             k.double_sided = flag(j, "doubleSided")
+            // The format wants far sides left out unless a material says otherwise. Our own writer notes where a game drew both all the same.
+            k.sides = if k.double_sided || (if j.get_view("extras") is .Some(x) { text(x, "sides") == "any" } else { false }) { .Any } else { .Front }
             if extension(j, "KHR_materials_clearcoat") is .Some(x) { k.clearcoat = std.f32.clamp(number(x, "clearcoatFactor", 0.0), 0.0, 1.0) }
             if extension(j, "KHR_materials_transmission") is .Some(x) { k.transmission = std.f32.clamp(number(x, "transmissionFactor", 0.0), 0.0, 1.0) }
             if extension(j, "KHR_materials_diffuse_transmission") is .Some(x) { k.translucency = std.f32.clamp(number(x, "diffuseTransmissionFactor", 0.0), 0.0, 1.0) }
@@ -382,7 +384,7 @@ fn Reader.meshes(mut r: Reader, mut m: geo.Model) -> Vec<Prims> fails { Error } 
                 g.name = name.clone()
                 if g.material == NO_MATERIAL {
                     if plain is .None {
-                        m.materials.push(geo.Material { albedo: math.Vec3.ONE, rough: 1.0, metal: 1.0 })
+                        m.materials.push(geo.Material { albedo: math.Vec3.ONE, rough: 1.0, metal: 1.0, sides: .Front })
                         m.material_names.push("")
                         plain = .Some((m.materials.len() - 1).to_u32())
                     }

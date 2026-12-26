@@ -102,8 +102,8 @@ export class Run {
   mark() { const p = this.state.player; if (this.path && p && !p.includes(null)) this.path.at.push([this.t, ...p.slice(0, 3)]) }
   /// Remembers this moment, so that coming back to it is cheap.
   async keep() { this.kept = this.t; if (this.host.saves.length) await this.host.save(this) }
-  /// Asks the game for the way to a marker; it shows in `state.way`.
-  async guide(name) { if (this.guided !== name) { this.guided = name; await this.link.ask('way ' + name) } }
+  /// Asks the game for the way to a marker; it shows in `state.way` from the next step on. What stands there now leads elsewhere: a process that is used again was asked for another marker before.
+  async guide(name) { if (this.guided !== name) { this.guided = name; await this.link.ask('way ' + name); delete this.state.way } }
   /// Holds exactly `keys` for n ticks; on a gamepad when the world has one, see `onPad`.
   step(n, keys = [], extra = []) {
     if (this.w.pad) { keys = keys.map(k => this.w.pad.get(k) ?? k); extra = extra.map(onStick) }

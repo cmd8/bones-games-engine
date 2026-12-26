@@ -15,6 +15,8 @@ struct Shader {
     draw_mod: rhi.Shader = rhi.Shader {}
     cast_mod: rhi.Shader = rhi.Shader {}
     solid: rhi.Pipeline = rhi.Pipeline {}
+    /// The same without the far sides of triangles.
+    front: rhi.Pipeline = rhi.Pipeline {}
     clear: rhi.Pipeline = rhi.Pipeline {}
     cast: rhi.Pipeline = rhi.Pipeline {}
 }
@@ -52,7 +54,7 @@ fn Shader.settle(mut s: Shader) -> bool needs { rhi.Host } {
     true
 }
 fn Shader.free(s: Shader) needs { rhi.Host } {
-    for p in [s.solid, s.clear, s.cast] { if p.id != 0 { rhi.destroy_pipeline(p) } }
+    for p in [s.solid, s.front, s.clear, s.cast] { if p.id != 0 { rhi.destroy_pipeline(p) } }
     for m in [s.draw_mod, s.cast_mod] { if m.id != 0 { rhi.destroy_shader(m) } }
 }
 /// Writes a parameter into a uniform block. The answer is "" or what is wrong.
@@ -68,12 +70,12 @@ fn assign(params: [Param], mut block: [f32], name: str, value: [f32]) -> str {
 
 /// New code for shader `id`, waiting for the compiler.
 struct Edit { id: u64, shader: Shader }
-struct Skin { shader: u64, traits: Traits, layers: Layers, box: bool, tiles: f32, holes: bool, user: Vec<f32>, buf: rhi.Buffer, group: rhi.Group, dirty: bool, baked: Baked }
+struct Skin { shader: u64, traits: Traits, layers: Layers, box: bool, tiles: f32, holes: bool, user: Vec<f32>, buf: rhi.Buffer, group: rhi.Group, dirty: bool, baked: Baked, sides: geo.Sides = geo.Sides.Any }
 @derive(Copy) struct Shape { vb: rhi.Buffer, ib: rhi.Buffer, count: u32 }
 @derive(Copy, Eq) struct Item { mesh: u32, skin: u32 }
 /// Numbers of an item, as `MatItem` in the shader has them.
 const ITEM_WORDS: u64 = 20
-@derive(Copy) struct Run { mesh: u32, skin: u32, first: u32, count: u32 }
+@derive(Copy) struct Run { mesh: u32, skin: u32, first: u32, count: u32, front: bool = false }
 
 /// Draws meshes with baked materials and with your own surface shaders. See the README for a frame.
 pub struct Painter {
@@ -126,18 +128,22 @@ pub fn Painter.new(f: gfx.Frame) -> Painter needs { rhi.Host } {
 fn mesh_vertices() -> Vec<rhi.VertexBuffer> { [rhi.VertexBuffer { stride: 32, attrs: [rhi.Attr { format: rhi.VF_F32X3, offset: 0, location: 0 }, rhi.Attr { format: rhi.VF_F32X3, offset: 12, location: 1 }, rhi.Attr { format: rhi.VF_F32X2, offset: 24, location: 2 }] }] }
 /// Makes the pipelines of an accepted shader that are missing. Compiling takes tens of milliseconds, so the late one waits
 /// until a clear material asks for it.
-fn Painter.build(mut p: Painter, i: u64, late: bool) needs { rhi.Host } {
+fn Painter.build(mut p: Painter, i: u64, late: bool, front: bool) needs { rhi.Host } {
+    // Asked for every run in every picture, so what is there already must cost nothing.
+    if (if late { p.shaders[i].clear } else if front { p.shaders[i].front } else { p.shaders[i].solid }).id != 0 { return }
     let s = p.shaders[i].draw_mod
     let k = p.shaders[i].cast_mod
     let cuts = p.shaders[i].checked.cuts
     let buffers = mesh_vertices()
     let layouts: Vec<rhi.Layout> = [p.scene, p.skin_layout, p.item_layout]
     if late {
-        if p.shaders[i].clear.id == 0 { p.shaders[i].clear = rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, vs_entry: "mat_vs", fs_entry: "mat_late", layouts, cull: .Back, depth_format: gfx.DEPTH, depth_write: false, samples: gfx.SAMPLES, targets: [rhi.Target { format: gfx.HDR, blend: .Premul }], buffers }) }
+        p.shaders[i].clear = rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, vs_entry: "mat_vs", fs_entry: "mat_late", layouts, cull: .Back, depth_format: gfx.DEPTH, depth_write: false, samples: gfx.SAMPLES, targets: [rhi.Target { format: gfx.HDR, blend: .Premul }], buffers })
         return
     }
-    if p.shaders[i].solid.id != 0 { return }
-    p.shaders[i].solid = rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, vs_entry: "mat_vs", fs_entry: "mat_opaque", layouts, cull: .None, depth_format: gfx.DEPTH, samples: gfx.SAMPLES, targets: [rhi.Target { format: gfx.HDR }], buffers: buffers.clone() })
+    // Of the two only what somebody asks for: each is a pipeline to wait for.
+    let q = rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, vs_entry: "mat_vs", fs_entry: "mat_opaque", layouts, cull: if front { .Back } else { .None }, until: if front { p.shaders[i].solid } else { p.shaders[i].front }, depth_format: gfx.DEPTH, samples: gfx.SAMPLES, targets: [rhi.Target { format: gfx.HDR }], buffers: buffers.clone() })
+    if front { p.shaders[i].front = q } else { p.shaders[i].solid = q }
+    if p.shaders[i].cast.id != 0 { return }
     p.shaders[i].cast = rhi.pipeline(rhi.PipelineDesc { vs: k, fs: if cuts { k } else { rhi.Shader {} }, vs_entry: "mat_vs", fs_entry: "mat_cut", layouts: [p.cast_scene, p.skin_layout, p.item_layout], cull: .None, depth_format: gfx.DEPTH, depth_cmp: .Less, depth_bias: 2, depth_slope: 2.0, buffers })
 }
 /// Compiles a surface shader and returns its id. Mistakes never stop the game: the shader draws a loud checker until it
@@ -243,6 +249,9 @@ pub fn Painter.map_box(mut p: Painter, material: u32, on: bool) {
     p.skins[material.to_u64()].box = on
     p.skins[material.to_u64()].dirty = true
 }
+/// `Front`: things of this material show only the sides from which the corners of a triangle go round against the clock, as nearly every closed mesh is made. That is up to half
+/// the work of drawing them. A thing whose matrix makes a mirror image is drawn from both sides all the same, and so is all that is drawn together with it.
+pub fn Painter.set_sides(mut p: Painter, material: u32, s: geo.Sides) { p.skins[material.to_u64()].sides = s }
 pub fn Painter.layers(p: Painter, material: u32) -> Layers { p.skins[material.to_u64()].layers }
 /// Weather and wear; cheap enough to change every frame.
 pub fn Painter.set_layers(mut p: Painter, material: u32, l: Layers) {
@@ -305,11 +314,6 @@ pub fn Painter.upload(mut p: Painter) needs { rhi.Host } {
         let r = p.runs.len() - 1
         p.runs[r].count += 1
     }
-    for t in p.runs {
-        let s = p.skins[t.skin.to_u64()].shader
-        let i = p.shown_by(s)
-        p.build(i, p.late(t.skin))
-    }
     for i in 0..p.skins.len() {
         if !p.skins[i].dirty { continue }
         p.skins[i].dirty = false
@@ -352,6 +356,20 @@ pub fn Painter.upload(mut p: Painter) needs { rhi.Host } {
         p.item_group = rhi.group(p.item_layout, [rhi.Bind.buffer(0, p.item_buf)])
     }
     if p.data.len() > 0 { rhi.write_f32(p.item_buf, 0, p.data) }
+    for r in 0..p.runs.len() {
+        let t = p.runs[r]
+        let late = p.late(t.skin)
+        if !late && p.skins[t.skin.to_u64()].sides is .Front { p.runs[r].front = !p.mirrors(t) }
+        p.build(p.shown_by(p.skins[t.skin.to_u64()].shader), late, p.runs[r].front)
+    }
+}
+/// Whether one of these things is a mirror image: then its near sides are what a card takes for the far ones.
+fn Painter.mirrors(p: Painter, r: Run) -> bool {
+    for i in r.first.to_u64()..(r.first + r.count).to_u64() {
+        let m = p.data[i * ITEM_WORDS..i * ITEM_WORDS + 12]
+        if m[0] * (m[5] * m[10] - m[6] * m[9]) - m[1] * (m[4] * m[10] - m[6] * m[8]) + m[2] * (m[4] * m[9] - m[5] * m[8]) <= 0.0 { return true }
+    }
+    false
 }
 /// Number by number: a list of the four would be made anew each time.
 fn put4(mut v: Vec<f32>, x: f32, y: f32, z: f32, w: f32) {
@@ -370,11 +388,11 @@ fn Painter.run(p: Painter, mut c: rhi.Cmd, pass: Pass) {
         if p.late(r.skin) != (pass == Pass.Clear) { continue }
         let s = p.skins[r.skin.to_u64()].shader
         let i = p.shown_by(s)
-        let want = if pass == Pass.Shadow { p.shaders[i].cast } else if pass == Pass.Solid { p.shaders[i].solid } else { p.shaders[i].clear }
+        let want = if pass == Pass.Shadow { p.shaders[i].cast } else if pass == Pass.Solid { if r.front { p.shaders[i].front } else { p.shaders[i].solid } } else { p.shaders[i].clear }
         if want.id == 0 { continue }
         if want.id != pipe {
             c.pipeline(want)
-            if pass == Pass.Solid { gfx.twin(mut c, want) { rhi.Twin { still: true, wgsl: p.shaders[i].checked.told(), desc: rhi.PipelineDesc { vs: rhi.Shader {}, vs_entry: "mat_vs", fs_entry: "known_fs", layouts: [p.skin_layout, p.item_layout], cull: .None, buffers: mesh_vertices() } } } }
+            if pass == Pass.Solid { gfx.twin(mut c, want) { rhi.Twin { still: true, wgsl: p.shaders[i].checked.told(), desc: rhi.PipelineDesc { vs: rhi.Shader {}, vs_entry: "mat_vs", fs_entry: "known_fs", layouts: [p.skin_layout, p.item_layout], cull: if r.front { .Back } else { .None }, buffers: mesh_vertices() } } } }
         }
         pipe = want.id
         if r.skin != skin { c.group(1, p.skins[r.skin.to_u64()].group) }

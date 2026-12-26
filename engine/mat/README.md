@@ -37,6 +37,7 @@ Each frame: `paint.clear(); paint.push(mesh, stone, matrix); paint.upload()`, `f
   Add `displace` or `cutout` functions to move or cut the mesh (shadows follow), and `// @blend` to draw over the scene.
   `shader_file(path)` with `reload()` follows edits natively. A refused shader draws a magenta checker (in a browser its things are missing for the few pictures until the answer comes), a refused edit keeps
   the last good version.
+- **Front sides only**: `paint.set_sides(material, .Front)` leaves out the far side of every triangle, up to half the work for a mesh without holes. A mirror image is drawn from both sides all the same.
 - **Effects**: `mat.effect_names()` film grain, chromatic aberration, crt, toon outline, pixelate, underwater, heat haze,
   colour blind (simulate or correct), vignette.
 

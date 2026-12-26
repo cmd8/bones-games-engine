@@ -86,15 +86,15 @@ test "a look that is switched on later is the same as one that was there from th
 test "steps that nobody sees are left out, and the picture stays the same" {
     provide { rhi.Host, plat.Plat } {
         assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
-        // The scene, its depth, and its development straight into the window.
+        // The scene, and its development straight into the window: nobody reads its depth.
         let bare = looked([BARE], false, false, false)
-        assert bare.draws == 3 && bare.computes == 0
-        // An effect on the finished picture needs one to read: development, the effect, and the last step again.
+        assert bare.draws == 2 && bare.computes == 0
+        // An effect may read the depth, and needs a finished picture to read: the depth, development, the effect, and the last step again.
         let echo = looked([BARE], false, false, true)
         assert echo.draws == 5 && unchanged(echo.px, bare.px)
         let smooth = gfx.Post { fxaa: true, ..BARE }
         let (one, two) = (looked([smooth], false, false, false), looked([smooth], false, false, true))
-        assert one.draws == 4 && two.draws == 6 && unchanged(one.px, two.px)
+        assert one.draws == 3 && two.draws == 6 && unchanged(one.px, two.px)
     }
 }
 test "the plain sky drawn last is the sky drawn first, also behind something sheer" {

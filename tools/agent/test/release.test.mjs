@@ -47,6 +47,13 @@ test('what git would refuse is said before anything is written', () => released(
   assert.equal(nobody.code, 1); assert.match(nobody.all, /^git does not know who you are/); whole()
   r.git('tag', 'v0.1.1', r.git('commit-tree', 'HEAD^{tree}', '-m', 'a trial')); const twice = r.tool('patch'); assert.equal(twice.code, 1); assert.match(twice.all, /^the tag v0\.1\.1 is there already/); whole()
 }))
+test('no release while a paper has a number that is still to be measured', () => released(r => {
+  r.put('changes/x.md', '### Fixed\n- A.\n'); r.put('docs/P.md', 'It takes TODO(number: a frame, on the M4) and TODO(number: a start).\n'); r.put('site/index.html', '<p>TODO(number: site)</p>\n'); r.put('engine/a.js', '// TODO(not a paper)\n'); r.commit('two')
+  const c = r.tool('check'); assert.equal(c.code, 0, c.all); assert.match(c.out, /^ok: 0\.1\.0\nBefore a release: 3 numbers still to be measured/)
+  const at = r.git('rev-parse', 'HEAD'), no = r.tool('patch'); assert.equal(no.code, 1); assert.match(no.all, /^docs\/P\.md:1:TODO\(number: a frame, on the M4\)\ndocs\/P\.md:1:TODO\(number: a start\)\nsite\/index\.html:1:TODO\(number: site\)\n3 numbers are still to be measured/)
+  assert.equal(r.git('status', '--porcelain'), ''); assert.equal(r.git('rev-parse', 'HEAD'), at)
+  r.put('docs/P.md', 'It takes 3 ms.\n'); r.put('site/index.html', '<p>TODO: a list of things is no open number</p>\n'); r.commit('three'); const yes = r.tool('patch'); assert.equal(yes.code, 0, yes.all)
+}))
 test('an entry that is missing, misplaced or already released is named', () => released(r => {
   const bad = why => { const c = r.tool('check'); assert.equal(c.code, 1, c.all); assert.match(c.all, why) }
   r.put('engine/a', '2'); r.commit('two'); bad(/1 file changed since v0\.1\.0 \(engine\/a\), but no file in changes\/ says so/)

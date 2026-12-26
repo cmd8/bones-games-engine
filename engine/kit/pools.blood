@@ -49,8 +49,8 @@ fn slope(p: vec2f) -> vec2f { let i = floor(p); let f = fract(p); let u = f * f 
 const WATER_LABEL: str = """
 @fragment fn known_fs(i: O) -> BonesLabel { return bones_label(i.p, vec3f(0, 1, 0), BONES_WATER, BONES_WATER, vec4f(0)); }
 """
-/// Rippled water: ponds, canals, a bay. From about 100 m on both sides it is a sea, with swell, breaking crests and surf along the shore, the more of them
-/// the higher `waves` (0.05 calm, 0.15 fresh, 0.3 rough), and from 300 m it goes on to the horizon. Its surface stays flat: for waves that carry boats use `engine/water`.
+/// Rippled water: ponds, canals, a bay. Where the shorter side has more than 60 m it begins to be a sea, and from 160 m it is one: swell, breaking crests and surf
+/// along the shore, the more of them the higher `waves` (0.05 calm, 0.15 fresh, 0.3 rough). From 300 m it goes on for 3 km each way, to the horizon. Its surface stays flat: for waves that carry boats use `engine/water`.
 @derive(Copy) pub struct Pool { pub at: math.Vec3, pub size: math.Vec2, pub depth: f32 = 3.0, pub waves: f32 = 0.05, pub color: math.Vec3 = math.Vec3 { x: 0.012, y: 0.07, z: 0.09 } }
 /// All pools of a game, in one draw.
 @derive(Copy) pub struct Pools { pipe: rhi.Pipeline = rhi.Pipeline {}, scene: rhi.Layout, layout: rhi.Layout, buf: rhi.Buffer, group: rhi.Group, count: u32 = 0, mid: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }, wide: f32 = 0.0 }

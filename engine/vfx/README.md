@@ -93,9 +93,15 @@ About 0.2 ms of that is fixed: the depth of the glass, and the picture resolved 
 
 Before, all eleven were below 0 %. The chimney with `VFX_EMPTY` given: 0.29 (15 %). The spiral as an AVI, without times: 0.30 (26 %). Colour, place, size and timing come out right; single shapes do not: the crate's flames became a glowing disc under red smoke, the three smoke colours mix, the chimney has stray streaks. Take the result as a start for `refine`.
 
+## Light costs less than smoke
+
+While every sprite layer that plays only adds light (`cover 0`, no look that shows the scene through itself), nothing is sorted: light adds up the same in any order. With `ramp 0` as well they are drawn by a small shader of their own, which looks up what is one for a whole sprite at its corners and not for every pixel. It is one pipeline more, made when such an effect is defined. As soon as something else plays, everything is sorted and drawn by the large shader again; the picture stays the same, but for the last bit of a sum.
+
 ## Limits
 
 - Without WebGPU no particle is drawn; the lights of an effect stay, and the log says so once.
+- **Memory of the card**: 128 bytes a particle, for as many as the playing effects have needed at once so far. It begins with 16,384 (2 MB), doubles when an effect needs more, never shrinks, and ends at `VfxDesc.particles`; the default, 262,144, would be 34 MB. What cannot be had there any more is left out.
+- **Looks**: the shaders of sprites hold only the looks that an effect defined so far has. One with a new look, defined while the game runs, shows it in a browser about a tenth of a second later, and natively the picture waits once. Define what a game will need at its start.
 - 1,048,576 particles, 1024 playing layers. Particles are sorted by 16-bit depth: up to 256 in one step, up to 65,536 in two rounds of 8 bits, more in four of 4.
 - Particles are parted at the nearest glass only: smoke between two panes is drawn behind both. Glass drawn by `mat.Paint` or `cloth.Drape` does not count, only that of the `gfx.Batch` given.
 - `draw_under` takes the water as flat and as deep as the ground below the particle: bubbles over deep sea fade out with the sea floor, and the far side is not seen from below.

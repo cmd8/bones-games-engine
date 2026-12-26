@@ -200,7 +200,7 @@ fn birds(seed: u32) -> Recipe {
 }
 
 /// Word beginnings and the sound they stand for. The first match in the list wins, so put particular words before general ones.
-const NOUNS: [(str, str); 104] = [
+const NOUNS: [(str, str); 115] = [
     ("explo", "explosion"), ("blast", "explosion"), ("bomb", "explosion"), ("boom", "explosion"), ("gunshot", "gunshot"), ("gun", "gunshot"), ("shot", "gunshot"), ("rifle", "gunshot"), ("pistol", "gunshot"),
     ("thunder", "thunder"), ("lightning", "thunder"), ("footstep", "step"), ("step", "step"), ("walk", "step"), ("run", "step"), ("door", "door"), ("gate", "door"), ("slam", "door"), ("hatch", "door"),
     ("knock", "knock"), ("creak", "creak"), ("squeak", "creak"), ("rain", "rain"), ("wind", "wind"), ("breeze", "wind"), ("storm", "wind"), ("fire", "fire"), ("flame", "fire"), ("burn", "fire"),
@@ -211,6 +211,7 @@ const NOUNS: [(str, str); 104] = [
     ("spray", "steam"), ("zap", "zap"), ("electric", "zap"), ("spark", "zap"), ("keyboard", "typing"), ("typ", "typing"), ("key", "keys"), ("chain", "keys"), ("jingl", "keys"), ("horn", "horn"), ("honk", "horn"),
     ("whistl", "whistle"), ("growl", "growl"), ("roar", "growl"), ("monster", "growl"), ("static", "static"), ("radio", "static"), ("drum", "drum"), ("engine", "engine"), ("motor", "engine"), ("laser", "laser"),
     ("coin", "coin"), ("pickup", "coin"), ("jump", "jump"), ("land", "land"), ("powerup", "powerup"), ("hurt", "hurt"), ("whoosh", "whoosh"), ("swoosh", "whoosh"), ("swing", "whoosh"), ("slid", "slide"), ("pop", "pop"), ("blip", "blip"),
+    ("click", "click"), ("tick", "click"), ("beep", "blip"), ("hover", "hover"), ("confirm", "confirm"), ("error", "error"), ("fanfare", "powerup"), ("victor", "powerup"), ("rumbl", "thunder"), ("squish", "splash"), ("squelch", "splash"),
 ]
 fn word_stuff(w: str) -> Option<Stuff> {
     if w.starts_with("metal") || w.starts_with("steel") || w.starts_with("iron") || w.starts_with("tin") { return .Some(stuff(geo.METAL)) }
@@ -286,7 +287,7 @@ fn hear(text: str) -> Heard {
     let r = if noun == "step" { step_of(mats, hash) } else if noun.is_empty() || (noun == "land" && mats.len() > 0) {
         let a = if mats.len() > 0 { mats[0] } else { stuff(geo.WOOD) }
         let b = if mats.len() > 1 { mats[1] } else { a }
-        if mats.is_empty() { notes.push("nothing named that makes a sound: used a wooden knock\n") }
+        if mats.is_empty() && !words.any({ w => w == "hit" || w == "thud" || w == "thump" || w == "bump" }) { notes.push("nothing named that makes a sound: used a wooden knock\n") }
         collide(a, b, 0.6, 1.0, hash)
     } else {
         let x = Sfx.preset(noun, hash) ?? Recipe {}
@@ -327,7 +328,7 @@ fn hear(text: str) -> Heard {
     r.origin_note(text)
     Heard { recipe: r.clone(), notes }
 }
-const SMALL: [str; 24] = ["a", "an", "the", "and", "or", "with", "in", "on", "at", "of", "to", "by", "from", "into", "onto", "like", "being", "sound", "some", "very", "is", "as", "it", "then"]
+const SMALL: [str; 28] = ["hit", "thud", "thump", "bump", "a", "an", "the", "and", "or", "with", "in", "on", "at", "of", "to", "by", "from", "into", "onto", "like", "being", "sound", "some", "very", "is", "as", "it", "then"]
 fn noun_known(w: str) -> bool {
     for p in NOUNS { if w.starts_with(p.0) { return true } }
     false
@@ -421,6 +422,15 @@ fn Recipe.again(mut r: Recipe, n: f32) {
 pub fn Sfx.describe(text: str) -> Recipe { hear(text).recipe.clone() }
 /// How `Sfx.describe` took each word, one per line, so a wrong guess can be reworded.
 pub fn Sfx.explain(text: str) -> str { hear(text).notes }
+/// Whether the words name anything that makes a sound: a thing, or what it is made of. Without either `describe` gives a wooden knock.
+pub fn Sfx.understands(text: str) -> bool { !hear(text).notes.contains("nothing named that makes a sound") }
+test "a sound that nobody can make out is told apart, and every ready sound is found by its name" {
+    for w in PRESETS { assert Sfx.understands(w) && Sfx.unknown(w).is_empty() }
+    for w in ["fanfare", "heavy wood thud", "low short grunt thud", "knock", "slime squish", "metal hit"] { assert Sfx.understands(w) }
+    assert !Sfx.understands("loud flugelhorn") && Sfx.unknown("loud flugelhorn") == ["flugelhorn"]
+}
+/// The words that `describe` has no meaning for and leaves out.
+pub fn Sfx.unknown(text: str) -> Vec<str> { [l.replace(": not understood, ignored", "") for l in hear(text).notes.split("\n") if l.ends_with(": not understood, ignored")] }
 
 fn check_presets(from: u64, to: u64) {
     for k in from..to {

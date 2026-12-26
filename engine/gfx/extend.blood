@@ -26,6 +26,8 @@ namespace gfx
     pub radius: f32
     /// Another number whenever this place holds another mesh, 0 while it holds none: then the buffers are gone.
     pub stamp: u32
+    /// Drawn by the pipeline that reads no textures, for its material has none.
+    pub bare: bool = false
 }
 /// Instances of one mesh, `count` of them from `first` on in the words of their lot.
 @derive(Copy) pub struct BatchRun { pub part: u32, pub first: u32, pub count: u32 }
@@ -41,8 +43,9 @@ pub fn Batch.extend(mut b: Batch, prelude: str, group: Option<BatchGroup>) needs
         if p.id != 0 { rhi.destroy_pipeline(p) }
         p = rhi.Pipeline {}
     }
-    for s in [b.lit, b.dark, b.painted, b.alive, b.rich] { if s.id != 0 { rhi.destroy_shader(s) } }
+    for s in [b.lit, b.bare, b.dark, b.painted, b.alive, b.rich] { if s.id != 0 { rhi.destroy_shader(s) } }
     b.lit = rhi.Shader {}
+    b.bare = rhi.Shader {}
     b.dark = rhi.Shader {}
     b.painted = rhi.Shader {}
     b.alive = rhi.Shader {}
@@ -50,6 +53,7 @@ pub fn Batch.extend(mut b: Batch, prelude: str, group: Option<BatchGroup>) needs
     for i in 0..b.parts.len() { if b.parts[i].stamp != 0 {
         b.prepare(b.parts[i].look, b.parts[i].kind, b.parts[i].tone(), b.parts[i].pane)
         if b.parts[i].paint { b.prepare_paint(b.parts[i].kind) }
+        if b.parts[i].front { b.prepare_front(b.parts[i].kind, b.parts[i].tone(), b.parts[i].paint) }
     } }
     if b.far_draw.id != 0 {
         rhi.destroy_pipeline(b.far_draw)
@@ -67,7 +71,7 @@ pub fn Batch.has_levels(b: Batch) -> bool { b.ladders.len() > b.spare_ladders.le
 pub fn Batch.part_count(b: Batch) -> u64 { b.parts.len() }
 pub fn Batch.part_info(b: Batch, i: u64) -> BatchPart {
     let p = b.parts[i]
-    BatchPart { vertices: p.vb, vertex_count: p.vertices, skin: p.skin, indices: p.ib, index_count: p.count, first_index: p.from, short: p.short, look: p.look, casts: p.casts, shelf: p.shelf.to_u32(), centre: p.centre, radius: p.radius, stamp: p.stamp }
+    BatchPart { vertices: p.vb, vertex_count: p.vertices, skin: p.skin, indices: p.ib, index_count: p.count, first_index: p.from, short: p.short, look: p.look, casts: p.casts, shelf: p.shelf.to_u32(), centre: p.centre, radius: p.radius, stamp: p.stamp, bare: p.bare }
 }
 /// Lot 0 is what was pushed this frame, after `upload`; the others were placed.
 pub fn Batch.lot_count(b: Batch) -> u64 { b.lots.len() }

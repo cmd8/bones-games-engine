@@ -1,4 +1,4 @@
-// Windows starts programs, no scripts. Imported first by tools/test.mjs, this lets Node start `tools/x.sh` and `tools/bones` there as everywhere else, in this program and
+// Windows starts programs, no scripts. Imported first by tools/test.mjs and tools/bones, this lets Node start `tools/x.sh` and `tools/bones` there as everywhere else, in this program and
 // in those that it starts: a script runs in the shell of Git for Windows, or with what its first line names. No console window opens. Elsewhere it does nothing.
 import child from 'node:child_process'; import { existsSync, openSync, readSync, closeSync } from 'node:fs'; import { delimiter, isAbsolute, join, resolve } from 'node:path'; import { syncBuiltinESMExports } from 'node:module'; import { pathToFileURL } from 'node:url'
 
