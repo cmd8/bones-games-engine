@@ -29,20 +29,22 @@ fn end_on_tile(mut c: rhi.Cmd, scene: u32, to: rhi.View, quick: bool, spare: boo
     }
     quick
 }
-/// Takes the pass out of `c` that copies the depth of the scene to `deep`, when it follows the last scene pass at once and no command after it binds the group `late`, which
-/// holds that copy. At four samples a pixel the depth is then never written to memory on Apple's GPUs, nor read back.
-fn drop_deep(mut c: rhi.Cmd, scene: u32, deep: u32, late: u32) -> bool {
+/// Takes the pass out of `c` that copies the depth of the scene to `deep`, when it follows the last scene pass at once and no other command binds the group `late`, which
+/// holds that copy, or copies the picture on. At four samples a pixel the depth is then never written to memory on Apple's GPUs, nor read back.
+fn drop_deep(mut c: rhi.Cmd, scene: u32, deep: rhi.Texture, late: u32) -> bool {
     let n = c.words.len()
     let from = scene_pass(c, scene) ?? n
     while from < n && c.words[from] != 12 { from = command_end(c.words, from) }
     if from < n { from += 1 }
-    if from + 2 >= n || c.words[from] != 1 || c.words[from + 1] != 1 || c.words[from + 2] != deep { return false }
+    if from + 2 >= n || c.words[from] != 1 || c.words[from + 1] != 1 || c.words[from + 2] != deep.view().id { return false }
     let to = from
     while to < n && c.words[to] != 12 { to = command_end(c.words, to) }
     to = std.num.min(to + 1, n)
-    let at = to
+    let at: u64 = 0
     while at < n {
-        if c.words[at] == 3 && c.words[at + 2] == late { return false }
+        let op = c.words[at]
+        // 3 binds a group, 18 and 19 copy from a texture. Before the scene they mean the last picture, and will do so again.
+        if op == 3 && c.words[at + 2] == late || (op == 18 || op == 19) && c.words[at + 1] == deep.id { return false }
         at = command_end(c.words, at)
     }
     let rest = c.words[to..n].to_vec()
@@ -52,25 +54,25 @@ fn drop_deep(mut c: rhi.Cmd, scene: u32, deep: u32, late: u32) -> bool {
 }
 
 test "the copy of the depth goes when no command after it can read it" {
-    let (scene, deep, other) = (rhi.View { id: 7 }, rhi.View { id: 9 }, rhi.View { id: 11 })
+    let (scene, deep, other) = (rhi.View { id: 7 }, rhi.Texture { id: 9 }, rhi.View { id: 11 })
     let black = Option.Some((0.0f32, 0.0f32, 0.0f32, 1.0f32))
     for reader in [false, true] {
         let (c, bare) = (rhi.Cmd.new(), rhi.Cmd.new())
         for copies in [true, false] {
             let one = rhi.Cmd.new()
             one.render([rhi.Color { view: scene, clear: black }], .Some(rhi.Depth { view: other, clear: .Some(0.0f32) }), 1)
-            one.group(0, rhi.Group { id: 5 })
+            one.group(0, rhi.Group { id: 6 })
             one.draw(3, 1)
             one.end()
-            if copies { draw_to(mut one, deep, false, rhi.Pipeline { id: 2 }, rhi.Group { id: 3 }, 0) }
+            if copies { draw_to(mut one, deep.view(), false, rhi.Pipeline { id: 2 }, rhi.Group { id: 3 }, 0) }
             draw_to(mut one, other, false, rhi.Pipeline { id: 2 }, rhi.Group { id: if reader { 5 } else { 4 } }, 0)
             if copies { c.words = one.words.clone() } else { bare.words = one.words.clone() }
         }
         let was = c.words.clone()
-        assert !drop_deep(mut c, 8, 9, 5) && !drop_deep(mut c, 7, 10, 5) && c.words == was
-        assert drop_deep(mut c, 7, 9, 5) != reader
+        assert !drop_deep(mut c, 8, deep, 5) && !drop_deep(mut c, 7, rhi.Texture { id: 10 }, 5) && c.words == was
+        assert drop_deep(mut c, 7, deep, 5) != reader
         assert c.words == if reader { was } else { bare.words }
-        assert !drop_deep(mut c, 7, 9, 5)
+        assert !drop_deep(mut c, 7, deep, 5)
     }
 }
 test "the last scene pass alone gives up its samples and depth" {
