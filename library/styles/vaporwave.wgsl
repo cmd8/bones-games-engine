@@ -21,6 +21,6 @@ fn look_sky(c: vec3f, d: vec3f) -> vec3f {
 }
 fn look_water(q: InkWater) -> vec3f { let r = reflect(-q.v, normalize(q.n + vec3f(0.0, 1.0, 0.0))); let sky = look_sky(vec3f(0.2), normalize(vec3f(r.x, abs(r.y), r.z))); let flat_ = pow(1.0 - saturate(q.v.y), 2.5); let lit = hand_lit(q); let m = ink_noise(q.w.xz * vec2f(0.5, 2.0) + q.time * vec2f(0.1, 0.4)); var c = mix(vec3f(0.08, 0.30, 0.42) * lit, sky, 0.15 + 0.7 * flat_) * (0.85 + 0.3 * m); c += LOOK_NEON * smoothstep(0.70, 0.74, m) * 0.20 * q.day; return mix(c, vec3f(1.0, 0.85, 0.95) * lit, step(0.12, q.foam)); }
 fn look_other(c: vec3f) -> vec3f { return c * vec3f(1.05, 0.78, 1.05); }
-fn look_air(c: vec3f, w: vec3f, haze: vec4f) -> vec3f { if (bones_what == BONES_SKY) { return c; } return mix(c, mix(vec3f(1.0, 0.45, 0.60), vec3f(0.45, 0.32, 0.80), 0.35) * max(ink_day(), 0.05), saturate(haze.a * LOOK_AIR)); }
+fn look_air(c: vec3f, w: vec3f, haze: vec4f) -> vec3f { if (bones_what == BONES_SKY) { return c; } return mix(c, mix(vec3f(1.0, 0.45, 0.60), vec3f(0.45, 0.32, 0.80), 0.35) * max(ink_day(), 0.05) * 0.9 + haze.rgb * 0.1, saturate(haze.a * LOOK_AIR)); }
 //@page
 fn look_page(q: Page) -> vec3f { let k = look.size.y / 720.0; let d = vec2f(1.3 * k * LOOK_TAPE * look.size.z, 0.0); let c = vec3f(page_c(q.uv + d).r, q.c.g, page_c(q.uv - d).b); return (c * vec3f(1.01, 0.96, 1.03) + vec3f(0.006, 0.0, 0.010)) * (1.0 - 0.07 * LOOK_TAPE * step(0.5, fract(q.px.y / (3.0 * k)))); }
