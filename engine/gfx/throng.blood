@@ -48,10 +48,6 @@ pub fn Copies.put(mut p: Copies, m: math.Mat4, tint: math.Vec4) {
         for k in 0..p.shapes.len() { p.chunks[k * ((room - 1) / CHUNK + 1) + i / CHUNK] = group_of(p.balls[k * room + from..k * room + p.held]) }
     }
 }
-fn append<T: Copy + Clone>(mut to: Vec<T>, more: [T]) {
-    to.reserve(more.len())
-    for i in 0..more.len() { to.push(more[i].clone()) }
-}
 /// Pushes up to `count` copies of a model, for thousands that move: several threads work out where they are, each with `Copies` of its own for the numbers from `from` to
 /// `to`. The picture is the same as if one thread had pushed them in the order of their numbers. In a browser `provide { par.Web }` gives the threads.
 ///
@@ -101,7 +97,7 @@ pub fn Batch.push_all(mut b: Batch, model: u32, count: u64, f: |u64, mut [Copies
             for i in 0..n {
                 let (room, many) = (pens[i].held, (pens[i].held - 1) / CHUNK + 1)
                 let _ = std.slice.copy_from(mut balls.items.slice_mut(first + i * each, first + i * each + room), pens[i].balls[k * room..(k + 1) * room])
-                append(mut known.chunks, pens[i].chunks[k * many..(k + 1) * many])
+                for c in pens[i].chunks[k * many..(k + 1) * many] { known.chunks.push(c) }
             }
             b.grouped.push(known)
         } else {

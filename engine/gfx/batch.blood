@@ -337,7 +337,7 @@ struct Morphs { first: u32, vertices: u32, reach: Vec<f32>, rest: Vec<f32> }
 /// Instances on the GPU, sorted by part, with a bounding ball for every CHUNK of a run.
 /// `sizes` has the radius of the smallest and of the largest copy of each chunk. `quarters`, for what stays where it was placed, has a ball for every quarter of a chunk, and the radius of its largest copy.
 /// `sheet` draws its things if not NONE, and `seats` says where they are in it; `listed`: `Batch.loose` names it. `roll` binds the lists of rolls.blood.
-struct Lot { buf: rhi.Buffer = rhi.Buffer {}, room: u64 = 0, group: rhi.Group = rhi.Group {}, runs: Vec<Run> = [], chunks: Vec<Ball> = [], sizes: Vec<(f32, f32)> = [], quarters: Vec<(Ball, f32)> = [], glass: Vec<Pane> = [], herds: Vec<Herd> = [], balls: Vec<Ball> = [], live: bool = true, words: Vec<u32> = [], model: u32 = 0, copies: u32 = 0, seal: u64 = 0, top: f32 = -1.0e9, sheet: u32 = NONE, seats: Vec<u32> = [], listed: bool = false, roll: rhi.Group = rhi.Group {}, stands: Vec<Stand> = [] }
+struct Lot { buf: rhi.Buffer = rhi.Buffer {}, room: u64 = 0, group: rhi.Group = rhi.Group {}, runs: Vec<Run> = [], chunks: Vec<Ball> = [], sizes: Vec<(f32, f32)> = [], quarters: Vec<(Ball, f32)> = [], glass: Vec<Pane> = [], herds: Vec<Herd> = [], balls: Vec<Ball> = [], held: u64 = 0, live: bool = true, words: Vec<u32> = [], model: u32 = 0, copies: u32 = 0, seal: u64 = 0, top: f32 = -1.0e9, sheet: u32 = NONE, seats: Vec<u32> = [], listed: bool = false, roll: rhi.Group = rhi.Group {}, stands: Vec<Stand> = [] }
 /// A see-through part. When its model has levels: herd, instance and step, to be drawn only where that step is chosen.
 @derive(Copy) struct Pane { part: u32, slot: u32, ball: Ball, herd: u32 = NONE, who: u32 = 0, step: u8 = 0 }
 
@@ -1388,8 +1388,7 @@ fn Lot.add_run(mut l: Lot, part: u32, q: Part, first: u32, count: u32, balls: [B
         for i in first..first + count { l.glass.push(Pane { part, slot: i, ball: balls[i.to_u64()] }) }
         return
     }
-    let ball: Option<u64> = if q.heavy() { .Some(l.balls.len()) } else { .None }
-    if ball.is_some() { append(mut l.balls, balls[first.to_u64()..(first + count).to_u64()]) }
+    let ball: Option<u64> = if q.heavy() { .Some(l.keep(balls[first.to_u64()..(first + count).to_u64()])) } else { .None }
     l.runs.push(Run { part, first, count, chunk: l.chunks.len(), ball })
     for g in known { if g.first == first.to_u64() && g.count == count.to_u64() {
         for c in g.chunks {
@@ -1439,12 +1438,19 @@ fn group_of(balls: [Ball]) -> (Ball, (f32, f32)) {
     }
     (Ball { at: mid, radius }, (least, most))
 }
+/// Copies balls to the end of `Lot.balls`, in one piece, and tells where they begin.
+fn Lot.keep(mut l: Lot, balls: [Ball]) -> u64 {
+    let at = l.held
+    l.held = at + balls.len()
+    if l.held > l.balls.len() { l.balls = widened(l.balls, std.num.max(l.held, l.balls.len() * 2), Ball { at: math.Vec3.ZERO, radius: 0.0 }) }
+    let _ = std.slice.copy_from(mut l.balls.items.slice_mut(at, l.held), balls)
+    at
+}
 /// Instances of a model with levels, one ball each.
 fn Batch.add_herd(b: Batch, mut l: Lot, ladder: u32, balls: [Ball], first: [u32]) {
     if balls.len() == 0 { return }
-    let herd = Herd { ladder, count: balls.len().to_u32(), ball: l.balls.len(), chunk: l.chunks.len(), first: [x for x in first] }
+    let herd = Herd { ladder, count: balls.len().to_u32(), ball: l.keep(balls), chunk: l.chunks.len(), first: [x for x in first] }
     l.add_chunks(balls, 0, balls.len())
-    for x in balls { l.balls.push(x) }
     let k: u64 = 0
     let g = b.ladders[ladder.to_u64()]
     for s in 0..g.steps.len() { for p in g.steps[s].parts {
@@ -1582,7 +1588,7 @@ pub fn Batch.upload(mut b: Batch) needs { rhi.Host } {
     b.lots[0].sizes.clear()
     b.lots[0].glass.clear()
     b.lots[0].herds.clear()
-    b.lots[0].balls.clear()
+    b.lots[0].held = 0
     let lot = std.mem.replace(mut b.lots[0], Lot {})
     for l in 0..b.herds.len() {
         let first: Vec<u32> = []
