@@ -99,7 +99,6 @@ pub fn Crowd.tick(mut c: Crowd, rig: Rig, clips: [Anim], eye: math.Vec3, dt: f32
         let d = m.at.distance(eye) / c.desc.near
         let every: u32 = if m.fresh { 1 } else if d < 1.0 { std.num.max(beat / 2, 1) } else if d < 2.0 { beat * 2 } else if d < 4.0 { beat * 4 } else { beat * 8 }
         let slot = (c.tick + i.to_u32()) % every
-        // A tick longer than those it was reckoned with would carry it past its aim.
         let next: u32 = NO_POSE
         if c.desc.smooth && gone > 0.0 && m.only_plays(eye, c.desc.near) && c.reels.all[m.clip.to_u64()].serves(c.per) {
             let k = m.clip.to_u64()
@@ -122,6 +121,7 @@ pub fn Crowd.tick(mut c: Crowd, rig: Rig, clips: [Anim], eye: math.Vec3, dt: f32
             c.members[i] = m
             continue
         }
+        // A tick longer than those it was reckoned with would carry it past its aim.
         m.due = m.left == 0 || slot == 0 || gone * 0.99 > c.aims[i].rest
         if m.due { m.left = every - slot }
         m.left -= 1
