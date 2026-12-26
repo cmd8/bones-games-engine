@@ -139,6 +139,8 @@ test('a scene is checked, edited, and the edit taken back', async () => {
   assert.ok((await tool('scene', { do: 'edit', what, say: 'move nobody by 1,0,0' })).bad); const now = readFileSync(f, 'utf8')
   writeFileSync(f, now + '\n'); const r = await tool('scene', { do: 'undo', what }); assert.ok(r.bad); assert.match(r.text, /changed by somebody else/); writeFileSync(f, now)
   assert.ok(!(await tool('scene', { do: 'undo', what })).bad); assert.equal(readFileSync(f, 'utf8'), text); assert.ok(!(await tool('scene', { do: 'redo', what })).bad); assert.equal(readFileSync(f, 'utf8'), now)
+  // Killed after the file was put back and before that was noted: the next undo goes on, and nothing is stuck behind it.
+  writeFileSync(f, text); const again = await tool('scene', { do: 'undo', what }); assert.ok(!again.bad, again.text); assert.equal(readFileSync(f, 'utf8'), text); assert.ok(!(await tool('scene', { do: 'redo', what })).bad); assert.equal(readFileSync(f, 'utf8'), now)
 })
 test('scene bake validates arguments before rendering', async () => {
   const bake = args => tool('scene', { do: 'bake', what: 'start_first', save: 'build/make-test/test.bgi', ...args })

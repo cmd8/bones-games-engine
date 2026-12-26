@@ -6,3 +6,4 @@
 - `realm-data export` that failed left an empty file, and the next one refused because of it. Now the file gets its name when it is whole, and an `import` that failed takes its half folder away too: both can simply be repeated. Thanks to drj613 for finding it ([#5](https://github.com/spacemandev-git/bones-games-engine/issues/5)).
 - `realm`: a world, a backup and a zone in folders that the server had to make first no longer depend on the disk to remember those folders after a power cut. `tools/realm-zones.sh` that was cut short leaves no half `realm.key` or map.
 - `bones organ new`, `bones organ demo` and `bones graft new` that were cut short can be repeated: half an organ, demo or graft no longer has the name.
+- `bones scene undo` and `redo` that were cut short after they had changed the file are finished by the next one, instead of saying that somebody else changed it.

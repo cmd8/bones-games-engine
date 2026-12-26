@@ -108,11 +108,13 @@ async function namedBy(go, f, set, save) {
 const History = {
   file: (s, f) => s.path('undo', createHash('sha1').update(f).digest('hex').slice(0, 16) + '.json'),
   read(s, f) { try { return JSON.parse(readFileSync(this.file(s, f), 'utf8')) } catch { return { done: [], undone: [] } } },
-  write(s, f, after, note) { const h = this.read(s, f), before = readFileSync(f, 'utf8'); h.done.push({ before, after, note }); h.done = h.done.slice(-100); h.undone = []; writeFileSync(f, after); writeFileSync(this.file(s, f), JSON.stringify(h)) },
+  write(s, f, after, note) { const h = this.read(s, f), before = readFileSync(f, 'utf8'); h.done.push({ before, after, note }); h.done = h.done.slice(-100); h.undone = []; this.keep(s, f, h); writeFileSync(f, after) },
+  keep(s, f, h) { const to = this.file(s, f); writeFileSync(`${to}.part`, JSON.stringify(h)); renameSync(`${to}.part`, to) },
   step(s, f, back) {
     const h = this.read(s, f), from = back ? h.done : h.undone, to = back ? h.undone : h.done, e = from.pop(); if (!e) throw new Refusal(`nothing to ${back ? 'undo' : 'redo'} in ${rel(f)}`)
-    const now = readFileSync(f, 'utf8'); if (now !== (back ? e.after : e.before)) throw new Refusal(`${rel(f)} was changed by somebody else since, so it is not touched`, 'edit it again, or restore it with git')
-    writeFileSync(f, back ? e.before : e.after); to.push(e); writeFileSync(this.file(s, f), JSON.stringify(h)); return e.note
+    // As it shall be already: an edit or an undo was cut short between the file and its history.
+    const now = readFileSync(f, 'utf8'); if (now !== e.after && now !== e.before) throw new Refusal(`${rel(f)} was changed by somebody else since, so it is not touched`, 'edit it again, or restore it with git')
+    writeFileSync(f, back ? e.before : e.after); to.push(e); this.keep(s, f, h); return e.note
   }
 }
 
