@@ -1,2 +1,0 @@
-### Faster
-- `sprite`: many moving pictures cost the processor less by themselves, turned ones above all. The card turns them now, and pictures that differ only in place and angle share the rest of their numbers, so that a third as much goes to the card. 50,000 that fly and turn, all new in every picture, take 0.93 instead of 2.71 ms of the game's thread in a browser, and 841,000 instead of 356,000 fit into a sixtieth of a second (rented RTX 5090, for comparing the sides). Pictures and names stay the same; games need no change.
