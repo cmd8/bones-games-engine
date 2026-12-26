@@ -91,20 +91,6 @@ fn above(folder: str) -> str {
     let p = std.path.parent(folder) ?? "."
     if p.is_empty() { "." } else { p.clone() }
 }
-/// Makes a folder that only its owner can read, and those above it that are missing. Back from here a power cut does not take it any more.
-fn make_home(folder: str) needs { std.sys.Fs } fails { std.sys.IoError } {
-    let fresh: Vec<str> = []
-    let at = folder.clone()
-    while !std.sys.Fs.exists(at)? {
-        fresh.push(at.clone())
-        at = above(at)
-    }
-    if fresh.is_empty() { return }
-    std.sys.Fs.make_dir_all(above(folder))?
-    std.sys.Fs.create_dir_mode(folder, 0o700)?
-    // What a folder is called stands in the one above it.
-    for f in fresh { std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(above(f)))? }
-}
 /// Puts `key` into the folder's `server.key`, for its owner only, unless there is one. It gets its name when it is whole and on the disk: a start
 /// that is cut short, by a kill, a full disk or a power cut, leaves nothing that the next one would take for a key.
 fn keep_key(folder: str, key: [u8]) needs { std.sys.Fs } fails { std.sys.IoError } {
