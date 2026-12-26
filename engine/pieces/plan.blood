@@ -70,19 +70,21 @@ fn Making.land(mut m: Making, s: Set) {
     m.hill = [{
         let (px, py) = (g.middle[q].x / g.reach, g.middle[q].y / g.reach)
         let (x, z) = ((px - ax) * co - (py - ay) * si, (px - ax) * si + (py - ay) * co)
-        let (r, rim) = ((x * x + z * z).sqrt(), (px * px + py * py).sqrt())
-        let lump = (roll(lumps, ((px + 2.0) * 2.5).to_u64(), ((py + 2.0) * 2.5).to_u64()) - 0.5) * 1.3
+        let r = (x * x + z * z).sqrt()
+        let lump = roll(lumps, ((px + 2.0) * 2.5).to_u64(), ((py + 2.0) * 2.5).to_u64()) - 0.5
         let h = match o.word {
-            // Long, with a crest from side to side; both ends in the water.
-            "ridge" => high * (1.05 - z.abs() * 2.1) - x.abs() * 0.8
-            "twins" => high * (1.15 - 2.0 * ((x.abs() - 0.5) * (x.abs() - 0.5) + z * z * 0.6).sqrt()).max(0.35 - r * 0.3)
+            // Long, with a crest from end to end.
+            "ridge" => high * (1.1 - z.abs() * 1.9 - x.abs() * 0.35)
+            // Two hills with a low neck between them.
+            "twins" => (high * (1.1 - 2.0 * ((x.abs() - 0.52) * (x.abs() - 0.52) + z * z).sqrt())).max(0.9 - z.abs() * 2.4 - (x.abs() - 0.5).max(0.0) * 4.0)
             // A ring that is open in front: a harbour.
-            "crater" => if z > 0.15 && x.abs() < 0.3 || r < 0.3 { -2.0 } else { high * (1.0 - (r - 0.68).abs() * 2.2) * (0.75 - z * 0.45) }
-            "slope" => high * (0.55 - z * 0.62)
-            "flat" => 0.55 - lump * 0.2
-            _ => high * (1.08 - r * 1.2)
-        }
-        if o.word == "slope" || o.word == "flat" { (h + lump * 0.4).clamp(0.5, high) } else if h < -1.0 || h < 0.1 && rim > 0.6 { 0.0 } else { (h + lump).clamp(0.5, high) }
+            "crater" => if z > 0.0 && x.abs() < 0.24 || r < 0.32 { -2.0 } else { high * (1.1 - (r - 0.66).abs() * 2.0) * (0.8 - z * 0.4) }
+            // From the front up to the back, in terraces.
+            "slope" => high * (0.5 - z * 0.75) + (1.0 - r) * 0.8
+            "flat" => 1.3 - r
+            _ => high * (1.12 - r * 1.25)
+        } + lump * 1.2
+        if h < 0.25 { 0.0 } else { h.clamp(0.5, high) }
     } for q in 0..g.quads.len()]
 }
 
@@ -233,12 +235,12 @@ fn Making.apart(m: Making, a: u64, b: u64) -> f32 { m.t.grid.middle[a].sub(m.t.g
 fn Making.ways(mut m: Making, s: Set) {
     let n = m.t.columns.len()
     m.over = s.has(BRIDGE)
-    // The landing is the rim in front; the top is the highest place.
+    // The landing is the shore in front; the top is the highest place.
     let (start, goal, front, peak) = (0u64, 0u64, -1.0e9f32, -1.0f32)
     for q in 0..n {
         let p = m.t.grid.middle[q]
-        let f = (p.y + p.x * 0.2) / m.t.grid.reach - (if m.hill[q] < 0.5 { 0.35f32 } else { 0.0 })
-        if m.rim(q) && f > front {
+        let f = (p.y + p.x * 0.2) / m.t.grid.reach - (if m.hill[q] < 0.5 { 2.0f32 } else { 0.0 })
+        if f > front {
             front = f
             start = q
         }
@@ -266,7 +268,10 @@ fn Making.ways(mut m: Making, s: Set) {
         match o.verb {
             "square" => {
                 let got: u32 = 0
-                for i in 0..want { if m.square(o, own.of("one", i.to_u64())) { got += 1 } }
+                for i in 0..want.to_u64() { for turn in 0..8u64 { if m.square(o, own.of("one", i * 8 + turn)) {
+                    got += 1
+                    break
+                } } }
                 m.miss(want, got, "square", o.line)
             }
             "branch" => {
@@ -283,11 +288,13 @@ fn Making.ways(mut m: Making, s: Set) {
             }
             "high" => {
                 let got: u32 = 0
-                for i in 0..60u64 {
-                    if got == want { break }
-                    let (a, b) = (own.at(i.to_i64(), 1).n % n, own.at(i.to_i64(), 2).n % n)
-                    let (x, y) = (m.t.columns[a], m.t.columns[b])
-                    if a == b || !x.street() || !y.street() || x.base == 0 || y.base == 0 || m.apart(a, b) < 0.35 { continue }
+                for i in 0..80u64 {
+                    // From one street above the ground to another, both far enough apart to be worth it.
+                    let streets: Vec<u64> = [q for q in 0..n if m.t.columns[q].street() && m.t.columns[q].base > 0]
+                    if got == want || streets.len() < 2 { break }
+                    let (a, b) = (streets[own.at(i.to_i64(), 1).n % streets.len()], streets[own.at(i.to_i64(), 2).n % streets.len()])
+                    let y = m.t.columns[b]
+                    if a == b || m.apart(a, b) < 0.35 { continue }
                     if m.lead(.Some(a), b, y.base.to_u32(), true) { got += 1 }
                 }
                 m.miss(want, got, "high way", o.line)
@@ -343,13 +350,13 @@ fn Making.square(mut m: Making, o: Order, own: seed.Seed) -> bool {
             if a < 0 || all.len() >= want { continue }
             let a = a.to_u64()
             let c = m.t.columns[a]
-            if all.contains(a) || c.cross > 0 || !(c.use_ == Use.None && (m.hill[a] - level.to_f32()).abs() < 1.6 && (m.hill[a] >= 0.5 || o.at == "start") || c.street() && c.base == level) { continue }
-            if c.use_ == Use.None { m.t.columns[a] = Column { use_: .Way, base: level } }
+            if all.contains(a) || c.cross > 0 || !(c.use_ == Use.None && (m.hill[a] - level.to_f32()).abs() < 1.9 && (m.hill[a] >= 0.5 || o.at == "start") || c.street() && c.base == level) { continue }
             all.push(a)
         }
         i += 1
     }
-    if all.len() < std.num.min(o.size.lo.to_u64(), 4) { for a in all { for k in 0..4u64 { m.link(a, k) } }; return false }
+    if all.len() < std.num.min(o.size.lo.to_u64(), 5) { return false }
+    for a in all { if m.t.columns[a].use_ == Use.None { m.t.columns[a] = Column { use_: .Way, base: level } } }
     for a in all { for k in 0..4u64 { let b = m.t.grid.next[a][k].0; if b >= 0 && all.contains(b.to_u64()) { m.link(a, k) } } }
     let centre = false
     for a in all { if !centre && m.t.columns[a].open == 15 && a != m.t.goal.to_u64() && a != m.t.start.to_u64() {
@@ -419,7 +426,7 @@ fn Making.houses(mut m: Making, s: Set) {
         }
         if front && side < 0 { continue }
         let d = dice.unit()
-        if m.hill[q] < 0.5 && d > 0.12 { continue }
+        if m.hill[q] < 0.5 && (d > 0.3 || side < 0) { continue }
         let own = m.t.columns[q]
         if d < wish.share * (if front { 1.0f32 } else { 0.8 }) {
             let base = if side >= 0 { level } else { std.num.min(m.hill[q].round().to_u32(), m.most).to_u8() }

@@ -127,8 +127,8 @@ pub fn frame(mut g: Game) needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
     }
     if sheet {
         let last = g.sheet[g.sheet.len() - 1].1
-        eye = v3(0.0, last.z * 3.1 + 20.0, last.z * 2.35 + 16.0)
-        to = v3(0.0, 0.0, last.z * 0.06)
+        eye = v3(0.0, last.z * 2.5 + 14.0, -last.z * 1.75 - 13.0)
+        to = v3(0.0, 0.0, -last.z * 0.08)
     }
     if point("EYE") is .Some(p) { eye = p }
     if point("AIM") is .Some(p) { to = p }
@@ -151,7 +151,7 @@ fn Game.name_all(mut g: Game) {
     let half = g.set.cell * 0.5
     for (_, at, i) in g.sheet {
         let p = g.set.pieces[i]
-        let marks: Vec<(math.Vec3, str, bool)> = [(at.add(v3(0.0, 0.0, half + 2.3)), "${p.name} (${pieces.ROLES[p.role.to_u64()]})", true)]
+        let marks: Vec<(math.Vec3, str, bool)> = [(at.add(v3(0.0, 0.0, -half - 2.2)), "${p.name} (${pieces.ROLES[p.role.to_u64()]})", true)]
         for q in 0..p.sides.len() { for (k, x, z) in [(0u64, 0.0f32, -1.0f32), (1, 1.0, 0.0), (2, 0.0, 1.0), (3, -1.0, 0.0)] {
             let word = g.set.sides[p.sides[q][k].to_u64()].name
             if q > 0 && word == "air" { continue }

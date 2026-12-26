@@ -21,7 +21,7 @@ fn shapes(s: pieces.Set) -> (pieces.Shapes, Vec<str>) needs { std.tasks.Tasks, p
 fn walked(k: pieces.Shapes, s: pieces.Set, t: pieces.Town) -> (u32, u32, f32, str) needs { std.tasks.Tasks } {
     let w = nav.World.new()
     for i in 0..t.parts() { let _ = w.place(w.mesh(k.solid(s, t, i)), math.Mat4.IDENTITY, nav.WALK, false) }
-    let mesh = nav.Mesh.bake(w, nav.Bake { cell: 0.2, walker: nav.Walker { radius: 0.35, step: 0.36, slope: 0.7, jump_up: 0.0, jump_far: 0.0, drop: 0.0 } })
+    let mesh = nav.Mesh.bake(w, nav.Bake { cell: 0.2, walker: nav.Walker { radius: 0.35,  jump_up: 0.0, jump_far: 0.0, drop: 0.0 } })
     let find = nav.Search.new()
     let (all, yes, long, why) = (0u32, 0u32, 0.0f32, "")
     for q in 0..t.columns.len() {
