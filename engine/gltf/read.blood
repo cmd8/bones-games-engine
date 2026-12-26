@@ -156,7 +156,7 @@ fn Reader.picture(mut r: Reader, mut art: Art, i: u64) -> Option<u64> fails { Er
         return .None
     }
     r.charge(head.w.to_u64() * head.h.to_u64() * 4)?
-    let .Some(pic) = (try image.decode(data, image.Caps {})).ok() else {
+    let .Some(pic) = (try held.picture(data, image.Caps {})).ok() else {
         r.warn("image $i is damaged and was left out")
         return .None
     }
