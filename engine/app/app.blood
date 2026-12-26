@@ -23,6 +23,9 @@ pub struct App {
     pub veiled: bool = false
     /// Set it on a frame that shows a loading screen: `Quality` learns nothing from it. `agent.Agent.loading` does it, and `begin` clears it.
     pub loading: bool = false
+    /// What the world that `rehearse` drew still waits for: show the loading screen while this is above 0.
+    pub making: u32 = 0
+    rehearsed: u32 = 0
     /// What the last frame cost, for `Quality`. All 0 without a window.
     pub cost: Cost = Cost {}
     /// When the last frame began on the screen's clock and on the machine's, in ms.
@@ -184,7 +187,7 @@ fn beat_of(own: f32, screen: f32, c: Cost) -> f32 {
 /// Sort once, keeping events of the same frame in the order written.
 fn App.set_script(mut a: App, t: str) {
     a.script = parse_script(t)
-    a.script.sort_by { x, y => x.frame.cmp(y.frame) }
+    sorting.by(mut a.script) { x, y => x.frame.cmp(y.frame) }
     a.next_event = 0
 }
 fn App.next_scripted(mut a: App) -> Option<Event> {
@@ -210,6 +213,23 @@ fn App.paste(mut a: App) needs { plat.Plat } {
         left = if left > 0 { left - 1 } else { 0 }
     }
 }
+/// For a game with a loading screen of its own, once its world is built: ask in every frame. True in the first three: let the world live and draw it as always. Nobody sees these
+/// frames; from them the browser learns which pipelines the world needs, and makes them while the loading screen goes on, instead of standing still for them.
+///
+///     if !g.built { g.built = build(mut g) }
+///     let unseen = g.built && g.app.rehearse()
+///     if !g.built || !unseen && g.app.making > 0 { return loading_screen(mut g) }
+///
+/// The loading screen overtakes the world meanwhile, so it draws from buffers and textures that the world fills anew in every frame, or does not use. Always false where there is
+/// nothing to gain: natively, without a window, and for tools, which count frames.
+pub fn App.rehearse(mut a: App) -> bool needs { plat.Plat } {
+    if a.rehearsed == REHEARSALS || a.headless || !a.live || plat.Plat.is_web() == 0 { return false }
+    a.rehearsed += 1
+    a.veiled = true
+    true
+}
+/// What a world does not draw at once, such as shadows of lamps and particles, comes in its second or third picture.
+const REHEARSALS: u32 = 3
 /// Presents the frame, and writes the screenshot after the last requested one.
 pub fn App.end(mut a: App) needs { plat.Plat, rhi.Host } {
     a.speak()
@@ -225,6 +245,8 @@ pub fn App.end(mut a: App) needs { plat.Plat, rhi.Host } {
         if a.frame == 1 { a.cost.software = rhi.caps().software }
         a.cost.built = plat.Plat.built() != 0
     }
+    let last = a.veiled && a.rehearsed == REHEARSALS && a.making == 0
+    a.making = if a.headless || !a.loading && !last { 0 } else { plat.Plat.loading(if last { 1 } else { 0 }) }
     // In a window of its own a game is paced by showing its pictures.
     if !a.veiled || plat.Plat.is_web() == 0 { plat.Plat.present() }
     let e = rhi.take_error()

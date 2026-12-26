@@ -57,7 +57,7 @@ fn moments(c: geo.Clip, way: f32, step: f32) -> Vec<f32> {
     // The end of a clip is its beginning again, for it loops; just before it is the last that anybody sees.
     let end = c.duration * 0.99999
     for t in c.tracks { for x in t.times { v.push(fmin(x, end)) } }
-    v.sort_by { a, b => if a < b { .Less } else if a > b { .Greater } else { .Equal } }
+    sorting.by(mut v) { a, b => if a < b { .Less } else if a > b { .Greater } else { .Equal } }
     let o: Vec<f32> = []
     for x in v { if o.is_empty() || x - o[o.len() - 1] > c.duration * 0.0005 { o.push(x) } }
     o
@@ -325,7 +325,7 @@ fn Kit.collides(k: Kit, s: Held, mut r: Report) {
             if row == rows.len() { rows.push([x]) } else { rows[row].push(x) }
         }
         for row in mut rows {
-            row.sort_by { a, b => if a.deep > b.deep { .Less } else if a.deep < b.deep { .Greater } else { .Equal } }
+            sorting.by(mut row) { a, b => if a.deep > b.deep { .Less } else if a.deep < b.deep { .Greater } else { .Equal } }
             let x = row[0]
             let first = x.first
             let others: Vec<str> = []

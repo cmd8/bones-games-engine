@@ -196,7 +196,7 @@ fn Solid.links(s: Solid) -> Links {
 fn Solid.linked(mut s: Solid) -> Links {
     let l = s.links()
     let rest: Vec<(u64, u32)> = [(edge_key(s.idx[c], s.idx[l.next[c].to_u64()]), c.to_u32()) for c in 0..s.idx.len() if l.twin[c] == NONE]
-    rest.sort_by() { (a: (u64, u32), b: (u64, u32)) -> Ordering => if a.0 != b.0 { a.0.cmp(b.0) } else { a.1.cmp(b.1) } }
+    sorting.by(mut rest) { (a: (u64, u32), b: (u64, u32)) -> Ordering => if a.0 != b.0 { a.0.cmp(b.0) } else { a.1.cmp(b.1) } }
     let from: u64 = 0
     while from < rest.len() {
         let to = from
@@ -585,7 +585,7 @@ pub fn Solid.stitch(mut s: Solid, eps: f32) {
             }
         }
         if extra.len() == 0 { return }
-        extra.sort_by() { (a: (u32, f32, u32), b: (u32, f32, u32)) -> Ordering => if a.0 != b.0 { a.0.cmp(b.0) } else if a.1 < b.1 { Ordering.Less } else { Ordering.Greater } }
+        sorting.by(mut extra) { (a: (u32, f32, u32), b: (u32, f32, u32)) -> Ordering => if a.0 != b.0 { a.0.cmp(b.0) } else if a.1 < b.1 { Ordering.Less } else { Ordering.Greater } }
         let o = Solid {}
         let k: u64 = 0
         for f in 0..s.faces() {

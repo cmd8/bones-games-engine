@@ -1825,7 +1825,7 @@ fn Batch.nearest_first(b: Batch, lots: [u64], view: Option<View>) -> Vec<(u32, u
         let sheet = b.sheets[l - b.lots.len()]
         for r in 0..sheet.rows.len() { if b.parts[sheet.rows[r].part.to_u64()].look == 0 { if v.nearest(sheet.rows[r].chunks) is .Some(near) { out.push((near, l, lot.runs.len() + r)) } } }
     }
-    out.sort()
+    sorting.by(mut out) { p, q => if p.0 != q.0 { p.0.cmp(q.0) } else if p.1 != q.1 { p.1.cmp(q.1) } else { p.2.cmp(q.2) } }
     out
 }
 /// Where the group that ends nearest ends, in steps of a fifth. None if all are out of sight.
@@ -2047,7 +2047,7 @@ pub fn Batch.draw_late(b: Batch, mut c: rhi.Cmd) {
             order.push((far, l.to_u32(), g.to_u32()))
         }
     }
-    order.sort_by() { p, q => if p.0 > q.0 { .Less } else if p.0 < q.0 { .Greater } else if p.1 != q.1 { p.1.cmp(q.1) } else { p.2.cmp(q.2) } }
+    sorting.by(mut order) { p, q => if p.0 > q.0 { .Less } else if p.0 < q.0 { .Greater } else if p.1 != q.1 { p.1.cmp(q.1) } else { p.2.cmp(q.2) } }
     let pen = Pen {}
     b.bind_extra(mut c)
     for o in order {

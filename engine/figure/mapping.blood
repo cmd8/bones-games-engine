@@ -400,7 +400,7 @@ fn Mapping.fingers(mut m: Mapping, b: [Alien], s: str) {
         let thumb = roots[0]
         for i in roots { if b[i].at.sub(b[h].at).dot(along) < b[thumb].at.sub(b[h].at).dot(along) { thumb = i } }
         let order = [(b[i].at.distance(b[thumb].at), i) for i in roots]
-        order.sort_by { p, q => if p.0 < q.0 { .Less } else if p.0 > q.0 { .Greater } else { .Equal } }
+        sorting.by(mut order) { p, q => if p.0 < q.0 { .Less } else if p.0 > q.0 { .Greater } else { .Equal } }
         for k in 0..order.len() {
             whose[order[k].1] = k + 1
             for i in 0..b.len() { if is_above(b, order[k].1, i) { whose[i] = k + 1 } }
