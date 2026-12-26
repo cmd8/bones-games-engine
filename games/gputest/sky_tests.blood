@@ -45,11 +45,12 @@ test "cloud around the eye lies in front of the scene, without holes" {
 }
 /// One picture of nothing but sky, `turn` degrees round from the north.
 fn heaven(mut f: gfx.Frame, mut s: sky.Sky, frame: u32, turn: f32) -> Vec<u8> needs { rhi.Host } { heaven_of(mut f, mut s, SIDE, frame, turn) }
-fn heaven_of(mut f: gfx.Frame, mut s: sky.Sky, side: u32, frame: u32, turn: f32) -> Vec<u8> needs { rhi.Host } {
+fn heaven_of(mut f: gfx.Frame, mut s: sky.Sky, side: u32, frame: u32, turn: f32) -> Vec<u8> needs { rhi.Host } { heaven_in(mut f, mut s, side, frame, turn, sky.Weather.FAIR) }
+fn heaven_in(mut f: gfx.Frame, mut s: sky.Sky, side: u32, frame: u32, turn: f32, weather: sky.Weather) -> Vec<u8> needs { rhi.Host } {
     let time = 40.0 + frame.to_f64() / 60.0
     let eye = math.Vec3.new(0.0, 2.0, 0.0)
     let a = turn * 0.0174533
-    let env = s.prepare(side, side, sky.View { time, eye, heavens: sky.Heavens.angles(40.0, 250.0), weather: sky.Weather.FAIR })
+    let env = s.prepare(side, side, sky.View { time, eye, heavens: sky.Heavens.angles(40.0, 250.0), weather: weather.clone() })
     f.begin(side, side, time, gfx.Camera { eye, target: eye.add(math.Vec3.new(std.f32.sin(a), 0.5, 0.0 - std.f32.cos(a))) }, env, [])
     let c = rhi.Cmd.new()
     for v in f.shadows() {
@@ -66,6 +67,35 @@ fn heaven_of(mut f: gfx.Frame, mut s: sky.Sky, side: u32, frame: u32, turn: f32)
     f.finish(mut c)
     assert c.submit()
     rhi.read_pixels(rhi.SCREEN, side, side, true)
+}
+test "air without fog is the same with and without the fog's own volume, and fog may come later" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        // Ten pictures of a clear sky, before anybody has asked for fog.
+        let pictures: Vec<Vec<u8>> = []
+        for round in 0..2u32 {
+            if round == 1 { rhi.part("airfog") }
+            let f = plain()
+            let s = sky.Sky.new(mut f, sky.SkyDesc {})
+            for i in 0..9u32 { let _ = heaven_in(mut f, mut s, SIDE, i, i.to_f32(), sky.Weather.CLEAR) }
+            let px = heaven_in(mut f, mut s, SIDE, 9, 9.0, sky.Weather.CLEAR)
+            pictures.push(px)
+            // Then mist: it is there after a few pictures more.
+            for i in 10..29u32 { let _ = heaven_in(mut f, mut s, SIDE, i, 9.0, sky.Weather { fog: 0.02, ..sky.Weather.CLEAR }) }
+            let mist = heaven_in(mut f, mut s, SIDE, 29, 9.0, sky.Weather { fog: 0.02, ..sky.Weather.CLEAR })
+            pictures.push(mist)
+        }
+        assert rhi.take_error() == ""
+        for k in 0..2u64 {
+            let most: i32 = 0
+            for i in 0..pictures[k].len() { most = std.num.max(most, (pictures[k][i].to_i32() - pictures[k + 2][i].to_i32()).abs()) }
+            // An empty fog takes a two thousandth of the light behind it, by the rounding of its texture: one step of the screen, two where it is sharpened.
+            assert most <= 2
+        }
+        let apart: i32 = 0
+        for i in 0..pictures[0].len() { apart = std.num.max(apart, (pictures[0][i].to_i32() - pictures[1][i].to_i32()).abs()) }
+        assert apart > 20
+    }
 }
 test "a camera that turns at a stroke sees whole clouds at once" {
     provide { rhi.Host, plat.Plat } {
