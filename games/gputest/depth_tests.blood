@@ -181,8 +181,9 @@ test "deep: before anything was ever copied the depth says that all is far" {
 test "deep: after a change of size all is far for one picture, never what another size left" {
     provide { rhi.Host, plat.Plat } {
         assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
-        // The reader comes in the very picture that has the new size, one after it, and two after it.
-        let (now, next, later) = (deep_sums(4, false, 4), deep_sums(5, false, 4), deep_sums(6, false, 4))
+        // The reader comes two pictures after the new size, while none is known yet, then in the very picture that has it, and one after it.
+        let later = deep_sums(6, false, 4)
+        let (now, next) = (deep_sums(4, false, 4), deep_sums(5, false, 4))
         let kept = deep_sums(4, true, 4)
         rhi.Host.say("${now[0]} ${now[1]}, ${next[0]} ${next[1]}, ${later[0]} ${later[1]} beside ${kept[0]} ${kept[1]} ${kept[2]} ${kept[3]}")
         assert now[0] == 0.0 && kept[0] == 0.0 && now[1..4] == kept[1..4]
@@ -198,8 +199,9 @@ fn kits(x: Kind) -> bool needs { rhi.Host, plat.Plat } {
     assert unchanged(a.0, b.0)
     a.1 == b.1
 }
-test "deep: a bare game of the kit does without" { provide { rhi.Host, plat.Plat, std.tasks.PoolTasks } { assert !kits(Kind {}) } }
-test "deep: a pane that only colours does without" { provide { rhi.Host, plat.Plat, std.tasks.PoolTasks } { assert !kits(Kind { window: true }) } }
+// The particles of a kit ask the last picture what they fall on, and are ready from the start.
+test "deep: a bare game of the kit keeps it for its particles" { provide { rhi.Host, plat.Plat, std.tasks.PoolTasks } { assert kits(Kind {}) } }
+test "deep: a pane that only colours" { provide { rhi.Host, plat.Plat, std.tasks.PoolTasks } { assert kits(Kind { window: true }) } }
 test "deep: sparks" { provide { rhi.Host, plat.Plat, std.tasks.PoolTasks } { assert kits(Kind { burst: "sparks" }) } }
 test "deep: soft dust" { provide { rhi.Host, plat.Plat, std.tasks.PoolTasks } { assert kits(Kind { burst: "big puff of brown dust" }) } }
 test "deep: fire" { provide { rhi.Host, plat.Plat, std.tasks.PoolTasks } { assert kits(Kind { burst: "fire" }) } }
