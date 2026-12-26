@@ -7,6 +7,31 @@ Everything here is a proposal: no line of it exists, and the texts below have be
 - **`gen`**: a foundation-only package (`math`, `geo`). Seeds; cells; plan, pieces, fill, places, proof; stable names; changes. Knows neither `sprite` nor `phys`.
 - **`worlds`**: a layer above `terrain`, `town`, `dungeon`, `foliage`, `voxel`, as `kit` is one. The text of a world with sites, and slices for endless worlds.
 
+## 0. What was built, and where it differs from the text below
+
+`engine/seed`, `engine/gen` and `sprite.Jumper` exist (branch `v08/gen`). The README of `gen` describes what holds today; the texts of §2 that belong to `gen` are `gen.CRYPT`, `gen.RIDGE` and `gen.FARM`, slightly changed. What came out differently, and why:
+
+| Below | Now | Why |
+| --- | --- | --- |
+| no word on what fills a level | the first `kind` does | one rule for rock, grass, sea and air, instead of a guess from the flags |
+| `fixed PIECE at=`, `keep x,y WxH` | one line `keep NAME at=x,y`, with a drawing or `size=` | both say "the designer decided this"; a name is needed anyway to say `from=yard:4` |
+| `on=.,` with commas | letters side by side | a comma is often a kind itself |
+| ruler row above a piece | it begins with `%` | else it cannot be told from a row of the drawing |
+| `fill` after the plan | also before it: `fill` above `plan` is done first | islands: the land comes first, then places on it |
+| `rewrite`, `fit`, `own` steps in `fill` | left out | a second small programming language in the text; `fit` changes looks only, and the game can do that with the finished cells. For anything of one's own: change the cells, then `prove` or `play` again |
+| `bridges=` | left out | a way that crosses a stream always stays open; whether that is a bridge or a ford is a picture |
+| hand-drawn levels as a separate call | the same text: `start @`, `goal X`, `lock R key=red` | players and agents then need one format, and get the proof for it |
+| `lock` with a key behind a branch | also `lock way`: a gate on the way itself; `spent`: the key is used up | the usual lock of a roguelike; the proof covers both |
+| `prove gap>=` | left out; `way>=20`, `every coin`, `no traps`, `reach X all`, `open X>=350` | gaps are kept by `reach*0.7` at laying; the others are what authors really ask |
+| coins on computed arcs | on the arcs of the proved run | then nobody has to prove that they can be had |
+| pits found by looking at cells | by searching all that the hero can get to | about 20 times the work of the plain proof (30 ms for 240 x 28), so only when `no traps`, `every` or `all rooms` ask for it |
+| side ways from the side: not said | a cellar with a shaft, or an attic over planks, as deep and high as this hero jumps | they fit any landscape, and need no pieces made for them |
+| one call for both views | `make` from above, `make_for(seed, hero)` from the side | size: a game then holds the code of its own view only |
+| 60 to 90 kB packed (gzip) | 78 kB from the side, 105 from above, 128 for both, in a real starter | from above it is 15 over the 90 agreed. The rest is spread thin: checks for overflow 8 %, the reader of the text with its sentences a quarter, the proof a tenth. Less would mean fewer features or no overflow checks |
+| foes in narrow passes: open | put elsewhere if there is another cell; else the proof says "it has to be beaten there" | whether a foe can be beaten is the game's business |
+
+Not in it yet: ladders, moving platforms, wall jumps; locks and loops from the side; learned tiles (decided against for the first release).
+
 ## 1. The text of a level
 
 One statement a line, `name word word key=value`, `//` comments as in scenes; drawings are indented rows. The order of the blocks is the order of work.

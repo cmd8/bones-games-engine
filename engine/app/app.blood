@@ -234,7 +234,10 @@ pub fn App.end(mut a: App) needs { plat.Plat, rhi.Host } {
 pub fn screenshot(path: str, w: u32, h: u32) needs { plat.Plat, rhi.Host } {
     if std.os.target() is .Wasm { return }
     let px = rhi.read_pixels(rhi.SCREEN, w, h, true)
-    let png = image.png_encode(image.Image { w, h, pixels: px }) catch { _ => return }
+    let png = image.png_encode(image.Image { w, h, pixels: px }) catch { _ => {
+        log("bones: cannot write ${path}: a picture of $w x $h pixels cannot be made into a PNG")
+        return
+    } }
     if plat.Plat.file_write(path, png) != 0 { log("bones: cannot write ${path}") }
 }
 
