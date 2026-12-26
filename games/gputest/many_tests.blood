@@ -1,0 +1,215 @@
+namespace gputest
+
+const ODD: u32 = 72
+
+/// Seventy-two things, each of a mesh and a material of its own and placed by itself, in rows before the camera. Every ninth has holes, every fifth throws no shadow, and
+/// every eighth stands there twice.
+fn motley(mut b: gfx.Batch) -> (Vec<u32>, Vec<u32>) needs { rhi.Host } {
+    let (models, lots): (Vec<u32>, Vec<u32>) = ([], [])
+    for i in 0..ODD {
+        let size = 0.12 + (i % 7).to_f32() * 0.02
+        let m = if i % 3 == 0 { geo.box(math.Vec3.new(size, size * 2.0, size * 1.5)) } else { geo.sphere(size, 5 + i % 6) }
+        if i % 9 == 4 { for k in 0..m.vertex_count() { for x in [1.0f32, 1.0, 1.0, if k % 2 == 0 { 1.0 } else { 0.0 }] { m.color.push(x) } } }
+        let hue = (i.to_f32() * 0.7).sin() * 0.5 + 0.5
+        let id = b.add_mesh(m, geo.Material { albedo: math.Vec3.new(hue, 1.0 - hue, (i % 5).to_f32() * 0.2), rough: 0.3 + hue * 0.6, alpha: if i % 9 == 4 { .Mask } else { .Opaque }, casts: i % 5 != 2 })
+        models.push(id)
+        lots.push(b.place(id, [odd_spot(i, 0.0)], []))
+        if i % 8 == 1 { lots.push(b.place(id, [odd_spot(i, 0.17)], [math.Vec4.new(1.0, 0.5, 0.5, 1.0)])) }
+    }
+    (models, lots)
+}
+fn odd_spot(i: u32, aside: f32) -> math.Mat4 { math.Mat4.from_translation(math.Vec3.new((i % 9).to_f32() * 0.42 - 1.7 + aside, (i / 9).to_f32() * 0.42 - 1.5 + aside, aside - (i % 4).to_f32() * 0.3)).mul(math.Mat4.from_rotation_y(i.to_f32())) }
+/// Uploads until nothing more is gathered.
+fn settle(mut b: gfx.Batch) needs { rhi.Host } { for _ in 0..40u32 { b.upload() } }
+
+test "what was placed one by one is drawn together, and the picture stays the same to the bit" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let f = plain()
+        let b = gfx.Batch.new(f)
+        let (_, _) = motley(mut b)
+        let before = shoot(mut f, mut b, day(), [])
+        let ((calls, seen), (cast_calls, _)) = costs(mut f, b, gfx.Camera { eye: math.Vec3.new(0.0, 0.0, 4.0) }, day())
+        assert b.gathered() == 0 && calls > 60 && cast_calls > 40
+        settle(mut b)
+        assert b.gathered() >= 72
+        assert shoot(mut f, mut b, day(), []) == before
+        let ((fewer, same), (cast_fewer, _)) = costs(mut f, b, gfx.Camera { eye: math.Vec3.new(0.0, 0.0, 4.0) }, day())
+        // Those that stand twice are calls of their own, and those with holes come twice.
+        assert fewer < calls / 3 && cast_fewer < cast_calls / 2 && same < seen + 3000
+        // Who looks at a few of them draws a few.
+        let near = gfx.Camera { eye: math.Vec3.new(-1.6, -1.4, 1.2), target: math.Vec3.new(-1.6, -1.4, 0.0), fov: 0.3 }
+        let part = shoot_from(mut f, mut b, near, day(), [])
+        let all = gfx.Batch.new(f)
+        let (_, _) = motley(mut all)
+        assert shoot_from(mut f, mut all, near, day(), []) == part && all.gathered() == 0
+        gfx.Batch.free(move b)
+        gfx.Batch.free(move all)
+        assert rhi.take_error() == ""
+    }
+}
+/// What a game may do to things that were gathered.
+fn meddle(mut b: gfx.Batch, models: [u32], mut lots: Vec<u32>, step: u32) needs { rhi.Host } {
+    match step {
+        0 => { b.unplace(lots[5]); b.unplace(lots[17]) }
+        1 => b.hide(models[30], true)
+        2 => b.repaint(models[33], geo.Model { meshes: [geo.box(math.Vec3.new(0.3, 0.1, 0.3))], materials: [MATT] })
+        3 => b.remesh(models[40], 0, geo.sphere(0.2, 12), 0, 0)
+        4 => b.remove(models[21])
+        5 => { let id = b.add_mesh(geo.sphere(0.21, 7), geo.Material { albedo: math.Vec3.new(0.1, 0.2, 0.9) }); lots.push(b.place(id, [odd_spot(21, 0.05)], [])) }
+        6 => { lots.push(b.place(models[2], [odd_spot(5, 0.0)], [])); b.hide(models[30], false) }
+        _ => for i in 20..60u64 { b.unplace(lots[i]) }
+    }
+}
+test "whatever happens to one of many things that are drawn together, all others stay" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let f = plain()
+        let b = gfx.Batch.new(f)
+        let (models, lots) = motley(mut b)
+        settle(mut b)
+        for step in 0..8u32 {
+            assert b.gathered() > 20
+            meddle(mut b, models, mut lots, step)
+            let at_once = shoot(mut f, mut b, day(), [])
+            // The same done to things that never were together.
+            let a = gfx.Batch.new(f)
+            let (m, l) = motley(mut a)
+            for k in 0..=step { meddle(mut a, m, mut l, k) }
+            let alone = shoot(mut f, mut a, day(), [])
+            assert a.gathered() == 0
+            assert at_once == alone
+            settle(mut b)
+            assert shoot(mut f, mut b, day(), []) == alone
+            gfx.Batch.free(move a)
+        }
+        gfx.Batch.free(move b)
+        assert rhi.take_error() == ""
+    }
+}
+test "labels tell things apart that are drawn together otherwise" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let f = plain()
+        let b = gfx.Batch.new(f)
+        let (_, _) = motley(mut b)
+        b.upload()
+        let cam = gfx.Camera { eye: math.Vec3.new(0.0, 0.0, 4.0) }
+        let a = labelled(mut f, mut b, cam, SIDE, SIDE, 0.0)
+        settle(mut b)
+        assert b.gathered() >= 72
+        let z = labelled(mut f, mut b, cam, SIDE, SIDE, 0.016)
+        assert a.ids == z.ids && a.depth == z.depth && a.normals == z.normals
+        assert rhi.take_error() == ""
+    }
+}
+test "a smoothed picture takes no notice of what is drawn together" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let pictures: Vec<Vec<u8>> = []
+        for together in [false, true] {
+            let f = plain()
+            f.post.taa = true
+            let b = gfx.Batch.new(f)
+            let (_, _) = motley(mut b)
+            if together { settle(mut b) } else { b.upload() }
+            assert (b.gathered() > 0) == together
+            pictures.push(shoot(mut f, mut b, day(), []))
+        }
+        assert pictures[0] == pictures[1]
+    }
+}
+test "in whatever order things are pushed, the picture is the same" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let f = plain()
+        let b = gfx.Batch.new(f)
+        let all = [b.add_mesh(geo.sphere(0.2, 8 + k * 2), geo.Material { albedo: math.Vec3.new(k.to_f32() * 0.3, 0.5, 0.2) }) for k in 0..3u32]
+        let pictures: Vec<Vec<u8>> = []
+        for way in 0..2u32 {
+            b.clear()
+            for i in 0..60u32 {
+                // By model, and mixed.
+                let (k, j) = if way == 0 { (i / 20, i % 20) } else { (i % 3, i / 3) }
+                b.push_tinted(all[k.to_u64()], odd_spot(k * 20 + j, 0.0), math.Vec4.new(1.0, j.to_f32() / 20.0, 0.7, 1.0))
+            }
+            pictures.push(shoot(mut f, mut b, day(), []))
+            // What rays and labels read is what was sent.
+            let words: Vec<u32> = Vec.filled(20 * 16, 0u32)
+            b.lot_words(0, b.lot_runs(0)[1], mut words, 0)
+            assert std.f32.from_bits(words[3]) == odd_spot(20, 0.0).w_axis.x
+        }
+        assert pictures[0] == pictures[1]
+        // One of them goes between sending and drawing.
+        b.remove(all[0])
+        for i in 0..2u32 { draw_once(mut f, mut b, i.to_f64() * 0.016, gfx.Camera { eye: math.Vec3.new(0.0, 0.0, 4.0) }, day(), []) }
+        assert rhi.take_error() == ""
+    }
+}
+/// A field of `n` by `n` balls that reaches from the feet of the walker far beyond what they see at each side.
+fn orchard(n: u32) -> Vec<math.Mat4> {
+    let out: Vec<math.Mat4> = []
+    for z in 0..n { for x in 0..n { out.push(math.Mat4.from_translation(math.Vec3.new((x.to_f32() - n.to_f32() * 0.5) * 1.7, (x * 7 + z * 3).to_f32().sin() * 0.3, 6.0 - z.to_f32() * 1.7)).mul(math.Mat4.from_scale(math.Vec3.splat(0.4 + (x % 3).to_f32() * 0.2)))) } }
+    out
+}
+test "of a great many copies a view lists those it sees, a call for each mesh, and the picture is the same" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let f = plain()
+        let all = orchard(30)
+        let looks = [walker(), gfx.Camera { eye: math.Vec3.new(-20.0, 3.0, -10.0), target: math.Vec3.new(20.0, 0.0, -30.0) }]
+        // Never with levels, so that nothing but who is drawn can differ. In small groups there are no lists.
+        let apart = gfx.Batch.new(f)
+        apart.thins = false
+        let one = apart.add_mesh(geo.sphere(1.0, 24), MATT)
+        for i in 0..9u64 { let _ = apart.place(one, all[i * 100..i * 100 + 100], []) }
+        for way in 0..2u32 {
+            let b = gfx.Batch.new(f)
+            b.thins = false
+            let ball = b.add_mesh(geo.sphere(1.0, 24), MATT)
+            if way == 0 { b.push_many(ball, all) } else { let _ = b.place(ball, all, []) }
+            for eye in looks { assert shoot_from(mut f, mut b, eye, day(), []) == shoot_from(mut f, mut apart, eye, day(), []) }
+            // With levels: next to nothing changes, and far fewer triangles go in a few calls.
+            let before = shoot_from(mut f, mut b, walker(), day(), [])
+            let ((_, many), _) = costs(mut f, b, walker(), day())
+            b.thins = true
+            for _ in 0..300u32 { b.upload() }
+            assert b.coarser(ball) >= 2
+            let ((calls, few), (cast_calls, _)) = costs(mut f, b, walker(), day())
+            assert calls <= 8 && cast_calls <= 8 && few * 2 < many
+            let (mean, _) = unlike(before, shoot_from(mut f, mut b, walker(), day(), []))
+            assert mean < 0.5
+            // Labels and smoothing follow the lists.
+            gfx.Batch.free(move b)
+        }
+        assert rhi.take_error() == ""
+    }
+}
+test "labels know each of many copies that are drawn from a list" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let f = plain()
+        let all = orchard(30)
+        let shots: Vec<gfx.Shot> = []
+        for way in 0..2u32 {
+            let b = gfx.Batch.new(f)
+            b.thins = false
+            let ball = b.add_mesh(geo.sphere(1.0, 24), MATT)
+            // Enough for a list, or too few.
+            if way == 0 { b.push_many(ball, all) } else {
+                let two = [b.add_mesh(geo.sphere(1.0, 24), MATT) for _ in 0..9u32]
+                for i in 0..all.len() { b.push(two[i / 100], all[i]) }
+            }
+            b.upload()
+            let _ = labelled(mut f, mut b, walker(), SIDE, SIDE, 0.0)
+            shots.push(labelled(mut f, mut b, walker(), SIDE, SIDE, 0.016))
+            f.forget_labels()
+        }
+        let a = shots[0]
+        let z = shots[1]
+        assert a.depth == z.depth && a.normals == z.normals
+        // The same things, whatever their numbers: where one ends, so does the other.
+        for i in 1..a.ids.len() { assert (a.ids[i] == a.ids[i - 1]) == (z.ids[i] == z.ids[i - 1]) }
+        assert rhi.take_error() == ""
+    }
+}

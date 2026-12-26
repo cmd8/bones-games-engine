@@ -18,6 +18,23 @@ pub struct Cmd {
     /// What each index has bound in this pass: id, and above it the offset plus one. True as long as nobody else added words, which `held_at` tells.
     held: [u64; 4] = [0, 0, 0, 0]
     held_at: u64 = 0
+    /// What `submit` writes into buffers before anything is drawn: numbers that are known only while a pass is recorded. See `sending`.
+    pub sends: Vec<Sent> = []
+}
+/// The first `count` of `words` go to the start of `buffer`.
+pub struct Sent { pub buffer: Buffer, pub words: Vec<u32> = [], pub count: u64 = 0 }
+/// Makes room for `n` more words after the `count` that are there.
+pub fn Sent.reserve(mut s: Sent, n: u64) {
+    if s.count + n <= s.words.len() { return }
+    let more: Vec<u32> = Vec.filled(std.num.max(s.words.len() * 2, s.count + n), 0u32)
+    for i in 0..s.count { more[i] = s.words[i] }
+    s.words = more
+}
+/// The place in `sends` of what goes to this buffer (BUF_COPY_DST).
+pub fn Cmd.sending(mut c: Cmd, b: Buffer) -> u64 {
+    for i in 0..c.sends.len() { if c.sends[i].buffer.id == b.id { return i } }
+    c.sends.push(Sent { buffer: b })
+    c.sends.len() - 1
 }
 /// A note on the command that begins at word `at`: what draws the same surface with labels for colours, and which list of things it belongs to.
 pub struct Note { pub at: u64, pub pipe: u32 = 0, pub twin: Option<Twin> = Option.None, pub things: u32 = 0 }
@@ -37,6 +54,7 @@ pub fn Cmd.reset(mut c: Cmd) {
     c.noting = false
     c.notes.clear()
     c.casts.clear()
+    c.sends.clear()
 }
 /// Takes back what was recorded after word `n`, which has to be the end of a command. `view` stays that of the last pass.
 pub fn Cmd.back_to(mut c: Cmd, n: u64) {
@@ -147,7 +165,10 @@ pub fn Cmd.copy_texture(mut c: Cmd, src: Texture, dst: Texture, r: Region) { put
 /// Fills the whole buffer with zeros. Outside passes.
 pub fn Cmd.clear_buffer(mut c: Cmd, b: Buffer) { put(mut c, [20, b.id, 0, 0]) }
 /// Sends the recorded work to the GPU. False means it was rejected; see `take_error`.
-pub fn Cmd.submit(c: Cmd) -> bool needs { Host } { Host.submit(c.words) == 0 }
+pub fn Cmd.submit(c: Cmd) -> bool needs { Host } {
+    for s in c.sends { if s.count > 0 { write_u32(s.buffer, 0, s.words[0..s.count]) } }
+    Host.submit(c.words) == 0
+}
 
 /// Reads a buffer back, blocking. Returns zeros on the web, where only `read_start` and `read_done` across frames can get the data.
 pub fn read_now(b: Buffer, offset: u64, size: u64) -> Vec<u8> needs { Host } {

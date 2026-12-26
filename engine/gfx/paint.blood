@@ -80,7 +80,7 @@ fn inked(o: O) -> O {
   let most = 0.003 * bones.proj[1][1] * bones.screen.y * 0.5 / max(o.p.w, 1e-3); let px = min(wide, most); r.p = vec4f(o.p.xy + d / len * px * 2.0 * bones.screen.zw * o.p.w, o.p.z * o.p.w / (o.p.w + 0.006), o.p.w); return r;
 }
 @vertex fn vs_ink(v: V) -> O { return inked(out_of(v, v.p, unfold(v.n))); }
-@vertex fn vs_ink_skin(v: V, s: Skin) -> O { let m = skin_of(items[v.i], s); return inked(out_of(v, vec4f(v.p, 1) * m, vec4f(unfold(v.n), 0) * m)); }
-@vertex fn vs_ink_bent(v: V, s: Skin, @builtin(vertex_index) i: u32) -> O { let q = bent(items[v.i], i, v.p, unfold(v.n)); let m = skin_at(q.joints, s); return inked(out_of(v, vec4f(q.p, 1) * m, vec4f(q.n, 0) * m)); }
+@vertex fn vs_ink_skin(v: V, s: Skin) -> O { let m = skin_of(item_of(v), s); return inked(out_of(v, vec4f(v.p, 1) * m, vec4f(unfold(v.n), 0) * m)); }
+@vertex fn vs_ink_bent(v: V, s: Skin) -> O { let q = bent(items[v.i], v.at, v.p, unfold(v.n)); let m = skin_at(q.joints, s); return inked(out_of(v, vec4f(q.p, 1) * m, vec4f(q.n, 0) * m)); }
 @fragment fn fs_ink(i: O) -> @location(0) vec4f { let m = materials[i.k.x]; let c = paint_rich(m.a.rgb * i.c.rgb, 1.2) * 0.16 + vec3f(0.004, 0.006, 0.010); return bones_weigh(bones_fog(c * (bones_irradiance(vec3f(0, 1, 0), i.w) + 0.05 * bones.sun_color.rgb * bones.sun_dir.w), i.w)); }
 """
