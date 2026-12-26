@@ -1,7 +1,7 @@
 # Paints what stands on the ridge again: models of the library and of models/, small, seen from the side. Another model or another size: change a line and run it.
 # sh games/start_platform/pictures.sh
 to=games/start_platform/assets
-paint() { tools/bones model view "$1" --view "$3" --size "$4" ${5:+--with "$5"} --transparent --out "build/$2.png" && cp "build/$2.png" "$to/$2.png"; }
+paint() { tools/bones model view "$1" --view "$3" --size "$4" ${5:+--with "$5"} --transparent --save "$to/$2.png"; }
 paint games/start_platform/models/oak.txt oak "10 8" 96
 paint library/models/sunflower.txt sunflower "0 8" 40
 paint library/models/pine_tree.txt pine "10 6" 104 "tiers=7"
