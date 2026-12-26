@@ -19,6 +19,15 @@ export function wanted(files, read) {
   for (const f of out) for (const m of read(f).matchAll(/^(?:game|camera)\b.*\bshader=([a-z0-9-]+)|^\/\/@with +(\S+)/gm)) { const n = m[1] ? `${m[1]}.wgsl` : m[2]; if (!out.includes(n)) out.push(n) }
   return out
 }
+/** The lines of a shader where `&&` and `||` stand side by side without brackets. Chrome with WebGPU refuses the whole shader for that and the page stays black; the native game takes it. */
+export function unbracketed(text) {
+  const out = []
+  text.split('\n').forEach((l, i) => { l = l.replace(/\/\/.*/, ''); const at = [new Set()]
+    for (let k = 0; k < l.length; k++) { const two = l.slice(k, k + 2)
+      if ('([{'.includes(l[k])) at.push(new Set()); else if (')]}'.includes(l[k])) { if (at.length > 1) at.pop() } else if (',;'.includes(l[k]) || (l[k] === '=' && l[k + 1] !== '=' && !'=<>!'.includes(l[k - 1]))) at[at.length - 1] = new Set()
+      else if (two === '&&' || two === '||') { at.at(-1).add(two); k++; if (at.at(-1).size > 1) { out.push(i + 1); break } } } })
+  return out
+}
 if (import.meta.url.endsWith(process.argv[1]?.split('/').pop())) {
   const [game, out] = process.argv.slice(2), all = readdirSync(LIB).filter(f => f.endsWith('.style')).map(f => f.slice(0, -6))
   // Only what a running game can wear, so that a word like `real` brings nothing.
@@ -26,5 +35,7 @@ if (import.meta.url.endsWith(process.argv[1]?.split('/').pop())) {
   const texts = files(`games/${game}`).filter(f => /\.(blood|scene|txt)$/.test(f) && statSync(f).size < 4e6).map(f => readFileSync(f, 'utf8').replace(/(^|\s)\/\/.*$/gm, ''))
   const own = `games/${game}/assets/styles`, mine = existsSync(own) ? readdirSync(own) : [], list = named(texts, plays).filter(n => !mine.includes(`${n}.style`))
   const all_ = wanted([...list.map(n => `${n}.style`), ...mine], f => mine.includes(f) ? readFileSync(`${own}/${f}`, 'utf8') : existsSync(`${LIB}/${f}`) ? readFileSync(`${LIB}/${f}`, 'utf8') : '').filter(f => !mine.includes(f) && existsSync(`${LIB}/${f}`))
+  const bad = [...all_.map(f => `${LIB}/${f}`), ...mine.map(f => `${own}/${f}`)].filter(f => f.endsWith('.wgsl')).flatMap(f => unbracketed(readFileSync(f, 'utf8')).map(n => `${f}:${n}`))
+  if (bad.length) { console.error(`${bad.join(', ')}: \`&&\` and \`||\` side by side need brackets, or Chrome shows a black page: \`(a && b) || c\``); process.exit(1) }
   if (all_.length) { mkdirSync(`${out}/styles`, { recursive: true }); for (const f of all_) copyFileSync(`${LIB}/${f}`, `${out}/styles/${f}`); console.log(`art styles: ${all_.join(' ')}`) }
 }

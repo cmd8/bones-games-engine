@@ -190,6 +190,7 @@ fn reach(lo: f32, hi: f32, normal: f32, last: i32) -> (i32, i32) {
     let s = Solid { n, head: Vec.filled(n * n, -1i32), lo: Vec.with_capacity(cap), hi: Vec.with_capacity(cap), area: Vec.with_capacity(cap), next: Vec.with_capacity(cap) }
     let cs = d.cell
     let steep = d.walker.slope.cos()
+    let e = cs * 0.49
     for g in w.grounds {
         let side = (g.n - 1).to_f32() * g.cell
         for z in 0..n {
@@ -198,12 +199,15 @@ fn reach(lo: f32, hi: f32, normal: f32, last: i32) -> (i32, i32) {
             for x in 0..n {
                 let px = ox + (x.to_f32() + 0.5) * cs
                 if px < g.origin_x || px > g.origin_x + side { continue }
-                let h = g.height(px, pz)
-                let e = g.cell * 0.5
-                let gx = (g.height(px + e, pz) - g.height(px - e, pz)) / (2.0 * e)
-                let gz = (g.height(px, pz + e) - g.height(px, pz - e)) / (2.0 * e)
-                let up = 1.0 / (1.0 + gx * gx + gz * gz).sqrt()
-                s.add(z * n + x, -100000.0, h, if up < steep { BLOCKED } else { ground_area(g.kind(px, pz)) }, d.walker.step)
+                // The triangles that `phys` stands on. Like a wall, a bank fills every voxel it touches: its corners are asked too.
+                let (h, up) = g.facet(px, pz)
+                let least = up.y
+                let (u, v, r) = ((px - g.origin_x) / g.cell, (pz - g.origin_z) / g.cell, e / g.cell)
+                let (fu, fv) = (u - u.floor(), v - v.floor())
+                // Well inside one triangle its corners say the same.
+                let within = fu > r && fv > r && fu + r < 1.0 && fv + r < 1.0 && (fu + fv - 1.0).abs() > 2.0 * r
+                if !within { for (a, b) in [(-e, -e), (e, -e), (-e, e), (e, e)] { least = least.min(g.facet(px + a, pz + b).1.y) } }
+                s.add(z * n + x, -100000.0, h, if least < steep { BLOCKED } else { ground_area(g.kind(px, pz)) }, d.walker.step)
             }
         }
     }
@@ -279,7 +283,7 @@ fn reach(lo: f32, hi: f32, normal: f32, last: i32) -> (i32, i32) {
         }
         let done = k + 1 == to || soup.shape[soup.item[k + 1].to_u64()] != soup.shape[t]
         if done && cross.len() > 0 {
-            cross.sort_by { a, b => if a.col != b.col { a.col.cmp(b.col) } else if a.y < b.y { .Less } else if a.y > b.y { .Greater } else { b.turn.cmp(a.turn) } }
+            sorting.by(mut cross) { a, b => if a.col != b.col { a.col.cmp(b.col) } else if a.y < b.y { .Less } else if a.y > b.y { .Greater } else { b.turn.cmp(a.turn) } }
             let depth: i32 = 0
             for i in 0..cross.len() {
                 let c = cross[i]

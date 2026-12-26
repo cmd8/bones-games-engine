@@ -216,14 +216,14 @@ export const MAKE = {
   },
   style: {
     about: 'Art styles for drawings and models, small text files: list, show (the settings of one), sheet (a map, a card and a figure in each style, side by side), check (a .style file, or the styles.txt of a game), guide. A recipe takes one with `style art=NAME`; --style on sprite draw and model takes one for once.',
-    args: { do: act(['list', 'show', 'sheet', 'check', 'guide'], 'what to do'), what: what('a style for show, also with settings: "comic-ink contour=2"; styles with commas for sheet; files for check; a topic for guide'), game: { type: 'string', about: 'the game whose own styles count too' }, map: { type: 'string', about: 'for sheet: a drawing of yours in place of the map' }, card: { type: 'string', about: 'for sheet: a drawing of yours in place of the card' }, figure: { type: 'string', about: 'for sheet: a model recipe of yours in place of the figure' }, out: OUT },
+    args: { do: act(['list', 'show', 'sheet', 'check', 'guide'], 'what to do'), what: what('a style for show, also with settings: "comic-ink contour=2"; styles with commas for sheet; `looks` or `cameras` for list; files for check; a topic for guide'), game: { type: 'string', about: 'the game whose own styles count too' }, map: { type: 'string', about: 'for sheet: a drawing of yours in place of the map' }, card: { type: 'string', about: 'for sheet: a drawing of yours in place of the card' }, figure: { type: 'string', about: 'for sheet: a model recipe of yours in place of the figure' }, out: OUT },
     run: async (ctx, a) => {
       if (a.do === 'guide') return answer(await program(ctx, 'style_tool', ['guide', a.what ?? '']))
       if (a.do === 'check') {
         const all = need(a, 'what', 'a .style file or the styles.txt of a game').split(',').map(f => source('', /[/\\]/.test(f.trim()) ? f.trim() : './' + f.trim())), list = all.find(f => !f.endsWith('.style'))
         return answer(await program(ctx, 'style_tool', ['check', ...all, ...list ? [`--choice=${choiceFile(ctx, { recipe: list, styles: true })}`] : []]))
       }
-      const own = `--choice=${choiceFile(ctx, { game: a.game && game(a.game) })}`; if (a.do === 'list') return answer(await program(ctx, 'style_tool', ['list', own]))
+      const own = `--choice=${choiceFile(ctx, { game: a.game && game(a.game) })}`; if (a.do === 'list') return answer(await program(ctx, 'style_tool', ['list', ...a.what ? [a.what] : [], own]))
       if (a.do === 'show') return answer(await program(ctx, 'style_tool', ['show', need(a, 'what', 'a name; bones style list has them'), own]))
       const out = shot(ctx, 'styles', a.out), of = (k, f) => a[k] ? source('', /[/\\]/.test(a[k]) ? a[k] : './' + a[k]) : join(ROOT, 'library/styles/samples', f)
       const r = await program(ctx, 'style_tool', ['sheet', out, of('map', 'map.draw'), of('card', 'card.draw'), of('figure', 'figure.txt'), ...a.what ? [a.what] : [], own], home()); return r.code ? answer(r) : answer(r, [out])
@@ -267,6 +267,19 @@ export const MAKE = {
     args: { do: act(['look'], 'what to do'), what: what('words such as "timber river village with a chapel and a market"'), seed: { type: 'number', about: 'another town of the same kind' }, camera: { type: 'string', about: 'eyeX,eyeY,eyeZ,targetX,targetY,targetZ in metres' }, out: OUT },
     run: async (ctx, a) => { const out = shot(ctx, 'town', a.out), env = { RECIPE: need(a, 'what', 'the town in words') }; if (a.seed !== undefined) env.SEED = String(a.seed); if (a.camera) { const v = vec(a.camera, 6); env.EYE = v.slice(0, 3).join(','); env.AIM = v.slice(3).join(',') } return answer(await filmed(ctx, 'town_demo', env, out, 40), [out]) }
   },
+  pieces: {
+    about: 'Towns, castles, stations from pieces that fit together, written as text: guide (how to write a set), print (the sets harbour and station, to begin with), check (which side fits nothing, what is missing and the line to add, gaps in the shapes; builds and walks 40), sheet (a picture of all pieces with their sides named), look (what one seed builds), measure (times, and 800 changes as a player makes them).',
+    args: { do: act(['guide', 'print', 'check', 'sheet', 'look', 'measure'], 'what to do'), what: what('harbour, station or a .pieces file'), seed: { type: 'number', about: 'for look: another town of the same set' }, camera: { type: 'string', about: 'for look: eyeX,eyeY,eyeZ,targetX,targetY,targetZ in metres' }, save: { ...SAVE, about: SAVE.about + ', .pieces, for print' }, out: OUT },
+    run: async (ctx, a) => {
+      if (a.do === 'guide') return { text: readFileSync(join(ROOT, 'engine/pieces/README.md'), 'utf8').trim() }
+      const w = need(a, 'what', 'harbour, station or a .pieces file'), set = /^(harbour|station)$/.test(w) ? w : source('', /[/\\]/.test(w) ? w : `./${w}`)
+      if (a.do === 'print') { const to = a.save && saving(a.save, '.pieces'), r = await program(ctx, 'pieces_tool', ['print', set]); if (to && !r.code) { writeFileSync(to, r.text + '\n'); r.text = '' } return answer(r, [], to) }
+      if (a.do === 'check' || a.do === 'measure') return answer(await program(ctx, 'pieces_tool', [a.do, set]))
+      const out = shot(ctx, 'pieces', a.out), env = { SET: set, ...(a.do === 'sheet' ? { SHEET: '1' } : {}) }; if (a.seed !== undefined) env.SEED = String(a.seed)
+      if (a.camera) { const v = vec(a.camera, 6); env.EYE = v.slice(0, 3).join(' '); env.AIM = v.slice(3).join(' ') }
+      const r = await filmed(ctx, 'pieces_tool', env, out, 40, a.do === 'sheet' ? '1600x1000' : undefined); if (/^fault|^cannot read/m.test(r.text)) r.code ||= 1; return answer(r, [out])
+    }
+  },
   scene: {
     about: 'Scene files: check (rules of layout, reachability, missing files), map, outline, near (what is around an entity), view (real picture), bake (static indirect light to --save FILE.bgi), export (the whole scene to --save FILE.glb for other programs: names, pivots, parents, materials, lamps; --light in fewer bytes), edit (--say with lines such as "move crate by 1,0,0"), fix (applies the critic\'s advice), undo, redo, blocks (everything a scene may contain; name a game to see its organs\' blocks too), guide (edit and place commands). A running game follows the file.',
     args: { do: act(['check', 'map', 'outline', 'near', 'view', 'bake', 'export', 'edit', 'fix', 'undo', 'redo', 'blocks', 'guide'], 'what to do'), what: what('.scene file, or a game: then its first scene'), say: { type: 'string', about: 'for edit: one command a line or separated by ;' }, name: { type: 'string', about: 'the entity for near' }, radius: { type: 'number', about: 'metres for near, default 3' }, camera: { type: 'string', about: 'for view: eyeX,eyeY,eyeZ,targetX,targetY,targetZ' }, out: OUT,
@@ -299,9 +312,9 @@ export const MAKE = {
       }
       if (a.do === 'edit' || a.do === 'fix') {
         const to = ctx.session.path('scripts', 'edited.scene'), ops = ctx.session.path('scripts', 'edit.txt'); rmSync(to, { force: true }); writeFileSync(ops, a.do === 'fix' ? '' : need(a, 'say', 'commands such as "move crate by 1,0,0" (bones scene guide)').split(';').map(s => s.trim()).join('\n'))
-        const r = await program(ctx, 'studio', ['scene', a.do, f, ops, out, to], env); if (existsSync(to)) { const next = readFileSync(to, 'utf8'); if (next !== readFileSync(f, 'utf8')) { History.write(ctx.session, f, next, a.say ?? 'fix'); r.text += `\nwrote ${rel(f)} (bones scene undo ${rel(f)} takes it back)` } } return answer(r, [out])
+        const r = await program(ctx, 'studio', ['scene', a.do, f, ops, out, to], { ...env, ...home() }); if (existsSync(to)) { const next = readFileSync(to, 'utf8'); if (next !== readFileSync(f, 'utf8')) { History.write(ctx.session, f, next, a.say ?? 'fix'); r.text += `\nwrote ${rel(f)} (bones scene undo ${rel(f)} takes it back)` } } return answer(r, [out])
       }
-      return answer(await program(ctx, 'studio', ['scene', a.do === 'map' ? 'check' : a.do, f, a.name ?? '', out, String(a.radius ?? 3)], env), [out])
+      return answer(await program(ctx, 'studio', ['scene', a.do === 'map' ? 'check' : a.do, f, a.name ?? '', out, String(a.radius ?? 3)], { ...env, ...home() }), [out])
     }
   },
   seq: {

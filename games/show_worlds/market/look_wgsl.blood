@@ -30,7 +30,7 @@ fn wave(w: vec3f) -> vec3f { if (night.tint.w <= 0.0) { return vec3f(0); } let r
 const STREET: str = """
 // `mid` and `lay` hold place, normal and uv in the middle of the pixel. Whatever is derived comes from them: beside an edge a centroid
 // is undefined in the pixels that the triangle does not cover, and another one in every run.
-struct O { @builtin(position) p: vec4f, @location(0) @interpolate(perspective, centroid) w: vec3f, @location(1) @interpolate(perspective, centroid) n: vec3f, @location(2) @interpolate(perspective, centroid) uv: vec2f, @location(3) @interpolate(perspective, centroid) c: vec3f, @location(4) @interpolate(flat) k: u32, @location(5) mid: vec4f, @location(6) lay: vec4f };
+struct O { @invariant @builtin(position) p: vec4f, @location(0) @interpolate(perspective, centroid) w: vec3f, @location(1) @interpolate(perspective, centroid) n: vec3f, @location(2) @interpolate(perspective, centroid) uv: vec2f, @location(3) @interpolate(perspective, centroid) c: vec3f, @location(4) @interpolate(flat) k: u32, @location(5) mid: vec4f, @location(6) lay: vec4f };
 @vertex fn vs(@location(0) p: vec3f, @location(1) n: vec4f, @location(2) uv: vec2f, @location(3) c: vec4f, @location(4) k: u32) -> O { return O(bones.vp * vec4f(p, 1), p, n.xyz, uv, c.rgb, k, vec4f(p, uv.x), vec4f(n.xyz, uv.y)); }
 @vertex fn vs_mirror(@location(0) p: vec3f, @location(1) n: vec4f, @location(2) uv: vec2f, @location(3) c: vec4f, @location(4) k: u32) -> O { return O(bones.vp * vec4f(p.x, -p.y, p.z, 1), p, n.xyz, uv, c.rgb, k, vec4f(p, uv.x), vec4f(n.xyz, uv.y)); }
 

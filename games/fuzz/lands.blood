@@ -2,6 +2,43 @@ namespace fuzz
 
 const TERRAIN: [str; 5] = ["terrain/recipe", "terrain/build", "terrain/describe", "terrain/raw", "terrain/png"]
 const TOWN: [str; 6] = ["town/recipe", "town/build", "town/house", "town/describe", "town/sketch", "town/drawing"]
+const DUNGEON: [str; 3] = ["dungeon/recipe", "dungeon/build", "dungeon/describe"]
+const CRYPT: str = """
+dungeon The Undercroft
+seed 5
+style crypt
+rooms 12
+storeys 2
+locks 2
+loops 0.4
+gate stair up=6 turn=20 back=8 hood=4
+room vault for=treasury behind=26,9 A=altar o=pillar
+  #########
+  #A.....$#
+  #..o.o..#
+  +.......#
+  +..o.o..#
+  #k.....!#
+  ####++###
+room hall for=goal far turns o=pillar
+  ###########
+  #.o..*..o.#
+  #.........#
+  #.o.....o.#
+  ####++#####
+
+  #######
+  #.....#
+  #.....#
+  #.....#
+  ##+++##
+room here at=3,4 storey=1
+  #####
+  #...#
+  #...#
+  #...#
+  #####
+"""
 const LODGE: str = """
 name Lodge
 style stone
@@ -126,6 +163,8 @@ fn land_samples(name: str) -> (bool, Vec<Vec<u8>>) {
         "town/describe" => (true, of(["large walled river village with a chapel, an inn and a market", "Small desert town, 12 houses", "floating islands with a palace", "a city without walls, 900 stalls, temple pagoda"]))
         "town/sketch" => (true, of([LODGE]))
         "town/drawing" => (false, [drawing()])
+        "dungeon/recipe" | "dungeon/build" => (true, of([CRYPT, "style mine\ngate door up=2\nrooms 80\nstoreys 6\nlocks 6\nloops 1\n"]))
+        "dungeon/describe" => (true, of(["a small dark crypt on two storeys with three locked doors", "a huge flooded sewer without foes, seed 12", "space station with 40 rooms and 9 keys"]))
         "city/plan" | "city/build" => (true, of([PLAN]))
         "city/osm" | "city/osm_build" => (true, of([MAP]))
         _ => (true, of([LAND]))
@@ -167,6 +206,32 @@ fn land_call(name: str, b: [u8]) -> str needs { std.tasks.Tasks } {
         "town/drawing" => {
             let r = floorplan.read(b, floorplan.Read { width: 4.0 }) catch { floorplan.Unreadable { why } => return told(why) }
             housed(r.plan)
+        }
+        "dungeon/recipe" | "dungeon/build" | "dungeon/describe" => {
+            let r = dungeon.Recipe {}
+            if name == "dungeon/describe" { r = dungeon.Recipe.describe(t) } else {
+                match dungeon.Recipe.parse(t) {
+                    .Err(e) => return told(e)
+                    .Ok(q) => r = q
+                }
+            }
+            if !r.problem().is_empty() { return "a recipe that was read has a problem: ${r.problem()}" }
+            match dungeon.Recipe.parse(r.text()) {
+                .Err(e) => return "a printed recipe is refused: $e"
+                .Ok(q) => {
+                    let bad = same(r.text(), q.text())
+                    if !bad.is_empty() { return bad }
+                }
+            }
+            if name == "dungeon/build" {
+                let d = r.build()
+                let wrong = d.check()
+                if wrong.len() > 0 { return "the level is not sound: ${wrong[0]}" }
+                // What is not there has to be told.
+                for p in r.pieces { if d.area_named(p.name) < 0 && !(d.notes.any { n => n.contains(p.name) }) { return "nothing is said of the missing room ${p.name}" } }
+                if d.mouth is .Some(m) { let _ = d.opening(m.put(math.Vec3.ZERO)) { x, z => x * 0.1 + z * 0.2 } }
+            }
+            ""
         }
         "town/recipe" | "town/build" | "town/describe" => {
             let r = town.Recipe {}

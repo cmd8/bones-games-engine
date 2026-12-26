@@ -327,7 +327,7 @@ fn Edges.faces(e: Edges, fan: [u32], arc: [u32], tail: [u32], n: u32, mut r: Rou
 /// Edges tied end to end.
 fn loops_of(e: [(u32, u32)]) -> Vec<Vec<u32>> {
     let q = e.to_vec()
-    q.sort_by() { (a: (u32, u32), b: (u32, u32)) -> Ordering => if a.0 != b.0 { a.0.cmp(b.0) } else { a.1.cmp(b.1) } }
+    sorting.by(mut q) { (a: (u32, u32), b: (u32, u32)) -> Ordering => if a.0 != b.0 { a.0.cmp(b.0) } else { a.1.cmp(b.1) } }
     let gone: Vec<bool> = Vec.filled(q.len(), false)
     let out: Vec<Vec<u32>> = []
     for i in 0..q.len() {

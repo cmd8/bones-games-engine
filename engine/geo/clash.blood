@@ -172,7 +172,7 @@ pub fn Faces.clashes(f: Faces) -> Vec<Clash> {
             let (a, b, c) = (f.p[i].dot(way), f.p[i + 1].dot(way), f.p[i + 2].dot(way))
             row.push((a.min(b).min(c) - near, a.max(b).max(c) + near, t))
         }
-        row.sort_by { a, b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } }
+        sorting.by(mut row) { a, b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } }
         for i in 0..row.len() {
             let a = row[i].2.to_u64()
             let (la, ha) = (f.p[a * 3].min(f.p[a * 3 + 1]).min(f.p[a * 3 + 2]), f.p[a * 3].max(f.p[a * 3 + 1]).max(f.p[a * 3 + 2]))
@@ -200,7 +200,7 @@ pub fn Faces.clashes(f: Faces) -> Vec<Clash> {
         }
     }
     let out: Vec<Clash> = []
-    piles.sort_by { a, b => if a.area > b.area { .Less } else if a.area < b.area { .Greater } else { .Equal } }
+    sorting.by(mut piles) { a, b => if a.area > b.area { .Less } else if a.area < b.area { .Greater } else { .Equal } }
     for p in piles {
         if p.area < speck || out.len() >= 40 { continue }
         let seen: f32 = 0.0

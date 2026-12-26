@@ -18,7 +18,9 @@ package's own `engine/NAME/README.md` has the rest, with measured costs and limi
 | Particle effects from words | `vfx` |
 | A finished valley to walk in, with a hero | `stage` |
 | Landscapes · forests and grass · villages · cities | `terrain` · `foliage` · `town` · `city` |
+| A town, castle or station from pieces that fit, for players to build on | `pieces` |
 | Dungeons, sewers, mines, bunkers, space stations with keys and doors | `dungeon` |
+| One map that all of these ask and claim places on, and roads between them | `worlds` |
 | A house from a drawing of its floor plan | `floorplan`, `plans` |
 | A whole planet, from orbit to the ground | `globe` |
 | Sea, rivers, lakes, floating things | `water` |
@@ -219,6 +221,24 @@ fn wood(f: gfx.Frame, land: geo.Heights) -> (foliage.Forest, foliage.Scatter) ne
 }
 ```
 
+### pieces: a town, castle or station from pieces that fit, that players build on
+```blood
+/// The town, its shapes for each district, and what stops who walks. A set is a text: `tools/bones pieces guide`.
+fn hill_town(n: u64) -> (pieces.Set, pieces.Shapes, pieces.Town) needs { std.tasks.Tasks } fails { pieces.Bad, model.Bad } {
+    let s = pieces.Set.parse(pieces.HARBOUR)?
+    let k = pieces.Shapes.new(s)
+    for i in 0..s.pieces.len() { k.take(s, i, model.build_text(s.recipe(i), "")?.finish(model.Bake { apart: true })) }
+    let t = s.build(seed.Seed.new(n))
+    (s, k, t)
+}
+/// One storey more where a player points; the districts to shape again with `Batch.remesh`, or why not.
+fn storey(s: pieces.Set, mut t: pieces.Town, x: f32, z: f32) -> Result<Vec<u64>, str> {
+    let .Some(q) = t.grid.cell_at(x, z) else { return .Err("nothing is there") }
+    match t.change(s, q, .Up) { .Ok(c) => .Ok(c.parts), .Err(why) => .Err(why) }
+}
+```
+`k.model(s, t, i)` draws district `i` of `t.parts()`, `k.solid(s, t, i)` is for `phys` and `nav`, `t.save(s)` and `s.load(bytes)` keep it.
+
 ### town: houses to walk into, villages, floating islands
 ```blood
 fn village(mut land: geo.Heights) -> town.Town {
@@ -239,7 +259,7 @@ fn downtown(ground: geo.Heights) -> (city.City, city.Traffic) {
 ```
 Collide with `c.collision(lo, hi)` (streets and buildings) and `c.solids(lo, hi)` (boxes: parked cars, posts, trunks, benches).
 
-### dungeon: crypts, sewers, mines, bunkers, space stations
+### dungeon: crypts, sewers, mines, bunkers, space stations, for a roguelike too
 Rooms, corridors, stairs, locked doors with keys that can always be had, foes, chests, lamps, furniture. Draw `s.parts[p.part]` for each of `d.placed`, and the leaves of `d.doors`. `engine/dungeon/README.md` shows doors and lamps, `games/together/dungeon_tests.blood` walking.
 ```blood
 fn below(seed: u32) -> (dungeon.Dungeon, dungeon.Shape) {
@@ -248,6 +268,25 @@ fn below(seed: u32) -> (dungeon.Dungeon, dungeon.Shape) {
     (d, s)
 }   // d.start, d.goal, d.keys, d.foes, d.chests say where; d.map(0) prints a storey in letters
 ```
+Another `seed`, another level. Rooms you draw by hand (`pieces`, or `room` in the text of a recipe), a gate in a hillside or a stair down from open ground (`gate`), and a level made in steps while the game goes on (`r.builder()`): `engine/dungeon/README.md`.
+
+### worlds: one map of the land that every maker reads and writes
+Where is a flat place near water, far from the village? What may a road cross? `Chart` knows heights, slopes, water and who has claimed what. Refusals are sentences to show or log.
+```blood
+fn settle(mut m: terrain.Map) -> (town.Town, worlds.Road) needs { std.tasks.Tasks } fails { worlds.Refused } {
+    let c = worlds.Chart.of(m, 4.0)
+    let v = c.find(worlds.Wish { radius: 46.0, relief: 10.0, water: worlds.Span { hi: 80.0 } })?
+    let t = c.town(town.Recipe { name: "Ford", x: v.pos.x, z: v.pos.z, houses: 12 }, m.heights)?       // keeps off water and steep ground, bridges the river
+    t.terrace(mut m.heights)
+    c.look(m.heights)                                                  // the land has changed
+    let p = c.find(worlds.Wish { radius: 8.0, relief: 2.0, far: [("Ford", 80.0)] })?
+    c.claim("tower", p.pos.x, p.pos.z, 8.0)?
+    let road = c.road("track", p.pos, "Ford", worlds.RoadDesc { grade: 0.25 })?
+    c.pave(mut m, geo.DIRT)
+    (t, road)
+}   // draw and collide with a deck for each of road.bridges
+```
+`games/isle_demo` makes a whole island this way from one seed: beach, village, road, crypt.
 
 ### floorplan, plans: a drawing of a floor plan becomes a house
 Reads walls, doors, windows and rooms from a PNG, crooked scans included; one storey, no stairs.
@@ -386,7 +425,7 @@ fn walkable(land: geo.Heights, crate: geo.Mesh, at: math.Mat4) -> nav.Mesh needs
     let w = nav.World.new()
     w.ground(land)
     let _ = w.add(crate, at)
-    nav.Mesh.bake(w, nav.Bake {})
+    nav.Mesh.bake(w, nav.Bake { walker: nav.Walker.of(phys.CharacterDesc {}.stride(), 5.0) })    // what this body climbs, and leaps at 5 m/s
 }
 fn way(m: nav.Mesh, a: math.Vec3, b: math.Vec3) -> nav.Path {
     let s = nav.Search.new()

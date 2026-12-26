@@ -14,6 +14,43 @@ fn styled(r: Recipe) -> bool {
     for l in r.lines { if l.verb == "style" { for a in l.args { if of_art(a.key) { return true } } } }
     false
 }
+/// Where the art styles lie that these recipes name, counted from the assets of a game: `library/styles/NAME.style`, and after it the game's own,
+/// `styles/NAME.style`, which counts before one of the library with the same version. For `NAME@2` also `NAME@2.style`. Only names that stand in a
+/// recipe itself are found, not one that a param holds. Read those that are there and give them to `choice_of`.
+pub fn style_files(files: [File]) -> Vec<str> {
+    let out: Vec<str> = []
+    if !held.styles() { return out }
+    for f in files {
+        let .Some(text) = f.text() else { continue }
+        // Pictures are among them too, and what is wrong with a recipe is said when it is built.
+        if !text.contains("art") { continue }
+        let r = parse_recipe(text) catch { Bad { .. } => continue }
+        styles_in(r.lines, mut out)
+    }
+    out
+}
+fn styles_in(lines: [Line], mut out: Vec<str>) { for l in lines {
+    styles_in(l.body, mut out)
+    if l.verb != "style" { continue }
+    for a in l.args {
+        if a.key != "art" { continue }
+        let word = if a.value is .Text { v } { v.clone() } else if a.value is .Name { v } { v.clone() } else { continue }
+        let p = style.pick(word) catch { style.Bad { .. } => continue }
+        if p.id.is_empty() || p.id == "none" { continue }
+        let names: Vec<str> = if p.version > 0 { [p.id.clone(), "${p.id}@${p.version}"] } else { [p.id.clone()] }
+        for n in names { for at in ["library/styles/$n.style", "styles/$n.style"] { if !out.contains(at) { out.push(at.clone()) } } }
+    }
+} }
+/// The styles to build with, from the files of `style_files`; one without bytes is not there.
+pub fn choice_of(files: [File]) -> style.Choice fails { Bad } {
+    let c = style.Choice {}
+    if !held.styles() { return c }
+    for f in files {
+        let .Some(text) = f.text() else { continue }
+        c.add(style.parse(text) catch { style.Bad { text: why } => fail Bad { text: "${f.name}: $why" } })
+    }
+    c
+}
 /// Settles which style counts, after the params are known and before anything is built.
 fn Builder.choose(mut b: Builder, r: Recipe, choice: style.Choice) fails { Bad } {
     if !held.styles() {

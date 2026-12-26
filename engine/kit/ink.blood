@@ -8,6 +8,8 @@ struct Dress {
     /// Which styles the files below are for, and what is on; `gentle` for a player who wants less motion.
     of: Vec<str> = []
     worn: str = ""
+    /// There was no such style, or it said something wrong.
+    refused: bool = false
     gentle: bool = false
     parts: Vec<Garment> = []
     game: style.Game = style.Game { id: "" }
@@ -26,14 +28,15 @@ fn Kit.paper(k: Kit, file: str) -> Paper needs { plat.Plat } { Paper { ticket: p
 fn Paper.read(mut p: Paper) -> Option<str> needs { plat.Plat } {
     let n = plat.Plat.file_size(p.ticket)
     if n == -1 { return .None }
+    // Reading gives the ticket back, of a file that is not there or empty as well: there are 255 of them.
+    let b: Vec<u8> = Vec.filled(std.num.max(n, 0).to_u64(), 0u8)
+    let _ = plat.Plat.file_read(p.ticket, mut b)
     if n < 0 {
         if p.other.is_empty() { return .Some("") }
         p.ticket = plat.Plat.file_open(p.other)
         p.other = ""
         return p.read()
     }
-    let b: Vec<u8> = Vec.filled(n.to_u64(), 0u8)
-    if n > 0 { let _ = plat.Plat.file_read(p.ticket, mut b) }
     .Some(std.text.from_utf8_slice(b) ?? "")
 }
 /// Draws the game in an art style from now on: `k.draw_as("pencil line=3 main=#c04020")`, a name of library/styles/ or of the game's own styles/NAME.style, and what differs
@@ -43,6 +46,8 @@ fn Paper.read(mut p: Paper) -> Option<str> needs { plat.Plat } {
 pub fn Kit.draw_as(mut k: Kit, words: str) { k.dress.asked = words.clone() }
 /// The style that is drawn now, with all its numbers (`k.worn().number("beat")`); its `id` is empty while there is none.
 pub fn Kit.worn(k: Kit) -> view style.Game { k.dress.game }
+/// Whether the game is drawn in the style that `draw_as` was told with these words, cameras too. False while its files are on their way, and when there is no such style.
+pub fn Kit.wears(k: Kit, words: str) -> bool { k.dress.worn == words && !k.dress.refused }
 fn first_word(t: str) -> str { t.split(" ")[0].clone() }
 
 /// Reads the files of a style. None: they are on their way. An error is why there is no such style.
@@ -129,14 +134,16 @@ fn Kit.put_on(mut k: Kit) -> bool needs { rhi.Host, plat.Plat } {
     k.dress.game = game
     k.film_by(films, eyes)
     k.dress.worn = want
+    k.dress.refused = false
     k.dress.gentle = gentle
     false
 }
 /// The first line `//@with FILE` of a shader: where it begins, the file, and where the line ends.
 fn with_of(t: str) -> Option<(u64, str, u64)> {
     let mark = "//@with "
-    let at = t.find(mark) ?? t.len()
-    if at == t.len() { return .None }
+    // At the beginning of a line: a remark may speak of it.
+    let at = if t.starts_with(mark) { 0u64 } else { (t.find("\n$mark") ?? t.len()) + 1 }
+    if at > t.len() { return .None }
     let rest = t[at + mark.len()..t.len()]
     let n = rest.find("\n") ?? rest.len()
     .Some((at, rest[0..n].trim().clone(), at + mark.len() + n))
@@ -144,6 +151,7 @@ fn with_of(t: str) -> Option<(u64, str, u64)> {
 fn Kit.no_style(mut k: Kit, want: str, why: str) -> bool needs { plat.Plat } {
     app.log("style: $why")
     k.dress.worn = want.clone()
+    k.dress.refused = true
     k.dress.gentle = k.settings.access.reduced_motion
     false
 }
@@ -184,4 +192,5 @@ test "numbers and colours of a style become constants of its shader" {
 test "a shader names the texts that it shares with others" {
     assert with_of("fn a() {}\n//@with paint.wgsl\n//@light\n") == .Some((10, "paint.wgsl", 28))
     assert with_of("//@with a.wgsl") == .Some((0, "a.wgsl", 14)) && with_of("//@light") is .None
+    assert with_of("// see //@with a.wgsl\n//@with b.wgsl") == .Some((22, "b.wgsl", 36))
 }

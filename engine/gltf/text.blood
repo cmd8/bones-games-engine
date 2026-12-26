@@ -84,7 +84,10 @@ fn read_kind(name: str, bytes: [u8], o: Options) -> Import fails { Error } {
     if n.ends_with(".obj") { return read_obj(bytes, o)? }
     if n.ends_with(".stl") { return read_stl(bytes, o)? }
     if n.ends_with(".ply") { return read_ply(bytes, o)? }
-    if n.ends_with(".fbx") { return fbx.read(bytes, o)? }
+    if n.ends_with(".fbx") {
+        if !held.fbx() { fail Error { message: held.missing("FBX models") } }
+        return fbx.read(bytes, o)?
+    }
     if n.ends_with(".bvh") { return if held.takes() { read_bvh(bytes, o)? } else { fail Error { message: held.missing("motion capture") } } }
     fail Error { message: "\"$name\" is not a model Bones can read; use .glb, .gltf, .fbx, .obj, .stl or .ply, or .bvh for motion capture" }
 }
@@ -112,7 +115,7 @@ fn near(name: str) -> bool {
 pub fn depends_any(name: str, bytes: [u8]) -> Vec<str> fails { Error } {
     arrived(name, bytes)?
     let n = std.text.ascii_lower_str(name)
-    let all = if n.ends_with(".glb") || n.ends_with(".gltf") { depends(bytes)? } else if n.ends_with(".obj") { mentions(bytes, ["mtllib"]) } else if n.ends_with(".mtl") { mtl_depends(bytes) } else if n.ends_with(".fbx") { fbx.depends(bytes)? } else { [] }
+    let all = if n.ends_with(".glb") || n.ends_with(".gltf") { depends(bytes)? } else if n.ends_with(".obj") { mentions(bytes, ["mtllib"]) } else if n.ends_with(".mtl") { mtl_depends(bytes) } else if n.ends_with(".fbx") && held.fbx() { fbx.depends(bytes)? } else { [] }
     [w.clone() for w in all if near(w)]
 }
 /// What follows any of `keys` at the start of a line, once each.

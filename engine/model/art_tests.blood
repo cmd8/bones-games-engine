@@ -80,3 +80,15 @@ test "a style's name with a hyphen and a version is one word, and prints as such
     // Elsewhere it is still a calculation.
     assert parse_recipe("a: box 1 at=(3-2,0,0)")?.print().contains("3-2") || parse_recipe("a: box 1 at=(3-2,0,0)")?.print().contains("3 - 2")
 }
+
+test "the styles that a recipe names are found by their files, and the game's own counts" {
+    let recipe = "model a\nif 1\n  style art=low-poly@2 main=red\nstyle art=\"ours\"\na: box 1\n"
+    let files = [File.of("a.txt", recipe), File.of("b.txt", "part of\nno recipe with art=x"), File.of("c.txt", "style art=none\na: box 1")]
+    assert style_files(files) == ["library/styles/low-poly.style", "styles/low-poly.style", "library/styles/low-poly@2.style", "styles/low-poly@2.style", "library/styles/ours.style", "styles/ours.style"]
+    let one = "style ours version=1\nfor 3d\n$TONES"
+    let c = choice_of([File.of("library/styles/ours.style", one), File.of("styles/ours.style", one.replace("main=#e03030", "main=#123456")), File { name: "styles/x.style" }])?
+    let .Some(a) = c.settle(style.pick("ours")?)? else { assert false }
+    assert a.role("main") == .Some(0x123456)
+    let why = try { choice_of([File.of("styles/ours.style", "style ours version=1\nfor 3d\nmane=red")])?; "" } catch { Bad { text } => text }
+    assert why.starts_with("styles/ours.style: ")
+}

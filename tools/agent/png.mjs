@@ -68,10 +68,11 @@ export function compare(a, b, tolerance = 8) {
 }
 /// A sentence when the picture is almost certainly broken, else ''.
 export function suspicious(im) {
-  let n = 0, s = 0, q = 0; const seen = new Set()
-  for (let i = 0; i < im.px.length; i += 4 * 7) { const l = im.px[i] * 0.3 + im.px[i + 1] * 0.59 + im.px[i + 2] * 0.11; n++; s += l; q += l * l; if (seen.size < 64) seen.add(im.px[i] << 16 | im.px[i + 1] << 8 | im.px[i + 2]) }
+  let n = 0, s = 0, q = 0, most = 0; const seen = new Map()
+  for (let i = 0; i < im.px.length; i += 4 * 7) { const l = im.px[i] * 0.3 + im.px[i + 1] * 0.59 + im.px[i + 2] * 0.11, c = im.px[i] << 16 | im.px[i + 1] << 8 | im.px[i + 2]; n++; s += l; q += l * l; if (seen.size < 64 || seen.has(c)) { const k = (seen.get(c) ?? 0) + 1; seen.set(c, k); if (k > most) most = k } }
   const mean = s / n, dev = Math.sqrt(Math.max(0, q / n - mean * mean))
-  return mean < 2 ? 'the picture is black' : seen.size < 4 || dev < 0.8 ? 'the picture is one flat colour' : mean > 250 ? 'the picture is blown out to white' : ''
+  // A picture of two colours can be meant so: one-bit art. It is flat when one of few colours has all but nothing left for the others.
+  return mean < 2 ? 'the picture is black' : seen.size < 4 && most > n * 0.995 || dev < 0.8 ? 'the picture is one flat colour' : mean > 250 ? 'the picture is blown out to white' : ''
 }
 
 // A 3x5 letter is 15 bits, rows from the top, left pixel first.

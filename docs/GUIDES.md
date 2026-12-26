@@ -214,6 +214,18 @@ packages: town
 about: houses, villages, cities
 `bones town look "timber river village with a chapel and a market"`. Single houses in a scene: `building kind=inn style=timber`; people can walk in. With `breaks=yes` it can be shot to pieces, blown up and burnt down.
 
+## building from pieces
+packages: pieces
+about: a town, castle or station from pieces that fit, that players can build on
+A set is a text: pieces, what their sides show, and a plan. Copy one of the two there are and change it:
+```
+bones pieces print harbour --save build/mine.pieces     or station
+bones pieces check build/mine.pieces                    what fits nothing, what is missing, where one cannot walk
+bones pieces sheet build/mine.pieces                    all pieces with their sides named
+bones pieces look build/mine.pieces --seed 7
+bones pieces guide                                      every word, and how a game uses it
+```
+
 ## films
 packages: seq
 about: shots, moves and words in a scene, with a critic
