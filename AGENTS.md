@@ -9,13 +9,14 @@ A game engine in the language Blood, made for agents: no editor, you write code 
 ## You want, you use
 | You want | Use |
 | --- | --- |
-| a game | `tools/bones guide "your idea in your own words"` gives a plan. Then `tools/bones new my_game --kind third --empty`: it runs, with a player, a camera and screens, and nothing of another game. Without `--empty` a small finished game to change |
+| a game | `tools/bones guide "your idea in your own words"` gives a plan. Then `tools/bones new my_game --kind third --empty`: it runs, with player, camera and screens, and nothing of another game. Without `--empty` a small finished game to change |
 | a model, also for other programs | `tools/bones assets search "garden chair"` first. Your own: `tools/bones model guide` is one page, all you need; write a recipe into `build/chair.txt`, then `tools/bones model look build/chair.txt` and `model export build/chair.txt --save build/chair.glb`: every part keeps its name and pivot, `--light` for a file that a game loads |
 | a picture, card or icon | `tools/bones sprite guide` is one page, all you need; then `tools/bones sprite draw build/icon.draw --save build/icon.png` |
 | a sound | `tools/bones sound render "heavy wooden door slams" --save build/door.wav` |
 | a material | `tools/bones mat show "old mossy brick, wet"` |
 | a person or an animal | `tools/bones character describe "tired old wizard, blue robe"` |
 | a land | `tools/bones terrain look "alpine valley with a lake"` |
+| places, claims and roads on one map | package `worlds` |
 | a town from fitting pieces | `tools/bones pieces guide` |
 | a particle effect | `tools/bones vfx describe --say "blue magic burst with sparks"` |
 | levels from a text (roguelike, platformer, farm, cave, island) | `tools/bones guide levels` |

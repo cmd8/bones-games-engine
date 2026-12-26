@@ -37,12 +37,13 @@ fn Kit.fetch_takes(mut k: Kit) needs { plat.Plat } {
             continue
         }
         w.done = true
+        // Reading gives the ticket back, of a file that is not there as well: there are 255 of them.
+        let bytes = Vec.filled(std.num.max(n, 0).to_u64(), 0u8)
+        let _ = plat.Plat.file_read(w.ticket, mut bytes)
         if n < 0 {
             app.log("move ${w.file}: the file is missing")
             continue
         }
-        let bytes = Vec.filled(n.to_u64(), 0u8)
-        let _ = plat.Plat.file_read(w.ticket, mut bytes)
         match fit(w.file, bytes, w.rig, w.how) {
             .Ok(r) => {
                 w.clip = .Some(r.0)
