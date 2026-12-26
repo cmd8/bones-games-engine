@@ -1,0 +1,6 @@
+### Faster
+- `gfx`: blended things read the sun's shadow in one cascade with four looks at fixed places, where up to 32 were taken before. The near, soft shadows of `Post.soft_sun` stay as they were on them too.
+- `gfx`: a blended mesh whose triangles all lie in one plane and look one way is drawn with one call, not once for its far sides and once for its near ones.
+- `gfx`: nothing is computed for haze in a scene that has neither air nor fog.
+- `vfx`: sparks and other glowing sprites get their light, their strength and the haze before them once for each sprite, not in every pixel, and their squares end where the glow adds nothing.
+- `vfx`: effects no longer keep the depth of the last picture unless one of them collides with the scene (`collide scene`).

@@ -219,7 +219,7 @@ fn shade(i: O, front: bool) -> Shade {
 }
 /// Blended over what is already there, premultiplied.
 @fragment fn fs_blend(i: O, @builtin(front_facing) front: bool) -> @location(0) vec4f {
-  let q = shade(i, front); var s = q.s; let haze = bones_haze(i.w); s.albedo *= q.alpha; let c = bones_light(s, i.w, i.p.xy); return vec4f(mix(c, haze.rgb * q.alpha, haze.w), q.alpha);
+  bones_veiled = true; let q = shade(i, front); var s = q.s; let haze = bones_haze(i.w); s.albedo *= q.alpha; let c = bones_light(s, i.w, i.p.xy); return vec4f(mix(c, haze.rgb * q.alpha, haze.w), q.alpha);
 }
 /// How much of what is behind comes through, `far` as the light goes from face to face, in thicknesses.
 fn through_of(s: BonesSurface, clear: f32, nv: f32, far: f32) -> vec3f { let r = (s.ior - 1.0) / (s.ior + 1.0); return clear * (1.0 - r * r) * (1.0 - pow(1.0 - nv, 5.0)) * pow(max(s.albedo, vec3f(0.002)), vec3f(far)); }
@@ -227,7 +227,7 @@ fn through_of(s: BonesSurface, clear: f32, nv: f32, far: f32) -> vec3f { let r =
 @fragment fn fs_pane_tint(i: O, @builtin(front_facing) front: bool) -> @location(0) vec4f {
   let s = shade(i, front).s; let v = bones_to_eye(i.w); let into = refract(-v, s.normal, 1.0 / max(s.ior, 1.001)); return vec4f(through_of(s, materials[i.k.x].f.z, saturate(dot(s.normal, v)), 1.0 / max(-dot(into, s.normal), 0.05)), 1);
 }
-@fragment fn fs_pane_add(i: O, @builtin(front_facing) front: bool) -> @location(0) vec4f { var s = shade(i, front).s; s.albedo *= 1.0 - materials[i.k.x].f.z; return vec4f(bones_light(s, i.w, i.p.xy) * (1.0 - bones_haze(i.w).w), 0); }
+@fragment fn fs_pane_add(i: O, @builtin(front_facing) front: bool) -> @location(0) vec4f { bones_veiled = true; var s = shade(i, front).s; s.albedo *= 1.0 - materials[i.k.x].f.z; return vec4f(bones_light(s, i.w, i.p.xy) * (1.0 - bones_haze(i.w).w), 0); }
 struct Glass { light: vec3f, scale: vec3f };
 /// Whether an opaque outline crosses this pixel. Its samples then differ, and only the glass's own colour suits them all.
 fn on_edge(p: vec2i) -> bool {
@@ -251,10 +251,10 @@ fn glass(i: O, s: BonesSurface) -> Glass {
 }
 @fragment fn fs_glass_tint(i: O, @builtin(front_facing) front: bool) -> @location(0) vec4f { return vec4f(glass(i, shade(i, front).s).scale, 1); }
 @fragment fn fs_glass_add(i: O, @builtin(front_facing) front: bool) -> @location(0) vec4f {
-  var s = shade(i, front).s; let g = glass(i, s); let rest = g.light - g.scale * textureLoad(bones_scene_color, vec2i(i.p.xy), 0).rgb; let haze = bones_haze(i.w); s.albedo *= 1.0 - materials[i.k.x].f.z; return vec4f(max(rest, vec3f(0)) + bones_light(s, i.w, i.p.xy) * (1.0 - haze.w), 0);
+  bones_veiled = true; var s = shade(i, front).s; let g = glass(i, s); let rest = g.light - g.scale * textureLoad(bones_scene_color, vec2i(i.p.xy), 0).rgb; let haze = bones_haze(i.w); s.albedo *= 1.0 - materials[i.k.x].f.z; return vec4f(max(rest, vec3f(0)) + bones_light(s, i.w, i.p.xy) * (1.0 - haze.w), 0);
 }
 /// Faint reflections from the inside of the far wall.
-@fragment fn fs_glass_far(i: O, @builtin(front_facing) front: bool) -> @location(0) vec4f { var s = shade(i, front).s; s.albedo = vec3f(0); return vec4f(bones_light(s, i.w, i.p.xy) * 0.3 * (1.0 - bones_haze(i.w).w), 0); }
+@fragment fn fs_glass_far(i: O, @builtin(front_facing) front: bool) -> @location(0) vec4f { bones_veiled = true; var s = shade(i, front).s; s.albedo = vec3f(0); return vec4f(bones_light(s, i.w, i.p.xy) * 0.3 * (1.0 - bones_haze(i.w).w), 0); }
 """
 const BATCH_CAST: str = """
 fn rigid(v: V) -> vec4f { return bones_cast.vp * vec4f(place(item_of(v), v.p), 1); }
