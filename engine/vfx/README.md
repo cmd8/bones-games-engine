@@ -93,6 +93,10 @@ About 0.2 ms of that is fixed: the depth of the glass, and the picture resolved 
 
 Before, all eleven were below 0 %. The chimney with `VFX_EMPTY` given: 0.29 (15 %). The spiral as an AVI, without times: 0.30 (26 %). Colour, place, size and timing come out right; single shapes do not: the crate's flames became a glowing disc under red smoke, the three smoke colours mix, the chimney has stray streaks. Take the result as a start for `refine`.
 
+## Light costs less than smoke
+
+While every sprite layer that plays only adds light (`cover 0`, no look that shows the scene through itself), nothing is sorted: light adds up the same in any order. With `ramp 0` as well they are drawn by a small shader of their own, which looks up what is one for a whole sprite at its corners and not for every pixel. It is one pipeline more, made when such an effect is defined. As soon as something else plays, everything is sorted and drawn by the large shader again; the picture stays the same, but for the last bit of a sum.
+
 ## Limits
 
 - Without WebGPU no particle is drawn; the lights of an effect stay, and the log says so once.

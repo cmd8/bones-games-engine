@@ -1,4 +1,4 @@
-// node tools/test/docs.mjs [new|first|graft|frame|packages|drive|size|base|blood|characters|recipes|words|organ] [--no-draw]: does the code in the guides compile? Makes each game as a reader would, in games/docs_*,
+// node tools/test/docs.mjs [new|first|graft|frame|packages|pictures|drive|size|base|blood|characters|recipes|words|organ] [--no-draw]: does the code in the guides compile? Makes each game as a reader would, in games/docs_*,
 // type checks it and takes it away again. FIRST_GAME.md is followed step by step, checked wherever the page says the game runs.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -59,6 +59,7 @@ game('frame', (name, dir) => {
   mkdirSync(dir); writeFileSync(join(dir, 'package.blood'), pack); writeFileSync(join(dir, name + '.blood'), code); check('frame.md, the whole small game', dir)
 })
 game('packages', (name, dir) => { loose(name, dir, ['', '-world', '-play'].flatMap(p => blocks(read(refs + `packages${p}.md`)).map(b => b.code))); check('packages.md and its two pages, every function', dir) })
+game('pictures', (name, dir) => { loose(name, dir, blocks(read(refs + 'pictures.md')).map(b => b.code)); check('pictures.md, every function', dir) })
 game('drive', (name, dir) => {   // the empty starter with the page's game in the place of its own, as the page says
   execFileSync('tools/bones', ['new', name, '--kind', 'third', '--empty'], { cwd: root, stdio: 'pipe' }); rmSync(join(dir, name + '_tests.blood'))
   writeFileSync(join(dir, name + '.blood'), blocks(read(refs + 'drive.md').replaceAll('my_moor', name))[0].code); check('drive.md, the whole game', dir)

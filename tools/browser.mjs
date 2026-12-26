@@ -8,6 +8,9 @@ const edge = win ? [process.env['ProgramFiles(x86)'], process.env.ProgramFiles].
 const system = mac ? ['--enable-features=Vulkan', '--use-angle=metal'] : win ? [] : ['--enable-features=Vulkan', '--use-angle=vulkan', '--disable-vulkan-surface', '--ignore-gpu-blocklist'], uncapped = process.env.UNCAPPED ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : []
 // Two graphics cards in one machine: Chromium draws the page with one and WebGPU with the other, and cannot pass the picture between them.
 const nvidia = mac || process.env.VK_DRIVER_FILES ? undefined : ['/etc/vulkan/icd.d/nvidia_icd.json', '/usr/share/vulkan/icd.d/nvidia_icd.json'].find(existsSync)
+// WebGL draws through EGL there, and the first maker of it that EGL finds is often Mesa, whose processor then draws. The file that names NVIDIA's gives the card. A machine that has the card but
+// not the file, such as a container, is left to Chromium's own choice, which finds the card by Vulkan.
+const egl = nvidia && ['/usr/share/glvnd/egl_vendor.d/10_nvidia.json', '/etc/glvnd/egl_vendor.d/10_nvidia.json'].find(existsSync), angle = mac || win || nvidia && !egl ? [] : ['--use-angle=gl-egl']
 /** False before `npm ci`. Ask before a long build; what needs no browser must run without playwright-core, so nothing here loads it but `launch`. */
 export const driver = () => { try { import.meta.resolve('playwright-core'); return true } catch { return false } }
 export const NO_DRIVER = ['playwright-core, which drives the browser, is not installed', 'npm ci']
@@ -38,7 +41,7 @@ export async function launch(old = false, more = [], headed = false, home = '') 
   if (!exe) { console.error(`no Chromium in ${cache}. Do: npx playwright-core install chromium, or set CHROME to a browser with WebGPU`); process.exit(1) }
   // SwiftShader is a Vulkan driver too: with another one named, the card would draw and nobody would notice.
   const plain = old === 'software', env = { ...process.env }; if (plain) delete env.VK_DRIVER_FILES
-  const how = { executablePath: exe, headless: !headed, ...((nvidia || home || plain) && { env: { ...env, ...(nvidia && !plain && { VK_DRIVER_FILES: nvidia }), ...(home && { __GL_SHADER_DISK_CACHE_PATH: home, MESA_SHADER_CACHE_DIR: home }) } }), args: [...more, ...(old === 'software' ? [...hidden, ...SOFTWARE] : old ? [...hidden, '--ignore-gpu-blocklist', '--enable-gpu', ...(mac || win ? [] : ['--use-angle=gl-egl']), ...uncapped] : [...hidden, '--enable-unsafe-webgpu', '--enable-gpu', ...system, ...uncapped])] }
+  const how = { executablePath: exe, headless: !headed, ...((nvidia || home || plain) && { env: { ...env, ...(nvidia && !plain && { VK_DRIVER_FILES: nvidia, ...(egl && !process.env.__EGL_VENDOR_LIBRARY_FILENAMES && { __EGL_VENDOR_LIBRARY_FILENAMES: egl }) }), ...(home && { __GL_SHADER_DISK_CACHE_PATH: home, MESA_SHADER_CACHE_DIR: home }) } }), args: [...more, ...(old === 'software' ? [...hidden, ...SOFTWARE] : old ? [...hidden, '--ignore-gpu-blocklist', '--enable-gpu', ...angle, ...uncapped] : [...hidden, '--enable-unsafe-webgpu', '--enable-gpu', ...system, ...uncapped])] }
   if (home) return chromium.launchPersistentContext(calm(join(home, 'profile')), { ...how, viewport: { width: 1280, height: 800 } })
   return win ? (await chromium.launchPersistentContext(profile(), how)).browser() : chromium.launch(how)  // launch() makes a profile of its own and takes no other
 }

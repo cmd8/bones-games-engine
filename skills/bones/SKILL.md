@@ -6,53 +6,52 @@ license: MIT
 
 # Bones
 
-Bones is a game engine in Blood, a compiled language. No editor: you write code and short texts, run commands, look at pictures. One source gives a native game and a browser game.
+Bones is a game engine in Blood, a compiled language. No editor: you write code and short texts, run commands, look at pictures. One source gives a native and a browser game.
 
 | You want | Use |
 | --- | --- |
 | a game | `tools/bones guide "your idea in your own words"` gives a plan. Then `tools/bones new my_game --kind third --empty`: it runs, with player, camera and screens, and nothing of another game. Without `--empty` a small finished game to change |
-| a model, also for other programs | `tools/bones assets search "garden chair"` first. Your own: `tools/bones model guide` is one page, all you need; write a recipe into `build/chair.txt`, then `tools/bones model look build/chair.txt` and `model export build/chair.txt --save build/chair.glb`: every part keeps its name and pivot, `--light` for a file that a game loads |
+| a model, also for other programs | `tools/bones assets search "garden chair"` first. Your own: `tools/bones model guide` is one page, all you need; write `build/chair.txt`, then `tools/bones model look build/chair.txt` and `model export build/chair.txt --save build/chair.glb` |
 | a picture, card or icon | `tools/bones sprite guide` is one page, all you need; then `tools/bones sprite draw build/icon.draw --save build/icon.png` |
 | a sound | `tools/bones sound render "heavy wooden door slams" --save build/door.wav` |
 | a material | `tools/bones mat show "old mossy brick, wet"` |
 | a person or an animal | `tools/bones character describe "tired old wizard, blue robe"` |
 | a land | `tools/bones terrain look "alpine valley with a lake"` |
-| places and roads on one map | package `worlds` |
-| a town from fitting pieces | `tools/bones pieces guide` |
+| places and roads on one map · a town from pieces · levels from a text (roguelike, platformer) | package `worlds` · `tools/bones pieces guide` · `tools/bones guide levels` |
 | a particle effect | `tools/bones vfx describe --say "blue magic burst with sparks"` |
-| levels from a text (roguelike, platformer, farm, cave) | `tools/bones guide levels` |
 | to play together, few or many | [rooms and servers](references/shared-worlds.md) |
 | mods · training data · all other uses | [mods](references/mods.md) · [data](references/world-data.md) · [every use](references/start.md#which-use-is-this) |
 
 `--kind` is one of `first third side top boat flight race tiles rogue platform blocks click split coop party world`. `tools/bones guide` lists short guides by topic, `tools/bones help COMMAND` every option.
 
+**Light, water, effects and shaders** are in the engine, a line each: a moonlit night (`sun height=-15`), a sea (`water size=600,130`), glow (`glow=12`), mist (`fog: 0.02`), a shader of your own (`add_effect`): [the lines](references/pictures.md). An empty game sends 1.7 MB to the browser, a small finished one 2.4. Without WebGPU the graphics card draws, too, by WebGL2: [sizes and speeds](references/web.md).
+
 **What can I call?** `tools/bones api kit` lists what a package offers, `tools/bones api kit.KitDesc Ui.title_screen` some names in full, `tools/bones api --find "shake the camera"` finds one by what it does. Never search the engine's source for a signature. Most games need only `kit`; [which package for what](references/packages.md). **In which order?** [One whole small game](references/drive.md).
 
 ## Where
 Everything runs in a checkout, the folder with `tools/bones` and `engine/`: the current folder or a parent, or the one that this skill lies in (follow links; a copied skill names it in `.installed-by-bones`). None? [Get one](references/start.md#find-or-get-the-engine).
-Games are in `games/NAME`. Already there, and have read its `AGENTS.md`? You know this page: go to work.
+Games are in `games/NAME`. Its `AGENTS.md` says the same as this page.
 
 ## The way
-1. **One sentence**: who is the player, what do they want, what is in the way, how do they win. Unclear? Ask one question. Will strangers play together? Then a server decides from the first day: [playing together](references/shared-worlds.md).
+1. **One sentence**: who is the player, what do they want, what is in the way, how do they win. For strangers a server decides from the first day: [playing together](references/shared-worlds.md).
 2. **Rules with plain boxes.** `tick` or `step` runs 60 times a second and decides everything: no clocks, only seeded chance. `frame` draws and decides nothing.
-3. **The look**: light and ground, models, effects. One change, one picture. [How to judge it](references/looking.md).
+3. **The look**: light and ground, then models, then effects. [How to judge it](references/looking.md).
 4. **Feel**: camera, sound, menus.
 ```sh
-tools/bones check my_game                            # after every edit: file, line, reason, fix; recipes too
+tools/bones check my_game                # after every edit: file, line, reason, fix; recipes too
 tools/bones screenshot my_game --play "hold W 1s"    # open the picture and judge it
-tools/bones test my_game                             # your own tests, for the rules
-tools/bones playtest my_game                         # plays to your goals; faults come with a picture
-tools/bones screenshot my_game --web                 # in a browser as players have it: one started plainly has no WebGPU
-tools/bones playtest my_game --web                   # plays the browser build
+tools/bones test my_game                 # your own tests, for the rules
+tools/bones playtest my_game             # plays to your goals; faults come with a picture
+tools/bones screenshot my_game --web     # in a browser, as players have it
+tools/bones playtest my_game --web       # plays the browser build
 ```
 **Before your first line of Blood** read the first screen of [blood.md](references/blood.md): what differs from Rust, Swift and TypeScript. Use `tools/blood`, never `blood`.
 
 **Done** means: `check` is clean, your tests pass, the playtest reaches the goal, the browser picture shows the game without errors, and you mended the worst thing you saw, more than once.
-The engine's own suites, change notes and commits are not your work.
 
 **Say early what Bones cannot do**: [limits](references/limits.md). An engine fault becomes an issue that your user has agreed to, never a pull request.
 
 ## More
-[every use, setting up, how a game is built](references/start.md) · [commands](references/tools.md) · [models, things from text](references/recipes.md) · [the player's words](references/gameplay.md) · [a frame, and a whole game without kit](references/frame.md) · [people](references/characters.md) · [2D figures](references/figures.md) · [browsers and releases](references/web.md)
+[setting up, how a game is built](references/start.md) · [commands](references/tools.md) · [models, things from text](references/recipes.md) · [the player's words](references/gameplay.md) · [a frame, a game without kit](references/frame.md) · [people](references/characters.md) · [2D figures](references/figures.md) · [browsers and releases](references/web.md)
 
-As MCP tools: `claude mcp add bones -- /path/to/checkout/tools/bones mcp`, or `codex mcp add bones -- …`.
+As MCP tools: `claude mcp add bones -- /path/to/checkout/tools/bones mcp`, or `codex mcp add …`.
