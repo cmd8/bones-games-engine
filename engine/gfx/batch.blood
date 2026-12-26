@@ -464,9 +464,10 @@ pub struct Batch {
     /// Models that are drawn in great numbers get coarser meshes by themselves, shown where nobody can tell: see levels.blood. False: none are made from now on, and
     /// those that are there rest.
     pub thins: bool = true
-    /// Whether what has no textures gets a shader that knows none, which lights it a seventh to a fifth faster. In a browser it does: there the other one draws until
-    /// this one is made. Natively every shader is made before the first picture, which comes 0.1 to 0.45 s later with one more, until the driver has kept it: say so
-    /// before the first model is added. It changes nothing with WebGL2 and where the processor draws.
+    /// Whether what has no textures gets a shader of its own that knows none. Say it before the first model is added: what is there already keeps its shader.
+    /// It takes 13 to 20 % off the time in which the card lights such things, and the picture stays the same. In a browser with WebGPU it is on, for there the shader of
+    /// before draws until this one is made. Natively it is off: all shaders are made before the first picture, which then comes 0.1 to 0.45 s later as long as the
+    /// driver has not kept them. It changes nothing with WebGL2 and where the processor draws.
     pub apart: bool = false
     /// Whether any part is `mirrored`.
     mirrors: bool = false

@@ -11,10 +11,16 @@ fn facing_card(size: f32) -> geo.Mesh {
     m.tri(0, 2, 3)
     m
 }
-/// Whether the middle of the picture shows the card, and whether its labels do.
+/// Whether the middle of the picture shows the card, and whether its labels do. The same with a shader of its own for what has no textures, and without.
 fn shows(way: Way, k: geo.Material, at: math.Mat4) -> bool needs { rhi.Host } {
+    let seen = shows_with(false, way, k, at)
+    assert shows_with(true, way, k, at) == seen
+    seen
+}
+fn shows_with(apart: bool, way: Way, k: geo.Material, at: math.Mat4) -> bool needs { rhi.Host } {
     let f = plain()
     let b = gfx.Batch.new(f)
+    b.apart = apart
     let m = facing_card(0.5)
     if way == Way.Skin || way == Way.Bend {
         for _ in 0..m.vertex_count() {
@@ -89,10 +95,11 @@ test "sides: a posed card keeps to its front when the batch gets another prelude
         assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
         let green = glowing(math.Vec3.new(0.0, 1.0, 0.0))
         let white = geo.Image { w: 4, h: 4, pixels: Vec.filled(64, 255u8) }
-        // Each of the shaders that draw what is solid: without textures, with them, with a coat, with skin, and as if by hand.
-        for way in 0..5u32 { for sides in [geo.Sides.Any, geo.Sides.Front] {
+        // Each of the shaders that draw what is solid: without textures, by the one for textures and by its own; with them, with a coat, with skin, and as if by hand.
+        for way in 0..6u32 { for sides in [geo.Sides.Any, geo.Sides.Front] {
             let f = plain()
             let b = gfx.Batch.new(f)
+            b.apart = way == 5
             let k = geo.Material { sides, ..match way {
                 1 => geo.Material { albedo_tex: 0, ..green }
                 2 => geo.Material { clearcoat: 0.8, ..green }
@@ -110,6 +117,7 @@ test "sides: a posed card keeps to its front when the batch gets another prelude
             b.push_skinned(id, left, [math.Mat4.IDENTITY])
             b.push_skinned(id, right, [turned()])
             let far = sides is .Any
+            assert b.part_info(0).bare == (way == 5 && rhi.caps().compute && !rhi.caps().software)
             pair_of_cards(mut f, mut b, far)
             b.extend("", .None)
             pair_of_cards(mut f, mut b, far)
@@ -136,22 +144,25 @@ fn rows_of_cards(mut b: gfx.Batch) needs { rhi.Host } {
 test "sides: what is drawn together keeps to its own sides" {
     provide { rhi.Host, plat.Plat } {
         assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
-        let f = plain()
-        let b = gfx.Batch.new(f)
-        rows_of_cards(mut b)
-        let alone = shoot(mut f, mut b, dim(), [])
-        assert b.gathered() == 0
-        settle(mut b)
-        assert b.gathered() >= 60
-        let px = shoot(mut f, mut b, dim(), [])
-        assert px == alone
-        for i in 0..ODD {
-            let (x, y) = ((i % 9).to_f32() * 0.4 - 1.6, (i / 9).to_f32() * 0.4 - 1.4)
-            // 24 pixels to a metre, as `lit` says of a box that is nearer.
-            let scale = SIDE.to_f32() / 2.0 / (4.0 * (gfx.Camera {}.fov * 0.5).tan())
-            assert lit(px, (x * scale).round().to_i32(), (0.0 - y * scale).round().to_i32()) == !(i % 6 == 3)
+        for apart in [false, true] {
+            let f = plain()
+            let b = gfx.Batch.new(f)
+            b.apart = apart
+            rows_of_cards(mut b)
+            let alone = shoot(mut f, mut b, dim(), [])
+            assert b.gathered() == 0
+            settle(mut b)
+            assert b.gathered() >= 60
+            let px = shoot(mut f, mut b, dim(), [])
+            assert px == alone
+            for i in 0..ODD {
+                let (x, y) = ((i % 9).to_f32() * 0.4 - 1.6, (i / 9).to_f32() * 0.4 - 1.4)
+                // 24 pixels to a metre, as `lit` says of a box that is nearer.
+                let scale = SIDE.to_f32() / 2.0 / (4.0 * (gfx.Camera {}.fov * 0.5).tan())
+                assert lit(px, (x * scale).round().to_i32(), (0.0 - y * scale).round().to_i32()) == !(i % 6 == 3)
+            }
+            gfx.Batch.free(move b)
         }
-        gfx.Batch.free(move b)
         assert rhi.take_error() == ""
     }
 }
