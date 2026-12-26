@@ -243,8 +243,12 @@ pub fn sampler(d: SamplerDesc) -> Sampler needs { Host } {
 /// outside of such parts: `gfx.PRELUDE` brings the light of clear coats, cloth, leaves, skin and hair only to shaders that name them.
 pub fn shader(wgsl: str) -> Shader needs { Host } {
     let text = wanted(wgsl)
-    Shader { id: Host.shader(text), weighs: weighing(wgsl), reads: reads_scene(wgsl), deep: names(wgsl, "bones_scene_depth"), strange: !wgsl.contains("var bones_scene_depth"), marks: marks_scene(text) }
+    Shader { id: Host.shader(text), weighs: weighing(wgsl), reads: reads_scene(wgsl), deep: names(wgsl, "bones_scene_depth") && !wgsl.contains(TELLS), strange: !wgsl.contains("var bones_scene_depth"), marks: marks_scene(text) }
 }
+/// A line for the text of a shader that names `bones_scene_depth` and does not always read it: `Caps.reads_depth` then leaves it out until its package calls `reads_depth`.
+pub const TELLS: str = "// Says by itself when it reads the depth of the last picture.\n"
+/// From now on something reads the depth of the last picture. See `TELLS`.
+pub fn reads_depth() needs { Host } { Host.heed(0, 2) }
 /// Parts of a shader between a line `//#more` and a line `//#end` are left out until somebody calls this, once and for all. A large branch slows a
 /// shader even where it is never taken. Pipelines made before are made again when they are next used, which can cost a hitch: call it early if you can.
 pub fn more() needs { Host } {
@@ -267,7 +271,7 @@ pub fn dress(wgsl: str) needs { Host } { Host.dress(wgsl) }
 /// Do not build pipelines from it before it is `Ready`.
 pub fn try_shader(wgsl: str) -> Shader needs { Host } {
     let text = wanted(wgsl)
-    Shader { id: Host.try_shader(text), weighs: weighing(wgsl), reads: reads_scene(wgsl), deep: names(wgsl, "bones_scene_depth"), strange: !wgsl.contains("var bones_scene_depth"), marks: marks_scene(text) }
+    Shader { id: Host.try_shader(text), weighs: weighing(wgsl), reads: reads_scene(wgsl), deep: names(wgsl, "bones_scene_depth") && !wgsl.contains(TELLS), strange: !wgsl.contains("var bones_scene_depth"), marks: marks_scene(text) }
 }
 /// `Pending` lasts a frame or two in browsers. Messages hold `wgsl:LINE:COLUMN`.
 pub fn shader_state(s: Shader) -> ShaderState needs { Host } {
