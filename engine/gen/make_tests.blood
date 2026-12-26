@@ -18,8 +18,8 @@ fn walks(l: Level, from: (i32, i32), to: (i32, i32), locks: bool) -> bool {
     false
 }
 /// Makes many levels of a text and looks at each with other eyes than the proof has.
-fn many(text: str, seeds: u64, look: (Level) -> str) -> str {
-    let r = parse(text) catch { Bad { text } => return text.clone() }
+fn many(level: str, seeds: u64, look: (Level) -> str) -> str {
+    let r = parse(level) catch { Bad { text } => return text.clone() }
     let hashes: Set<u64> = Set.new()
     for n in 1..=seeds {
         let l = r.make(seed.Seed.new(n))

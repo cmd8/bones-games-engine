@@ -32,7 +32,7 @@ fn Plan.dress(mut p: Plan, r: Rules, l: Level, mut n: Node, a: str, b: str, c: s
             n.turn = if r.pieces[k.to_u64()].turns { d.below(8) } else { 0 }
             p.used.push(k.to_u64())
             let doors: u32 = 0
-            for v in r.pieces[k.to_u64()].rows { for c in v { if l.means(c) & DOOR != 0 { doors += 1 } } }
+            for v in r.pieces[k.to_u64()].rows { for x in v { if l.means(x) & DOOR != 0 { doors += 1 } } }
             if doors > 0 { n.doors = doors }
         }
         return

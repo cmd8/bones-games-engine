@@ -1,6 +1,6 @@
 namespace gen
 
-fn why(text: str) -> str { let _r = parse(text) catch { Bad { text } => return text.clone() }; "" }
+fn why(level: str) -> str { let _r = parse(level) catch { Bad { text } => return text.clone() }; "" }
 fn small(more: str) -> str { "level a size=20x20\nkind # wall solid\nkind . floor\nkind + door door\nplan\n  start in\n  goal out\n$more" }
 test "the texts are understood" {
     for t in [CRYPT, FARM, RIDGE, CAVE, ISLE, DRAWN] {
