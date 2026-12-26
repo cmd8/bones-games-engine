@@ -57,6 +57,8 @@ Apple M4 Max, 1920x1080, native, least of about 40 runs of 60 frames with other 
 
 A plain M4 at 1920x1080 (`BONES_TIMES=1`, own time): clouds 0.5 in the starter, 2.5 over a meadow; air and fog 0.3 to 0.6. The reflections of a sky that eases on (gfx, slot 24) took 0.8 ms in every third frame and take 0.1 in each now. Fewer cloud steps (48 instead of 112) saved nothing there, nor did leaving out clouds behind trees more than 0.3 ms.
 
+Fog has a volume of its own beside the air's, for the sky behind it. A game that never had fog (`Weather.fog` or `Sky.boxes`) neither reads nor writes it: part `airfog` of the shader, joined for good by the first `prepare` with fog. In `show_players` on a plain M4 a picture then takes 4.61 ms instead of 4.76, or 4.56 instead of 4.75 with three under way.
+
 ## Limits
 
 - 8 placed clouds, 8 fog boxes, the first 64 lights, and those only within 250 m.
