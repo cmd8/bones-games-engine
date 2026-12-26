@@ -59,3 +59,46 @@ test "tiles that stay on the card look as if they were sent in every frame, also
         assert p.stays() > 1000 && q.stays() == 0
     }
 }
+/// The same picture as `s`, given by its middle and its two half sides, which the processor worked out.
+fn by_sides(b: sprite.Batch, s: sprite.Sprite) -> [f32; 6] {
+    let c = b.sheet.cells[s.cell.to_u64()]
+    let (k, n, w, h) = (s.angle.cos(), s.angle.sin(), c.w * s.sx, c.h * s.sy)
+    let (ox, oy) = ((0.5 - s.px) * w, (0.5 - s.py) * h)
+    [s.x + ox * k - oy * n, s.y + ox * n + oy * k, w * 0.5 * k, w * 0.5 * n, h * -0.5 * n, h * 0.5 * k]
+}
+test "the card turns sprites round their pivots as the processor would, by any angle, and takes the light of upright ones at their feet" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SPREAD, TALL, 1) == 0
+        let (b, c) = (sprite.Batch.new(), sprite.Batch.new())
+        let a = sprite.Art.new(40, 24)
+        a.rect(0, 0, 40, 24, ui.rgb(0xd08040))
+        a.rect(3, 3, 12, 6, ui.rgb(0x2060ff))
+        let cell = b.sheet.add(a)
+        assert c.sheet.add(a) == cell
+        let (p, q) = (sprite.Painter.new(), sprite.Painter.new())
+        for turn in [0.3f32, 1.5707964, -2.2, 3.1415927, 40.7, -1234.5] {
+            for t in [0u32, 1] {
+                let v = sprite.View { w: SPREAD.to_f32(), h: TALL.to_f32(), scale: 1.0, pixel: false }
+                if t == 0 { b.begin(v) } else { c.begin(v) }
+                for i in 0..12i32 {
+                    let s = sprite.Sprite { cell, x: 30.0 + (i % 4).to_f32() * 80.0, y: 40.0 + (i / 4).to_f32() * 55.0, px: (i % 3).to_f32() * 0.5, py: if i < 6 { 1.0 } else { 0.25 }, sx: if i % 5 == 0 { -1.0 } else { 1.0 }, sy: 1.0 + (i % 2).to_f32() * 0.5, angle: turn + i.to_f32() * 0.4, upright: i % 4 == 1 }
+                    if t == 0 { b.put(s); continue }
+                    let m = by_sides(c, s)
+                    c.lean(m[0], m[1], m[2], m[3], m[4], m[5], s)
+                }
+                let lamp = sprite.Light { x: 120.0, y: 60.0, r: 150.0, color: ui.rgb(0xffd080), power: 1.5, shadows: false }
+                if t == 0 { b.lights.push(lamp) } else { c.lights.push(lamp) }
+            }
+            let (x, y) = (flat(mut p, mut b), flat(mut q, mut c))
+            let (most, off, lit) = (0i32, 0u32, 0u32)
+            for i in 0..x.len() {
+                let d = (x[i].to_i32() - y[i].to_i32()).abs()
+                most = std.num.max(most, d)
+                if d > 6 { off += 1 }
+                if x[i] > 60 { lit += 1 }
+            }
+            dbg((turn, most, off, lit))
+            assert lit > 20000 && off < 60
+        }
+    }
+}
