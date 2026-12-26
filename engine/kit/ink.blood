@@ -75,16 +75,32 @@ fn Kit.put_on(mut k: Kit) -> bool needs { rhi.Host, plat.Plat } {
             k.dress.code = .Some(c)
             return true
         }
-        if t.is_empty() { return k.no_style(want, "the shader that the style $name names is not beside it") }
-        k.dress.text = t
+        let into = with_of(k.dress.text)
+        if t.is_empty() { return k.no_style(want, if into is .Some(w) { "`//@with ${w.1}`: there is no such file, neither among the game's styles nor in library/styles" } else { "the shader that the style $name names is not beside it" }) }
+        k.dress.text = if into is .Some(w) { "${k.dress.text[0..w.0]}$t\n${k.dress.text[w.2..k.dress.text.len()]}" } else { t }
         k.dress.code = .None
+        // Texts that several looks share, each on its way after the one that names it.
+        if with_of(k.dress.text) is .Some(w) {
+            if k.dress.text.len() > 400000 { return k.no_style(want, "`//@with ${w.1}` brings itself in without an end") }
+            k.dress.code = .Some(k.paper(w.1))
+            return true
+        }
     }
     let .Some(s) = k.dress.style else { return false }
     let g = s.play(want[name.len()..want.len()]) catch { style.Bad { text } => { return k.no_style(want, text) } }
-    k.frame.wear(.Some(gfx.Ink { name, code: k.dress.text.clone(), set: constants(g), glow: g.number("glow"), creases: g.number("creases") }))
+    k.frame.wear(.Some(gfx.Ink { name, code: k.dress.text.clone(), set: constants(g), glow: g.number("glow"), creases: g.number("creases"), calm: g.number("calm"), beat: g.number("beat") }))
     k.dress.game = g
     k.dress.worn = want
     false
+}
+/// The first line `//@with FILE` of a shader: where it begins, the file, and where the line ends.
+fn with_of(t: str) -> Option<(u64, str, u64)> {
+    let mark = "//@with "
+    let at = t.find(mark) ?? t.len()
+    if at == t.len() { return .None }
+    let rest = t[at + mark.len()..t.len()]
+    let n = rest.find("\n") ?? rest.len()
+    .Some((at, rest[0..n].trim().clone(), at + mark.len() + n))
 }
 fn Kit.no_style(mut k: Kit, want: str, why: str) -> bool needs { plat.Plat } {
     app.log("style: $why")
@@ -123,4 +139,8 @@ fn style_of(f: scene.Flat) -> str {
 test "numbers and colours of a style become constants of its shader" {
     let g = style.Game { id: "x", settings: [style.Setting { name: "line", x: 2.0 }, style.Setting { name: "cool", color: .Some(0xff0000) }] }
     assert constants(g) == "const LOOK_LINE: f32 = 2.0;\nconst LOOK_COOL = vec3f(1.0, 0.0, 0.0);\n"
+}
+test "a shader names the texts that it shares with others" {
+    assert with_of("fn a() {}\n//@with paint.wgsl\n//@light\n") == .Some((10, "paint.wgsl", 28))
+    assert with_of("//@with a.wgsl") == .Some((0, "a.wgsl", 14)) && with_of("//@light") is .None
 }

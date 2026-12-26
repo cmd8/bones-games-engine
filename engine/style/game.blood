@@ -13,12 +13,14 @@ cool|c|||#8088b0|colour of white things in the shade
 glint|n|0|1|0|strength of highlights
 rim|n|0|1|0|light along the edge of things
 relief|n|0|1|0|how much of a material's bumps the light sees
+calm|n|0|400|1|times a pixel over which pictures on materials are averaged: 6 takes the grain out of ground, 60 and more leaves one even colour
 nights|n|0|1|0.5|how dark nights become; 0 draws night as day
 line|n|0|12|0|line round things, in pixels of a picture 1080 high
 inner|n|0|12|0|line where a side bends, in the same pixels
 swell|n|0|1|0|how much lines swell where a thing is near and the hand presses
 breath|n|0|8|0|how far the hand strays, in pixels
 beat|n|0|60|0|pictures a second of all that is drawn by hand; 0 moves freely
+thin|n|0|1|0.25|how much is left of the line of things hardly wider than it, such as stalks and petals
 reach|n|1|20000|300|metres up to which things have lines
 strokes|n|0|40|0|pixels from one stroke to the next
 hatch|n|0|1|0|strength of strokes or dots in the shade

@@ -167,6 +167,8 @@ fn shade(i: O, front: bool) -> Shade {
 //#end if
 //#ink
   bones_rest = vec4f(i.spot.xyz, 1); bones_mark = f32(i.k.x); bones_what = u32(m.t.z);
+  let gw = normalize(cross(px, py) + vec3f(0, 1e-20, 0)); let gl = normalize(cross(lx, ly) + vec3f(0, 1e-20, 0)); let tw = normalize(px + vec3f(1e-12, 0, 0)); let tl = normalize(lx + vec3f(1e-12, 0, 0));
+  bones_turn = mat3x3f(tw, cross(gw, tw), gw) * transpose(mat3x3f(tl, cross(gl, tl), gl)); bones_unit = length(px) / max(length(lx), 1e-9);
 //#end
   return Shade(s, c.a * m.a.a);
 }
@@ -364,6 +366,8 @@ pub struct Batch {
     sets: Vec<u32> = []
     /// See `between`.
     blend: Option<Blend> = .None
+    /// See `hold`.
+    still: Option<Still> = .None
     /// Lot 0 holds this frame's instances, the others are placed.
     lots: Vec<Lot>
     pal_buf: rhi.Buffer = rhi.Buffer {}
@@ -1437,6 +1441,7 @@ pub fn Batch.upload(mut b: Batch) needs { rhi.Host } {
         for all in dyed { b.wear(all) }
     }
     b.ease()
+    b.keep_still()
     let n = b.count
     let next: Vec<u32> = Vec.filled(b.parts.len() + 1, 0u32)
     for i in 0..n { next[b.part_of[i].to_u64() + 1] += 1 }

@@ -2,7 +2,7 @@
 // download longer unseen. Larger on purpose? Say so in the change log and write the new number here; smaller by a tenth asks for that too.
 // Then what keeps parts of the engine out of a game (tools/wasm/held.mjs) against small games of its own, and what takes the comments out of shaders (tools/wasm/lean.mjs).
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, statSync, rmSync } from 'node:fs'; import { spawn } from 'node:child_process'; import { tmpdir } from 'node:os'; import { join, dirname } from 'node:path'
-import { PARTS, named } from '../wasm/held.mjs'; import { shader, lean, seeks } from '../wasm/lean.mjs'
+import { PARTS, named } from '../wasm/held.mjs'; import { shader, lean, seeks } from '../wasm/lean.mjs'; import * as art from '../web-styles.mjs'
 /** Thousands of bytes of game.wasm. */
 const WAS = { start_race: 3691, start_third: 7368, start_first: 6554, start_side: 6558, start_top: 10511, start_party: 8153, starter: 5165, show_players: 6888, start_tiles: 1930, start_boat: 3575 }
 const bad = [], fail = s => { bad.push(s); console.error(`size: ${s}`) }
@@ -44,6 +44,13 @@ try {
   same('a comment that code looks for', lean('x // glow here\ny // other\n', ['// glow here']), `x // glow here\ny ${b(8)}\n`)
   same('what is looked for', seeks('let a = wgsl.replace("// my\\n", "x")\nlet b = "${t.split("  // cut").len()}"\nconst AT: str = "PUT_HERE"\nt.replace(AT, "y")\nt.find("hand")\n// t.replace("// no")\nlet u = "https://x.org"\n"""\n// nor this\n"""').sort(), ['  // cut', '// my', 'PUT_HERE'])
   for (const [t, is] of [['@fragment fn f() {}', true], ['fn half(x: f32) -> f32 { return x * 0.5; } // half', true], ['fn half(x: f32) -> f32 { x * 0.5 } // Blood, on a page about Blood', false], ['see https://bones.example // or not', false], ['entity a // a scene\n  at 1 2 3;', false]]) same(`a shader? ${t}`, shader(t), is) }
+// The drawn looks that come with a game (tools/web-styles.mjs), and the marks in their files, which the kit reads: those stay where such a text lies in the code itself.
+{ const same = (what, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) fail(`web-styles.mjs: ${what}: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`) }, all = ['cel', 'oil', 'clay']
+  same('what a game names', [art.named(['scene x\n  style art=cel line=2\n'], all), art.named(['let d = KitDesc { style: "oil steps=3" }'], all), art.named(['k.draw_as(if on { "clay" } else { "" })', 'let s = "cel"'], all), art.named(['let s = "cel oil"'], all)], [['cel'], ['oil'], ['cel', 'clay'], []])
+  const files = { 'oil.style': 'style oil\ngame steps=2 shader=paint\n', 'paint.wgsl': '//@with marks.wgsl\n//@light\n', 'marks.wgsl': '//@with noise.wgsl\n// not //@with this.wgsl\n', 'noise.wgsl': '//@with marks.wgsl\n' }
+  same('what a look takes in', art.wanted(['oil.style'], f => files[f] ?? ''), ['oil.style', 'paint.wgsl', 'marks.wgsl', 'noise.wgsl'])
+  const code = readFileSync('engine/kit/ink.blood', 'utf8') + readFileSync('engine/gfx/ink.blood', 'utf8'), look = 'const A = 1.0; // plain\n//@with marks.wgsl\n//@light\nfn a() -> f32 { return A; }\n//@page\n'
+  same('its marks in a text of the code', lean(look, seeks(code, false)), look.replace('// plain', '        ')) }
 
 const asked = process.argv.slice(2), odd = asked.filter(g => !WAS[g]); if (odd.length) { console.error(`size: no number for ${odd.join(', ')}; there are ${Object.keys(WAS).join(', ')}`); process.exit(2) }
 const left = asked.length ? asked : Object.keys(WAS)

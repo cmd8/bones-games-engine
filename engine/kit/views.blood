@@ -286,6 +286,7 @@ pub fn Kit.open_view(mut k: Kit, v: Shown) -> rhi.Cmd needs { rhi.Host, plat.Pla
         k.agent.views(k.due.len().to_u32())
         if k.agent.begins() { k.fx.renew() }
         k.fx.lights(mut k.lights)
+        if held.drawn() { k.batch.hold(k.frame.beat(k.app.time)) }
         k.batch.upload()
         k.fx.look_back(k.back())
         k.fx.upload()

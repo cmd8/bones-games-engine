@@ -143,7 +143,11 @@ fn skin_rock(kind: i32, p: vec3f, dx: vec3f, dy: vec3f, n: vec3f, pick: Copies, 
 }
 // Colour, roughness and small relief from eight weights: rock, dirt, grass, sand; snow, mud, gravel, asphalt.
 fn cover(p: vec3f, n: vec3f, wa: vec4f, wb: vec4f, away: f32, crest: f32) -> BonesSurface {
-  let dx = dpdx(p); let dy = dpdy(p); let level = level_of(dx.xz, dy.xz); let slow = textureSampleLevel(paint, tiled, p.xz / 710.0, 8, max(level - log2(710.0), 0.0)); let mid = calm(p.xz / 83.0, level - log2(83.0)); var fine = vec4f(0.5); let see = 1.0 - smoothstep(500.0, 900.0, away); if (!SOFTWARE && see > 0.0) { fine = mix(fine, calm(p.xz / 11.3 + p.y * 0.05, level - log2(11.3)), see); }
+  var dx = dpdx(p); var dy = dpdy(p);
+//#ink
+  dx *= max(LOOK_CALM, 0.01); dy *= max(LOOK_CALM, 0.01); bones_what = BONES_GROUND;
+//#end
+  let level = level_of(dx.xz, dy.xz); let slow = textureSampleLevel(paint, tiled, p.xz / 710.0, 8, max(level - log2(710.0), 0.0)); let mid = calm(p.xz / 83.0, level - log2(83.0)); var fine = vec4f(0.5); let see = 1.0 - smoothstep(500.0, 900.0, away); if (!SOFTWARE && see > 0.0) { fine = mix(fine, calm(p.xz / 11.3 + p.y * 0.05, level - log2(11.3)), see); }
   let pick = copies(textureSampleLevel(paint, tiled, (p.xz + p.y * 0.37) / 57.0, 8, max(level - log2(57.0), 0.0)).r);
   var w = wa; let ragged = (mid.g + fine.b) - 1.0;
   // The three strongest kinds, borders roughened by noise.

@@ -12,6 +12,10 @@ pub struct Ink {
     /// Bloom of the finished picture, and how dark creases become by `Post.ao`, 0 to 1.
     pub glow: f32 = 0.0
     pub creases: f32 = 0.0
+    /// Over how many times its pixel a picture on a material is averaged.
+    pub calm: f32 = 1.0
+    /// So many pictures a second figures are drawn anew; 0 lets them move freely.
+    pub beat: f32 = 0.0
 }
 
 /// What the light of a look may use, and what every shader with the prelude's light wears.
@@ -20,6 +24,8 @@ const BONES_THING = 0u; const BONES_HAIR = 1u; const BONES_SKIN = 2u; const BONE
 var<private> bones_what: u32;
 var<private> bones_rest: vec4f;  // the place on the resting thing, w 1 where the shader knows it
 var<private> bones_mark: f32;    // a number for the thing's material
+var<private> bones_turn: mat3x3f = mat3x3f(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0);  // from the resting thing to the world, and metres to one of its units
+var<private> bones_unit: f32 = 1.0;
 var<private> bones_way: vec3f;
 var<private> bones_inked: bool;
 var<private> bones_line: f32 = 1.0;   // a look sets 0 in `look_light` where the page shall draw no lines: grass and leaves have none
@@ -36,8 +42,11 @@ struct Ink {
   glow: vec3f, mark: f32,        // light of its own; a number for its material
   px: vec2f, day: f32,           // the pixel; 0 night … 1 day
   time: f32, beat: f32,          // seconds, and the same held for 1/LOOK_BEAT
-  cloud: f32                     // 1 in the open, less below a cloud
+  cloud: f32, unit: f32,         // 1 in the open, less below a cloud; metres to one unit of `at`
+  turn: mat3x3f                  // from the resting thing to the world: `q.turn[1]` is where its up points now
 };
+/// Where the middle of a rigid thing lies in the world: two alike that stand in different places can have their marks fall differently. In a figure each limb has its own.
+fn ink_origin(q: Ink) -> vec3f { return q.w - q.turn * q.at * q.unit; }
 struct InkWater { w: vec3f, foot: f32, n: vec3f, deep: f32, color: vec3f, foam: f32, under: vec3f, facing: f32, v: vec3f, shadow: f32, warm: vec3f, day: f32, cool: vec3f, time: f32, px: vec2f };
 fn ink_noon() -> f32 { return dot(bones.sun_color.rgb, vec3f(0.2126, 0.7152, 0.0722)) * bones.sun_dir.w * 0.3183 * max(bones.sun_dir.y, 0.0) + dot(bones_irradiance(vec3f(0, 1, 0), bones.eye.xyz), vec3f(0.2126, 0.7152, 0.0722)); }
 fn ink_day() -> f32 { return saturate(pow(max(ink_noon(), 1e-5) / 0.9, mix(0.02, 0.5, LOOK_NIGHTS))); }
@@ -60,7 +69,9 @@ fn bones_light(surface: BonesSurface, world: vec3f, pixel: vec2f) -> vec3f {
 //#end
   let to = bones.eye.xyz - world; let far = length(to); var q: Ink; q.albedo = s.albedo; q.what = bones_what; q.n = normalize(mix(flat_n, s.normal, LOOK_RELIEF)); q.v = to / far; q.w = world; q.px = pixel; q.rough = s.rough; q.metal = s.metal; q.ao = s.ao; if (LOOK_CREASES > 0.0) { q.ao *= mix(1.0, bones_ao(world), LOOK_CREASES); }
   if (q.what == BONES_THING && s.translucency > 0.0) { q.what = BONES_LEAF; } if (q.what == BONES_GRASS || q.what == BONES_LEAF) { bones_line = 0.0; }
-  q.foot = far / (bones.proj[1][1] * bones.screen.y * 0.5); q.sticks = bones_rest.w > 0.5; q.at = select(world, bones_rest.xyz, q.sticks); q.mark = bones_mark; q.facing = dot(q.n, bones.sun_dir.xyz);
+  // Ground has a line where a ridge stands before something far, and none among the blades that grow on it.
+  if (q.what == BONES_GROUND) { bones_line = smoothstep(25.0, 60.0, far); }
+  q.foot = far / (bones.proj[1][1] * bones.screen.y * 0.5); q.sticks = bones_rest.w > 0.5; q.at = select(world, bones_rest.xyz, q.sticks); q.turn = bones_turn; q.unit = bones_unit; q.mark = bones_mark; q.facing = dot(q.n, bones.sun_dir.xyz);
   q.shadow = select(0.0, bones_shadow(world, flat_n), bones.sun_dir.w > 0.0); q.cloud = bones_cloud_shadow(world); q.warm = ink_warm(); q.cool = ink_cool(); q.day = ink_day(); q.time = bones.eye.w; q.beat = ink_beat();
   let white = bones_surface(vec3f(1), q.n, 1.0, 0.0); let e = 0.55 * q.day / max(ink_noon(), 1e-5); q.lamps = bones_lamps(white, q.v, world) * e;
 //#shaped
@@ -115,12 +126,16 @@ fn page_normal(uv: vec2f) -> vec3f {
 fn page_lines(uv: vec2f, wide: vec2f) -> vec2f {
   let scale = look.size.y / 1080.0; let m = page_near(uv); let far = 1.0 / max(m, 1e-5); let fade = 1.0 - smoothstep(LOOK_REACH * 0.5, LOOK_REACH, far); var o = vec2f(0);
   if (wide.x > 0.0) { let e = max(wide.x * scale * 0.5, 0.75) * look.size.zw; var most = 0.0;
-    for (var i = 0; i < 4; i++) { let d = array<vec2f, 4>(vec2f(1, 0), vec2f(0, 1), vec2f(0.7, 0.7), vec2f(0.7, -0.7))[i] * e; if (any(uv + abs(d) > vec2f(1)) || any(uv < abs(d))) { continue; } let a = page_near(uv + d); let b = page_near(uv - d); let near = max(max(a, b), max(m, 1e-5)); let k = smoothstep(0.035, 0.07, abs(a + b - 2.0 * m) / near);
+    for (var i = 0; i < 4; i++) { let d = array<vec2f, 4>(vec2f(1, 0), vec2f(0, 1), vec2f(0.7, 0.7), vec2f(0.7, -0.7))[i] * e; if (any(uv + abs(d) > vec2f(1)) || any(uv < abs(d))) { continue; } let a = page_near(uv + d); let b = page_near(uv - d); let near = max(max(a, b), max(m, 1e-5)); var k = smoothstep(0.035, 0.07, abs(a + b - 2.0 * m) / near); if (k <= most) { continue; }
+      // What is hardly wider than its line would be all ink: a stalk, a petal, a wire. The line of such a thing is faint.
+      let into = select(-d, d, a >= b); let least = near * 0.93; k *= LOOK_THIN + (1.0 - LOOK_THIN) * (0.5 * step(least, page_near(uv + into * 2.5)) + 0.5 * step(least, page_near(uv + into * 5.0)));
       // The line belongs to what is nearest, and that may have none.
-      if (k > most) { most = min(k, max(most, page_lined(select(select(uv, uv - d, b >= near), uv + d, a >= near)))); } }
+      if (k > most) { most = min(k, max(most, min(page_lined(uv + into * select(1.0, 0.0, m >= near)), page_lined(uv + into * 1.6)))); } }
     o.x = most * select(1.0, fade, far < 9e4); }
   if (wide.y > 0.0 && fade > 0.0 && page_lined(uv) > 0.5) { let e = max(wide.y * scale * 0.5, 0.75) * look.size.zw; let a = page_normal(uv + vec2f(e.x, 0)); let b = page_normal(uv - vec2f(e.x, 0)); let c = page_normal(uv + vec2f(0, e.y)); let d = page_normal(uv - vec2f(0, e.y));
-    o.y = smoothstep(0.25, 0.5, max(1.0 - dot(a, b), 1.0 - dot(c, d))) * fade * (1.0 - smoothstep(20.0, 60.0, far)); }
+    o.y = smoothstep(0.25, 0.5, max(1.0 - dot(a, b), 1.0 - dot(c, d))) * fade * (1.0 - smoothstep(20.0, 60.0, far));
+    // A blade in front of a wall bends nothing.
+    if (o.y > 0.0) { o.y *= min(min(page_lined(uv + vec2f(e.x, 0) * 1.6), page_lined(uv - vec2f(e.x, 0) * 1.6)), min(page_lined(uv + vec2f(0, e.y) * 1.6), page_lined(uv - vec2f(0, e.y) * 1.6))); } }
   return o;
 }
 fn effect(uv: vec2f, color: vec3f) -> vec3f {
@@ -181,6 +196,54 @@ pub fn Frame.wear(mut f: Frame, ink: Option<Ink>) needs { rhi.Host } {
 /// The settings of the picture under a look: what `Post` would do to colours is left out.
 fn Ink.over(k: Ink, p: Post) -> Post { Post { auto_exposure: 0.0, highlights: 1.0, shadows: 1.0, taa: false, bloom: k.glow, ao: k.creases, vignette: 0.0, grain: 0.0, lens: 0.0, sharpen: 0.0, ..p } }
 
+// Held poses, as in films made picture by picture.
+struct Still { picture: u32, drawn: u32, was: Pushed }
+/// Which picture of a look with a `beat` the time `time` belongs to; without one there is none.
+pub fn Frame.beat(f: Frame, time: f64) -> Option<u32> { if f.inked is .Some(k) && k.beat > 0.0 { .Some((shader_seconds(time) * k.beat).floor().to_u32()) } else { .None } }
+/// Figures keep their pose for as long as `picture` stays the same number (`f.beat(time)`), joints and faces; where they stand and turn goes on, so that a camera
+/// that follows them does not shake. Call before `upload`, every frame; `.None` lets them go. A figure is known again as `between` knows it.
+pub fn Batch.hold(mut b: Batch, picture: Option<u32>) {
+    let .Some(p) = picture else {
+        b.still = .None
+        return
+    }
+    if b.still is .Some(s) { b.still = .Some(Still { picture: p, drawn: s.drawn, was: s.was.clone() }) } else { b.still = .Some(Still { picture: p, drawn: p + 1, was: Pushed {} }) }
+}
+fn Batch.keep_still(mut b: Batch) {
+    let .Some(s) = b.still.take() else { return }
+    let n = b.count
+    let now = Pushed { count: n, words: b.words[0..n * 16].to_vec(), part_of: b.part_of[0..n].to_vec(), palette: b.palette.clone(), sets: b.sets.clone() }
+    if s.drawn == s.picture {
+        now.stay(s.was, [p.kind for p in b.parts])
+        b.palette = now.palette.clone()
+    }
+    b.still = .Some(Still { picture: s.picture, drawn: s.picture, was: now })
+}
+/// Takes the joints and morphs of `old` for everything that was there already.
+fn Pushed.stay(mut now: Pushed, old: Pushed, kinds: [u64]) {
+    let pairs = Pairs.new(old, now, kinds.len())
+    for i in 0..now.count {
+        let .Some(o) = pairs.find(old, now, i) else { continue }
+        let kind = kinds[now.part_of[i].to_u64()]
+        let (to, from) = (now.words[i * 16 + 12], old.words[o * 16 + 12])
+        if kind == RIGID || to == 0 || from == 0 || apart(old, o, now, i) > LEAP * LEAP { continue }
+        if kind == SKINNED {
+            now.take_set(old, from, to)
+            continue
+        }
+        // Morphs in use, and with them the word for the joints, which lie elsewhere now.
+        let (a, z) = ((from - 1).to_u64() * 12, (to - 1).to_u64() * 12)
+        let (was, joints) = (old.palette[a + 3].to_u32(), now.palette[z + 3])
+        if was > 0 && joints > 0.0 { now.take_set(old, was, joints.to_u32()) }
+        now.take_set(old, from, to)
+        now.palette[z + 3] = joints
+    }
+}
+fn Pushed.take_set(mut now: Pushed, old: Pushed, from: u32, to: u32) {
+    let ((a, a1), (z, z1)) = (old.set(from), now.set(to))
+    if a1 - a == z1 - z { for i in 0..z1 - z { now.palette[z + i] = old.palette[a + i] } }
+}
+
 test "a look says what it draws itself, and the plain ones stand in for the rest" {
     let (both, light, page) = halves("const A = 1.0;\n//@light\nfn look_sky(c: vec3f, d: vec3f) -> vec3f { return c; }\n//@page\nfn look_page(q: Page) -> vec3f { return q.c; }\n")
     assert both == "const A = 1.0;\n" && light.contains("look_sky") && !light.contains("look_page") && page.contains("look_page")
@@ -188,4 +251,33 @@ test "a look says what it draws itself, and the plain ones stand in for the rest
     assert !u.contains("fn look_sky(") && u.contains("fn look_light(") && u.contains("fn look_water(") && u.contains("fn look_air(") && u.contains("fn look_other(")
     assert unsaid(INK_PAGE_PLAIN, page).is_empty() && unsaid(INK_PAGE_PLAIN, "").contains("look_page")
     assert halves("").0.is_empty()
+}
+/// A thing, a figure with one joint, and one whose face is morphed on the same joint; `first`: one more thing before them.
+fn troupe(x: f32, pose: f32, first: bool) -> Pushed {
+    let n: u64 = if first { 4 } else { 3 }
+    let p = Pushed { count: n, words: Vec.filled(n * 16, 0u32) }
+    if first { p.part_of.push(0) }
+    for k in [0u32, 1, 2] { p.part_of.push(k) }
+    for i in 0..n { p.words[i * 16 + 3] = x.to_bits() }
+    let at = n - 2
+    if first {
+        p.sets.push(0)
+        for _ in 0..12 { p.palette.push(-1.0) }
+    }
+    for part in [at, at + 1] {
+        p.sets.push((p.palette.len() / 12).to_u32())
+        p.words[part * 16 + 12] = p.sets[p.sets.len() - 1] + 1
+        if part == at { for _ in 0..12 { p.palette.push(pose) } } else { for v in [0.0f32, 9.0, 1.0, p.words[at * 16 + 12].to_f32(), 0.0, pose, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] { p.palette.push(v) } }
+    }
+    p
+}
+test "held figures keep their joints and their face, and go on walking" {
+    let (old, now) = (troupe(0.0, 0.25, false), troupe(0.3, 0.75, true))
+    now.stay(old, [RIGID, SKINNED, BENT])
+    assert now.palette[0] == -1.0 && now.palette[12] == 0.25 && now.palette[23] == 0.25
+    assert now.palette[24 + 3] == 2.0 && now.palette[24 + 5] == 0.25 && f32.from_bits(now.words[2 * 16 + 3]) == 0.3
+    // Another one far away is somebody else.
+    let far = troupe(9.0, 0.75, false)
+    far.stay(old, [RIGID, SKINNED, BENT])
+    assert far.palette[0] == 0.75
 }

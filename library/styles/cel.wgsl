@@ -19,5 +19,5 @@ fn look_sky(c: vec3f, d: vec3f) -> vec3f {
 }
 fn look_water(q: InkWater) -> vec3f {
   let k = saturate(exp(-q.deep * 0.9)); let lit = mix(q.cool, q.warm, q.shadow); var c = mix(q.color * lit * 1.3, q.under, k * 0.7);
-  let wave = ink_noise(q.w.xz * vec2f(1.1, 2.3) + q.time * vec2f(0.25, 0.4)) - 0.5 * ink_noise(q.w.xz * 3.1 - q.time * 0.5); c = mix(c, q.color * lit * 1.9 + 0.12, step(0.52, wave)); return mix(c, vec3f(0.95) * lit, step(0.10, q.foam));
+  let wave = ink_noise(q.w.xz * vec2f(1.1, 2.3) + q.time * vec2f(0.25, 0.4)) - 0.5 * ink_noise(q.w.xz * 3.1 - q.time * 0.5); c = mix(c, q.color * lit * 1.9 + 0.12, mix(step(0.52, wave), 0.12, smoothstep(0.12, 0.5, q.foot / max(q.v.y, 0.03)))); return mix(c, vec3f(0.95) * lit, step(0.10, q.foam));
 }

@@ -47,6 +47,9 @@ fn mat_begin(world: vec3f, local: vec3f, uv: vec2f, n: vec3f, m: mat4x4f) {
   let dx = dpdx(world); let dy = dpdy(world); mat_foot = min(length(dx), length(dy)); mat_dx = dpdx(uv); mat_dy = dpdy(uv); mat_px = dpdx(local); mat_py = dpdy(local); mat_n = n; mat_basis = mat3x3f(normalize(m[0].xyz), normalize(m[1].xyz), normalize(m[2].xyz));
   let det = mat_dx.x * mat_dy.y - mat_dx.y * mat_dy.x; let k = select(1.0 / det, 0.0, abs(det) < 1e-14); mat_tu = (dx * mat_dy.y - dy * mat_dx.y) * k; mat_tv = (dy * mat_dx.x - dx * mat_dy.x) * k;
   if (k == 0.0) { mat_tu = normalize(cross(vec3f(0.01, 1.0, 0.02), n)); mat_tv = cross(n, mat_tu); }
+//#ink
+  mat_dx *= LOOK_CALM; mat_dy *= LOOK_CALM; mat_px *= LOOK_CALM; mat_py *= LOOK_CALM; mat_foot *= LOOK_CALM;
+//#end
 }
 fn mat_unit(v: vec3f, n: vec3f) -> vec3f { let t = v - n * dot(n, v); return t / max(length(t), 1e-9); }
 /// Turns a normal in texture space (x along u, y along v, z out) into a world normal.

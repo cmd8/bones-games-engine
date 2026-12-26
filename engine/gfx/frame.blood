@@ -755,6 +755,7 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, camera: Camera, env:
     push4(mut u, env.sun_color, camera.shift.x)
     push4(mut u, env.zenith, camera.shift.y)
     push4(mut u, env.horizon, if f.look().soft_sun { 1.0 } else { 0.0 })
+    if f.inked is .Some(k) { fine *= k.calm }
     push4(mut u, env.ground, fine)
     let scale = 23.0 / (CLUSTER_FAR / CLUSTER_NEAR).log2()
     for v in [env.fog_density, env.fog_falloff, env.fog_base, env.fog_max, env.wind.x, env.gust, env.wind.z, 1.0, rw.to_f32(), rh.to_f32(), 1.0 / rw.to_f32(), 1.0 / rh.to_f32()] { u.push(v) }
