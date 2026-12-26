@@ -47,7 +47,7 @@ const readText = f => { try { return readFileSync(inside(f, ROOT, 'script'), 'ut
 const page = (ctx, g) => { if (!driver()) throw new Refusal(...NO_DRIVER); return blood.build(ctx, g, true) }
 const target = async (ctx, g, web) => web ? { web: await page(ctx, g) } : { exe: await blood.build(ctx, g, false) }
 /// What a log says that must not be overlooked: GPU errors, traps, page errors, and models that are missing or white.
-export const TROUBLE = /\[bones gpu\]|^blood (trap|failure)|page error|^bones: cannot|^film: |^level: .*(cannot be|is missing)|^asset: .*\.(fbx|glb|gltf|obj|stl|ply): (?!warning: )|^asset: .*: warning: texture .*(was not found|save it as)/i
+export const TROUBLE = /\[bones gpu\]|^blood (trap|failure)|page error|^bones: cannot|^film: |^level: .*(cannot be|is missing)|^asset: .*\.(fbx|glb|gltf|obj|stl|ply|bvh): (?!warning: )|^asset: .*: warning: texture .*(was not found|save it as)/i
 /// A shader that does not compile says so in several lines: they stay together, as the first names only the kind of the error.
 export const troubles = log => {
   const all = log.split('\n'), out = []

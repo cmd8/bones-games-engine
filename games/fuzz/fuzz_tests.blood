@@ -25,6 +25,7 @@ test "broken input: gltf" { provide { std.tasks.PoolTasks } { assert brush("gltf
 test "broken input: asset" { provide { std.tasks.PoolTasks } { assert brush("asset") == "" } }
 test "broken input: scene" { provide { std.tasks.PoolTasks } { assert brush("scene") == "" } }
 test "broken input: terrain" { provide { std.tasks.PoolTasks } { assert brush("terrain") == "" } }
+test "broken input: worlds" { provide { std.tasks.PoolTasks } { assert brush("worlds") == "" } }
 test "broken input: town" { provide { std.tasks.PoolTasks } { assert brush("town") == "" } }
 test "broken input: city" { provide { std.tasks.PoolTasks } { assert brush("city") == "" } }
 test "broken input: model" { provide { std.tasks.PoolTasks } { assert brush("model") == "" } }

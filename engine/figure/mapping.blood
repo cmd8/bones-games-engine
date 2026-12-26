@@ -86,7 +86,7 @@ fn is_helper(s: Said) -> bool {
 }
 /// Things worn, which are never the limb they are called after.
 fn is_worn(s: Said) -> bool { has_one(s.core, ["pad", "armor", "armour", "guard", "holster", "weapon", "prop", "strap", "plate", "hair", "skirt", "cape", "cloth", "ribbon"]) }
-/// Ours without the side; "?arm", "?leg" and "?shoulder" mean one of two; "" says nothing.
+/// Ours without the side; "?arm", "?leg", "?shoulder" and "?hip" mean one of two; "" says nothing.
 fn meant(s: Said) -> str {
     let c = s.core
     if c.is_empty() || is_helper(s) || is_worn(s) { return "" }
@@ -110,7 +110,8 @@ fn meant(s: Said) -> str {
     if is_one(c, ["fore"]) { return "fore" }
     if c.contains("shoulder") { return "?shoulder" }
     if has_one(c, ["hand", "wrist", "palm"]) { return "hand" }
-    if has_one(c, ["thigh", "upleg", "upperleg", "legupper", "femur"]) || is_one(c, ["hip", "hips"]) { return "thigh" }
+    if has_one(c, ["thigh", "upleg", "upperleg", "legupper", "femur"]) { return "thigh" }
+    if is_one(c, ["hip", "hips"]) { return "?hip" }
     if has_one(c, ["shin", "calf", "lowerleg", "loleg", "leglower", "knee", "tibia", "crus"]) { return "shin" }
     if has_one(c, ["foot", "ankle"]) { return "foot" }
     if has_one(c, ["toe", "ball"]) { return "toe" }
@@ -209,19 +210,25 @@ fn Mapping.by_name(mut m: Mapping, b: [Alien]) {
         let (over, under) = (false, false)
         for k in 0..n {
             if k == i || say[k].side != say[i].side { continue }
-            let same = if sure[i] == "?leg" { sure[k] == "?leg" || sure[k] == "thigh" } else { sure[k] == "?arm" || sure[k] == "arm" }
+            let same = if sure[i] == "?leg" { sure[k] == "?leg" || sure[k] == "thigh" || sure[k] == "?hip" && legs_below(b, sure, k) < 2 } else { sure[k] == "?arm" || sure[k] == "arm" }
             if !same { continue }
             if is_above(b, k, i) { over = true }
             if is_above(b, i, k) { under = true }
         }
-        kind[i] = if sure[i] == "?leg" { if over { "shin" } else { "thigh" } } else if sure[i] == "?shoulder" { if under { "clavicle" } else { "arm" } } else if over { "fore" } else { "arm" }
+        // Between the hips and a leg of its own a "LeftHip" is only a way there, else it is the leg.
+        kind[i] = if sure[i] == "?hip" { if legs_below(b, sure, i) > 1 { "" } else { "thigh" } } else if sure[i] == "?leg" { if over { "shin" } else { "thigh" } } else if sure[i] == "?shoulder" { if under { "clavicle" } else { "arm" } } else if over { "fore" } else { "arm" }
     }
     for flesh in [true, false] { for i in 0..n {
         if kind[i].is_empty() || kind[i] == "spine" || b[i].skinned != flesh { continue }
         m.take(i, if say[i].side == 0 { kind[i] } else { "${kind[i]}_${if say[i].side < 0 { "l" } else { "r" }}" }, .Name)
     } }
 }
-
+/// How many joints below `i` are named as parts of a leg between hip and foot.
+fn legs_below(b: [Alien], sure: [str], i: u64) -> u32 {
+    let n: u32 = 0
+    for k in 0..b.len() { if (sure[k] == "?leg" || sure[k] == "thigh" || sure[k] == "shin") && is_above(b, i, k) { n += 1 } }
+    n
+}
 /// The two longest pieces of a limb that follow each other: where they begin, meet and end.
 fn limb_of(b: [Alien], way: [u64]) -> i32 {
     let (best, at) = (0.0f32, -1i32)

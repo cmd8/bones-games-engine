@@ -362,6 +362,36 @@ fn show_figure(mut s: Stage) needs { rhi.Host, plat.Plat } {
         s.app.end()
     }
 }
+/// Cloth in two colours on a pole.
+fn pennant() -> sprite.Art {
+    let a = sprite.Art.new(100, 120)
+    a.rect(4, 4, 5, 114, ui.rgb(0x6b4a2f))
+    a.disc(6.5, 5.0, 4.5, 4.5, ui.rgb(0xe8c060))
+    for y in 10i32..58 { for x in 9i32..98 { if (y - 34).abs() * 3 + x < 128 { a.set(x, y, ui.rgb(if (x / 15) % 2 == 0 { 0xb8323c } else { 0xf0e6d0 })) } } }
+    a
+}
+fn show_bent(mut s: Stage) needs { rhi.Host, plat.Plat } {
+    let (b, paint) = (sprite.Batch.new(), sprite.Painter.new())
+    let f = Pennant.new(mut b.sheet, pennant()) catch { puppet.Bad { why } => { app.log("$why"); return } }
+    let two = f.me.clone()
+    f.me.x = -95.0
+    two.x = 15.0
+    let eye = sprite.Camera { x: 0.0, y: -52.0, min_h: 130.0, pixel: false }
+    while s.begin() {
+        f.tick(.None)
+        two.put(f.kind, "tip", 70.0, -20.0, 1.0)
+        two.tick(f.kind, 1.0 / 60.0)
+        b.begin(eye.view(s.app.w, s.app.h))
+        b.rect(ui.rect(-400.0, -400.0, 800.0, 400.0), ui.rgb(0x9fb8c4), -1, 1.0)
+        b.rect(ui.rect(-400.0, 0.0, 800.0, 200.0), ui.rgb(0x6f8a58), -1, 1.0)
+        f.me.draw(f.kind, mut b)
+        two.draw(f.kind, mut b)
+        let cmd = rhi.Cmd.new()
+        paint.draw(mut b, sprite.Sky {}, mut cmd)
+        let _ = cmd.submit()
+        s.app.end()
+    }
+}
 fn show_ownart(mut s: Stage) needs { rhi.Host, plat.Plat } {
     let (w, paint) = (Walk.new("games/show_sprites/assets/"), sprite.Painter.new())
     while s.begin() {

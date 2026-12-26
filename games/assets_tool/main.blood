@@ -3,10 +3,10 @@ namespace assets_tool
 struct Failed { why: str }
 const HELP: str = """
 tools/assets.sh check [--format] [--long] FILE...   is the file correct, and is the shape sound: closed, facing out, no flicker, a sensible
-                                                    size? Reads glb, gltf, fbx, obj, stl, ply. --format: the file alone; --long: every place
+                                                    size? Reads glb, gltf, fbx, bvh, obj, stl, ply. --format: the file alone; --long: every place
 tools/assets.sh info FILE                           what a model holds
 tools/assets.sh time FILE                           how long reading, writing and packing it take
-tools/assets.sh convert IN OUT                      between glb, fbx, obj, stl and ply; reads gltf too
+tools/assets.sh convert IN OUT                      between glb, fbx, obj, stl and ply; reads gltf and bvh too
 tools/assets.sh texture IN OUT FAMILY [KIND]        compresses a picture into .ktx2, or all textures of a model into .glb;
                                                     FAMILY: bc desktops, astc phones and Apple, etc2 older phones;
                                                     KIND of a picture: colour (as is), normal, data or mask
@@ -109,7 +109,7 @@ fn check(given: [str]) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { Faile
             for w in k.warnings { if !text.contains("warning $w") { text.push("warning: $w") } }
         }
         let empty = gltf.unseen(m)
-        if !empty.is_empty() { say("$p: $how; it $empty") } else if only { say("$p: $how") } else {
+        if kind == "bvh" { say("$p: $how; a recording for the figures of a game, without a shape") } else if !empty.is_empty() { say("$p: $how; it $empty") } else if only { say("$p: $how") } else {
             let f = model.form(m, "${m.name} ${name[0..name.len() - kind.len()]}", kind != "stl" && kind != "obj" && kind != "ply")
             if !f.sound() { good = false }
             say("$p: $how, shape ${if f.sound() { "sound" } else if f.faults.len() == 1 { "with 1 fault" } else { "with ${f.faults.len()} faults" }}")

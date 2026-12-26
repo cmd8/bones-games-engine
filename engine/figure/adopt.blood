@@ -579,7 +579,7 @@ fn Taking.finish(mut t: Taking, m: geo.Model, name: str, o: Adopt, slot: [i32]) 
     if rig.find("eye_l") < 0 { t.notes.push("no joints for the eyes: only the head follows what it looks at") }
     let c = Cast { name: name.clone(), rig, models: [model], springs: t.springs(rig), limbs: hide.limbs(rig), sockets: hide.places(rig), height: t.tall, eyes: hide.eyes(), seed: o.seed, fists: hide.fists(), fits }
     c.measure()
-    let moves = t.moves(m, slot, c.rig)
+    let moves = t.moves(m, slot, c.rig, false)
     Adopted { cast: c, map: t.map.table(t.bones), notes: t.notes.clone(), moves }
 }
 fn Taking.unnamed(t: Taking, m: geo.Model) -> str {
@@ -622,7 +622,9 @@ pub struct Learned {
 }
 /// Puts the moves of a file on this character, whoever they were made for: another figure, or a skeleton without any skin. Joints are
 /// found as `adopt` finds them, `map` is the same table or "". Proportions, rest pose, joint axes, units and front are the file's own business.
-pub fn Cast.learn(c: Cast, m: geo.Model, map: str) -> Learned fails { Bad } {
+pub fn Cast.learn(c: Cast, m: geo.Model, map: str) -> Learned fails { Bad } { learn_on(c.rig, m, map)? }
+/// The same for a body of which there is only the skeleton.
+pub fn learn_on(rig: anim.Rig, m: geo.Model, map: str) -> Learned fails { Bad } {
     if m.clips.len() == 0 { fail Bad { why: "\"${m.name}\" holds no moves: export it with its animation" } }
     let k = m.clone()
     if k.skeletons.len() == 0 { k.skeletons.push(bare_bones(m)) }
@@ -631,7 +633,7 @@ pub fn Cast.learn(c: Cast, m: geo.Model, map: str) -> Learned fails { Bad } {
     let notes = found.notes.clone()
     let t = Taking { bones, map: found, notes, holds: [] }
     let _ = t.stand()
-    let moves = t.moves(k, slot, c.rig)
+    let moves = t.moves(k, slot, rig, true)
     if moves.len() == 0 { fail Bad { why: std.text.join(t.notes, "; ") } }
     Learned { moves, map: t.map.table(t.bones), notes: t.notes.clone() }
 }
@@ -655,8 +657,8 @@ fn bare_bones(m: geo.Model) -> geo.Skeleton {
     }
     out
 }
-/// The clips of the file on our skeleton.
-fn Taking.moves(mut t: Taking, m: geo.Model, slot: [i32], rig: anim.Rig) -> Vec<anim.Anim> {
+/// The clips of the file on our skeleton. With `ground` its feet are held where they stand: the body is another than the one that moved.
+fn Taking.moves(mut t: Taking, m: geo.Model, slot: [i32], rig: anim.Rig, ground: bool) -> Vec<anim.Anim> {
     let out: Vec<anim.Anim> = []
     if m.clips.len() == 0 { return out }
     let k = m.clone()
@@ -674,7 +676,8 @@ fn Taking.moves(mut t: Taking, m: geo.Model, slot: [i32], rig: anim.Rig) -> Vec<
     for i in 0..m.clips.len() {
         let why = try {
             let from = anim.Rig.from_model(k, which)?
-            out.push(anim.Anim.from_clip(k, i, from, anim.Import { looped: comes_round(m.clips[i]) })?.retargeted(from, rig)?)
+            let a = anim.Anim.from_clip(k, i, from, anim.Import { looped: comes_round(m.clips[i]) })?
+            out.push(if ground { a.grounded(from, rig)? } else { a.retargeted(from, rig)? })
             ""
         } catch { anim.Bad { why } => why }
         if !why.is_empty() { t.notes.push("clip \"${m.clips[i].name}\" is left out: ${why}") }

@@ -329,6 +329,31 @@ test "moves of a file go on anybody, with skin or without" {
     }
     assert why == ""
 }
+/// A skeleton of nothing but names and places: name, joint above, and where.
+fn aliens(all: [(str, str, f32, f32)]) -> Vec<Alien> {
+    let names = [q.0.clone() for q in all]
+    [Alien { name: q.0.clone(), parent: if q.1.is_empty() { -1 } else { (names.find_index { n => n == q.1 } ?? 0).to_i32() }, at: v3(q.2, q.3, 0.0), skinned: false } for q in all]
+}
+test "a hip of its own above each leg is only the way there" {
+    // As the files of CMU have it, and as many a program does, where the hip is the leg.
+    let trunk: Vec<(str, str, f32, f32)> = [("Hips", "", 0.0, 1.0), ("Spine", "Hips", 0.0, 1.2), ("Neck", "Spine", 0.0, 1.5), ("Head", "Neck", 0.0, 1.6)]
+    let (long, short) = (trunk.clone(), trunk.clone())
+    for (side, l, x) in [("Left", "L", -1.0f32), ("Right", "R", 1.0)] {
+        for q in [("Shoulder", "Neck", 0.05f32, 1.45f32), ("Arm", "Shoulder", 0.2, 1.45), ("ForeArm", "Arm", 0.5, 1.45), ("Hand", "ForeArm", 0.75, 1.45)] {
+            let j = ("$side${q.0}", if q.1 == "Neck" { "Neck" } else { "$side${q.1}" }, x * q.2, q.3)
+            long.push(j.clone())
+            short.push(j)
+        }
+        long.append_cloned([("${l}HipJoint", "Hips", 0.0f32, 1.0f32), ("${side}UpLeg", "${l}HipJoint", x * 0.1, 0.9), ("${side}Leg", "${side}UpLeg", x * 0.1, 0.5), ("${side}Foot", "${side}Leg", x * 0.1, 0.1)])
+        short.append_cloned([("${side}Hip", "Hips", x * 0.1, 0.9f32), ("${side}Knee", "${side}Hip", x * 0.1, 0.5), ("${side}Ankle", "${side}Knee", x * 0.1, 0.1)])
+    }
+    for (all, legs) in [(long, ["LeftUpLeg", "LeftLeg", "RightUpLeg", "RightLeg"]), (short, ["LeftHip", "LeftKnee", "RightHip", "RightKnee"])] {
+        let b = aliens(all)
+        let m = map_joints(b, "", []) catch { Bad { .. } => Mapping { of: [], how: [] } }
+        assert m.of.len() == b.len()
+        for i in 0..4u64 { assert b[m.find(["thigh_l", "shin_l", "thigh_r", "shin_r"][i]).to_u64()].name == legs[i] }
+    }
+}
 test "a file without moves or without a body is told so" {
     let why = try {
         let c = plain_person()?

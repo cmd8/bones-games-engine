@@ -98,6 +98,21 @@ One part on a line: `part [style] key=value …`. ` # ` begins a remark. Colours
 
 `touched` gives a number, `p.hits[i].name` is its name. A person strikes and a beast bites: a game with both asks for `strike` or `bite`.
 
+## A picture of your own that bends
+
+`puppet.bent(art, TEXT)` takes one flat picture and pins in it. In a file, `flag.txt` with `flag.png` beside it, `check` and `show` work as above.
+
+```text
+picture flag tall=90 at=6,118
+pin foot 6 112
+pin pole 6 10
+pin mid 50 34 on=pole stiff=0.12
+pin tip 94 34 on=mid stiff=0.08
+move wave 1.6 loop: 0 mid up 3 tip down 1; 0.4 tip up 4; 0.8 mid down 3 tip up 1; 1.2 tip down 4; 1.6 mid up 3 tip down 1
+```
+
+`picture NAME` takes `tall=` (height in units), `at=X,Y` (the pixel that stands at `me.x`, `me.y`) and `net=` (squares along the longer side, 12). `pin NAME X Y` counts pixels from the upper left corner; `on=PIN` moves it along with another pin, `stiff=` lets it swing around that one, with `keep=` and `weight=`. In moves a pin goes `up down forward back` by hundredths of the height, and `turn` by degrees. The game holds a pin with `me.put(p, "tip", x, y, 1.0)`. Put one pin where the picture stands, one at each joint, one at each end. Example: "A picture that bends where its pins move it" in `docs/RECIPES.md`.
+
 ## Moves
 
 `move NAME SECONDS [loop]: 0 rest; 0.3 head forward 18; 0.8 rest`. Each key is a second, then `PART WORD NUMBER`. What a key does not name stays as it was; `rest` lets go of everything. A move called `idle` or `attack` takes the place of the ready one.

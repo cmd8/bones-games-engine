@@ -21,15 +21,21 @@ pub struct Hero {
     looked: f32 = 0.0
     acts: Vec<Act> = []
     act: u64 = 0
+    /// Moves out of files that are still on their way: their names, their numbers in the kit, and whether they stay.
+    awaits: Vec<(str, u32, bool)> = []
     /// Seconds since the last gesture began.
     since: f32 = 1000.0
+    /// Seconds since `stop`, 0 while it goes on; and the pose in which the move before was broken off.
+    leaves: f32 = 0.0
+    broken: Vec<anim.Xf> = []
     /// Which feet were down when `track` last looked.
     trod: u8 = 3
     /// A foot came down in this tick.
     fell: bool = false
 }
-/// Something a hero does: with the upper body while the legs go on, or with the whole body. `hold` keeps the last pose, for the fallen.
-struct Act { name: str, clip: anim.Anim, mask: Vec<f32>, whole: bool = false, hold: bool = false }
+/// Something a hero does: with the upper body while the legs go on, or with the whole body. `hold` keeps the last pose, for the fallen;
+/// `round` goes on until something else is done. A `soft` one is a recording, which begins and ends without haste.
+struct Act { name: str, clip: anim.Anim, mask: Vec<f32>, whole: bool = false, hold: bool = false, round: bool = false, soft: bool = false }
 /// A generated person ready to draw.
 pub struct Actor {
     pub model: u32
@@ -253,7 +259,9 @@ pub fn Hero.step(mut h: Hero, mut w: phys.World, go: math.Vec3, fast: bool, jump
     let speed = if fast { h.run } else { h.walk }
     let before = h.body.pos
     let stood = h.body.grounded
-    let carried = h.carried()
+    let (carried, wheeled) = h.carried()
+    h.yaw += wheeled
+    h.face.yaw += wheeled
     h.body.step(mut w, phys.Walk { go: go.scale(speed).add(carried), jump })
     h.yaw += h.body.turned
     h.face.yaw += h.body.turned
@@ -318,19 +326,31 @@ fn Hero.whole(mut h: Hero, name: str, words: str, hold: bool) fails { anim.Bad }
 }
 /// Begins a gesture it has learned.
 pub fn Hero.act(mut h: Hero, name: str) { for i in 0..h.acts.len() { if h.acts[i].name == name {
+    if h.busy() { h.broken = h.look.pose.clone() } else { h.broken.clear() }
     h.act = i
     h.since = 0.0
+    h.leaves = 0.0
 } } }
+/// Ends what it is doing, softly.
+pub fn Hero.stop(mut h: Hero) { if h.busy() && h.leaves == 0.0 { h.leaves = TICK } }
 /// Seconds since the last gesture began, and a long time when there was none.
 pub fn Hero.acting(h: Hero) -> f32 { h.since }
 /// What it is doing now, or "" when it is free.
-pub fn Hero.doing(h: Hero) -> str { if h.act < h.acts.len() && (h.acts[h.act].hold || h.since < h.acts[h.act].clip.duration) { h.acts[h.act].name.clone() } else { "" } }
-/// Metres per second by which the move it is doing takes the body along: the step back of a hit.
-fn Hero.carried(h: Hero) -> math.Vec3 {
-    if h.act >= h.acts.len() || !h.acts[h.act].whole || h.since >= h.acts[h.act].clip.duration { return math.Vec3.ZERO }
+pub fn Hero.doing(h: Hero) -> str { if h.busy() && h.leaves == 0.0 { h.acts[h.act].name.clone() } else { "" } }
+fn Hero.busy(h: Hero) -> bool {
+    if h.act >= h.acts.len() || h.leaves > PART { return false }
+    let a = h.acts[h.act]
+    a.hold || a.round || h.since < a.clip.duration
+}
+/// Seconds in which a recorded move passes into another, or into standing.
+const PART: f32 = 0.3
+/// Metres per second by which the move it is doing takes the body along, as the step back of a hit, and radians by which it turns it in this tick.
+fn Hero.carried(h: Hero) -> (math.Vec3, f32) {
+    if !h.busy() || !h.acts[h.act].whole || !h.acts[h.act].round && h.since >= h.acts[h.act].clip.duration { return (math.Vec3.ZERO, 0.0) }
     let c = h.acts[h.act].clip
-    let m = c.travel((h.since + TICK).min(c.duration)).since(c.travel(h.since))
-    math.Quat.from_rotation_y(h.face.yaw).mul_vec3(math.Vec3.new(m.x, 0.0, m.z).scale(1.0 / TICK))
+    let m = if h.acts[h.act].round { c.root_step(h.since, h.since + TICK) } else { c.travel((h.since + TICK).min(c.duration)).since(c.travel(h.since)) }
+    m = m.scale(1.0 - h.leaves / PART)
+    (math.Quat.from_rotation_y(h.face.yaw).mul_vec3(math.Vec3.new(m.x, 0.0, m.z).scale(1.0 / TICK)), m.yaw)
 }
 /// One tick in place of `step` for somebody who lies still: the move goes on, the body in the physics world does not.
 pub fn Hero.rest(mut h: Hero) {
@@ -342,13 +362,20 @@ pub fn Hero.rest(mut h: Hero) {
 }
 fn Hero.gesture(mut h: Hero) {
     h.since += TICK
-    if h.act >= h.acts.len() { return }
-    let (long, whole, hold) = (h.acts[h.act].clip.duration, h.acts[h.act].whole, h.acts[h.act].hold)
-    if h.since >= long && !hold { return }
-    let w = if hold { 1.0 } else { ((long - h.since) * (if whole { 7.0 } else { 12.0 })).clamp(0.0, 1.0) }
+    if h.leaves > 0.0 { h.leaves += TICK }
+    if !h.busy() { return }
+    let a = h.acts[h.act]
+    let long = a.clip.duration
+    let quick: f32 = if a.soft { 1.0 / PART } else if a.whole { 7.0 } else { 12.0 }
+    let w = if a.hold || a.round { 1.0 } else { ((long - h.since) * quick).clamp(0.0, 1.0) }
+    if a.whole { w = w.min(h.since * (if a.soft { quick } else { 14.0 })) }
+    if a.soft { w = w * w * (3.0 - 2.0 * w) }
+    if h.leaves > 0.0 { w *= 1.0 - h.leaves / PART }
     let up: Vec<anim.Xf> = h.look.pose.clone()
-    h.acts[h.act].clip.sample(h.since.min(long), mut up)
-    anim.blend_masked(mut h.look.pose, up, h.acts[h.act].mask, if whole { w.min(h.since * 14.0) } else { w })
+    a.clip.sample(if a.round { h.since } else { h.since.min(long) }, mut up)
+    // What it was doing before goes over into this and not first into standing.
+    if a.soft && h.since < PART && h.broken.len() > 0 { anim.blend_masked(mut h.look.pose, h.broken, a.mask, 1.0) }
+    anim.blend_masked(mut h.look.pose, up, a.mask, w)
     anim.to_world(h.look.rig, h.look.pose, mut h.look.world)
 }
 /// Where to draw a thing it holds in the right hand: the thing's +Y points forward out of the fist, its origin is the grip.
@@ -366,6 +393,7 @@ pub fn Hero.stand(h: Hero, alpha: f32) -> math.Mat4 {
     math.Mat4.from_rotation_translation(math.Quat.from_rotation_y(yaw), h.shown(alpha))
 }
 pub fn Hero.draw(mut h: Hero, mut k: Kit) {
+    if h.awaits.len() > 0 { h.take_up(k) }
     if h.hidden { return }
     h.look.ease = k.ease()
     if k.rig.desc.radius > 0.0 && h.holds(h.at(k.alpha()), k.view.eye) { return }
