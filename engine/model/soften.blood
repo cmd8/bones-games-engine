@@ -18,8 +18,10 @@ pub fn Solid.bevel(mut s: Solid, width: f32, steps: u32, angle: f32) {
         s = o.done(width)
         return
     }
-    for _round in 0..ROUNDS {
-        if e.narrow(bad, o, width, mut slack) { e = Edges.of(move e.s, angle) }
+    for round in 0..ROUNDS {
+        e.narrow(bad, o, width, mut slack)
+        // Later on corners would only bring new clashes; then what is there shrinks until it fits.
+        if round < EASED && e.ease(width, mut slack) { e = Edges.of(move e.s, angle) }
         e.even(width, mut slack)
         o = e.round(width, n, slack)
         bad = o.wrong(e)
@@ -30,7 +32,9 @@ pub fn Solid.bevel(mut s: Solid, width: f32, steps: u32, angle: f32) {
     }
 }
 /// How often a width may shrink. An edge that still finds no room keeps its corner.
-const ROUNDS: u32 = 24
+const ROUNDS: u32 = 48
+/// In the first of these rounds long edges get corners behind narrow places.
+const EASED: u32 = 8
 
 /// A solid with what rounding asks of it.
 priv struct Edges {
@@ -278,9 +282,8 @@ fn Rounded.wrong(r: Rounded, e: Edges) -> Vec<Clash> {
     let _ = e.any
     out
 }
-/// Shrinks the width at the points nearest to where something is wrong, and gives long edges a corner behind them, so that the rest keeps its width.
-/// True when the solid has got corners by that.
-fn Edges.narrow(mut e: Edges, bad: [Clash], r: Rounded, width: f32, mut slack: Vec<f32>) -> bool {
+/// Shrinks the width at the points nearest to where something is wrong.
+fn Edges.narrow(e: Edges, bad: [Clash], r: Rounded, width: f32, mut slack: Vec<f32>) {
     let was = slack.clone()
     for q in bad {
         let (best, near) = (NONE, std.f32.MAX)
@@ -308,7 +311,6 @@ fn Edges.narrow(mut e: Edges, bad: [Clash], r: Rounded, width: f32, mut slack: V
         } } }
         if best != NONE { slack[best.to_u64()] = less_of(was[best.to_u64()]) }
     }
-    e.ease(width, mut slack)
 }
 fn less_of(k: f32) -> f32 { if k <= 0.13 { 0.0 } else { k * 0.5 } }
 /// Along an edge the width grows no faster than half of the way.
@@ -326,7 +328,7 @@ fn Edges.even(e: Edges, width: f32, mut slack: Vec<f32>) {
         } }
     }
 }
-/// Corners on long edges behind ends that do not get the whole width.
+/// Corners on long edges behind ends that do not get the whole width, so that the rest of the edge does. True when there are any.
 fn Edges.ease(mut e: Edges, width: f32, mut slack: Vec<f32>) -> bool {
     let far = width * 2.5
     let extra: Vec<u32> = Vec.filled(e.s.idx.len(), NONE)

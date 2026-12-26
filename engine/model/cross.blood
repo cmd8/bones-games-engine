@@ -1,17 +1,15 @@
 namespace model
 
-// Whether a solid passes through itself, or is inside out. Two triangles pass through each other when an edge of one goes through the inside of the
+// Whether a solid passes through itself, or shows its inside. Two triangles pass through each other when an edge of one goes through the inside of the
 // other; which could is told by walking the tree of boxes against itself. What only touches, or lies in one plane, is no fault: a millionth of the
 // size is let pass.
 
 /// Triangle `tri` is passed through at `at` by an edge of triangle `by`.
 @derive(Copy) struct Pass { tri: u32, by: u32, at: math.Vec3 }
-/// What is wrong with the surface of a solid that is closed.
-struct Flaw {
-    /// Triangles that others pass through. 0: it does not cross itself, but at `at` it faces the wrong way or lies inside of more of itself.
-    count: u64 = 0
-    at: math.Vec3 = math.Vec3.ZERO
-}
+/// What is wrong with the surface of a solid that is closed: this share of it faces the wrong way, near `at`.
+struct Flaw { share: f32, at: math.Vec3 }
+/// A smaller share is no fault: rough ground and leaves have folds that nobody sees.
+const SHOWN: f32 = 0.03
 
 /// Where the triangles pass through each other, at most about `most` places. `t` is the tree of just these triangles.
 fn Bvh.passes(t: Bvh, most: u64) -> Vec<Pass> {
@@ -42,6 +40,7 @@ fn Bvh.passes(t: Bvh, most: u64) -> Vec<Pass> {
             for j in (if a == b { i + 1 } else { t.first[b].to_u64() })..(t.first[b] + t.count[b]).to_u64() {
                 let (lj, hj) = t.reach(j)
                 if !meet(li, hi, lj, hj) { continue }
+                if !t.astride(i, j, hair) || !t.astride(j, i, hair) { continue }
                 for k in [(i, j), (j, i)] { if t.through(k.0, k.1, hair) is .Some(at) { out.push(Pass { tri: t.id[k.0], by: t.id[k.1], at: at.vec() }) } }
                 if out.len() >= most { return out }
             }
@@ -53,6 +52,13 @@ fn Bvh.passes(t: Bvh, most: u64) -> Vec<Pass> {
 fn Bvh.reach(t: Bvh, i: u64) -> (math.Vec3, math.Vec3) {
     let (a, b, c) = (t.a[i], t.a[i].add(t.e1[i]), t.a[i].add(t.e2[i]))
     (low(a, low(b, c)), high(a, high(b, c)))
+}
+/// Whether triangle j has corners on both sides of the plane of triangle i. Without that neither passes through the other.
+@inline fn Bvh.astride(t: Bvh, i: u64, j: u64, hair: f64) -> bool {
+    let n = d3(t.e1[i]).cross(d3(t.e2[i]))
+    let (h, u, w) = (d3(t.a[j]).sub(d3(t.a[i])).dot(n), d3(t.e1[j]).dot(n), d3(t.e2[j]).dot(n))
+    let (lo, hi, far) = (h.min(h + u).min(h + w), h.max(h + u).max(h + w), hair * hair * n.dot(n))
+    lo < 0.0 && hi > 0.0 && lo * lo > far && hi * hi > far
 }
 fn D3.long(a: D3) -> f64 { a.dot(a).sqrt() }
 /// Where an edge of triangle j goes through the inside of triangle i.
@@ -81,18 +87,33 @@ fn Bvh.through(t: Bvh, i: u64, j: u64, hair: f64) -> Option<D3> {
     }
     .None
 }
-/// Looks at a solid of triangles, with its tree. One with open edges has no inside, so only its crossings are told.
-fn Solid.flaw(s: Solid, t: Bvh, closed: bool) -> Option<Flaw> {
+/// Looks at a closed solid of triangles, with its tree. Where it only sinks into itself, as a pipe does in a tight bend, it looks right. Where it is folded
+/// over, its inside shows: there the count of what lies in front of a face is below nothing.
+fn Solid.flaw(s: Solid, t: Bvh) -> Option<Flaw> {
     if t.lo.len() == 0 { return .None }
+    let open = Open {}
     let p = t.passes(2000)
     if p.len() > 0 {
-        let who = [q.tri for q in p]
-        who.sort()
-        let n: u64 = 1
-        for i in 1..who.len() { if who[i] != who[i - 1] { n += 1 } }
-        return .Some(Flaw { count: n, at: p[0].at })
+        // Up to about 200 crossings are asked, and only then up to about 2000 faces.
+        let step = p.len() / 200 + 1
+        let fold = false
+        for i in 0..(p.len() + step - 1) / step { if !fold && s.folded(t, mut open, p[i * step]) { fold = true } }
+        if !fold { return .None }
+        let (all, off, most, at) = (0.0f32, 0.0f32, 0.0f32, p[0].at)
+        step = s.faces() / 2000 + 1
+        for i in 0..(s.faces() + step - 1) / step {
+            let f = i * step
+            let r = s.area_normal(f).length()
+            all += r
+            if t.winding(mut open, s.centre(f).add(s.normal(f).scale(r.sqrt() * 0.05))) >= 0 { continue }
+            off += r
+            if r > most {
+                most = r
+                at = s.centre(f)
+            }
+        }
+        return if off > all * SHOWN { .Some(Flaw { share: off / all, at }) } else { .None }
     }
-    if !closed { return .None }
     // In front of a face there is nothing, so the surface wraps no time around a place there; what hangs together does so in one way. Only where
     // it touches another piece one face is not enough: then a few more are asked.
     let (id, n) = s.shells()
@@ -106,40 +127,45 @@ fn Solid.flaw(s: Solid, t: Bvh, closed: bool) -> Option<Flaw> {
     let hair = t.hi[0].sub(t.lo[0]).length() * 0.00002
     for g in 0..n.to_u64() {
         let first = largest[g].1
-        if first == NONE || s.faces_out(t, first.to_u64(), hair) { continue }
+        if first == NONE || s.faces_out(t, mut open, first.to_u64(), hair) { continue }
         let (out, i) = (false, 0u32)
         for f in 0..s.faces() { if !out && id[f].to_u64() == g {
-            if i % (many[g] / 12 + 1) == 0 && s.normal(f).length_sq() > 0.5 { out = s.faces_out(t, f, hair) }
+            if i % (many[g] / 12 + 1) == 0 && s.normal(f).length_sq() > 0.5 { out = s.faces_out(t, mut open, f, hair) }
             i += 1
         } }
-        if !out { return .Some(Flaw { at: s.centre(first.to_u64()) }) }
+        if !out { return .Some(Flaw { share: 0.0, at: s.centre(first.to_u64()) }) }
     }
     .None
 }
-fn Solid.faces_out(s: Solid, t: Bvh, f: u64, hair: f32) -> bool {
+/// Whether the place in front of both sheets that cross here lies behind the surface.
+fn Solid.folded(s: Solid, t: Bvh, mut open: Open, q: Pass) -> bool {
+    let (a, b) = (q.tri.to_u64(), q.by.to_u64())
+    let out = s.normal(a).add(s.normal(b)).normalize_or_zero()
+    let far = fmin(s.area_normal(a).length(), s.area_normal(b).length()).sqrt() * 0.05
+    out.length_sq() > 0.5 && t.winding(mut open, q.at.add(out.scale(far))) < 0
+}
+fn Solid.faces_out(s: Solid, t: Bvh, mut open: Open, f: u64, hair: f32) -> bool {
     // No further off than a small piece is wide.
     let h = fmin(hair, s.area_normal(f).length().sqrt() * 0.05)
-    t.winding(s.centre(f).add(s.normal(f).scale(h))).abs() < 0.5
+    t.winding(mut open, s.centre(f).add(s.normal(f).scale(h))) == 0
 }
-/// Names the parts that pass through themselves. Parts that sink into each other are meant, and no fault.
+/// Names the parts whose inside shows. Parts that sink into each other are meant, and no fault.
 fn Kit.crossed(k: Kit, s: Held, open: [u64], mut r: Report) {
-    let rows: Vec<(u64, Vec<u64>, Vec<str>)> = []
+    let rows: Vec<(u64, Flaw, Vec<str>)> = []
     for i in 0..k.parts.len() {
-        if s.body[i].faces() == 0 { continue }
-        let .Some(f) = s.body[i].flaw(s.tree[i], open[i] == 0) else { continue }
-        let place = if f.count > 0 { "${k.parts[i].name} at ${spot(f.at)}: ${f.count} triangles" } else { "${k.parts[i].name} at ${spot(f.at)}: inside out" }
+        // A surface with open edges has no inside, and one that is all inside out is named already.
+        if s.body[i].faces() == 0 || open[i] > 0 || s.body[i].volume() < 0.0 { continue }
+        let .Some(f) = s.body[i].flaw(s.tree[i]) else { continue }
+        let place = "${k.parts[i].name} at ${spot(f.at)}: ${if f.share > 0.0 { "${digits((f.share * 100.0).round())} %" } else { "inside out" }}"
         let known = false
         for q in mut rows { if same_line(k.parts[q.0].origin, k.parts[i].origin) {
-            q.1.push(f.count)
             q.2.push(place.clone())
             known = true
         } }
-        if !known { rows.push((i, [f.count], [move place])) }
+        if !known { rows.push((i, f, [move place])) }
     }
     for q in rows {
-        let most: u64 = 0
-        for n in q.1 { most = std.num.max(most, n) }
-        let where_ = q.2[0].split(" at ")[1].split(":")[0].clone()
-        r.faults.push(Finding { text: if most > 0 { "passes through itself: ${k.wrote(q.0)}${times(q.1.len())} near $where_, $most triangles; a narrower bevel=, a thinner shell=, a wider bend or a cut further from the edge mends it" } else { "a surface of it lies inside out, or inside of the rest of it: ${k.wrote(q.0)}${times(q.1.len())} near $where_; look at its shell=, flip= or mirror=" }, places: q.2.clone() })
+        let who = "${k.wrote(q.0)}${times(q.2.len())} near ${spot(q.1.at)}"
+        r.faults.push(Finding { text: if q.1.share > 0.0 { "folded over, so that ${digits((q.1.share * 100.0).round())} % of it show their inside: $who; a narrower section, a wider bend, less noise= or an outline that does not cross itself mends it" } else { "a surface of it lies inside out, or inside of the rest of it: $who; look at its flip=, or at the order of its points" }, places: q.2.clone() })
     }
 }

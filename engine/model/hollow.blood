@@ -35,7 +35,8 @@ fn Solid.whole(s: Solid) -> bool {
     if s.faces() == 0 || s.open_edges() > 0 { return false }
     let t = s.clone()
     t.triangulate()
-    t.flaw(t.tree(), true) is .None
+    let tree = t.tree()
+    tree.passes(1).is_empty() && t.flaw(tree) is .None
 }
 fn along_open(n: math.Vec3, open: math.Vec3) -> bool { open.length_sq() > 0.5 && n.dot(open) > 0.8 }
 /// The solid with its faces once more, moved inwards and turned.
