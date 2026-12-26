@@ -4,7 +4,12 @@ fn hand_fbm(p: vec3f) -> f32 { return ink_noise3(p) * 0.55 + ink_noise3(p * 2.03
 /// wide the thing is if it is ground or a box of the scene, else 0.
 struct HandSpot { p: vec3f, n: vec3f, foot: f32, turn: mat3x3f, wide: f32 };
 /// The way in the world from here to the pixel beside (`d` pixels), along the side of the thing.
-fn hand_step(q: Ink, d: vec2f) -> vec3f { let n = select(q.n, bones_flat_normal, dot(bones_flat_normal, bones_flat_normal) > 0.5); let r = bones_world_from_depth((q.px + d) * bones.screen.zw, 0.5) - bones.eye.xyz; let r0 = bones_world_from_depth(q.px * bones.screen.zw, 0.5) - bones.eye.xyz; let h = dot(q.w - bones.eye.xyz, n); return r * h / select(-1e-4, dot(r, n), abs(dot(r, n)) > 1e-4) - r0 * h / select(-1e-4, dot(r0, n), abs(dot(r0, n)) > 1e-4); }
+fn hand_step(q: Ink, d: vec2f) -> vec3f {
+  let n = select(q.n, bones_flat_normal, dot(bones_flat_normal, bones_flat_normal) > 0.5);
+//#parallel
+  if (bones.proj[3][3] > 0.0) { let b = bones_world_from_depth((q.px + d) * bones.screen.zw, 0.5) - bones_world_from_depth(q.px * bones.screen.zw, 0.5); let v = bones_to_eye(q.w); return b - v * dot(b, n) / select(-1e-4, dot(v, n), abs(dot(v, n)) > 1e-4); }
+//#end
+  let r = bones_world_from_depth((q.px + d) * bones.screen.zw, 0.5) - bones.eye.xyz; let r0 = bones_world_from_depth(q.px * bones.screen.zw, 0.5) - bones.eye.xyz; let h = dot(q.w - bones.eye.xyz, n); return r * h / select(-1e-4, dot(r, n), abs(dot(r, n)) > 1e-4) - r0 * h / select(-1e-4, dot(r0, n), abs(dot(r0, n)) > 1e-4); }
 @diagnostic(off, derivative_uniformity) fn hand_on(q: Ink) -> HandSpot {
   let rx = dpdx(q.at); let ry = dpdy(q.at); let one = mat3x3f(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0); let wx = hand_step(q, vec2f(1.0, 0.0)); let wy = hand_step(q, vec2f(0.0, 1.0));
   if (!q.sticks || dot(rx, rx) < 1e-18 || dot(wx, wx) < 1e-18) { return HandSpot(q.w, q.n, q.foot, one, 1e3); }

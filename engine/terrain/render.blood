@@ -344,6 +344,10 @@ struct Pick { full: Vec<f32>, part: Vec<f32> }
 struct Eye { x: f32, y: f32, z: f32, planes: [math.Vec4; 4], shadow: bool = false, sun: math.Vec3, mid: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }, wide: f32 = 0.0, floor: f32 = std.f32.NEG_INFINITY }
 /// The same balls `gfx.Frame.begin` fits its cascades to.
 fn Eye.cascade(e: Eye, f: gfx.Frame, k: u32) -> Eye {
+    if f.camera.wide > 0.0 {
+        let (mid, wide) = f.camera.shadow_ball(f.w.to_f32() / f.h.to_f32(), k, f.env.shadow_distance)
+        return Eye { shadow: true, mid, wide: wide * 1.13 + 2.0, ..e.clone() }
+    }
     let far = math.Vec2.new(k.to_f32(), (k + 1).to_f32()).scale(1.0 / gfx.CASCADES.to_f32())
     let (near, end) = (f.env.shadow_distance * (0.12 * far.x + 0.88 * far.x * far.x * far.x), f.env.shadow_distance * (0.12 * far.y + 0.88 * far.y * far.y * far.y))
     let aspect = f.w.to_f32() / f.h.to_f32()

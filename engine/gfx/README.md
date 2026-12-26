@@ -38,6 +38,7 @@ f.finish(mut c); let _ = c.submit()
 - **Your own sky from the start**: `let f = gfx.Frame.bare()`, then your `set_sky` or `sky.Sky.new`, then `f.equip()`: `Frame.new` would first compile a plain sky that you throw away. The kit and the stage do it so.
 - **Sky**: `f.set_sky(gfx.Sky { wgsl: "fn sky(d: vec3f) -> vec3f {...}", layout, group, every })` replaces it. It is captured for reflections and ambient light when it changes, easing from one capture to the next when `every` is set; `f.refresh_sky()` forces that at once. `gfx.SKY_PAINTED` is a ready one with soft clouds, for games without a sky system. `f.set_gi(view)` binds a volume at `bones_gi`.
 - **Picture**: `f.post` has exposure, local exposure, bloom, grade, vignette, grain, AO, `aperture`/`focus`, `motion_blur`, FXAA, sharpen, `scale`, and `target_ms` with `least_scale` for dynamic resolution: it falls as soon as frames are late, climbs after three calm seconds, and leaves a scale that was too slow alone, longer after every try. The defaults are meant to look good.
+- **Drawn styles**: `f.post.flat`, `geo.Paint.Written` and `bones_written` let colours arrive as they are written, see [below](#colours-as-they-are-written).
 - **A picture without all that** costs less: what `f.post` has switched off is neither made nor drawn. `bloom: 0.0`, `ao: 0.0`, `fxaa: false`, `sharpen: 0.0` and what `Post.STILL` sets leave the scene, its depth and one pass into the window. Say so before `Frame.equip`, then nothing is made in vain. What a game switches on later is made then: natively that picture takes a little longer, and in a browser the one before stays until it is there.
 - **The plain sky** is drawn at the end of the opaque pass, only where nothing stands, or just before the first thing that lets it through: a pipeline that is not `rhi.Pipeline.solid`. Whoever adds words to `rhi.Cmd` by hand there calls `c.settle()` first.
 - **Quality**: `f.grade(tier, scale)` every frame fits pixels, enlargement, shadow maps and sky captures to an [`app.Quality`](../app/README.md#quality). `post.quick` enlarges a smaller `scale` without looking for edges: 0.03 ms instead of 0.82 at 1080p on a GB10. `sharpen: 0` only stretches.
@@ -127,6 +128,26 @@ What they cost, opaque pass at 1920x1080 with three lights that each reach the w
 
 Limits of these: one colour for the whole shape, no pictures on it. Tubes are dark at their ends. `Light.room` keeps only plain point lights in. Fog, water, fluids, grass and hair see plain lights only; bounce light (`gi`) takes them, but leaves out lights whose groups lack 1 and follows no patterns finer than its volume. Pictures and profiles have one level of detail, so a picture seen from far away can shimmer. Contact shadows and mirrors know what was on screen a frame ago and nothing else. A point light's highlight on a mirror is capped, a shape's is not.
 
+## Colours as they are written
+
+Exposure and the tone curve are for light. A drawn style has a palette, and wants to see it.
+
+| For | How | What is left of the lens |
+| --- | --- | --- |
+| a whole game or scene | `f.post.flat = true`, or `picture flat 1` in a look | `bloom` as a glow of what is brighter than 1, added; `grain`; focus, motion blur, fxaa, `taa` |
+| one model | `geo.Material { paint: .Written }`: `albedo` with its texture, vertex colours and tint, plus `emissive`; `contour` draws round it | nothing: it goes by exposure, curve, grade, bloom, lens and your effects on light, and the meter does not count it |
+| a material of [`mat`](../mat/README.md) | `return written(color);` | the same |
+| a shader of your own | `return bones_written(color);` in place of `bones_weigh` | the same |
+
+Colours are linear as everywhere (`geo` and the scene files turn `#e23b2e` into that), 0 to 1, and come out within 1 of 255 on every quality level, with `taa` and at a smaller `scale`.
+
+- With `flat`, light still works: a lit surface of colour `c` in full light `l` shows `c * l`. A sun of `sun_color` 3.14 (pi) and no sky shows `c` where it falls straight on. Brighter than 1 is cut off, so keep the sum of the lights near that. `Environment.exposure`, and with it the player's setting for brightness in `kit`, does nothing.
+- Written things are opaque. What is blended over them, smoke or glass, mixes as colours of the screen there. Water and frosted glass see them behind themselves as things in light of 1.
+- A shader of your own that is solid and returns neither `bones_weigh` nor `bones_written` does not wipe the mark of a written thing behind it, and would be taken for one. Use one of the two.
+- Written things need the plain averaging of samples (`Post.fine_edges`), like any shader without `bones_weigh`: that is a pass more on Apple GPUs and phones. `flat` alone does not.
+- Under a [drawn look](#a-drawn-look) a written thing keeps its colour as well: the look's light, its air, its page and its lines all leave it alone, so paper grain does not lie on it. `flat` changes nothing there, for a look's colours are those of the screen anyway.
+- Both are parts of the shaders that join when first used. Without them every picture is the same to the bit.
+
 ## Decals: pictures laid onto what is there
 
 ```blood
@@ -163,6 +184,21 @@ Limits of these: 4096 in view and 64 in a cell of the view (32 x 18 x 24), the o
 - `b.hold(f.beat(time))` before `b.upload()` keeps figures in their pose for as long as the look's `beat` says. Where they stand goes on.
 - `b.is_ground(model)` says that a model is the ground of a place.
 - A shader of your own that does not go through `bones_light` says what it draws between `//#ink` and `//#end`: `bones_what = BONES_GRASS;`, `bones_pixel = i.p.xy;`, as `engine/foliage/grass.blood` does.
+
+## A camera without perspective
+```
+let camera = gfx.parallel(target, math.Vec3.new(1.0, 0.816, 1.0), 18.0)   // 18 m from the bottom to the top of the picture, seen from the corner: tiles twice as wide as high
+camera.snap = true                                                         // the picture slides over the world by whole pixels: nothing swims while it pans
+```
+`Camera.wide` above 0 takes the vanishing point away; with `kit` and `seq` it is `iso wide 18`. Lamps, sun shadows, occlusion, contact shadows, fog, focus, mirrors, reflections, `taa`, decals, labels, culling and coarser meshes work as for a lens. A game that never uses it compiles none of it and draws what it drew, to the bit.
+
+- **It stands somewhere all the same**: `Camera.reach` metres away, where a lens of its `fov` would see as much. What goes by the distance to the eye (coarser meshes, how far grass grows, how thick fog is) goes by that. `parallel` puts the eye there; if you place it by hand, do the same.
+- **The sky** is the one a lens of `fov` sees, for with parallel lines it would be a single colour. It stands still while the camera slides.
+- **Oblique pictures**: `shift` leans the lines of sight, so `parallel(target, Z, 18.0)` with `shift.y` shows fronts undistorted and roofs too. Occlusion takes the lines for upright there.
+- **Drawn looks** have the lines, marks and light that they have through a lens `reach` metres away. A look of your own asks `bones_to_eye(w)` and `bones_range(w)` instead of using `bones.eye`, and compares `page_near` only as a share of itself.
+- **Picking**: `Camera.ray(x, y, aspect)` gives where a line of sight begins and where it goes, for both kinds. The line does not begin at `eye`.
+- **In shaders** ask `bones_to_eye(world)` (the way to the eye, length 1), `bones_range(world)` (metres), `bones_deep(z)` (metres of a depth), `bones_eye_of(world)` (where the line of sight through a point begins). `normalize(bones.eye.xyz - world)` and `near / z` hold for a lens only.
+- Depth is even from `near` to `Camera.far`, 4000 m in most views, so two surfaces need about a millimetre between them.
 
 ## Several cameras
 ```

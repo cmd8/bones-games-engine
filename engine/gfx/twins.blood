@@ -13,8 +13,8 @@ const CLUSTER_TWIN: str = """
   let part = id.x % 17u; let cell = vec3u(id.x / 17u, id.y % 18u, id.y / 18u); if (cell.x >= 32u || cell.z >= 24u) { return; }
   let plain = bones.counts.x; let n = plain + bones.counts.w; if (SOFTWARE) { let all = min(n, 128u); var own = vec4u(min(plain, all), 0x3f800000u, all, 0u); if (part > 0u) { let e = (part - 1u) * 8u; own = vec4u(e, e + 2u, e + 4u, e + 6u) * 65537u + 65536u; } textureStore(cells, vec2i(id.xy), own); return; }
   let near = slice_z(cell.z); let far = select(slice_z(cell.z + 1u), 1e6, cell.z == 23u);
-  let t = vec2f(1.0 / bones.proj[0][0], 1.0 / bones.proj[1][1]); let m = vec2f(bones.sun_color.w, bones.sky_zenith.w); let a = (vec2f(cell.xy) / vec2f(32, 18) * 2.0 - 1.0 - m) * t; let b = (vec2f(cell.xy + 1u) / vec2f(32, 18) * 2.0 - 1.0 - m) * t;
-  let lo = vec3f(min(a * near, a * far), -far); let hi = vec3f(max(b * near, b * far), -near); let mid = (lo + hi) * 0.5; let rad = length(hi - lo) * 0.5;
+  let a = vec2f(cell.xy) / vec2f(32, 18) * 2.0 - 1.0; let b = vec2f(cell.xy + 1u) / vec2f(32, 18) * 2.0 - 1.0;
+  let lo = vec3f(min(corner(a, near), corner(a, far)), -far); let hi = vec3f(max(corner(b, near), corner(b, far)), -near); let mid = (lo + hi) * 0.5; let rad = length(hi - lo) * 0.5;
   var found = 0u; var must = 0u; for (var i = 0u; i < n; i++) { if (touches(i, lo, hi, mid, rad)) { found++; must += u32(i < bones.counts.z || i >= plain); } }
   let rest = found - must; let room = 128u - min(must, 128u); let thin = rest > room; let few = 0.85 * f32(room) / f32(max(rest, 1u)); var count = 0u; var usual = 0u; var pack = vec4u(0);
   for (var i = 0u; i < n; i++) { if (count >= 128u || (part > 0u && count >= part * 8u)) { break; } if ((thin && i >= bones.counts.z && i < plain && bones_lamp_turn(i) >= few) || !touches(i, lo, hi, mid, rad)) { continue; }
@@ -67,15 +67,27 @@ struct Look { size: vec4f, out: vec4f, meter: vec4f, local: vec4f, bloom: vec4f,
 fn level(p: vec2u) -> f32 { return clamp(log2(max(dot(textureLoad(src, vec2i(p), 0).rgb, vec3f(0.2126, 0.7152, 0.0722)), 1e-6)), -14.0, 8.0); }
 @compute @workgroup_size(1) fn expose(@builtin(global_invocation_id) id: vec3u) {
   var bins: array<f32, 128>; let d = textureDimensions(src); let hop = max(d / vec2u(64u, 36u), vec2u(1)); var total = 0.0;
-  for (var y = hop.y / 2u; y < d.y; y += hop.y) { for (var x = hop.x / 2u; x < d.x; x += hop.x) { let q = (vec2f(vec2u(x, y)) + 0.5) / vec2f(d) * 2.0 - 1.0; let w = 1.0 - 0.6 * dot(q, q) * 0.5; bins[u32(clamp((level(vec2u(x, y)) + 14.0) / 22.0 * 127.0, 0.0, 127.0))] += w; total += w; } }
+  for (var y = hop.y / 2u; y < d.y; y += hop.y) { for (var x = hop.x / 2u; x < d.x; x += hop.x) { let q = (vec2f(vec2u(x, y)) + 0.5) / vec2f(d) * 2.0 - 1.0; var w = 1.0 - 0.6 * dot(q, q) * 0.5;
+//#written
+  w *= textureLoad(src, vec2i(i32(x), i32(y)), 0).a;
+//#end
+  bins[u32(clamp((level(vec2u(x, y)) + 14.0) / 22.0 * 127.0, 0.0, 127.0))] += w; total += w; } }
   var skip = total * 0.4; var keep = total * 0.57; var sum = 0.0; var t = 0.0;
   for (var i = 0u; i < 128u; i++) { var b = bins[i]; let s = min(b, skip); skip -= s; b = min(b - s, keep); keep -= b; sum += b * (f32(i) / 127.0 * 22.0 - 14.0); t += b; }
-  let want = clamp((-1.55 - sum / max(t, 1.0)) * look.meter.x, look.meter.y, look.meter.z); let old = meter.y; let speed = select(look.local.w, look.local.z, want < old); let ev = select(mix(want, old, exp(-look.meter.w * speed)), want, look.ao.z > 0.5);
+  var want = clamp((-1.55 - sum / max(t, 1.0)) * look.meter.x, look.meter.y, look.meter.z); let old = meter.y;
+//#written
+  if (total < 1.0) { want = old; }
+//#end
+  let speed = select(look.local.w, look.local.z, want < old); let ev = select(mix(want, old, exp(-look.meter.w * speed)), want, look.ao.z > 0.5);
   textureStore(bits, vec2i(id.xy), bitcast<vec4u>(vec4f(exp2(ev) * look.ao.y, ev, 0.0, 0.0)));
 }
 @compute @workgroup_size(16, 9) fn splat(@builtin(global_invocation_id) id: vec3u) {
   let at = vec2u(id.x % 32u, id.y); let depth = id.x / 32u; let d = vec2f(textureDimensions(src)); let a = vec2u(vec2f(at) / vec2f(32, 18) * d); let b = vec2u(vec2f(at + 1u) / vec2f(32, 18) * d); var h = vec2f(0);
-  let hop = max((b - a) / 12u, vec2u(1)); for (var y = a.y; y < b.y; y += hop.y) { for (var x = a.x; x < b.x; x += hop.x) { let l = level(vec2u(x, y)); if (u32((l + 14.0) / 22.0 * 15.999) == depth) { h += vec2f(l, 1); } } }
+  let hop = max((b - a) / 12u, vec2u(1)); for (var y = a.y; y < b.y; y += hop.y) { for (var x = a.x; x < b.x; x += hop.x) { var l = level(vec2u(x, y));
+//#written
+  if (textureLoad(src, vec2i(i32(x), i32(y)), 0).a < 0.5) { l = 99.0; }
+//#end
+  if (u32((l + 14.0) / 22.0 * 15.999) == depth) { h += vec2f(l, 1); } } }
   textureStore(sums, vec2i(id.xy), vec4f(h / f32(max((b.x - a.x) * (b.y - a.y), 1u)), 0.0, 0.0));
 }
 @compute @workgroup_size(4, 4, 4) fn spread(@builtin(global_invocation_id) id: vec3u) {

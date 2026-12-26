@@ -47,7 +47,10 @@ pub struct KitDesc {
     pub letters: str = ""
     /// A `seq.RigDesc` as text, the kind first: `orbit distance 6`, `chase distance 8` behind a vehicle, `shoulder`, `first` through the eyes,
     /// `top distance 22` and `iso distance 30` from above, `side`, `fly`, `fixed`, `group`, `watch`.
+    /// `wide 18` after any of them takes the perspective away: 18 m from the bottom to the top of the picture, a thing as large far away as near. `iso wide 18` is the view of isometric games.
     pub camera: str = "orbit"
+    /// A camera without perspective goes by whole pixels, so that nothing swims in a slow pan.
+    pub snap: bool = true
     /// The mouse turns the camera and is caught while playing.
     pub mouse_look: bool = true
     /// On a touch screen a finger on the left half walks, one on the right half turns the camera, and every other control
@@ -701,6 +704,7 @@ pub fn Kit.follow(mut k: Kit, who: [seq.Subject], cast: |math.Vec3, math.Vec3, f
     k.view = k.rig.out()
     if std.os.target() is .Wasm {} else { if k.agent.on && k.me == 0 && who.len() > 0 { k.told_film(who[0], { from, dir, max => cast(from, dir, max) }) } }
     k.agent.eye(k.view.eye, k.view.rot, k.view.fov, k.app.w.to_f32() / k.app.h.to_f32().max(1.0))
+    if k.view.wide > 0.0 { k.agent.eye_wide(k.view.wide) }
     // Paused, or files are on their way: a picture may show it, but the rig is where it was when time goes on.
     if k.app.dt == 0.0 { k.rig = before }
 }
@@ -711,7 +715,7 @@ fn Kit.told_film(mut k: Kit, who: seq.Subject, cast: |math.Vec3, math.Vec3, f32|
     k.filmed = d
     let shown: Option<agent.Shown> = if k.menu != .Play || d.kind == .First || d.kind == .Fly || d.kind == .Fixed { .None } else {
         let from: Option<math.Vec3> = if d.radius > 0.0 { .Some(v.eye.add(v.forward().scale(k.rig.boom))) } else { .None }
-        .Some(agent.Shown { eye: v.eye, rot: v.rot, fov: v.fov, aspect: if k.seats.is_empty() { k.app.w.to_f32() / k.app.h.to_f32().max(1.0) } else { k.rig.aspect }, who: who.pos, tall: who.size.y, from, cut })
+        .Some(agent.Shown { eye: v.eye, rot: v.rot, fov: v.fov, wide: v.wide, aspect: if k.seats.is_empty() { k.app.w.to_f32() / k.app.h.to_f32().max(1.0) } else { k.rig.aspect }, who: who.pos, tall: who.size.y, from, cut })
     }
     k.agent.films(shown, { a, b =>
         let far = a.distance(b)
@@ -721,8 +725,9 @@ fn Kit.told_film(mut k: Kit, who: seq.Subject, cast: |math.Vec3, math.Vec3, f32|
 /// The ray under the mouse or the first finger that is on no button, into the world as it was last filmed: from, unit direction. For `World.ray`.
 pub fn Kit.pointer(k: Kit) -> (math.Vec3, math.Vec3) {
     let (x, y) = pointed(k.app.input, k.ui.touch, (k.ui.px, k.ui.py), k.ui.grabbed)
+    if held.drawn() { return k.sight(x, y) }
     let (w, h) = (k.app.w.to_f32().max(1.0), k.app.h.to_f32().max(1.0))
-    (k.view.eye, if held.drawn() { k.towards(x, y) } else { ray_at(k.view, x / w, y / h, w / h) })
+    k.view.ray(x / w, y / h, w / h)
 }
 /// Where the player points, in pixels. Under fingers the interface remembers the `last` place: a phone has no mouse to fall back on.
 fn pointed(i: app.Input, touch: bool, last: (f32, f32), grabbed: Vec<u32>) -> (f32, f32) {
@@ -736,10 +741,10 @@ pub fn Kit.clicked(k: Kit) -> bool {
     for e in k.app.input.events { if e.kind == app.EV_TOUCH_DOWN && !k.ui.grabbed.contains(e.code) { return true } }
     k.app.input.button_pressed[1]
 }
-/// The unit direction through a point of the picture; 0, 0 is its upper left corner and 1, 1 the lower right.
+/// The unit direction from the eye through a point of the picture; 0, 0 is its upper left corner and 1, 1 the lower right. A parallel view looks the same way everywhere: for it take
+/// `seq.View.ray`, which also tells where the line begins.
 pub fn ray_at(v: seq.View, x: f32, y: f32, aspect: f32) -> math.Vec3 {
-    let t = (v.fov * 0.5).tan()
-    v.rot.mul_vec3(math.Vec3.new((x * 2.0 - 1.0) * t * aspect, (1.0 - y * 2.0) * t, -1.0)).normalize_or_zero()
+    v.ray(x, y, aspect).1
 }
 /// Adds a lamp to this frame.
 pub fn Kit.light(mut k: Kit, l: gfx.Light) { k.lights.push(l) }
@@ -844,9 +849,9 @@ fn Kit.lens(mut k: Kit) -> gfx.Camera {
     let idle = v == (seq.View {})
     if std.os.target() is .Wasm {} else { if idle { k.agent.films(.None, { _, _ => false }) } }
     v.eye = v.eye.add(k.fx.shake(v.eye))
-    v.fov = k.agent.vary("fov", v.fov)
+    if v.wide > 0.0 { v.wide *= k.agent.vary("fov", v.fov) / v.fov } else { v.fov = k.agent.vary("fov", v.fov) }
     v.eye.y += k.agent.vary("eye", 0.0)
-    k.agent.view(v.camera())
+    k.agent.view(gfx.Camera { snap: k.desc.snap, ..v.camera() })
 }
 /// Text in every language, see `ui.Canvas.speak`: call it each drawn frame when the interface is complete, right before `show`
 /// (or `open_scene`, or `show_flat`). Games that only write Latin, Greek and Cyrillic leave it out and stay smaller.

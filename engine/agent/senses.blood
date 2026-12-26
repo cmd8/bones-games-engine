@@ -14,7 +14,7 @@ const AHEAD: f32 = 15.0
 /// Sounds and words kept until somebody asks.
 const HEARD: u64 = 24
 
-@derive(Copy) struct Eye { pos: math.Vec3, rot: math.Quat, fov: f32, aspect: f32 }
+@derive(Copy) struct Eye { pos: math.Vec3, rot: math.Quat, fov: f32, aspect: f32, wide: f32 = 0.0 }
 /// One marker that was seen, where and how it was then.
 struct Met { item: u64, pos: math.Vec3, text: str, tick: u64 }
 struct Heard { what: str, who: str = "", tick: u64, times: u32 = 1 }
@@ -49,6 +49,8 @@ fn Agent.wake(mut s: Agent) {
 //# What a player can notice
 /// Through what the player sees, for games that do not call `view`: `kit` tells it. `fov` is the vertical one, `aspect` width by height.
 pub fn Agent.eye(mut s: Agent, pos: math.Vec3, rot: math.Quat, fov: f32, aspect: f32) { if s.senses() { s.sense.eye = .Some(Eye { pos, rot, fov, aspect }) } }
+/// The same eye without perspective: `wide` metres from the bottom to the top of the picture (`gfx.Camera.wide`). Call it after `eye`.
+pub fn Agent.eye_wide(mut s: Agent, wide: f32) { if s.sense.eye is .Some(e) { s.sense.eye = .Some(Eye { wide, ..e }) } }
 /// How far one sees, in the units of the markers: 80, or as far as one gets in 15 seconds, or 10 in a game that names no camera.
 pub fn Agent.sight(mut s: Agent, far: f32) { if std.os.target() is .Wasm {} else { s.sense.far = far } }
 /// Something to be found out: a handbook does not name it. Whoever sees it is told of it like of anything else.
@@ -139,11 +141,12 @@ fn Agent.sees(s: Agent, blocked: |math.Vec3, math.Vec3| -> bool from {}, pos: ma
 fn eye_of(c: gfx.Camera) -> Eye {
     let d = c.target.sub(c.eye).normalize_or_zero()
     let rot = math.Quat.from_rotation_y((-d.x).atan2(-d.z)).mul(math.Quat.from_rotation_x(d.y.clamp(-1.0, 1.0).asin()))
-    Eye { pos: c.eye, rot, fov: c.fov, aspect: 1.7777778 }
+    Eye { pos: c.eye, rot, fov: c.fov, aspect: 1.7777778, wide: c.wide }
 }
 /// Whether a point lies inside the picture.
 fn Eye.shows(e: Eye, p: math.Vec3) -> bool {
     let q = e.rot.conjugate().mul_vec3(p.sub(e.pos))
+    if e.wide > 0.0 { return q.y.abs() <= e.wide * 0.5 && q.x.abs() <= e.wide * 0.5 * e.aspect }
     if q.z > -0.05 { return false }
     let t = (e.fov * 0.5).tan() * -q.z
     q.y.abs() <= t && q.x.abs() <= t * e.aspect

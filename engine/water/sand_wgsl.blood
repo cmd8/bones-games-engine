@@ -80,7 +80,11 @@ fn sea_edge(p: vec2f, foot: f32, crest: f32, sheet: f32) -> vec4f {
 }
 // The same with the relief of the sand: water stays longest in the hollows, and mirrors the drawn sky.
 fn wet_fine(px: vec2f, w: vec3f, r: vec2f) -> vec4f {
-  let p = w.xz; let g = place(p); if (g.climb * g.calm < 0.01) { discard; } let s = swash(Place(max(w.y - water.now.x, 0.0), g.arrive, g.gain, g.calm, g.dir, g.edge, g.climb), p); let to = bones.eye.xyz - w; let dist = length(to); let v = to / dist; let foot = dist / (bones.screen.y * abs(bones.proj[1][1]) * 0.5); let line = sand_line(g, p); let dry = sand_dry(line, g.ground);
+  let p = w.xz; let g = place(p); if (g.climb * g.calm < 0.01) { discard; } let s = swash(Place(max(w.y - water.now.x, 0.0), g.arrive, g.gain, g.calm, g.dir, g.edge, g.climb), p); let to = bones.eye.xyz - w; var dist = length(to); var v = to / dist;
+//#parallel
+  if (bones.proj[3][3] > 0.0) { dist = bones.proj[3][3]; v = bones_to_eye(w); }
+//#end
+  let foot = dist / (bones.screen.y * abs(bones.proj[1][1]) * 0.5); let line = sand_line(g, p); let dry = sand_dry(line, g.ground);
   // Shells and weed stand out of the film.
   let stands = w.y - water.now.x - g.ground; let clear = smoothstep(0.007, 0.003, stands - sand_relief(p, dry, foot)); if (clear <= 0.0) { discard; }
   let edge = s.y + sand_lobes(p); let wet = smoothstep(edge + 0.006, edge - 0.004, g.ground) * (1.0 - dry); var damp = max(wet, smoothstep(line + 0.02, line - 0.05, g.ground) * 0.75); damp *= clear; if (damp <= 0.0) { discard; }

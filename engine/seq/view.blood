@@ -6,6 +6,8 @@ namespace seq
     pub rot: math.Quat = math.Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 }
     /// Vertical field of view in radians.
     pub fov: f32 = 0.7
+    /// Metres from the bottom to the top of the picture of a parallel camera (`gfx.Camera.wide`), which has no perspective; 0 is a lens.
+    pub wide: f32 = 0.0
     /// Metres to the plane in focus.
     pub focus: f32 = 10.0
     /// The f-number: 1.4 is a shallow focus, 16 a deep one.
@@ -74,13 +76,23 @@ pub fn View.billboard(v: View, centre: math.Vec3, size: math.Vec2) -> math.Mat4 
     math.Mat4.from_scale_rotation_translation(math.Vec3.new(size.x, size.y, 1.0), v.rot, centre)
 }
 /// For `Frame.begin`.
-pub fn View.camera(v: View) -> gfx.Camera { gfx.Camera { eye: v.eye, target: v.eye.add(v.forward().scale(std.f32.max(v.focus, 0.1))), up: v.up(), fov: v.fov } }
+pub fn View.camera(v: View) -> gfx.Camera { gfx.Camera { eye: v.eye, target: v.eye.add(v.forward().scale(std.f32.max(v.focus, 0.1))), up: v.up(), fov: v.fov, wide: v.wide, near: v.near() } }
+fn View.near(v: View) -> f32 { if v.wide > 0.0 { gfx.Camera { fov: v.fov, wide: v.wide }.far() * -0.125 } else { 0.1 } }
+/// The line of sight through a point of the picture, 0, 0 its upper left corner and 1, 1 the lower right: where it begins and which way it goes. That of a lens
+/// begins at the eye; those of a parallel view lie side by side.
+pub fn View.ray(v: View, x: f32, y: f32, aspect: f32) -> (math.Vec3, math.Vec3) {
+    if v.wide > 0.0 { return v.camera().ray(x * 2.0 - 1.0, 1.0 - y * 2.0, aspect) }
+    let t = (v.fov * 0.5).tan()
+    (v.eye, v.rot.mul_vec3(math.Vec3.new((x * 2.0 - 1.0) * t * aspect, (1.0 - y * 2.0) * t, -1.0)).normalize_or_zero())
+}
 /// How wide the lens stands open, in metres: `frame.post.lens = v.opening(); frame.post.focus = v.focus` shows live the
 /// focus that recorded films have.
 pub fn View.opening(v: View) -> f32 { 0.001 * lens_of_fov(v.fov) / std.f32.max(v.stop, 0.7) }
 /// Where a point lands: x and y in -1..1 inside the frame (right and up), z metres in front. Behind the camera z is negative.
+/// A parallel view also shows what is behind its eye: there z is 0.0001.
 pub fn View.project(v: View, p: math.Vec3, aspect: f32) -> math.Vec3 {
     let q = v.rot.conjugate().mul_vec3(p.sub(v.eye))
+    if v.wide > 0.0 { return math.Vec3.new(q.x / (v.wide * 0.5 * aspect), q.y / (v.wide * 0.5), if q.z < -v.near() { std.f32.max(-q.z, 0.0001) } else { -q.z }) }
     let t = (v.fov * 0.5).tan()
     let d = std.f32.max(q.z.abs(), 0.0001)
     math.Vec3.new(q.x / (d * t * aspect), q.y / (d * t), -q.z)
@@ -97,8 +109,10 @@ pub fn View.blend(a: View, b: View, k: f32) -> View {
     } else {
         a.eye.mix(b.eye, k)
     }
-    View { eye, rot: a.rot.slerp(b.rot, k), fov: std.f32.lerp(a.fov, b.fov, k), focus: 1.0 / std.f32.lerp(1.0 / a.focus, 1.0 / b.focus, k), stop: std.f32.lerp(a.stop, b.stop, k) }
+    View { eye, rot: a.rot.slerp(b.rot, k), fov: std.f32.lerp(a.fov, b.fov, k), focus: 1.0 / std.f32.lerp(1.0 / a.focus, 1.0 / b.focus, k), stop: std.f32.lerp(a.stop, b.stop, k), wide: blend_wide(a, b, k) }
 }
+/// Between a lens and a parallel view there is nothing: the picture changes halfway.
+fn blend_wide(a: View, b: View, k: f32) -> f32 { if a.wide > 0.0 && b.wide > 0.0 { std.f32.lerp(a.wide, b.wide, k) } else if k < 0.5 { a.wide } else { b.wide } }
 
 /// A value that trails its goal without overshoot. The motion is the exact solution for a goal moving in a straight line
 /// over the step, so 30, 60 and 144 Hz agree.

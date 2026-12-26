@@ -181,7 +181,7 @@ pub fn Kit.views(mut k: Kit) -> Vec<Shown> needs { rhi.Host, plat.Plat } {
         k.fit_camera(i)
         if k.cameras[i].glass is .Some(g) {
             // A mirror that is not drawn in this frame waits for the next: nobody could tell why it hangs behind.
-            for r in 0..who.len() { if in_sight(k.camera_of(who[r]), k.aspect_of(r, w / h), g.0, g.1.length() + g.2.length()) && gfx.mirrored(k.camera_of(who[r]).eye, g.0, g.1, g.2).is_some() { out.push(Shown { player: who[r], camera: .Some(i), room: r }) } }
+            for r in 0..who.len() { if in_sight(k.camera_of(who[r]), k.aspect_of(r, w / h), g.0, g.1.length() + g.2.length()) && gfx.mirrored_in(k.camera_of(who[r]), k.aspect_of(r, w / h), g.0, g.1, g.2).is_some() { out.push(Shown { player: who[r], camera: .Some(i), room: r }) } }
         } else { out.push(Shown { player: who[0], camera: .Some(i) }) }
         k.cameras[i].asked = false
         k.cameras[i].age = 0
@@ -207,6 +207,10 @@ fn in_sight(c: gfx.Camera, aspect: f32, at: math.Vec3, radius: f32) -> bool {
     let d = at.sub(c.eye)
     let far = d.length()
     if far <= radius { return true }
+    if c.wide > 0.0 {
+        let ahead = c.target.sub(c.eye).normalize_or_zero()
+        return d.sub(ahead.scale(d.dot(ahead))).length() < radius + c.wide * 0.5 * (1.0 + aspect * aspect).sqrt()
+    }
     let t = (c.fov * 0.5).tan()
     let half = (t * (1.0 + aspect * aspect).sqrt()).atan()
     let off = (d.dot(c.target.sub(c.eye).normalize_or_zero()) / far).clamp(-1.0, 1.0).acos()
@@ -217,7 +221,7 @@ fn Kit.camera_of(k: Kit, player: u64) -> gfx.Camera {
     if player == k.me || k.seats.is_empty() { return k.seen }
     let v = k.seats[player].view
     v.eye = v.eye.add(k.fx.shake(v.eye))
-    v.camera()
+    gfx.Camera { snap: k.desc.snap, ..v.camera() }
 }
 fn Kit.gap(k: Kit) -> f32 { (k.split.gap * k.app.h.to_f32() / 720.0).max(2.0) }
 /// Width over height of a player's part of the window.
@@ -366,7 +370,7 @@ fn Kit.look_of(k: Kit, v: Shown) -> gfx.Camera {
     let own = k.camera_of(v.player)
     let .Some(i) = v.camera else { return own }
     let .Some(g) = k.cameras[i].glass else { return k.cameras[i].at }
-    gfx.mirrored(own.eye, g.0, g.1, g.2) ?? own
+    gfx.mirrored_in(own, k.aspect_of(v.room, k.app.w.to_f32().max(1.0) / k.app.h.to_f32().max(1.0)), g.0, g.1, g.2) ?? own
 }
 /// Puts the pictures of the cameras on their models, those of mirrors by who looks.
 fn Kit.hang(mut k: Kit, v: Shown) needs { rhi.Host } {

@@ -2,7 +2,7 @@ namespace vfx_test
 
 // Glass and water over particles: one still puff, and a pane at z = 0 that covers the left half of the picture.
 
-struct Window { frame: gfx.Frame, batch: gfx.Batch, fx: vfx.Vfx, floor: u32, pane: Option<u32>, seas: Vec<water.Water> }
+struct Window { frame: gfx.Frame, batch: gfx.Batch, fx: vfx.Vfx, floor: u32, pane: Option<u32>, seas: Vec<water.Water>, wide: f32 = 0.0 }
 fn window(pane: Option<geo.Material>, puff: str) -> Window needs { rhi.Host, plat.Plat } {
     assert plat.Plat.open("vfx glass test", W, H, 1) == 0
     let f = gfx.Frame.new()
@@ -21,7 +21,7 @@ fn window(pane: Option<geo.Material>, puff: str) -> Window needs { rhi.Host, pla
 }
 /// One picture from `eye`. `split` sorts the puff and the pane, `seas` are drawn first, `aside` moves the pane out of view.
 fn Window.look(mut s: Window, eye: math.Vec3, split: bool, aside: bool) -> Vec<u8> needs { rhi.Host } {
-    let cam = gfx.Camera { eye, target: math.Vec3.ZERO, fov: 0.8 }
+    let cam = if s.wide > 0.0 { gfx.parallel(math.Vec3.ZERO, eye, s.wide) } else { gfx.Camera { eye, target: math.Vec3.ZERO, fov: 0.8 } }
     s.batch.clear()
     if s.pane is .Some(p) { s.batch.push(p, math.Mat4.from_translation(math.Vec3.new(if aside { 400.0 } else { -2.0 }, 0.0, 0.0))) }
     if s.seas.len() > 0 { s.batch.push(s.floor, math.Mat4.from_translation(math.Vec3.new(0.0, -1.6, 0.0))) }
@@ -65,12 +65,15 @@ const BACK: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: -5.0 }
 
 test "a pane tints the smoke behind it from either side, and nothing else changes" {
     provide { rhi.Host, plat.Plat } {
-        for kind in 0..2u32 {
+        // The second round has a camera without perspective.
+        for round in 0..4u32 {
+            let kind = round % 2
             let green = math.Vec3.new(0.1, 0.9, 0.1)
             // Clear glass, then a plain blended sheet.
             let k = if kind == 0 { geo.Material { albedo: green, rough: 0.02, transmission: 1.0 } } else { geo.Material { albedo: green, alpha: .Blend, opacity: 0.7 } }
             // White, wide enough for both halves, one metre towards +Z.
             let s = window(.Some(k), " offset 0 0 1\n size 1.6\n color #ffffff")
+            if round > 1 { s.wide = 4.2 }
             // Seen from +Z the pane is left and behind the puff; from -Z it is right and before it.
             let near = s.look(FRONT, true, false)
             let far = s.look(BACK, true, false)

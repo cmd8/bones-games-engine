@@ -78,6 +78,10 @@ namespace seq
     pub pan_rate: f32 = 0.7
     /// Group: free space around the subjects, as a share of the frame.
     pub margin: f32 = 0.25
+    /// Metres from the bottom to the top of the picture, without perspective (`gfx.Camera.wide`): `iso wide 18` is the isometric view of games. 0 is a lens. The rig then stands as far
+    /// away as a lens of its `fov` would, `distance` and `zoom_min` to `zoom_max` only say how much the player may zoom, and walls do not hold it up: it sees through none, but nothing
+    /// is too near for it either.
+    pub wide: f32 = 0.0
 }
 pub fn RigDesc.new(kind: RigKind) -> RigDesc {
     match kind {
@@ -100,13 +104,13 @@ fn rig_kind(i: u64) -> RigKind {
     let all: [RigKind; 11] = [.Orbit, .Shoulder, .Chase, .First, .Top, .Iso, .Side, .Fly, .Fixed, .Group, .Watch]
     all[i]
 }
-const RIG_FIELDS: [str; 33] = ["distance", "height", "side", "yaw", "pitch", "pitch_min", "pitch_max", "fov", "follow", "follow_y", "turn", "recenter", "lead", "lead_max", "zoom_min", "zoom_max", "radius", "pull_in", "ease_out", "speed_fov", "speed_distance", "fast", "bob", "stride", "window_x", "window_y", "speed", "x", "y", "z", "pan_limit", "pan_rate", "margin"]
+const RIG_FIELDS: [str; 34] = ["distance", "height", "side", "yaw", "pitch", "pitch_min", "pitch_max", "fov", "follow", "follow_y", "turn", "recenter", "lead", "lead_max", "zoom_min", "zoom_max", "radius", "pull_in", "ease_out", "speed_fov", "speed_distance", "fast", "bob", "stride", "window_x", "window_y", "speed", "x", "y", "z", "pan_limit", "pan_rate", "margin", "wide"]
 const ANGLES: [str; 8] = ["yaw", "pitch", "pitch_min", "pitch_max", "fov", "speed_fov", "pan_limit", "pan_rate"]
-fn RigDesc.fields(d: RigDesc) -> [f32; 33] {
-    [d.distance, d.height, d.side, deg(d.yaw), deg(d.pitch), deg(d.pitch_min), deg(d.pitch_max), deg(d.fov), d.follow, d.follow_y, d.turn, d.recenter, d.lead, d.lead_max, d.zoom_min, d.zoom_max, d.radius, d.pull_in, d.ease_out, deg(d.speed_fov), d.speed_distance, d.fast, d.bob, d.stride, d.window_x, d.window_y, d.speed, d.pos.x, d.pos.y, d.pos.z, deg(d.pan_limit), deg(d.pan_rate), d.margin]
+fn RigDesc.fields(d: RigDesc) -> [f32; 34] {
+    [d.distance, d.height, d.side, deg(d.yaw), deg(d.pitch), deg(d.pitch_min), deg(d.pitch_max), deg(d.fov), d.follow, d.follow_y, d.turn, d.recenter, d.lead, d.lead_max, d.zoom_min, d.zoom_max, d.radius, d.pull_in, d.ease_out, deg(d.speed_fov), d.speed_distance, d.fast, d.bob, d.stride, d.window_x, d.window_y, d.speed, d.pos.x, d.pos.y, d.pos.z, deg(d.pan_limit), deg(d.pan_rate), d.margin, d.wide]
 }
-fn rig_of(kind: RigKind, f: [f32; 33]) -> RigDesc {
-    RigDesc { kind, distance: f[0], height: f[1], side: f[2], yaw: rad(f[3]), pitch: rad(f[4]), pitch_min: rad(f[5]), pitch_max: rad(f[6]), fov: rad(f[7]), follow: f[8], follow_y: f[9], turn: f[10], recenter: f[11], lead: f[12], lead_max: f[13], zoom_min: f[14], zoom_max: f[15], radius: f[16], pull_in: f[17], ease_out: f[18], speed_fov: rad(f[19]), speed_distance: f[20], fast: f[21], bob: f[22], stride: f[23], window_x: f[24], window_y: f[25], speed: f[26], pos: math.Vec3.new(f[27], f[28], f[29]), pan_limit: rad(f[30]), pan_rate: rad(f[31]), margin: f[32] }
+fn rig_of(kind: RigKind, f: [f32; 34]) -> RigDesc {
+    RigDesc { kind, distance: f[0], height: f[1], side: f[2], yaw: rad(f[3]), pitch: rad(f[4]), pitch_min: rad(f[5]), pitch_max: rad(f[6]), fov: rad(f[7]), follow: f[8], follow_y: f[9], turn: f[10], recenter: f[11], lead: f[12], lead_max: f[13], zoom_min: f[14], zoom_max: f[15], radius: f[16], pull_in: f[17], ease_out: f[18], speed_fov: rad(f[19]), speed_distance: f[20], fast: f[21], bob: f[22], stride: f[23], window_x: f[24], window_y: f[25], speed: f[26], pos: math.Vec3.new(f[27], f[28], f[29]), pan_limit: rad(f[30]), pan_rate: rad(f[31]), margin: f[32], wide: f[33] }
 }
 /// Reads `chase distance 8 height 2.5`: a kind, then names and values. Angles are in degrees. The error says what to change.
 pub fn RigDesc.parse(text: str) -> Result<RigDesc, str> {
@@ -225,7 +229,7 @@ pub fn Rig.tick(mut r: Rig, who: [Subject], i: RigInput, dt: f32, cast: |math.Ve
     let dist = if d.kind == .Group { 0.0 } else { r.zoom.tick(r.want + d.speed_distance * fast, 0.2, dt) }
     if d.kind == .Fixed {
         r.guard(s, dt, cast)
-        r.view = View { eye: d.pos, rot: turn(r.yaw.x, r.pitch.x, 0.0), fov, focus: std.f32.max(d.pos.distance(s.at(0.5)), 0.5) }
+        r.view = View { eye: d.pos, rot: turn(r.yaw.x, r.pitch.x, 0.0), fov, focus: std.f32.max(d.pos.distance(s.at(0.5)), 0.5), wide: d.wide * narrow(r.aspect) }
         return r.finish()
     }
     if d.kind == .Group {
@@ -266,10 +270,22 @@ pub fn Rig.tick(mut r: Rig, who: [Subject], i: RigInput, dt: f32, cast: |math.Ve
         let room = if cast(at, side, d.side.abs() + d.radius) is .Some(h) { std.f32.max(h.t - d.radius, 0.0) } else { d.side.abs() }
         from = at.add(side.scale(r.dip.tick(room, 0.1, dt)))
     }
+    if d.wide > 0.0 {
+        r.level(from, back, d.wide * dist / std.f32.max(d.distance, 0.01), rot)
+        return r.finish()
+    }
     let len = if d.radius > 0.0 { r.walls(from, back, dist, s, dt, cast) } else { dist }
     r.boom = len
     r.view = View { eye: from.add(back.scale(len)), rot, fov, focus: std.f32.max(len, 0.3), ..r.view }
     r.finish()
+}
+/// Without perspective: `wide` metres of picture around `from`. The eye stands where a lens would have to, for all that asks how far away things are.
+fn Rig.level(mut r: Rig, from: math.Vec3, back: math.Vec3, wide: f32, rot: math.Quat) {
+    let d = r.desc
+    let w = std.f32.max(wide * narrow(r.aspect), 0.01)
+    let len = w * 0.5 / (d.fov * 0.5).tan()
+    r.boom = len
+    r.view = View { eye: from.add(back.scale(len)), rot, fov: d.fov, focus: std.f32.max(len, 0.3), wide: w, ..r.view }
 }
 fn widen(fov: f32, aspect: f32) -> f32 { 2.0 * ((fov * 0.5).tan() * narrow(aspect)).atan() }
 /// The same rig with its sideways distances cut to what a narrow picture shows of them.
@@ -283,7 +299,11 @@ fn Rig.finish(mut r: Rig) -> View {
     r.out()
 }
 /// The view with shake and kick on top.
-pub fn Rig.out(r: Rig) -> View { r.shake.apply(View { fov: std.f32.clamp(r.view.fov + r.kick.x, 0.05, 2.6), ..r.view }) }
+pub fn Rig.out(r: Rig) -> View {
+    let fov = std.f32.clamp(r.view.fov + r.kick.x, 0.05, 2.6)
+    if r.view.wide > 0.0 { return r.shake.apply(View { wide: r.view.wide * (fov * 0.5).tan() / (r.view.fov * 0.5).tan(), ..r.view }) }
+    r.shake.apply(View { fov, ..r.view })
+}
 
 /// `to`, or where the way there from `from` meets a wall. The point looked at trails its subject and runs ahead of it: beside a house it would slip into the wall, from where no ray
 /// finds a way out, and the camera would shoot in to the subject's back.
@@ -449,7 +469,7 @@ fn Rig.fly(mut r: Rig, i: RigInput, dt: f32, cast: |math.Vec3, math.Vec3, f32| -
             go = go.sub(h.nrm.scale(into + std.f32.min(gap, -into)))
         }
     }
-    r.view = View { eye: eye.add(go), rot, fov: widen(d.fov, r.aspect), ..r.view }
+    r.view = View { eye: eye.add(go), rot, fov: widen(d.fov, r.aspect), wide: d.wide * narrow(r.aspect), ..r.view }
 }
 fn Rig.guard(mut r: Rig, s: Subject, dt: f32, cast: |math.Vec3, math.Vec3, f32| -> Option<geo.Hit> from {}) {
     let d = r.desc
@@ -493,10 +513,11 @@ fn Rig.group(mut r: Rig, who: [Subject], dt: f32, cast: |math.Vec3, math.Vec3, f
         (std.f32.max((o.dot(right).abs() + s.half_width(right)) / std.f32.min(r.aspect, 1.6), o.y.abs() + s.size.y * 0.5) / (1.0 - d.margin), o.dot(back))
     } for s in who]
     let need = d.zoom_min
-    for s in spread { need = std.f32.max(need, s.0 / t + s.1) }
+    for s in spread { need = std.f32.max(need, s.0 / t + (if d.wide > 0.0 { 0.0 } else { s.1 })) }
     // Quick to widen, so nobody leaves the frame; slow to close in again.
     let goal = std.f32.min(need, d.zoom_max)
     let dist = r.zoom.tick(goal, if goal > r.zoom.x { 0.10 } else { 0.6 }, dt)
+    if d.wide > 0.0 { return r.level(at, back, dist * t * 2.0 / narrow(r.aspect), rot) }
     let len = if d.radius > 0.0 { r.walls(at, back, dist, who[0], dt, cast) } else { dist }
     r.boom = len
     // Where a wall leaves no room to step back, a wider lens keeps them in.

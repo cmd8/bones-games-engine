@@ -290,3 +290,13 @@ test "a prefab can be added, removed and brought back" {
     let _ = e.undo()
     assert e.doc.text() == was
 }
+test "picking works without perspective, too" {
+    let s = Schemas.standard()
+    let d = parse("scene p min=-5,0,-5 max=5,4,5\nentity post at=0,0,0\n  mesh cylinder size=1,2,1\nentity block at=3,0,-3\n  mesh box size=1,2,1\nentity view at=0,1,6\n  camera target=0,1,0 wide=8\n", s)
+    assert d.problems.is_empty()
+    let b = d.build(s, { m => no_model(m) }, { _x, _z => 0.0 })
+    let v = b.id_view(Lens { eye: math.Vec3.new(0.0, 1.0, 6.0), target: math.Vec3.new(0.0, 1.0, 0.0), wide: 8.0 }, 160, 160, .None)
+    // 8 m over 800 pixels: 3 m to the right are 300 pixels, however far away.
+    assert b.pick(v, 400, 400, 800, 800).starts_with("post, 5.5") && b.pick(v, 700, 400, 800, 800).starts_with("block, 8.5")
+    assert b.pick(v, 640, 400, 800, 800).starts_with("nothing") && b.pick(v, 400, 290, 800, 800).starts_with("nothing")
+}

@@ -1,6 +1,6 @@
 namespace mat
 
-/// Available to `effect`.
+/// Available to `effect`. A function that reads the depth stands in one line: `Checked.wrap_flat` leaves out lines.
 const SCREEN_LIB: str = """
 /// The pixel being drawn: `uv` 0..1 from the top left, `pixel` in pixels, `size` of the picture, `time` in seconds.
 struct ScreenIn { uv: vec2f, pixel: vec2f, size: vec2f, time: f32 };
@@ -11,7 +11,7 @@ struct MatE { a: vec4f, user: array<vec4f, 16> };
 /// The finished picture, display-encoded 0..1.
 fn scene(uv: vec2f) -> vec3f { return textureSampleLevel(tex_screen, tex_clamp, clamp(uv, vec2f(0.0005), vec2f(0.9995)), 0.0).rgb; }
 /// Metres from the eye plane to the opaque scene; 10000 for sky.
-fn depth_at(uv: vec2f) -> f32 { let z = textureLoad(bones_scene_depth, vec2i(clamp(uv, vec2f(0), vec2f(0.9999)) * bones.screen.xy), 0).r; return min(bones.proj[3][2] / max(z, 1e-6), 10000.0); }
+fn depth_at(uv: vec2f) -> f32 { let z = textureLoad(bones_scene_depth, vec2i(clamp(uv, vec2f(0), vec2f(0.9999)) * bones.screen.xy), 0).r; return min(select(10000.0, bones_deep(max(z, 1e-6)), z > 0.0), 10000.0); }
 /// World position of the opaque scene.
 fn world_at(uv: vec2f) -> vec3f { let q = clamp(uv, vec2f(0), vec2f(0.9999)); return bones_world_from_depth(q, max(textureLoad(bones_scene_depth, vec2i(q * bones.screen.xy), 0).r, 1e-6)); }
 /// Facing of the opaque scene, from depth.

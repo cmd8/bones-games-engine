@@ -281,7 +281,7 @@ pub fn Rays.update(mut r: Rays, mut b: gfx.Batch, f: gfx.Frame, mut c: rhi.Cmd) 
         c.build(builds, rhi.TraceScene {}, [], r.desc.build_timer)
     }
     r.active = ready
-    let pixel = (camera.fov * 0.5).tan() * 2.0 / std.num.max(f.h, 1).to_f32()
+    let pixel = if camera.wide > 0.0 { 0.0 } else { (camera.fov * 0.5).tan() * 2.0 / std.num.max(f.h, 1).to_f32() }
     r.send(pixel, if b.has_levels() { pixel * b.detail } else { 0.0 })
     if !r.active || !(r.desc.shadows || r.desc.reflections) { return }
     c.compute(r.desc.sun_timer)

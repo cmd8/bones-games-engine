@@ -93,6 +93,7 @@ and, when something is wrong, the note `interface`: clipped, overlapping, too sm
 For [players who are programs](../../docs/PLAYERS.md) it also tells the camera, the people, the words and buttons on the screen, and which walls, doors and things hide what lies behind them (`Level.hides`). It does so only while such a player plays.
 
 **For other programs**: `level.hand_over(k.env)` gives the whole scene as a `gltf.Stage`, with doors, cars, pickups and lamps as they stand at the start, and says what a file of models cannot carry; `bones scene export` does it from a terminal. A figure still looks along -Z in it: to load the file as a `model` of another scene, turn it with `rot=0,180,0`.
+**Films**: `kit.Film.open(k, "intro")`, `follow`, then `show` instead of `Hero.film`. To film the game itself from outside, set `k.reel` (a `kit.Reel`: clock, input, camera) before each frame.
 
 ## Numbers (M4)
 | | |

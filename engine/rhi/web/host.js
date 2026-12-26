@@ -797,6 +797,7 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   const MAKES = { buffer: BUF, texture: TEX, view: VIEW, sampler: SAMP, shader: SHAD, try_shader: SHAD, layout: LAY, pipeline_layout: LAY, group: GRP, render_pipeline: PIPE, compute_pipeline: PIPE }, handed = [], heeds = new Set(); let tickets = 0
   // What a pipeline is made of. Nothing else on the tape comes before it, so when the card is there these are done first, all of them, also those the game goes on to ask for before its start is over.
   // Shaders are only words until then, and which of them a pipeline reaches is worked out while the card is on its way (`ponder`).
+  // Those of `try_shader` are not even that: the card has to say what is wrong with them, so nothing is worked out for their pipelines.
   // In their places on the tape stands `made`, for frames that made something new count otherwise.
   // Those of `try_shader` are not even that: the card has to say what is wrong with them, so nothing is worked out for their pipelines.
   const HASTE = new Set(['shader', 'try_shader', 'part', 'part_gently', 'dress', 'more', 'layout', 'pipeline_layout', 'render_pipeline', 'compute_pipeline']), WORDS = new Set(['shader', 'part', 'part_gently', 'dress', 'more']), done = {}, ponder = (ids, names) => { if (ids.some(id => !T[SHAD][id & SLOT])) return; const l = ids.map(id => whole({ module: get(SHAD, id) }).module); for (const m of new Set(l)) text(m, names.filter((_, i) => l[i] === m)) }, hasten = (k, id, a) => { fated = id; done[k](...a); fated = 0 }

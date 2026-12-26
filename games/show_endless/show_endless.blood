@@ -23,6 +23,9 @@ pub struct Game {
 fn count(v: Option<str>, or: u32) -> u32 { match v { .Some(t) => (std.num.parse_u64(t) catch { std.Malformed { .. } => or.to_u64(), std.Overflow { .. } => or.to_u64() }).to_u32(), .None => or } }
 fn now() -> f64 { if std.os.target() is .Wasm { 0.0 } else { std.perf.now_ns().to_f64() / 1.0e6 } }
 
+/// Metres that the ground rises or falls on a metre there, at most.
+fn steep(mut w: worlds.Endless, p: math.Vec3) -> f32 { (w.spot(p.x + 2.0, p.z).y - w.spot(p.x - 2.0, p.z).y).hypot(w.spot(p.x, p.z + 2.0).y - w.spot(p.x, p.z - 2.0).y) * 0.25 }
+
 pub fn init() -> Game needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
     let k = kit.Kit.open(kit.KitDesc { title: "Without an End", tagline: "Walk", letters: "stencil", sun: 32.0, bearing: 215.0, weather: sky.Weather { haze: 2.4, fog: 0.00042, fog_falloff: 0.003, ..sky.Weather.FAIR }, camera: "orbit distance 9" })
     k.ready()
@@ -44,6 +47,19 @@ pub fn init() -> Game needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
         }
     } }
     let at = p.at.add(v3((p.turn + 0.35).sin() * (p.radius + 22.0), 0.0, (p.turn + 0.35).cos() * (p.radius + 22.0)))
+    // Where it is steep all round, as on a peak, on the side that is least so: one wants to walk from there.
+    if look == 0 {
+        let least = steep(mut w, at)
+        for k in 1u32..24 {
+            let a = p.turn + 0.35 + k.to_f32() * 0.262
+            let q = p.at.add(v3(a.sin() * (p.radius + 22.0), 0.0, a.cos() * (p.radius + 22.0)))
+            let s = steep(mut w, q)
+            if least > 0.5 && s < least - 0.02 {
+                least = s
+                at = q
+            }
+        }
+    }
     // On a road that leads there, if there is one.
     if look == 0 { for line in w.roads_from(p) { for q in line { if (q.distance(p.at) - p.radius - 26.0).abs() < 6.0 { at = q } } } }
     let far: f32 = if look == 1 { 95.0 } else if look == 2 { 520.0 } else { 0.0 }

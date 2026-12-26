@@ -540,6 +540,12 @@ fn View.cascades(mut v: View, f: gfx.Frame) {
     let near: f32 = 0.0
     let aspect = f.w.to_f32() / f.h.to_f32()
     for i in 0..gfx.CASCADES {
+        if f.camera.wide > 0.0 {
+            let (mid, wide) = f.camera.shadow_ball(aspect, i, f.env.shadow_distance)
+            v.centres.push(mid)
+            v.radii.push(wide * 1.12 + 1.0)
+            continue
+        }
         let k = (i + 1).to_f32() / gfx.CASCADES.to_f32()
         let end = f.env.shadow_distance * (0.12 * k + 0.88 * k * k * k)
         let t = (f.camera.fov * 0.5).tan()

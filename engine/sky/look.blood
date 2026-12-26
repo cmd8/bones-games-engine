@@ -91,6 +91,10 @@ fn grade(mut p: gfx.Post, f: |str, mut f32| -> () from {}) {
     f("highlights", mut p.highlights)
     f("shadows", mut p.shadows)
     f("adapt", mut p.auto_exposure)
+    // 1: colours as they are written, `gfx.Post.flat`.
+    let flat: f32 = if p.flat { 1.0 } else { 0.0 }
+    f("flat", mut flat)
+    p.flat = flat > 0.5
 }
 fn Look.numbers(l: Look) -> Vec<f32> {
     let out: Vec<f32> = []
@@ -223,6 +227,8 @@ fn why_not(text: str) -> str { if Look.parse(text) is .Err(why) { why } else { "
 test "a look built on another keeps what it does not name, and mistakes say what fits" {
     let l = read("look harbour\nof rainy_dusk\nair wet 0.4")
     assert l.name == "harbour" && l.wet == 0.4 && l.post.contrast == 1.12 && l.weather.rain == 0.5
+    let paper = read("look paper\npicture flat 1")
+    assert paper.post.flat && !l.post.flat && paper.text().contains("flat 1") && read(paper.text()).post.flat
     let wrong = [("of rain_dusk", "rainy_dusk"), ("sun hight 3", "it has height, bearing"), ("ground wet 1", "no section"), ("air rain", "needs a number"), ("picture contrast high", "needs a number"), ("air", "it has haze")]
     for (text, hint) in wrong { assert why_not(text).contains(hint) && why_not(text).starts_with("line 1") }
 }

@@ -567,7 +567,7 @@ fn Strip.has(s: Strip, run: u64) -> bool { s.from[run + 1] > s.from[run] }
 fn View.veil(v: View, mut c: rhi.Cmd) {
     let seen = [i for i in v.seen(c) if v.strips[i].from[15] > v.strips[i].from[13]]
     if gfx.view_of(c) is .Some(w) { seen.sort_by { a, b =>
-        let (p, q) = (v.strips[a].centre.distance(w.eye), v.strips[b].centre.distance(w.eye))
+        let (p, q) = (w.ahead(v.strips[a].centre), w.ahead(v.strips[b].centre))
         if p > q { .Less } else if p < q { .Greater } else if a < b { .Less } else { .Greater }
     } }
     let last = 0u32

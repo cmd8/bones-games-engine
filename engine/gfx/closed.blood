@@ -211,6 +211,7 @@ fn Batch.stand(b: Batch, mut l: Lot, w: [u32]) {
 }
 /// The same for balls.
 fn View.outside(v: View, balls: [Ball]) -> bool {
+    if v.even > 0.0 { return !(balls.any { x => v.ahead(x.at) <= x.radius }) }
     for x in balls { if x.at.distance(v.eye) <= x.radius + v.near { return false } }
     true
 }
@@ -232,6 +233,7 @@ fn Batch.outside_pushed(b: Batch, v: View, r: Run, whole: Ball, from: u64, to: u
     true
 }
 fn View.beside(v: View, s: Stand) -> bool {
+    if v.even > 0.0 { return v.ahead(s.at) > s.half.x * v.planes[4].x.abs() + s.half.y * v.planes[4].y.abs() + s.half.z * v.planes[4].z.abs() }
     let d = s.at.sub(v.eye)
     d.x.abs() > s.half.x + v.near || d.y.abs() > s.half.y + v.near || d.z.abs() > s.half.z + v.near
 }

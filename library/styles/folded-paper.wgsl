@@ -15,7 +15,7 @@ fn look_water(q: InkWater) -> vec3f { let w = look_mark_wave(q); let c = mix(vec
 //@page
 fn look_page(q: Page) -> vec3f {
   // Each sheet throws a soft shade on the one behind it, as if they lay a little apart; and its cut edge is bright.
-  let s = q.px / (look.size.y / 1080.0); let e = look.size.y / 1080.0 / look.size.xy; let m = 1.0 / max(q.far, 1e-3); var shade = 0.0;
+  let s = q.px / (look.size.y / 1080.0); let e = look.size.y / 1080.0 / look.size.xy; let m = page_near(q.uv); var shade = 0.0;
   for (var i = 1; i <= 4; i++) { let k = page_near(q.uv - vec2f(3.5, 4.5) * f32(i) * e); shade += smoothstep(1.03, 1.10, k / max(m, 1e-5)) * page_lined(q.uv - vec2f(3.5, 4.5) * f32(i) * e) * 0.25; }
   let c = mix(q.c, min(q.c * 1.4 + 0.07, vec3f(1)), max(q.inner * 0.55, q.line * 0.6)); return c * (1.0 - LOOK_LAYER * shade) * (0.97 + 0.06 * ink_noise(s * 0.8));
 }
