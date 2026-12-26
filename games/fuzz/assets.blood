@@ -1,6 +1,6 @@
 namespace fuzz
 
-const GLTF: [str; 13] = ["gltf/fbx", "gltf/fbx_wide", "gltf/fbx_text", "gltf/fbx_old", "gltf/glb", "gltf/json", "gltf/obj", "gltf/mtl", "gltf/stl", "gltf/stl_text", "gltf/ply", "gltf/ply_text", "gltf/height"]
+const GLTF: [str; 14] = ["gltf/fbx", "gltf/fbx_wide", "gltf/fbx_text", "gltf/fbx_old", "gltf/glb", "gltf/json", "gltf/obj", "gltf/mtl", "gltf/stl", "gltf/stl_text", "gltf/ply", "gltf/ply_text", "gltf/bvh", "gltf/height"]
 const ASSET: [str; 5] = ["asset/pack", "asset/table", "asset/model", "asset/image", "asset/library"]
 
 const OBJ: str = """
@@ -92,6 +92,7 @@ fn gltf_samples(name: str) -> (bool, Vec<Vec<u8>>) {
         "gltf/stl_text" => (true, of([STL]))
         "gltf/ply" => (false, [gltf.write_ply(small())])
         "gltf/ply_text" => (true, of([PLY]))
+        "gltf/bvh" => (true, of([BVH]))
         _ => {
             let g = geo.Heights.flat(9, 1.0)
             for i in 0..81u64 { g.h[i] = (i % 7).to_f32() }
@@ -101,6 +102,34 @@ fn gltf_samples(name: str) -> (bool, Vec<Vec<u8>>) {
 }
 /// The skinned sample with its lists as they are: in packed ones nearly every changed byte only breaks the packing.
 fn plain_fbx(version: u32) -> Vec<u8> { gltf.fbx.write(light_walker(), gltf.fbx.How { version, pack: false }) ?? [] }
+const BVH: str = """
+HIERARCHY
+ROOT hips
+{
+	OFFSET 0 0 0
+	CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation
+	JOINT spine
+	{
+		OFFSET 0 60 0
+		CHANNELS 3 Zrotation Xrotation Yrotation
+		End Site
+		{
+			OFFSET 0 30 0
+		}
+	}
+	JOINT leg
+	{
+		OFFSET 10 -80 0
+		CHANNELS 3 Zrotation Xrotation Yrotation
+	}
+}
+MOTION
+Frames: 3
+Frame Time: 0.0333
+0 80 0 0 0 0 10 5 -4 0 20 0
+1 81 4 0 9 0 12 5 -4 0 -20 3
+2 80 8 0 0 0 10 nan -4 0 20 1e2
+"""
 const OLD_FBX: str = """
 ; FBX 6.1.0 project file
 FBXHeaderExtension:  {
@@ -197,7 +226,7 @@ fn light_walker() -> geo.Model {
 }
 const LIMIT: u64 = 50_000_000
 fn gltf_call(name: str, b: [u8]) -> str {
-    let as_name = match name { "gltf/glb" => "a.glb", "gltf/fbx" => "a.fbx", "gltf/fbx_wide" => "a.fbx", "gltf/fbx_text" => "a.fbx", "gltf/fbx_old" => "a.fbx", "gltf/json" => "a.gltf", "gltf/obj" => "a.obj", "gltf/mtl" => "a.obj", "gltf/stl" => "a.stl", "gltf/stl_text" => "a.stl", _ => "a.ply" }
+    let as_name = match name { "gltf/glb" => "a.glb", "gltf/fbx" => "a.fbx", "gltf/fbx_wide" => "a.fbx", "gltf/fbx_text" => "a.fbx", "gltf/fbx_old" => "a.fbx", "gltf/json" => "a.gltf", "gltf/obj" => "a.obj", "gltf/mtl" => "a.obj", "gltf/stl" => "a.stl", "gltf/stl_text" => "a.stl", "gltf/bvh" => "a.bvh", _ => "a.ply" }
     if name == "gltf/height" {
         let g = gltf.read_heights(b, 1.0, 0.0, 10.0) catch { e => return told(e.message) }
         let again = gltf.read_heights(gltf.write_heights(g, 0.0, 10.0), 1.0, 0.0, 10.0) catch { e => return "written heights are refused: ${e.message}" }

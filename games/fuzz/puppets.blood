@@ -1,6 +1,6 @@
 namespace fuzz
 
-const PUPPET: [str; 3] = ["puppet/recipe", "puppet/dragonbones", "puppet/atlas"]
+const PUPPET: [str; 4] = ["puppet/recipe", "puppet/pins", "puppet/dragonbones", "puppet/atlas"]
 fn puppet_samples(name: str) -> (bool, Vec<Vec<u8>>) {
     let s = puppet.dragonbones_sample()
     match name {
@@ -9,6 +9,7 @@ fn puppet_samples(name: str) -> (bool, Vec<Vec<u8>>) {
             for n in puppet.names() { all.push(std.bytes.of_str(puppet.recipe(n) ?? "")) }
             (true, all)
         }
+        "puppet/pins" => (true, of(["picture x tall=90 at=6,28 net=9\npin foot 6 28\npin pole 6 4\npin mid 16 10 on=pole stiff=0.12 keep=0.9 weight=0.2\npin tip 28 9 on=mid stiff=0.08\nmove wave 1.2 loop: 0 tip up 6 mid down 4; 0.6 snap tip down 6 turn 40 mid grow 1.2; 1.2 rest\n"]))
         "puppet/dragonbones" => (true, of([s.0]))
         _ => (true, of([s.1]))
     }
@@ -34,6 +35,14 @@ fn lives(p: puppet.Puppet) -> str {
 fn puppet_call(name: str, b: [u8]) -> str {
     if name == "puppet/recipe" {
         let p = puppet.figure(std.text.from_utf8_lossy(b)) catch { e => return told(e.why) }
+        return lives(p)
+    }
+    if name == "puppet/pins" {
+        // A ring with a gap, so that ways through the picture go around.
+        let a = sprite.Art.new(32, 32)
+        a.disc(16.0, 16.0, 15.0, 15.0, ui.rgb(0x3060a0))
+        for y in 10i32..20 { for x in 10i32..32 { a.set(x, y, ui.CLEAR) } }
+        let p = puppet.bent(move a, std.text.from_utf8_lossy(b)) catch { e => return told(e.why) }
         return lives(p)
     }
     let s = puppet.dragonbones_sample()

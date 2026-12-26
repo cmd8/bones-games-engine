@@ -50,8 +50,8 @@ package's own `engine/NAME/README.md` has the rest, with measured costs and limi
 | Mods in a closed box, which nobody independent has checked: hosting them · writing them | `graft` · `nerve` (over `wasm`) |
 | Modules that a game takes in: weather, fishing, your own | `organ`, and the folder `organs/` |
 | Experimental, native only: shadows and reflections traced by the graphics card | `rays` |
-| Figures of bones for a 2D game, from text or from DragonBones files: [figures.md](figures.md) | `puppet` (over `sprite`) |
-| Figures, moves and models from other programs: `.glb`, `.obj`. **FBX:** versions 6000 to 7700, with skeletons and moves. `tools/bones assets info FILE` says what was left out. Ship .glb: it is smaller and loads faster. | `gltf`, `asset`; "A figure from an FBX file that moves and holds things" in `docs/RECIPES.md` |
+| Figures of bones for a 2D game, from text or from DragonBones files, and flat pictures that bend where pins move them: [figures.md](figures.md) | `puppet` (over `sprite`) |
+| Figures, moves and models from other programs: `.glb`, `.obj`. **FBX:** versions 6000 to 7700, with skeletons and moves. `tools/bones assets info FILE` says what was left out. Ship .glb: it is smaller and loads faster. Motion capture as `.bvh` for any figure: `Hero.learn_file` of `kit`. | `gltf`, `asset`; "A figure from an FBX file that moves and holds things" in `docs/RECIPES.md` |
 | Your own 2D art from files: `.png`, `.gif`, `.webp`, `.jpg`, `.aseprite`, packed sheets, Tiled maps; one picture at most 2046 x 2046; look at it with `tools/bones sprite show FILE` | `art` |
 | 2D pictures you make yourself from text, with a clear ground: cards, badges, icons, tiles, whole sheets of them: `tools/bones guide drawings` | `draw` |
 | One look for all drawings and models of a game, or for a part of them (comic, cut paper, low poly, your own): `tools/bones guide styles` | `style` (over `draw`, `model`) |
@@ -387,7 +387,7 @@ fn walkable(land: geo.Heights, crate: geo.Mesh, at: math.Mat4) -> nav.Mesh needs
     let w = nav.World.new()
     w.ground(land)
     let _ = w.add(crate, at)
-    nav.Mesh.bake(w, nav.Bake {})
+    nav.Mesh.bake(w, nav.Bake { walker: nav.Walker.of(phys.CharacterDesc {}.stride(), 5.0) })    // what this body climbs, and leaps at 5 m/s
 }
 fn way(m: nav.Mesh, a: math.Vec3, b: math.Vec3) -> nav.Path {
     let s = nav.Search.new()
@@ -495,6 +495,7 @@ fn herd(mut b: sprite.Batch) -> Vec<puppet.Player> fails { puppet.Bad } {
     [{ let q = puppet.Player.new(fox); let _ = q.go(fox, 0.0); q.x = i.to_f32() * 60.0; q } for i in 0..5u32]
 }   // every tick q.x += …; q.tick(fox, 1.0 / 60.0); every picture q.draw(fox, mut b)
 ```
+A flat picture bends with `puppet.bent(art, PINS)`: a line `pin NAME X Y` for each pin, `move` lines or `q.put(p, "tip", x, y, 1.0)` to move them.
 
 ### art: your own 2D pictures and maps, from files
 `Dep { name: "art", allow_ffi: true }` beside `sprite`. The whole of a hero in a level is a recipe: "A hero and a level from your own files" in `docs/RECIPES.md`. Look first: `tools/bones sprite show FILE`.
