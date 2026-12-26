@@ -112,15 +112,15 @@ fn Batch.join_levels(mut b: Batch, t: Thinning) needs { rhi.Host } {
     for l in t.made {
         let v = packed_soup(l.soup)
         // A closed thing is drawn without its far sides. The coarser mesh is only if it is closed as well.
+        let shut = false
         if q.seamless {
             let first = places_of(v, [])
             if seamless(l.soup.tri, first) {
-                let s = Sift.of(t.part, t.stamp, l.soup.tri, v, first)
-                s.step = thin.len() + 1
-                b.sifts.push(s)
+                shut = outward(l.soup.tri, v, first)
+                if !shut { b.sifts.push(Sift { step: thin.len() + 1, ..Sift.of(t.part, t.stamp, l.soup.tri, v, first) }) }
             }
         }
-        thin.push(Thin { first: behind + order.len().to_u32(), base: ((q.words + corners.len()) / 8).to_u32(), count: l.soup.tri.len().to_u32(), pixel: std.f32.max(l.error, l.shape / LEVELS_OUTLINE), texel: l.shape })
+        thin.push(Thin { first: behind + order.len().to_u32(), base: ((q.words + corners.len()) / 8).to_u32(), count: l.soup.tri.len().to_u32(), pixel: std.f32.max(l.error, l.shape / LEVELS_OUTLINE), texel: l.shape, shut })
         for x in v { corners.push(x) }
         for x in l.soup.skin { held.push(x) }
         for x in l.soup.tri { order.push(x) }
