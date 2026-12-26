@@ -140,7 +140,6 @@ test "a net over a rectangle looks like the sprite, small in one piece and large
             if (x[i].to_i32() - y[i].to_i32()).abs() > 6 { off += 1 }
             if x[i] > 60 { lit += 1 }
         }
-        dbg((off, lit))
-        assert lit > 15000 && off < 200
+        assert lit > 15000 && off <= 6
     }
 }
