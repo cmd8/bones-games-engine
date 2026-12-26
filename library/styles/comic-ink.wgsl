@@ -7,7 +7,7 @@
   let grit = ink_noise(p * 6.0) * 0.10; let wide = 1.0 - smoothstep(0.08, 0.42, sun); let wedge = mark_strokes(p.x * 0.8 + p.y * 0.6, p.y * 0.8 - p.x * 0.6, q.foot, LOOK_WEDGE, LOOK_WEDGE * wide, 0.5);
   let half = ink_srgb(LOOK_COOL); var o = select(c, c * half, sun < 0.45 + grit); var black = max(wedge, 1.0 - smoothstep(0.05, 0.08, sun + grit * 0.3));
   // Lawns and floors are too wide to be black: they keep a deep tone of their own.
-  if (small || q.what == BONES_GROUND || q.n.y > 0.85 && !q.living) { black *= 0.72; } let ink = ink_srgb(LOOK_INK); let edge = smoothstep(0.52, 0.60, (1.0 - saturate(dot(q.n, q.v))) * 1.25 * (0.6 + 0.4 * dot(q.n, normalize(vec3f(-bones.sun_dir.x, 0.35, -bones.sun_dir.z)))));
+  if (small || q.what == BONES_GROUND || (q.n.y > 0.85 && !q.living)) { black *= 0.72; } let ink = ink_srgb(LOOK_INK); let edge = smoothstep(0.52, 0.60, (1.0 - saturate(dot(q.n, q.v))) * 1.25 * (0.6 + 0.4 * dot(q.n, normalize(vec3f(-bones.sun_dir.x, 0.35, -bones.sun_dir.z)))));
   o = mix(o, ink, black); if (!small && q.what != BONES_GROUND && (q.living || q.n.y < 0.85) && sun < 0.12) { o = mix(o, mix(c, ink_srgb(LOOK_COLD), 0.7), edge * 0.8); if (q.living) { o = mix(o, c, 0.16); } } return ink_linear(o) + q.glow;
 }
 fn look_sky(c: vec3f, d: vec3f) -> vec3f {

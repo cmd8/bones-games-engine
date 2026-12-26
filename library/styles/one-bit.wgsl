@@ -19,6 +19,6 @@ fn look_air(c: vec3f, w: vec3f, haze: vec4f) -> vec3f { return vec3f(mix(c.r, 0.
 fn look_page(q: Page) -> vec3f {
   let b = max(round(LOOK_CELL * look.size.y / 1080.0), 1.0); let k = clamp(floor(q.px / b), vec2f(1), floor(look.size.xy / b) - 2.0); let e = b / look.size.xy; let uv = (k + 0.5) * e; let c = page_c(uv); let m = page_near(uv); let r = uv + vec2f(e.x, 0); let d = uv + vec2f(0, e.y);
   let bend = max(abs(page_near(uv - vec2f(e.x, 0)) + page_near(r) - 2.0 * m), abs(page_near(uv - vec2f(0, e.y)) + page_near(d) - 2.0 * m)) / max(m, 1e-5); let far = 1.0 / max(m, 1e-5); var on = c.r > c.g; let lined = min(page_lined(uv), min(page_lined(r), page_lined(d))) > 0.5;
-  if (lined && far < LOOK_REACH) { let n = page_normal(uv); let fold = max(1.0 - dot(n, page_normal(r)), 1.0 - dot(n, page_normal(d))); if (LOOK_LINE > 0.0 && bend > 0.04 || LOOK_INNER > 0.0 && (fold > 0.35 && far < 14.0 && c.b < 0.8 || max(abs(c.b - page_c(r).b), abs(c.b - page_c(d).b)) > select(0.06, 0.03, c.b >= 0.8) && far < 14.0)) { on = c.r < 0.42; } }
+  if (lined && far < LOOK_REACH) { let n = page_normal(uv); let fold = max(1.0 - dot(n, page_normal(r)), 1.0 - dot(n, page_normal(d))); if ((LOOK_LINE > 0.0 && bend > 0.04) || (LOOK_INNER > 0.0 && far < 14.0 && ((fold > 0.35 && c.b < 0.8) || max(abs(c.b - page_c(r).b), abs(c.b - page_c(d).b)) > select(0.06, 0.03, c.b >= 0.8)))) { on = c.r < 0.42; } }
   return select(LOOK_INK, LOOK_PAPER, on);
 }
