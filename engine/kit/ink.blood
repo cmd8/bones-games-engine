@@ -8,6 +8,8 @@ struct Dress {
     /// Which styles the files below are for, and what is on; `gentle` for a player who wants less motion.
     of: Vec<str> = []
     worn: str = ""
+    /// There was no such style, or it said something wrong.
+    refused: bool = false
     gentle: bool = false
     parts: Vec<Garment> = []
     game: style.Game = style.Game { id: "" }
@@ -44,6 +46,8 @@ fn Paper.read(mut p: Paper) -> Option<str> needs { plat.Plat } {
 pub fn Kit.draw_as(mut k: Kit, words: str) { k.dress.asked = words.clone() }
 /// The style that is drawn now, with all its numbers (`k.worn().number("beat")`); its `id` is empty while there is none.
 pub fn Kit.worn(k: Kit) -> view style.Game { k.dress.game }
+/// Whether the game is drawn in the style that `draw_as` was told with these words, cameras too. False while its files are on their way, and when there is no such style.
+pub fn Kit.wears(k: Kit, words: str) -> bool { k.dress.worn == words && !k.dress.refused }
 fn first_word(t: str) -> str { t.split(" ")[0].clone() }
 
 /// Reads the files of a style. None: they are on their way. An error is why there is no such style.
@@ -130,6 +134,7 @@ fn Kit.put_on(mut k: Kit) -> bool needs { rhi.Host, plat.Plat } {
     k.dress.game = game
     k.film_by(films, eyes)
     k.dress.worn = want
+    k.dress.refused = false
     k.dress.gentle = gentle
     false
 }
@@ -146,6 +151,7 @@ fn with_of(t: str) -> Option<(u64, str, u64)> {
 fn Kit.no_style(mut k: Kit, want: str, why: str) -> bool needs { plat.Plat } {
     app.log("style: $why")
     k.dress.worn = want.clone()
+    k.dress.refused = true
     k.dress.gentle = k.settings.access.reduced_motion
     false
 }

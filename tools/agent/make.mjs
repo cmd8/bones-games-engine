@@ -216,7 +216,7 @@ export const MAKE = {
   },
   style: {
     about: 'Art styles for drawings and models, small text files: list, show (the settings of one), sheet (a map, a card and a figure in each style, side by side), check (a .style file, or the styles.txt of a game), guide. A recipe takes one with `style art=NAME`; --style on sprite draw and model takes one for once.',
-    args: { do: act(['list', 'show', 'sheet', 'check', 'guide'], 'what to do'), what: what('a style for show, also with settings: "comic-ink contour=2"; styles with commas for sheet; `looks` for list; files for check; a topic for guide'), game: { type: 'string', about: 'the game whose own styles count too' }, map: { type: 'string', about: 'for sheet: a drawing of yours in place of the map' }, card: { type: 'string', about: 'for sheet: a drawing of yours in place of the card' }, figure: { type: 'string', about: 'for sheet: a model recipe of yours in place of the figure' }, out: OUT },
+    args: { do: act(['list', 'show', 'sheet', 'check', 'guide'], 'what to do'), what: what('a style for show, also with settings: "comic-ink contour=2"; styles with commas for sheet; `looks` or `cameras` for list; files for check; a topic for guide'), game: { type: 'string', about: 'the game whose own styles count too' }, map: { type: 'string', about: 'for sheet: a drawing of yours in place of the map' }, card: { type: 'string', about: 'for sheet: a drawing of yours in place of the card' }, figure: { type: 'string', about: 'for sheet: a model recipe of yours in place of the figure' }, out: OUT },
     run: async (ctx, a) => {
       if (a.do === 'guide') return answer(await program(ctx, 'style_tool', ['guide', a.what ?? '']))
       if (a.do === 'check') {

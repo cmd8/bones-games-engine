@@ -148,6 +148,7 @@ pub struct Filters {
     h: u32 = 0
 }
 pub fn Filters.on(s: Filters) -> bool { s.passes.len() > 0 }
+pub fn Filters.count(s: Filters) -> u64 { s.passes.len() }
 /// Takes these cameras in place of those before.
 pub fn Filters.put(mut s: Filters, all: [Filter]) needs { rhi.Host } {
     s.drop_pictures()
@@ -251,18 +252,33 @@ pub fn Filters.view(mut s: Filters, w: u32, h: u32) -> rhi.View needs { rhi.Host
 }
 /// Sends the finished picture of the frame to the first camera.
 pub fn Frame.through(mut f: Frame, mut s: Filters, w: u32, h: u32) needs { rhi.Host } { f.chain.out = s.view(w, h) }
+/// The first camera behind the last bent lens, where something may be drawn into the picture that has to stay whole: a bent lens cuts off the middle of each side.
+/// The number of cameras when there is none, or when it films a picture that is kept longer than a frame.
+pub fn Filters.flat(s: Filters) -> u64 {
+    let at: u64 = 0
+    for i in 0..s.passes.len() { if s.passes[i].of.bend > 0.0 { at = i + 1 } }
+    if at > 0 && s.passes[at - 1].of.rate > 0.0 { s.passes.len() } else { at }
+}
+/// The picture that camera `at` films, one of those that `flat` gives, after `film(…, 0, at)`.
+pub fn Filters.before(s: Filters, at: u64) -> rhi.View {
+    let turn: u64 = 0
+    for i in 0..at { if s.passes[i].of.rate <= 0.0 { turn = 1 - turn } }
+    s.pair[turn].view()
+}
 /// Films the picture that lies in `view`, and shows it in the window.
-pub fn Filters.draw(mut s: Filters, mut c: rhi.Cmd, time: f64) needs { rhi.Host } {
+pub fn Filters.draw(mut s: Filters, mut c: rhi.Cmd, time: f64) needs { rhi.Host } { s.film(mut c, time, 0, s.passes.len()) }
+/// The cameras `from` to before `to` alone, for what is drawn between two of them.
+pub fn Filters.film(mut s: Filters, mut c: rhi.Cmd, time: f64, from: u64, to: u64) needs { rhi.Host } {
     let n = s.passes.len()
-    if n == 0 || s.w == 0 { return }
+    if from >= to || s.w == 0 { return }
     // Behind the last camera that waits for its next picture nothing is new.
-    let first: u64 = 0
-    for i in 0..n { if s.passes[i].of.rate > 0.0 {
+    let first = from
+    for i in from..to { if s.passes[i].of.rate > 0.0 {
         let at = (time * s.passes[i].of.rate.to_f64() + 0.001).floor().to_i64()
         if at == s.passes[i].last { first = i + 1 } else { s.passes[i].last = at }
     } }
     let turn: u64 = 0
-    for i in 0..n {
+    for i in 0..to {
         let slow = s.passes[i].of.rate > 0.0
         if !slow { turn = 1 - turn }
         if i < first { continue }
@@ -270,14 +286,14 @@ pub fn Filters.draw(mut s: Filters, mut c: rhi.Cmd, time: f64) needs { rhi.Host 
         let rate = s.passes[i].of.rate.to_f64()
         let now = if slow { s.passes[i].last.to_f64() / rate } else { time }
         rhi.write_f32(s.passes[i].uni, 0, [s.w.to_f32(), s.h.to_f32(), 1.0 / s.w.to_f32(), 1.0 / s.h.to_f32(), rate_of(b.much), b.seen, b.filmed, b.aspect, shader_seconds(now), 0.0, 0.0, 0.0])
-        let to = if slow { s.passes[i].held.view() } else if i == n - 1 { rhi.SCREEN_VIEW } else { s.pair[turn].view() }
-        draw_to(mut c, to, false, s.passes[i].pipe, s.passes[i].group, 0)
+        let onto = if slow { s.passes[i].held.view() } else if i == n - 1 { rhi.SCREEN_VIEW } else { s.pair[turn].view() }
+        draw_to(mut c, onto, false, s.passes[i].pipe, s.passes[i].group, 0)
     }
-    if s.passes[n - 1].of.rate > 0.0 { draw_to(mut c, rhi.SCREEN_VIEW, false, s.copy, s.passes[n - 1].kept, 0) }
+    if to == n && s.passes[n - 1].of.rate > 0.0 { draw_to(mut c, rhi.SCREEN_VIEW, false, s.copy, s.passes[n - 1].kept, 0) }
 }
 
 test "a bent lens keeps its corners full, and what it shows is found again" {
-    for aspect in [0.5f32, 1.0, 1.7778, 2.4] { for fov in [0.5f32, 1.0, 1.4] { for much in [0.0f32, 0.3, 0.7, 1.0] { for wide in [0.0f32, 0.5, 1.0] {
+    for aspect in [0.5f32, 1.0, 1.7778, 2.4] { for fov in [0.5f32, 1.0, 1.4] { for much in [0.0f32, 0.3, 0.7, 1.0] { for wide in [0.0f32, 0.5, 1.0, 3.0] {
         let b = Bend.of(fov, aspect, much, wide)
         let corner = b.before(math.Vec2.new(1.0, 1.0))
         assert (corner.x - 1.0).abs() < 0.001 && (corner.y - 1.0).abs() < 0.001
@@ -304,6 +320,12 @@ test "lenses one behind the other lead to the camera and back" {
     assert s.way(1.0, 1.6, math.Vec2.ZERO).x == 0.0 && s.place(1.0, 1.6, math.Vec3.new(0.0, 0.0, 2.0)).is_none()
     let plain = Filters { passes: [Pass { of: Filter { name: "x" }, pipe: rhi.Pipeline {}, uni: rhi.Buffer {} }] }
     let way = plain.way(1.0, 1.6, p)
+    // Text goes behind the last bent lens; where that keeps its picture, over all.
+    assert s.flat() == 3 && plain.flat() == 0
+    s.passes[2].of.bend = 0.0
+    assert s.flat() == 1
+    s.passes[0].of.rate = 6.0
+    assert s.flat() == 3
     assert plain.aim(1.0, 1.6) == 1.0 && way.x == p.x * 0.5f32.tan() * 1.6 && way.y == p.y * 0.5f32.tan()
 }
 test "exposure of a camera leaves the game's own where it says nothing" {

@@ -155,9 +155,24 @@ strength slip bleed                        # what `strength` multiplies; without
 ```
 - **Several at once**, with a plus: `style: "cel line=3 + tape slip=0.3"`, in a scene one line `style art=…` below the other. First the drawn look, one at most, then the cameras in the order in which light meets them: lens (`fish-eye`), chip or tube, tape or film.
 - `look_shot(q: Shot) -> vec3f` gets `uv`, `px`, `size`, `scale` (pixels for one of a picture 1080 high), `r` (0 in the middle, 1 in the corners) and `time`; `shot_c(uv)`, `shot_hard(uv)` and `shot_fine(uv)` read the picture, already bent. Colours are those **sent to the screen**, not light. `shot_grey`, `shot_dice`, `shot_drift` and `shot_bayer` help, and the `ink_…` helpers for both halves.
-- `bend`, `rate`, `expose`, `follow`, `pace`, `most`, `glow`, `lamp`, `menus` are done by the engine. What the game writes on the screen lies over the cameras; `menus=1` films it too.
-- Through a bent lens `Kit.pointer`, `Kit.towards(x, y)` (pixel to direction) and `Kit.pixel_of(point)` (point of the world to pixel, for names over heads) still meet. `ray_at` and `View.project` know no lens.
+- `bend`, `rate`, `expose`, `follow`, `pace`, `most`, `glow`, `lamp`, `menus` are done by the engine. What the game writes on the screen lies over the cameras; `menus=1` in one of them films it too, but only by the cameras behind the last bent lens, for that would cut it off at the sides. So `fish-eye + tape menus=1` puts it on the tape, and `fish-eye menus=1` changes nothing.
+- Through a bent lens `Kit.pointer`, `Kit.towards(x, y)` (pixel to direction) and `Kit.pixel_of(point)` (point of the world to pixel, for names over heads) still meet. `ray_at` and `View.project` know no lens. A camera with a low `rate` shows its last picture, so marks run ahead of it by up to one of those.
 - A style may have both lines: then what stands before `//@shot` is the look and the rest its camera.
 - **`grid=`, `swim=`, `texels=`** in a line `game` are for early consoles: corners jump on a raster of so many rows, patterns run without perspective, pictures on things show hard points. Things drawn by `gfx.Batch` follow: models, people, the ground of a scene. Grass, plants, houses of `town`, water and particles stand still.
+
+| Camera | What it does | Worth trying |
+| --- | --- | --- |
+| `fish-eye` | a round, short lens with coloured rims | `bend=0.4`, `wide=1` keeps the middle as large as without it |
+| `body-camera` | wide and bent, blown out, blocks and grain | `bend`, `burn`, `blocks` |
+| `night-vision` | green tube with noise, rings round lamps and a lamp of its own on the camera | `hue=#ffffff`, `lamp=0`, `tube=0` |
+| `tape` | slipping lines, bleeding colour, head noise at the lower edge; the date is for the game to write | `slip`, `roll`, `bleed`, `menus=1` |
+| `old-phone` | light that blows out and settles late, stripes over lamps, mush in the dark | `pace`, `burn`, `rows=240` |
+| `security-camera` | six pictures a second, few rows, nearly no colour | `rate=2`, `rows`, `pale` |
+| `old-film` | dust, scratches, flicker, a picture that wanders in the gate | `flicker`, `weave`, `pale=0` for a film in colour |
+| `early-console` | a drawn look with a camera of its own: takes the place of `cel`, and other cameras film it | `rows=360 grid=360`, `short=90`, `dither=0` |
+
+**Light that wavers** stays under three flashes a second in all of them with every setting at its most (counted over ten seconds of `show_styles`: at most 1 over the whole picture and 2.5 in a sixteenth of it). In a camera of your own let brightness follow `shot_drift` with a pace of 5 or less, and name it in `still`.
+
+**Limits of cameras**: several players at one screen see without them. A strong lens makes the middle of the picture softer, for it is filmed smaller and made larger again. `expose`, `follow`, `pace`, `most` and `glow` change nothing over a drawn look, which has no exposure.
 
 **What does not follow yet**: mirrors, the world seen from under water, held poses for what moves as whole parts (doors, wheels) and for `cloth.Drape`.

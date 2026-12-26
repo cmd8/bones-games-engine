@@ -136,8 +136,13 @@ fn eyeball(c: vec4f, uv: vec2f, n: vec3f, v: vec3f, across: vec3f, down: vec3f) 
 struct Shade { s: BonesSurface, alpha: f32 };
 //#ink
 /// `swim`: what lies on a surface runs evenly over the screen and not over the thing. `out_of` has it times the distance, which the card divides by again on its way here.
+/// It strays no further than `STRAY` (of a picture, or metres) from its place: across a whole wall the consoles tore patterns apart, and their makers cut walls into small pieces against it.
+const STRAY: f32 = 0.16;
 fn swum(o: O) -> O {
-  var i = o; if (LOOK_SWIM > 0.0) { let k = 1.0 / mix(1.0, 1.0 / o.p.w, LOOK_SWIM); i.mid.w *= k; i.lay.w *= k; i.spot = vec4f(o.spot.xyz * k, o.spot.w); i.uv = vec2f(i.mid.w, i.lay.w); }
+  var i = o; if (LOOK_SWIM > 0.0) {
+    let k = 1.0 / mix(1.0, 1.0 / o.p.w, LOOK_SWIM); let d = vec2f(o.mid.w, o.lay.w) * k - o.uv; i.uv = o.uv + d * STRAY / (STRAY + length(d)); i.mid.w = i.uv.x; i.lay.w = i.uv.y;
+    var e = o.spot.xyz * k; if (materials[o.k.x].t.z != KIND_HAIR) { e -= o.local; e = o.local + e * STRAY / (STRAY + length(e)); } i.spot = vec4f(e, o.spot.w);
+  }
   if (LOOK_TEXELS > 0.0 && layers_of(materials[o.k.x]).x >= 0) { i.uv = (floor(i.uv * LOOK_TEXELS) + 0.5) / LOOK_TEXELS; } return i;
 }
 //#end
