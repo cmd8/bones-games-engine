@@ -68,4 +68,4 @@ fn Game.adapt(mut g: Game) needs { rhi.Host, plat.Plat } {                      
 ## Limits
 - One window. Key codes are places on a US keyboard, not letters.
 - Gamepads were tried with devices made of software only, not with real ones yet. Browsers tell neither motion nor battery.
-- `load_now`, `screenshot` and `BONES_FILM` are for native games; in a browser load files with [`asset`](../asset/README.md).
+- `screenshot` and `BONES_FILM` are for native games. `load_now` reads at once only there; in a browser it gives `None` until the file has come: ask once a frame, or load with [`asset`](../asset/README.md). A loop within one frame would wait for ever, so it stops the game and says why.
