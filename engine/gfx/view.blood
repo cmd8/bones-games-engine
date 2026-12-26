@@ -8,6 +8,8 @@ namespace gfx
     pub ortho: bool
     /// The view of a lamp's shadow.
     pub lamp: bool = false
+    /// How far from the eye the corners of its near side are: whatever is nearer may be cut open. 0 for the sun.
+    near: f32 = 0.0
     planes: [math.Vec4; 5]
 }
 /// The view of the pass that `c` is recording, or `None` when it is not one of `gfx`.
@@ -27,7 +29,13 @@ fn View.from(m: math.Mat4, eye: math.Vec3, least: f32, kind: f32) -> View {
     let t = m.transpose()
     let (x, y, z, w) = (t.x_axis, t.y_axis, t.z_axis, t.w_axis)
     // The fifth plane is the near side; sun cascades keep whatever stands between them and the sun.
-    View { eye, least, ortho, lamp: kind == OF_LAMP, planes: [unit(w.add(x)), unit(w.sub(x)), unit(w.add(y)), unit(w.sub(y)), if ortho { unit(w.sub(z)) } else { unit(w) }] }
+    // Depth is 1 on the near side, and at the eye it is what one metre ahead takes away.
+    let ahead = w.truncate().length()
+    let near = if ortho || ahead < 0.000001 { 0.0 } else {
+        let (a, b) = (ahead / std.f32.max(x.truncate().length(), 0.000001), ahead / std.f32.max(y.truncate().length(), 0.000001))
+        (z.truncate().dot(eye) + z.w).abs() / std.f32.max(ahead - z.truncate().dot(w.truncate()) / ahead, 0.000001) * (1.0 + a * a + b * b).sqrt()
+    }
+    View { eye, least, ortho, lamp: kind == OF_LAMP, near, planes: [unit(w.add(x)), unit(w.sub(x)), unit(w.add(y)), unit(w.sub(y)), if ortho { unit(w.sub(z)) } else { unit(w) }] }
 }
 fn record_view(mut c: rhi.Cmd, m: math.Mat4, eye: math.Vec3, least: f32, kind: f32) {
     c.view.clear()

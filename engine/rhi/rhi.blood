@@ -332,6 +332,8 @@ pub struct PipelineDesc {
     pub alpha_to_coverage: bool = false
     pub targets: Vec<Target> = []
     pub buffers: Vec<VertexBuffer> = []
+    /// Draws in the place of this one while a browser still makes it, so that no picture waits: a pipeline that gives the same picture with more work.
+    pub until: Pipeline = Pipeline {}
 }
 /// For the host: from now on `Caps.plain_scene`, or `Caps.cover_scene`.
 const PLAIN: u32 = 256
@@ -376,6 +378,7 @@ pub fn pipeline(d: PipelineDesc) -> Pipeline needs { Host } {
             for v in [a.format, a.offset, a.location] { w.push(v) }
         }
     }
+    if d.until.id != 0 { w.push(d.until.id) }
     let names = if d.fs.id == 0 { d.vs_entry.clone() } else { "${d.vs_entry} ${d.fs_entry}" }
     Pipeline { id: Host.render_pipeline(w, names) }
 }
