@@ -134,7 +134,7 @@ bones assets show chair                         one entry closely
 bones assets use chair GAME                     copies it into games/GAME/assets, with the line for a scene
 bones assets sheet models                       everything of a kind; also materials, decals, effects, sounds
 ```
-For files from elsewhere: `bones assets check|info|convert FILE`, with .fbx, .glb, .gltf, .obj, .stl or .ply. `check` says whether the file is correct and whether the shape is sound: holes, faces turned inwards, two colours in one plane, a size that is a unit off. To add your own: the file under `library/KIND/`, a line in `library/words/KIND.txt`, `bones assets index`.
+For files from elsewhere: `bones assets check|info|convert FILE`, with .fbx, .glb, .gltf, .obj, .stl or .ply, and .bvh for motion capture. `check` says whether the file is correct and whether the shape is sound: holes, faces turned inwards, two colours in one plane, a size that is a unit off. To add your own: the file under `library/KIND/`, a line in `library/words/KIND.txt`, `bones assets index`.
 
 ## models
 packages: model
@@ -312,4 +312,5 @@ bones puppet show knight walk attack skins=armour,sword     strips of clips as o
 bones puppet check keeper.txt                   what to mend, by line; where every bone lies; points, hit shapes and events
 bones puppet sample build                       writes a small DragonBones file; show and check read such files too (figure=NAME picks one of several)
 ```
+A flat picture of your own bends too, a flag, a fish, a plant: `puppet.bent(art, PINS)` with one line for each pin, `pin tip 94 34 on=mid stiff=0.08`; `bones puppet show flag.txt` with `flag.png` beside it.
 The language, with a whole example: `skills/bones/references/figures.md`. In code: `puppet.figure(TEXT)`, see `engine/puppet/README.md` and the recipe "A 2D figure that walks and changes clothes".
