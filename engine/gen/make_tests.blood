@@ -100,6 +100,16 @@ test "wishes that cannot be had are named, and what must be is not given up" {
     let none = parse(FARM.replace("14x9..22x14", "60x50..60x50"))?.make(seed.Seed.new(3))
     assert !none.ok && none.why.contains("there is no field (line") && none.why.contains("area field: only 0 of 3 found room")
 }
+test "rules may come from code as well" {
+    let r = parse(CAVE)?
+    r.w = 100
+    r.places.push(Place { role: "item", name: "lamp", count: Span { lo: 3, hi: 3 }, into: ["nest"], apart: 2 })
+    assert r.fault().is_empty()
+    let l = r.make(seed.Seed.new(2))
+    assert l.ok && l.w == 100 && at(l, "lamp").len() == 3
+    r.places[0].into = ["cristal"]
+    assert r.fault().contains("did you mean 'crystal'?")
+}
 test "a made level may be changed and proved again" {
     let l = parse(CRYPT)?.make(seed.Seed.new(4))
     let k = at(l, "bone_key")[0]

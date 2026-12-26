@@ -265,6 +265,13 @@ pub fn parse(text: str) -> Rules fails { Bad } {
     if !r.bad.is_empty() { fail Bad { text: std.text.join(r.bad, "\n") } }
     rules
 }
+/// What is wrong with rules that code has filled in or changed, "" when a level can be made of them. `parse` has looked at its own already.
+pub fn Rules.fault(r: Rules) -> str {
+    if r.w < 8 || r.h < 8 || r.w > SIDE_MOST || r.h > SIDE_MOST || r.w * r.h > CELLS_MOST { return "a level is at least 8x8, at most $SIDE_MOST cells long and $CELLS_MOST in all" }
+    let b = Reader {}
+    b.links(r)
+    std.text.join(b.bad, "\n")
+}
 fn Reader.option(mut r: Reader, mut rules: Rules, l: Row) {
     let k = rules.picks.len() - 1
     let n = whole(l.word(0)) ?? -1
