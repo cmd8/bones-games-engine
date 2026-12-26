@@ -213,3 +213,11 @@ test "a part that lies twice in one place is told once" {
         assert faults_of("a: box 1 at=(0,0.5,0)\nmirror x\n  knob: ball 0.1 at=(0.2,0.5,-0.5)") == ""
     }
 }
+test "flat letters that stand off a round body at their ends are told, those on a flat one are not" {
+    provide { std.tasks.PoolTasks } {
+        let can = "can: cylinder 0.2 0.5 at=(0,0.25,0)\n"
+        assert faults_of("${can}word: text \"HELLO\" 0.12 0.01 at=(0,0.25,-0.2)").contains("partly in the air: 4 of the 5 pieces of `word` (line 2) touch nothing")
+        assert faults_of("${can}word: text \"HI\" 0.03 0.01 at=(0,0.25,-0.2)") == ""
+        assert faults_of("board: box (0.8,0.5,0.02) at=(0,0.25,0)\nword: text \"Hi: i\" 0.12 0.01 at=(0,0.25,-0.012)") == ""
+    }
+}

@@ -123,6 +123,7 @@ pub fn report(k: Kit) -> Report {
     let group = s.groups(reach)
     let held = s.held(group, reach)
     for l in s.loose(k, group, held) { r.faults.push(k.floating(s, l)) }
+    k.adrift(s, reach, mut r)
     k.flicker(mut r)
     k.slipped(mut r)
     k.buried(s, open, mut r)
@@ -205,6 +206,50 @@ fn Kit.namesakes(k: Kit, mut r: Report) {
 fn Report.fault(mut r: Report, text: str) { r.faults.push(Finding { text: text.clone() }) }
 fn Report.note(mut r: Report, text: str) { r.notes.push(Finding { text: text.clone() }) }
 
+/// Parts of which some pieces are held and others hang in the air, as the outer letters of a flat text on a round body do.
+fn Kit.adrift(k: Kit, s: Held, reach: f32, mut r: Report) {
+    let told: Vec<u64> = []
+    for i in 0..k.parts.len() {
+        if !s.solid(i) || k.parts[i].skinned || told.any({ t => same_line(k.parts[t].origin, k.parts[i].origin) }) { continue }
+        let (id, n) = s.body[i].shells()
+        if n < 2 || n > 64 { continue }
+        let pieces = [Solid {} for _j in 0..n]
+        // Per corner: the piece it was last copied to, and its number there. Two pieces may share one.
+        let where_: Vec<(u32, u32)> = Vec.filled(s.body[i].p.len(), (NONE, 0u32))
+        for f in 0..s.body[i].faces() {
+            let h = id[f].to_u64()
+            for c in s.body[i].at[f]..s.body[i].at[f + 1] {
+                let q = s.body[i].idx[c.to_u64()].to_u64()
+                if where_[q].0 != id[f] {
+                    where_[q] = (id[f], pieces[h].p.len().to_u32())
+                    pieces[h].p.push(s.body[i].p[q])
+                }
+                pieces[h].idx.push(where_[q].1)
+            }
+            pieces[h].at.push(pieces[h].idx.len().to_u32())
+            pieces[h].mat.push(s.body[i].mat[f])
+        }
+        let (tree, box) = ([b.tree() for b in pieces], [b.bounds() for b in pieces])
+        // Those that touch another part or the ground, then all that hang on them.
+        let floor = s.bounds().min.y
+        let near = [j for j in 0..k.parts.len() if j != i && s.solid(j) && box_gap(s.box[i], s.box[j]) <= reach]
+        let all = [a for a in 0..pieces.len()]
+        let held = [box[a].min.y - floor <= reach || near.any({ j => touches(pieces[a], tree[a], box[a], s.body[j], s.tree[j], s.box[j], reach) }) for a in 0..pieces.len()]
+        if !held.any({ h => h }) { continue }
+        let more = true
+        while more {
+            more = false
+            for a in 0..pieces.len() { if !held[a] && all.any({ b => held[b] && touches(pieces[a], tree[a], box[a], pieces[b], tree[b], box[b], reach) }) {
+                held[a] = true
+                more = true
+            } }
+        }
+        let off = [a for a in 0..pieces.len() if !held[a]]
+        if off.is_empty() { continue }
+        told.push(i)
+        r.faults.push(Finding { text: "partly in the air: ${off.len()} of the $n pieces of ${k.wrote(i)} touch nothing; sink it in deeper, make it smaller or place its pieces one by one", places: ["${k.parts[i].name}, a piece at ${spot(middle_of(box[a]))}" for a in off] })
+    }
+}
 /// What lines asked for and did not get.
 fn Kit.slipped(k: Kit, mut r: Report) {
     for s in k.slips {

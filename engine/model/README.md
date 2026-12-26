@@ -96,7 +96,8 @@ size 1.7 x 0.5 x 1 m (x y z), 7 parts, 308 triangles, 3 materials
 It also names what a line asked for and did not get, which a picture rarely shows: a `bevel=` or `round=` wider than half of the thinnest side, a
 `cut` that touches nothing (a row of cuts needs one hit), a cylinder, cone, capsule or tube without a height (it is 1 m high then), an edge that
 folds over because it was softened after a cut, a part that lies twice in one place, and one that lies wholly inside others, where nobody can see it. Behind glass, with a hole
-that leads to it, moved out by a clip, or with more than half of the copies of its line in sight, a part is not buried. The mesh stays as it is: `Kit.slips` only notes what happened.
+that leads to it, moved out by a clip, or with more than half of the copies of its line in sight, a part is not buried. Of one part in several pieces it tells
+those that touch nothing while others are held: the outer letters of a flat `text` on a round body. The mesh stays as it is: `Kit.slips` only notes what happened.
 
 **While clips play.** `check` runs every clip through its whole length and names what runs into what, how deep, when it is worst and when it begins:
 
