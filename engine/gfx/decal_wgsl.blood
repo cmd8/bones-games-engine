@@ -56,7 +56,16 @@ fn bones_decals(surface: BonesSurface, world: vec3f, flat_n: vec3f) -> BonesSurf
     a *= mark.c.a; if (a <= 0.002) { continue; } let tint = vec4f(unpack2x16float(k4.x), unpack2x16float(k4.y)); let extra = unpack4x8unorm(k4.z);
     let paint = mark.c.rgb * tint.rgb; let stain = more.y; let hide = a * (1.0 - stain); let rough = saturate((mark.d.z * 127.0 + 128.0) / 255.0 * extra.x * 2.0);
     s.emissive = s.emissive * (1.0 - hide) + paint * (max(mark.d.w, 0.0) * tint.w * a);
-    s.albedo = mix(s.albedo, mix(paint, s.albedo * paint, stain), a); s.rough = mix(s.rough, rough, a); s.metal = mix(s.metal, max(max(-mark.d.w, 0.0), extra.y), hide); s.sheen *= 1.0 - hide; s.translucency *= 1.0 - hide; s.clearcoat *= 1.0 - hide; s.ao = mix(s.ao, 1.0, a * more.z);
+    s.albedo = mix(s.albedo, mix(paint, s.albedo * paint, stain), a); s.rough = mix(s.rough, rough, a); s.metal = mix(s.metal, max(max(-mark.d.w, 0.0), extra.y), hide); s.ao = mix(s.ao, 1.0, a * more.z);
+//#if .sheen BonesSurface( <BonesSurface
+    s.sheen *= 1.0 - hide;
+//#end if
+//#if .translucency BonesSurface( <BonesSurface
+    s.translucency *= 1.0 - hide;
+//#end if
+//#if .clearcoat BonesSurface( <BonesSurface
+    s.clearcoat *= 1.0 - hide;
+//#end if
     // The picture's bumps go on top of the surface's own, unless the decal lies level, as water does.
     let base = normalize(mix(s.normal, up, more.z * a)); let tx = normalize(ax); let tz = normalize(az); s.normal = normalize(base + ((tx - base * dot(tx, base)) * mark.d.x - (tz - base * dot(tz, base)) * mark.d.y) * (more.x * 4.0 * a));
   }

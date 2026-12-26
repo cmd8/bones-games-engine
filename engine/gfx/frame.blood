@@ -206,6 +206,9 @@ pub struct Frame {
     looks_back: bool = false
     /// Shaders have the parts for lights of the second list, contact shadows and mirrors: from the first use on, see `rhi.more`.
     more: bool = false
+    /// The same for wet ground and for roofs that keep the sky out.
+    wet: bool = false
+    roofed: bool = false
     chain: Chain
     cast_group: rhi.Group
     lean: rhi.Group
@@ -273,6 +276,12 @@ pub fn Frame.new() -> Frame needs { rhi.Host } {
 /// `new` without the pipelines, which `equip` makes. Between the two set a sky of your own or make the one of `engine/sky`: then the plain sky, which would
 /// be thrown away, is not compiled first.
 pub fn Frame.bare() -> Frame needs { rhi.Host } {
+    if rhi.caps().software { rhi.part("software") }
+    // Natively a part that comes later holds up a picture, for nothing is compiled beside it: so the rain is there from the start.
+    if std.os.target() is .Wasm {} else {
+        rhi.part("wet")
+        rhi.part("roofs")
+    }
     let vf = rhi.VERTEX | rhi.FRAGMENT
     let all = vf | rhi.COMPUTE
     let few = [
@@ -695,6 +704,14 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, camera: Camera, env:
     if !f.more && (shaped > 0 || f.looks_back) {
         rhi.more()
         f.more = true
+    }
+    if !f.wet && env.wetness > 0.0 {
+        rhi.part_gently("wet")
+        f.wet = true
+    }
+    if !f.roofed && env.roofs > 0.0 {
+        rhi.part_gently("roofs")
+        f.roofed = true
     }
     if f.mirrors != (env.mirror > 0.0) {
         f.mirrors = env.mirror > 0.0

@@ -273,6 +273,8 @@ static void *copy(const void *p, size_t n) { void *q = malloc(n ? n : 1); memcpy
 static uint32_t part_bit(const char *p, const char *end) { static char names[32][16]; static uint32_t n; size_t k = 0; while (p + k < end && p[k] >= 'a' && p[k] <= 'z') k++; if (!k) return 0; if (k > 15) { bones_fail("the name of a shader's part has more than 15 letters"); return 0; }
   for (uint32_t i = 0; i < n; i++) if (strlen(names[i]) == k && !memcmp(names[i], p, k)) return 1u << i; if (n == 32) { bones_fail("shaders name more than 32 parts"); return 0; } memcpy(names[n], p, k); return 1u << n++; }
 void bones_gpu_part(const uint8_t *p, size_t n) { asked |= part_bit((const char *)p, (const char *)p + n); }
+// Natively nothing is compiled beside the pictures, so what joins gently in a browser joins like any other part here.
+void bones_gpu_part_gently(const uint8_t *p, size_t n) { bones_gpu_part(p, n); }
 void bones_gpu_more(void) { bones_gpu_part((const uint8_t *)"more", 4); }
 // The next mark in a text, alone on its line: `*k` letters behind //#. Any other comment that begins so is none.
 static const char *next_mark(const char *t, const char *p, const char *end, size_t *k) {

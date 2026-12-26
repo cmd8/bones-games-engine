@@ -442,6 +442,8 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   // Each mark stands alone on its line, and a name without an //#end before the next name is a comment like any other: `//#region`, `//#ffcc00`.
   const parts = code => { const l = []; let open = null; for (const m of code.matchAll(/^[ \t]*\/\/#([a-z]+)[ \t]*\r?$/gm)) if (m[1] === 'end') { if (open) l.push([open[1], open.index, m.index]); open = null } else if (m[1] !== 'later') open = m; return l }
   const joined = new Set(), wholes = new WeakMap(); let asks = 0; const part = name => { if (!joined.has(name)) { joined.add(name); asks++; unpack() } }
+  // A part that joins gently, as wet ground does when rain begins: once the game runs, what is drawn with a pipeline stays so until the one with the part is made, and no picture waits.
+  const gentle = new Set(), gently = name => { if (!joined.has(name)) gentle.add(name); part(name) }, firm = names => names.split(/[;,]/).filter(n => n && !gentle.has(n)).join()
   const cut = (code, all = parts(code)) => { let t = '', at = 0; for (const [name, a, z] of all) if (!joined.has(name)) { t += code.slice(at, a) + code.slice(a, z).replace(/[^\n]/g, ' '); at = z } return { code: t + code.slice(at) } }
   // Firefox on Windows (tried with 162) forgets the first instance where a vertex shader hands on, as a whole, the struct that brought `instance_index`: every
   // model then stands at the places of the first ones, without an error. An index written into the shader's own copy once more is right. In one line, so that messages keep theirs.
@@ -474,7 +476,9 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   const remember = () => { const t = drawn.map(l => [...l].join(' ')).join('|'); if (!D.webgl && drawn[0].size && t !== told) try { page.keep(DRAWN, told = t) } catch { } }
   const pipeline = (key, of, make, soon) => { const twin = twins.get(key); if (twin) { twin.holds++; return put(PIPE, twin) }
     const d = of(), q = { key, holds: 1, from: STAGES.filter(k => d[k]).map(k => d[k].module) }, parts = STAGES.filter(k => d[k] && wholes.has(d[k].module)), has = () => parts.map(k => wholes.get(d[k].module).has()).join(';')
-    const all = () => { const now = has(); q.asks = asks; if (q.has === now) return; q.has = now; build(q, { ...d, ...Object.fromEntries(parts.map(k => [k, whole(d[k])])) }, make, soon) }; all(); if (parts.length) q.again = all; for (const m of q.from) m.holds++; twins.set(key, q); return put(PIPE, q) }
+    const all = () => { const now = has(), was = q.has; q.asks = asks; if (was === now) return; q.has = now; const e = { ...d, ...Object.fromEntries(parts.map(k => [k, whole(d[k])])) }; q.next = null
+      if (!q.p || starting || firm(was) !== firm(now) || params.get('BONES_WHOLE') === '1') return build(q, e, make, soon)
+      const next = q.next = { key, holds: 1, from: q.from }; const calm = [fresh, made]; build(next, e, make, soon); [fresh, made] = calm; want(next, 1).then(() => { if (q.next === next && next.p) { q.p = next.p; q.next = null; unpack() } }) }; all(); if (parts.length) q.again = all; for (const m of q.from) m.holds++; twins.set(key, q); return put(PIPE, q) }
   // When a page takes its cover away. Many games build their world in one long frame after a few short ones, so that is at the eighth picture. A game that shows no
   // picture while it loads (Kit.loading) has said itself when its world is there: then the second will do.
   let veiled = false
@@ -594,7 +598,7 @@ const play = async (wasmUrl, canvas, stopped, page) => {
     write_texture: (t, r, rn, p, n) => writeTex(t, [...u32(r, rn)], u8(p, n)), write_texture_f32: (t, r, rn, p, n) => writeTex(t, [...u32(r, rn)], u8(p, n * 4)),
     view: (p, n) => { const d = u32(p, n), r = get(TEX, d[0]), t = r.t; heed(r); if (d[0] === 1) stays = true; const v = t.createView({ dimension: VD[d[1]], baseMipLevel: d[2], mipLevelCount: d[3] || undefined, baseArrayLayer: d[4], arrayLayerCount: d[5] || undefined, aspect: ['all', 'stencil-only', 'depth-only'][d[6]], format: form[d[7]] }); seenIn.set(v, t); return put(VIEW, v) },
     sampler: (p, n) => { const d = u32(p, n); return put(SAMP, D.createSampler({ addressModeU: WRAP[d[0]], addressModeV: WRAP[d[1]], addressModeW: WRAP[d[2]], magFilter: LN[d[3]], minFilter: LN[d[4]], mipmapFilter: LN[d[5]], compare: CMP[d[6]], maxAnisotropy: d[7] || 1, lodMinClamp: F(d[8]), lodMaxClamp: F(d[9]) })) },
-    shader: (p, n) => (fresh = true, put(SHAD, shader(str(p, n)))), more: () => part('more'), part: (p, n) => part(str(p, n)),
+    shader: (p, n) => (fresh = true, put(SHAD, shader(str(p, n)))), more: () => part('more'), part: (p, n) => part(str(p, n)), part_gently: (p, n) => gently(str(p, n)),
     try_shader: (p, n) => { D.pushErrorScope('validation'); const m = shader(str(p, n)), s = { t: null }; read(m); tried.set(m, s); D.popErrorScope()
       m.made.getCompilationInfo().then(i => { s.t = i.messages.filter(x => x.type === 'error').map(x => `wgsl:${x.lineNum}:${x.linePos} ${x.message}`).join('\n') }, e => { s.t = String(e) }); return put(SHAD, m) },
     shader_state: (id, p, n) => { const m = T[SHAD][id & SLOT], s = m && gen[SHAD][id & SLOT] === id >>> 20 ? tried.get(m) : { t: 'there is no such shader' }; return !s ? 0 : s.t === null ? -1 : out(s.t, p, n) },
