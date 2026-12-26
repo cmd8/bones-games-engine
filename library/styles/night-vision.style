@@ -12,5 +12,5 @@ own halo=0.6 0 1 rings of light round lamps
 own tube=0.8 0 1 the dark round frame of the eyepiece
 own lines=0.25 0 1 rows of the picture
 own strength=1 0 1 all of it at once; 0 is the plain picture
-camera shader=night-vision expose=1.6 follow=0.9 most=9 pace=1.4 glow=0.14 lamp=26
+camera shader=night-vision expose=0.8 follow=0.9 most=9 pace=1.4 glow=0.14 lamp=26
 strength expose glow lamp noise halo tube lines

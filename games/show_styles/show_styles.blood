@@ -1,9 +1,12 @@
-/// One small game in every drawn look: walk with W A S D or let the hero walk, Q and E change the look, 1 to 3 the place.
+/// One small game in every drawn look: walk with W A S D or let the hero walk, Q and E change the look, C the camera that
+/// films it, 1 to 3 the place.
 /// `BONES_STYLE="pencil line=3"` and `SHOW_PLACE=2` start with them, for pictures.
 namespace show_styles
 
 /// The looks, as `Kit.draw_as` takes them; the first is the light of the engine.
 const LOOKS: [str; 2] = ["", "cel"]
+/// The cameras, which join any of them.
+const CAMERAS: [str; 9] = ["", "fish-eye", "body-camera", "night-vision", "tape", "old-phone", "security-camera", "old-film", "early-console"]
 const PLACES: [str; 3] = ["yard", "valley", "hall"]
 
 pub struct Game {
@@ -11,6 +14,7 @@ pub struct Game {
     level: kit.Level
     hero: kit.Hero
     look: u64 = 1
+    camera: u64 = 0
     place: u64 = 0
     /// Ticks since somebody steered: after two seconds the hero walks alone.
     alone: u32 = 200
@@ -21,6 +25,7 @@ pub fn init() -> Game needs { rhi.Host, plat.Plat } {
     k.bind("run", "Run", app.KEY_LSHIFT, kit.PAD_X)
     k.bind("last", "Look before", app.KEY_Q, 4)
     k.bind("next", "Next look", app.KEY_E, 5)
+    k.bind("camera", "Next camera", app.KEY_C, 3)
     for i in 0..PLACES.len() { k.bind("place$i", "Place: ${PLACES[i]}", app.KEY_1 + i.to_u32(), 0) }
     k.ready()
     let place = (std.num.parse_u64(app.env("SHOW_PLACE") ?? "0") ?? 0) % PLACES.len()
@@ -52,22 +57,31 @@ fn Game.step(mut g: Game) needs { std.tasks.Tasks } {
     g.hero.step(mut g.level.world, go, g.k.actions.held("run"), false, true)
     g.level.step(mut g.k, g.hero.body.pos)
 }
-fn name_of(look: str) -> str { if look.is_empty() { "as the engine draws" } else { look.split(" ")[0].clone() } }
+/// The look and the camera together, as `Kit.draw_as` takes them. The early console is a drawn look itself, so it takes the place of one.
+fn worn(look: u64, camera: u64) -> str {
+    let (a, b) = (LOOKS[look], CAMERAS[camera])
+    if a.is_empty() || b.is_empty() || b == "early-console" { return if b.is_empty() { a.clone() } else { b.clone() } }
+    "$a + $b"
+}
+fn name_of(look: str) -> str { if look.is_empty() { "as the engine draws" } else { look.clone() } }
 
 pub fn frame(mut g: Game) needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
     if !g.k.begin() { return }
     if g.level.follow(mut g.k) { g.restart() }
     let turn: u64 = 0
+    let film: u64 = 0
     let to = g.place
     if g.level.ready { while g.k.tick() {
         if g.k.actions.pressed("next") { turn = 1 }
+        if g.k.actions.pressed("camera") { film = 1 }
         if g.k.actions.pressed("last") { turn = LOOKS.len() - 1 }
         for i in 0..PLACES.len() { if g.k.actions.pressed("place$i") { to = i } }
         g.step()
     } }
-    if turn > 0 {
+    if turn + film > 0 {
         g.look = (g.look + turn) % LOOKS.len()
-        g.k.draw_as(LOOKS[g.look])
+        g.camera = (g.camera + film) % CAMERAS.len()
+        g.k.draw_as(worn(g.look, g.camera))
     }
     if to != g.place { g.go(to) }
     g.hero.film(mut g.k, g.level.world)
@@ -77,7 +91,7 @@ pub fn frame(mut g: Game) needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
     if g.k.playing() && !g.k.app.headless {
         let u = g.k.ui
         u.open("look", ui.Area { anchor: .Bottom, dy: 26.0 })
-        u.scene_text("Q  ${name_of(LOOKS[g.look])}  E", 24.0)
+        u.scene_text("Q  ${name_of(worn(g.look, g.camera))}  E    C", 24.0)
         u.close()
         g.k.ui = u
     }

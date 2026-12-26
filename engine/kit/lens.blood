@@ -44,13 +44,17 @@ fn Kit.develop(mut k: Kit, mut c: rhi.Cmd) needs { rhi.Host } {
     k.film.waits = false
     k.film.filters.draw(mut c, k.app.time)
 }
-/// The interface over the picture, or before the cameras.
+/// The interface over the picture, or before the first camera behind the last bent lens, which would cut it off at the sides.
 fn Kit.write_over(mut k: Kit, mut c: rhi.Cmd) needs { rhi.Host } {
     if held.drawn() { if k.film.waits {
-        let v = k.film.filters.view(k.app.w, k.app.h)
-        k.paint.draw_into(mut k.ui.canvas, mut c, v, .None)
-        k.develop(mut c)
-        return
+        let (at, n) = (k.film.filters.flat(), k.film.filters.count())
+        k.film.waits = false
+        k.film.filters.film(mut c, k.app.time, 0, at)
+        if at < n {
+            k.paint.draw_into(mut k.ui.canvas, mut c, k.film.filters.before(at), .None)
+            k.film.filters.film(mut c, k.app.time, at, n)
+            return
+        }
     } }
     k.paint.draw(mut k.ui.canvas, mut c, .None)
 }

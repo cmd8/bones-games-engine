@@ -13,5 +13,5 @@ own blocks=0.5 0 1 squares that saving space leaves
 own noise=0.45 0 1 noise of the chip
 own pale=0.35 0 1 how much colour is missing
 own strength=1 0 1 all of it at once; 0 is the plain picture
-camera shader=body-camera bend=0.6 wide=0.8 expose=0.35 follow=1 pace=0.7 glow=0.09
+camera shader=body-camera bend=0.7 wide=1.6 expose=0.3 follow=1 pace=0.7 glow=0.09
 strength bend expose glow fringe dim burn blocks noise pale

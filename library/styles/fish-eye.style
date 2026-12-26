@@ -9,4 +9,4 @@ ground=#8f958f paper=#ece8df ink=#1c1d1f main=#b5482f second=#3f6f8f accent=#e0b
 own fringe=0.35 0 1 colours that part towards the rim
 own dim=0.35 0 1 how much darker the corners are
 own strength=1 0 1 all of it at once; 0 is the plain picture
-camera shader=fish-eye bend=0.75 wide=1
+camera shader=fish-eye bend=0.85 wide=2.6

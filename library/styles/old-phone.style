@@ -13,5 +13,5 @@ own noise=0.5 0 1 coloured noise in the dark
 own cast=0.5 0 1 a wrong white: cold and a little green
 own rows=480 120 1080 lines of its picture
 own strength=1 0 1 all of it at once; 0 is the plain picture
-camera shader=old-phone expose=1.1 follow=1 pace=0.22 most=6 glow=0.12
+camera shader=old-phone expose=0.5 follow=1 pace=0.22 most=6 glow=0.12
 strength expose glow burn streak mush noise cast
