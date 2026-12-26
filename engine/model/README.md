@@ -69,6 +69,20 @@ not fit is worked out. `model.key_of` is the key to keep them under ([kept](../k
 **A little at a time.** `model.Making.of(recipe, settings, files, bake, 32)` is a model on its way: each `step(mut woven)` does a fraction of a millisecond and says what there is: `.Shape` with colours and
 textures, `.Hulls`, `.Whole`. `model()` gives it. It is the very model of `build_text_with` and `finish`, for those take the same steps in a row. Games have it ready in [live](../live/README.md), as `k.model` and `Stage.build`.
 
+**Wrong lines come back right.** `bones model` ends an error with a line that means the same and was tried: the recipe was built with it, up to
+that line. Your file stays as it is.
+
+```
+line 4: there is no material `wood`
+  write: seat: box (0.5,0.05,0.5) mat=oak
+line 7: write `NAME: SHAPE …`, for example `translate: box (1,1,1)`
+  write: part1: cylinder 0.03 0.4 at=(0.2,0.2,0)
+```
+
+It knows slips of the pen, words of habit (`radius= height= fillet= rotate=`), `for` lines of other languages, a part used before it is made, and
+single lines of OpenSCAD, CadQuery, Blender and three.js; where Z was up there, Y is up here. Without a certain meaning there is no line. In your
+own tool: `model.mended(name, files, settings, choice, bad.text)` after `build_files` failed. A game that does not call it carries none of it.
+
 **What `check` says.** One entry for a fault, with the part as it is written and its line; copies are counted. `report(k).text(true)`, on the
 command line `--long`, lists every place.
 

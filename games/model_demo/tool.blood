@@ -36,7 +36,8 @@ fn home() -> str needs { std.sys.Env } { std.sys.Env.var("BONES_PROJECT") ?? "" 
 /// A recipe from a file, with those that it uses and the pictures it prints. They lie in the project, or inside of the folder `inside`.
 fn built(path: str, set: str, inside: str, choice: style.Choice) -> model.Kit needs { std.sys.Fs, std.sys.Env, std.tasks.Tasks } fails { model.Bad } {
     let (name, files) = model.read_recipe(path, if inside.is_empty() { home() } else { inside.clone() }, model.Words {}, [set.clone()])
-    model.build_files(name, move files, set, choice)?
+    let kept = files.clone()
+    model.build_files(name, move files, set, choice) catch { model.Bad { text } => fail model.Bad { text: model.mended(name, kept, set, choice, text) } }
 }
 fn say(t: str) needs { std.sys.Stdio } { std.sys.Stdio.write_out(std.bytes.of_str("${t}\n")) ?? () }
 /// Takes `--choice=FILE` out of the words. Nothing when the file is no good, after saying why.
