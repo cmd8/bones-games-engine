@@ -151,6 +151,10 @@ What no entry point reaches is not looked at in a browser, so a mistake there sh
 
 Equal shaders, layouts and pipelines are made once, however often a game asks: two `vfx.Vfx` share their two dozen pipelines. Each id still wants its own `destroy`.
 
+## A shader that is refused
+The log names it: `[bones gpu]` with the compiler's words, or `[bones] shader refused: …` for one of `rhi.try_shader`, whose answer stays with `shader_state`. A package that draws something else in its place says so with `rhi.refused(why)`.
+Browsers refuse more than native drivers, above all `fwidth`, `dpdx` and `textureSample` where neighbouring pixels may take different ways. `bones screenshot` tries the game's own shaders by those rules after a native run (`tools/agent/shaders.mjs`).
+
 ## A page of your own
 `index.html` asks for the game's file beside `host.js` and leaves the answer in `window.bonesGame = { url, stop, got }`; `boot` takes it when `url` is the file it wants, and else asks for its own. A page without it works as before, one trip to
 the server later. Two things keep Chrome from ever storing the compiled game for the next visit (tried with 148): a `<link rel=preload>` for the file, and handing the game an answer made anew, such as `new Response(r.body)`. To count bytes for a

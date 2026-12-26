@@ -70,6 +70,13 @@ To add one: put the file under `library/KIND/`, a line about it in `library/word
 
 **Input** runs step by step: `hold W+Shift 2s, press Space, look left 90 0.5s, wait 1s, click left 640 360, 3x(press E, wait 0.5s)`. To overlap, use `down W, wait 1s, press Space, up W`.
 
+## What a picture's tools tell
+`bones screenshot` and `bones sheet` name what is wrong as `PROBLEM file:line: reason`, the cause first and only counted what follows from it:
+- a shader that is refused, also one that only a browser refuses: a native run tries the game's own shaders in Chromium's compiler, 1 to 2 s when one is new (needs `npm ci` and a graphics card; without them a `note:` says so);
+- a scene, recipe, material, person, decal, effect or font that the engine could not take, and files that are missing;
+- a sound, effect or decal that the game asks for by a name it never taught the kit.
+A picture waits until the shaders on their way are made.
+
 ## Make it observable
 Every line costs under a nanosecond when no tool listens. A game on `engine/kit` has nearly all of them already; `games/agent_demo` shows all.
 ```

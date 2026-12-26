@@ -11,6 +11,8 @@ const nvidia = mac || process.env.VK_DRIVER_FILES ? undefined : ['/etc/vulkan/ic
 /** False before `npm ci`. Ask before a long build; what needs no browser must run without playwright-core, so nothing here loads it but `launch`. */
 export const driver = () => { try { import.meta.resolve('playwright-core'); return true } catch { return false } }
 export const NO_DRIVER = ['playwright-core, which drives the browser, is not installed', 'npm ci']
+/** The Chromium that `launch` takes, or undefined: then `launch` ends the program. */
+export const installed = () => process.env.CHROME || (existsSync(cache) ? readdirSync(cache) : []).filter(d => /^chromium-\d+$/.test(d)).sort().reverse().flatMap(d => places.map(p => join(cache, d, p))).find(existsSync) || edge
 /** What a page must be sent with so that its game may use several threads. */
 export const ISOLATED = { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' }
 /** Where an installed browser lies: `chrome`, `edge`, or a path as it is. */
@@ -32,7 +34,7 @@ export async function launch(old = false, more = [], headed = false, home = '') 
   const { chromium, firefox, webkit } = await import('playwright-core')
   if (ENGINE !== 'chromium') { const e = { firefox, webkit }[ENGINE], how = { headless: !headed }; return home ? e.launchPersistentContext(join(home, 'profile'), { ...how, viewport: { width: 1280, height: 800 } }) : e.launch(how) }
   const hidden = headed ? [] : ['--headless=new']
-  const exe = process.env.CHROME || (existsSync(cache) ? readdirSync(cache) : []).filter(d => /^chromium-\d+$/.test(d)).sort().reverse().flatMap(d => places.map(p => join(cache, d, p))).find(existsSync) || edge
+  const exe = installed()
   if (!exe) { console.error(`no Chromium in ${cache}. Do: npx playwright-core install chromium, or set CHROME to a browser with WebGPU`); process.exit(1) }
   // SwiftShader is a Vulkan driver too: with another one named, the card would draw and nobody would notice.
   const plain = old === 'software', env = { ...process.env }; if (plain) delete env.VK_DRIVER_FILES

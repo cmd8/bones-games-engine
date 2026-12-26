@@ -56,6 +56,8 @@ pub fn Checked.report(c: Checked) -> str {
     out
 }
 const MOST_TOLD: u64 = 12
+/// What `Painter.shader_file` hands on in the place of a file that is not there.
+const UNREAD: str = "// cannot read this file: "
 const MOST_NAME: u64 = 100
 
 struct Reader { s: str, toks: Vec<Tok> = [], notes: Vec<(u64, u64, u64)> = [] }
@@ -340,11 +342,22 @@ const MOST_SOURCE: u64 = 60000
 /// Reads and checks author code without touching the GPU. Never fails: look at `problems`.
 pub fn check(kind: Kind, source: str) -> Checked {
     let b = Book.new(kind)
-    b.check(source)
+    b.judge(source)
 }
-fn Book.check(mut book: Book, source: str) -> Checked {
+/// The same for a shader that is about to be used: what is wrong is in the log too, with the line itself, for the picture shows only that something is.
+fn Book.check(mut book: Book, source: str) -> Checked needs { rhi.Host } {
+    let c = book.judge(source)
+    if c.problems.len() > 0 {
+        let line = c.problems[0].line
+        let all = source.lines()
+        rhi.refused(if line > 0 && line <= all.len() { "${c.report()}\n  | ${all[line - 1].trim()}" } else { c.report() })
+    }
+    c
+}
+fn Book.judge(mut book: Book, source: str) -> Checked {
     let kind = book.kind
     let bad: Vec<Bad> = []
+    if source.starts_with(UNREAD) { return refused(kind, [Bad { line: 0, why: "${source[3..].trim()}; a path is counted from the folder in which the game was started" }]) }
     if source.len() > MOST_SOURCE { return refused(kind, [Bad { line: 0, why: "the shader is ${source.len()} bytes long; stay under $MOST_SOURCE" }]) }
     let r = Reader.new(source)
     for k in 0..r.toks.len() {

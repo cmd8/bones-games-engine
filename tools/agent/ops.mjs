@@ -3,11 +3,13 @@
 import { writeFileSync, readFileSync, rmSync, existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT, Refusal, game, games, pkg, packages, summary, hasAgent, settings, inside, output, rel, lock, busy, gpuBusy, exec, alive, sleep } from './core.mjs'
-import { start, forget, Runs, Link, using, readLog, reason, progress, starting, teller } from './link.mjs'
+import { start, forget, Runs, Link, using, readLog, wholeLog, shaderFile, reason, progress, starting, teller } from './link.mjs'
 import { compile, EV, fromFile, isFile, toFile, keyName, HELP, PAD_NUMBERS, LOOK } from './script.mjs'
 import * as blood from './build.mjs'
 import { search } from './docs.mjs'
 import { apiOp } from './api.mjs'
+import { troubles, browserRules } from './shaders.mjs'
+export { TROUBLE } from './shaders.mjs'
 import { load, save, shrink, compare, sheet, suspicious } from './png.mjs'
 import { playtest } from './playtest.mjs'
 import { MAKE } from './make.mjs'
@@ -46,19 +48,12 @@ const readText = f => { try { return readFileSync(inside(f, ROOT, 'script'), 'ut
 /// The browser build of a game that is about to be opened in a browser.
 const page = (ctx, g) => { if (!driver()) throw new Refusal(...NO_DRIVER); return blood.build(ctx, g, true) }
 const target = async (ctx, g, web) => web ? { web: await page(ctx, g) } : { exe: await blood.build(ctx, g, false) }
-/// What a log says that must not be overlooked: GPU errors, traps, page errors, and models that are missing or white.
-export const TROUBLE = /\[bones gpu\]|^blood (trap|failure)|page error|^bones: cannot|^film: |^level: .*(cannot be|is missing)|^asset: .*\.(fbx|glb|gltf|obj|stl|ply): (?!warning: )|^asset: .*: warning: texture .*(was not found|save it as)/i
-/// A shader that does not compile says so in several lines: they stay together, as the first names only the kind of the error.
-export const troubles = log => {
-  const all = log.split('\n'), out = []
-  for (let i = 0; i < all.length; i++) {
-    if (!TROUBLE.test(all[i])) continue
-    const more = []; if (/^\[bones gpu\] \S.*(error|failed)/i.test(all[i])) for (let k = i + 1; k < all.length && more.length < 14 && !/^\[|^\w+: /.test(all[k]); k++) if (all[k].trim() && !/^\s*[│|]\s*$/.test(all[k])) more.push(all[k])
-    out.push([all[i], ...more].join('\n'))
-  }
-  return [...new Set(out)].slice(0, 6)
+const complaints = r => troubles(wholeLog(r), r.game)
+/// The same for a run that was started with `shaders`, and what a browser would refuse of them. Ask before the run is forgotten.
+async function verdicts(ctx, r) {
+  const said = complaints(r); if (r.web || said.some(s => /shader refused|\[bones gpu\]/.test(s))) return said
+  return [...said, ...await browserRules(r.game, shaderFile(r), ctx.session.path('shaders.json'))]
 }
-const complaints = r => troubles(readLog(r, 400))
 
 /// Starts a game paused, plays `events` for `frames`, hands the link to `f`, and cleans up. Needs engine/agent.
 async function session(ctx, g, o, f) {
@@ -76,10 +71,10 @@ const drawn = i => i?.events.some(e => e.kind === EV.text) ? 'all' : 'settle'
 async function film(ctx, g, a, frames) {
   const t = await target(ctx, g, a.web), size = sized(a.size), env = settings(g, a.env), files = frames.map(() => shotFile(ctx, g)), end = Math.max(...frames)
   const i = await prepare(ctx, g, a, { ...t, env })
-  if (hasAgent(g)) return session(ctx, g, { ...t, size, env }, async (l, r) => {
+  if (hasAgent(g)) return session(ctx, g, { ...t, size, env, shaders: true }, async (l, r) => {
     let at = 0, state
     for (const k of frames.map((n, j) => j).sort((x, y) => frames[x] - frames[y])) { const n = Math.max(at, frames[k]); if (n > at) state = await l.play(i?.events ?? [], n, { from: at, draw: drawn(i) }); at = n; if (a.camera) await l.ask(`camera ${vec(a.camera, 6, 'camera').join(' ')}`); await l.ask('shot ' + files[k]) }
-    return { files, notes: complaints(r), state: { ...state, ...(await l.ask('state')) } }
+    return { files, notes: await verdicts(ctx, r), state: { ...state, ...(await l.ask('state')) } }
   })
   if (a.camera) throw new Refusal(`${g} has no free camera`, 'add engine/agent to it: docs/AGENTS_GUIDE.md, "Make it observable"')
   const script = i ? ctx.session.path('scripts', `${g}-${process.pid}-${Math.random().toString(36).slice(2, 8)}.txt`) : undefined; if (i) writeFileSync(script, toFile(i.events)); const notes = [], live = new Set(), stopAll = () => { for (const r of live) forget(r) }
@@ -89,12 +84,14 @@ async function film(ctx, g, a, frames) {
     const p = begin({ frames: n })
     try { const l = await Link.open(p.r, { dead: () => p.code !== undefined, say: teller(ctx) }); await l.ask(`frames ${n + 1}`); await l.ask('picture ' + files[k]); l.close(); notes.push(...complaints(p.r)) } finally { forget(p.r) }
   } else for (let k = 0; k < frames.length; k += 3) await Promise.all(frames.slice(k, k + 3).map(async (n, j) => {
-    const p = begin({ frames: n, shot: files[k + j] }), timer = setInterval(() => { if (!starting(p.r) && progress(p.r).age > 120000) forget(p.r) }, 1000); await p.exited; clearInterval(timer)
-    const log = reason(p.r); notes.push(...complaints(p.r)); forget(p.r); if (ctx.signal?.aborted) throw new Refusal('cancelled'); if (p.code !== 0) throw new Refusal(`${g} stopped before frame ${n} (${p.sig || 'exit code ' + p.code})`, `read what it said:\n${log}`)
+    const p = begin({ frames: n, shot: files[k + j], shaders: n === end }), timer = setInterval(() => { if (!starting(p.r) && progress(p.r).age > 120000) forget(p.r) }, 1000); await p.exited; clearInterval(timer)
+    const log = reason(p.r); notes.push(...await verdicts(ctx, p.r)); forget(p.r); if (ctx.signal?.aborted) throw new Refusal('cancelled'); if (p.code !== 0) throw new Refusal(`${g} stopped before frame ${n} (${p.sig || 'exit code ' + p.code})`, `read what it said:\n${log}`)
   })) } finally { ctx.signal?.removeEventListener('abort', stopAll); stopAll(); if (script) rmSync(script, { force: true }) }
   return { files, notes: [...new Set(notes)], end }
 }
-const verdict = (files, notes) => { const bad = [...notes, ...files.map(f => { const s = suspicious(load(f)); return s && `${rel(f)}: ${s}` }).filter(Boolean)]; return { ok: !bad.length, text: bad.length ? '\nPROBLEM ' + bad.join('\nPROBLEM ') : '' } }
+/// What is worth a line but no fault of the game.
+const asides = notes => notes.filter(n => n.note).map(n => '\nnote: ' + n.note).join('')
+const verdict = (files, notes) => { const bad = [...notes.filter(n => !n.note), ...files.map(f => { const s = suspicious(load(f)); return s && `${rel(f)}: ${s}` }).filter(Boolean)]; return { ok: !bad.length, text: (bad.length ? '\nPROBLEM ' + bad.join('\nPROBLEM ') : '') + asides(notes) } }
 
 const n = x => x === null ? 'NaN' : Number.isInteger(x) ? String(x) : Math.abs(x) >= 100 ? x.toFixed(1) : String(+x.toFixed(3)), pos = p => `(${p.slice(0, 3).map(n).join(', ')})`
 /// The state of a game as a few lines of text.
@@ -145,7 +142,7 @@ export const OPS = {
   lint: { about: 'Style and correctness advice for our own files.', args: { package: { type: 'string', pos: 0, about: 'engine/NAME, games/NAME or just NAME' } }, run: async (ctx, a) => ({ text: await blood.lint(ctx, a.package && pkg(a.package)) }) },
   build: { about: 'Builds a game natively or for the browser, into this session\'s folder.', args: { game: GAME, web: WEB }, run: async (ctx, a) => { const p = await blood.build(ctx, a.game, a.web); return { text: `built ${rel(p)}${a.web ? `/ (index.html, host.js, game.wasm; serve the folder over http)\nplayers have WebGPU; a plainly started headless browser has not, and draws a smaller, plainer picture on the processor: no reason to change the game. What players see: bones screenshot ${a.game} --web, or launch() of tools/browser.mjs in a script of yours` : ''}` } } },
   screenshot: {
-    about: 'Builds a game, optionally plays input, and returns a picture. Reports GPU errors and black or flat pictures. Always starts fresh; to film the running game use look.',
+    about: 'Builds a game, optionally plays input, and returns a picture. Reports refused shaders (also those that only a browser refuses) at their line, GPU errors, what the engine could not take of scenes, recipes and names, and black or flat pictures. Always starts fresh; to film the running game use look.',
     args: { game: GAME, frame: { type: 'number', about: 'frame to film, 60 per second; default 60, or just after the input' }, play: PLAY, script: SCRIPT, size: SIZE, web: WEB, env: ENV, camera: { type: 'string', about: 'free camera "eyeX,eyeY,eyeZ,targetX,targetY,targetZ"' }, out: OUT },
     run: async (ctx, a) => { game(a.game); if (a.out) output(a.out, '.png'); const i = input(a), f = range(a.frame ?? (i ? i.frames + 6 : 60), 1, 108000, 'frame'), r = await film(ctx, a.game, a, [Math.round(f)]); let file = r.files[0]; if (a.out) { const o = output(a.out, '.png'); writeFileSync(o, readFileSync(file)); file = o } const v = verdict([file], r.notes); return { ok: v.ok, text: `${rel(file)}: ${a.game} at frame ${Math.round(f)}${a.web ? ', web' : ''}${v.text}${r.state ? '\n' + describe(r.state) : ''}`, images: [file] } }
   },
@@ -156,14 +153,14 @@ export const OPS = {
       game(a.game); if ([a.times, a.cameras, a.orbit].filter(x => x !== undefined).length > 1) throw new Refusal('choose one of times, cameras and orbit'); const out = shotFile(ctx, a.game + '-sheet', a.out); let files, labels, notes
       if (a.cameras !== undefined || a.orbit !== undefined) {
         if (!hasAgent(a.game)) throw new Refusal(`${a.game} has no free camera`, 'use times, or add engine/agent to it: docs/AGENTS_GUIDE.md'); if (a.orbit !== undefined) range(a.orbit, 2, 24, 'orbit')
-        const t = await target(ctx, a.game, a.web), env = settings(a.game, a.env), i = await prepare(ctx, a.game, a, { ...t, env }); await session(ctx, a.game, { ...t, size: sized(a.size, '960x540'), env }, async (l, r) => {
+        const t = await target(ctx, a.game, a.web), env = settings(a.game, a.env), i = await prepare(ctx, a.game, a, { ...t, env }); await session(ctx, a.game, { ...t, size: sized(a.size, '960x540'), env, shaders: true }, async (l, r) => {
           const s = await l.play(i?.events ?? [], i ? i.frames + 6 : 60, { draw: drawn(i) }), p = s.player?.every(x => x !== null) ? s.player : [0, 0, 0], d = a.distance ?? 8
           const cams = a.cameras !== undefined ? a.cameras.split(';').filter(x => x.trim()).map(c => vec(c, 6, 'each camera')) : Array.from({ length: Math.round(a.orbit) }, (_, k) => { const w = k / Math.round(a.orbit) * Math.PI * 2; return [p[0] + Math.sin(w) * d, p[1] + d * 0.45, p[2] + Math.cos(w) * d, p[0], p[1] + 0.6, p[2]] }); range(cams.length, 1, 24, 'the number of cameras')
-          files = []; labels = []; for (const [k, c] of cams.entries()) { await l.ask('camera ' + c.join(' ')); files.push(await liveShot(ctx, l, a.game)); labels.push(a.orbit ? `${Math.round(k / cams.length * 360)} deg` : `cam ${k + 1}`) } notes = complaints(r)
+          files = []; labels = []; for (const [k, c] of cams.entries()) { await l.ask('camera ' + c.join(' ')); files.push(await liveShot(ctx, l, a.game)); labels.push(a.orbit ? `${Math.round(k / cams.length * 360)} deg` : `cam ${k + 1}`) } notes = await verdicts(ctx, r)
         })
       } else { const times = (a.times ?? '0.25,1,2,3,4,6').split(',').map(x => { const v = Number(x); if (!(v >= 0) || x.trim() === '') throw new Refusal(`"${x}" is not a time in seconds`); return v }); range(times.length, 1, 24, 'the number of times'); const r = await film(ctx, a.game, { ...a, size: sized(a.size, '960x540') }, times.map(t => Math.max(1, Math.round(range(t, 0, 1800, 'a time') * 60)))); files = r.files; notes = r.notes; labels = times.map(t => `${t} s`) }
-      const pics = files.map(load); save(out, sheet(pics, labels)); const bad = [...notes, ...pics.map((x, i) => { const s = suspicious(x); return s && `${labels[i]}: ${s}` }).filter(Boolean)]
-      return { ok: !bad.length, text: `${rel(out)}: ${labels.length} pictures of ${a.game}: ${labels.join(', ')}${bad.length ? '\nPROBLEM ' + bad.join('\nPROBLEM ') : ''}`, images: [out] }
+      const pics = files.map(load); save(out, sheet(pics, labels)); const bad = [...notes.filter(n => !n.note), ...pics.map((x, i) => { const s = suspicious(x); return s && `${labels[i]}: ${s}` }).filter(Boolean)]
+      return { ok: !bad.length, text: `${rel(out)}: ${labels.length} pictures of ${a.game}: ${labels.join(', ')}${bad.length ? '\nPROBLEM ' + bad.join('\nPROBLEM ') : ''}${asides(notes)}`, images: [out] }
     }
   },
   compare: {
