@@ -78,6 +78,11 @@ size 1.7 x 0.5 x 1 m (x y z), 7 parts, 308 triangles, 3 materials
 ! flicker, two colours in one plane: `panel` (line 5) and `stripe` (line 6) x2 at (-0.51,0.23,0.086) -x and (0.51,0.23,-0.086) +x; move one 1 mm out, or cut it
 ```
 
+It also names what a line asked for and did not get, which a picture rarely shows: a `bevel=` or `round=` wider than half of the thinnest side, a
+`cut` that touches nothing (a row of cuts needs one hit), a cylinder, cone, capsule or tube without a height (it is 1 m high then), an edge that
+folds over because it was softened after a cut, a part that lies twice in one place, and one that lies wholly inside others, where nobody can see it. Behind glass, with a hole
+that leads to it, moved out by a clip, or with more than half of the copies of its line in sight, a part is not buried. The mesh stays as it is: `Kit.slips` only notes what happened.
+
 The shift counts as `at=` does on that line, inside `mirror`, `group rot=…` or `on=` too: `at=(0.8,0.3,0)` becomes `at=(-0.241,0,0)+(0.8,0.3,0)`.
 It was tried on all copies of the line before it is told. Where no one shift holds them all, `--long` has one for each. Several files that are all
 sound give one line, `7 of 7 sound: closed, facing out, nothing floating, no flicker`. The largest group of parts that touch, by surface, is the

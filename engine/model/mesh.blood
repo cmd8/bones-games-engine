@@ -350,6 +350,12 @@ fn Solid.cut_into(s: Solid, f: u64, mat: u32, mut o: Solid) {
 }
 /// Edges without a neighbour on the other side. 0 for a watertight solid; touching edges of two walls are fine.
 pub fn Solid.open_edges(s: Solid) -> u64 { s.rims().len() }
+/// Edges where the surface turns back on itself, as it does where a bevel was torn: more than 150 degrees between two faces.
+fn Solid.folds(s: Solid) -> u64 {
+    let l = s.links()
+    let n = [s.normal(f) for f in 0..s.faces()]
+    [true for c in 0..s.idx.len() if l.twin[c] != NONE && n[l.face[c].to_u64()].dot(n[l.face[l.twin[c].to_u64()].to_u64()]) < -0.866].len()
+}
 /// The open edges as (from, to, face).
 fn Solid.rims(s: Solid) -> Vec<(u32, u32, u32)> {
     let m = Keys.new(s.idx.len())

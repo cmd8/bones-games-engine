@@ -668,6 +668,7 @@ fn Builder.change(mut b: Builder, mut a: Args, mut s: Solid, mut smooth: f32) ne
         for w in words { if axis_word(w) is .Some(x) { axis.push(x) } }
         let size = s.bounds().max.sub(s.bounds().min)
         if n.len() == 0 && k != "mirror" && k != "flip" { fail a.wrong(i, "a number") }
+        if k == "bevel" || k == "round" { b.fits(a.no, n[0], fmin(size.x, fmin(size.y, size.z))) }
         if k == "bevel" { s.bevel(n[0], if n.len() > 1 { n[1].to_u32() } else { 1 }, if n.len() > 2 { n[2] } else { 28.0 }) } else if k == "round" { s.bevel(n[0], if n.len() > 1 { n[1].to_u32() } else { 3 }, 28.0) } else if k == "shell" { s.shell(n[0], if words.len() > 0 { side_dir(words[0]) } else { math.Vec3.ZERO }) } else if k == "panel" {
             if words.len() == 0 || n.len() < 2 { fail fault(a.no, "panel needs a side, a rim width and a depth, such as panel=(front, 0.05, -0.02)") }
             let m: Option<u32> = .None

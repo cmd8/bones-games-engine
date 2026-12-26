@@ -22,12 +22,37 @@ fn Builder.sides(b: Builder, mut a: Args, r: f32) -> u32 fails { Bad } {
 /// The width a softened edge gets when the recipe says nothing: small against the thinnest side.
 fn Builder.soften(b: Builder, thin: f32, wide: f32) -> f32 { b.soft * b.v.bevel * fmin(thin * 0.09, wide * 0.03) }
 /// Edge width and pieces from `bevel=` or `round=`, or the default softness.
-fn Builder.rim(b: Builder, mut a: Args, thin: f32, wide: f32) -> (f32, u32) fails { Bad } {
+fn Builder.rim(mut b: Builder, mut a: Args, thin: f32, wide: f32) -> (f32, u32) fails { Bad } {
     let r = a.nums("round")?
-    if r.len() > 0 { return (r[0], if r.len() > 1 { r[1].to_u32() } else { 3 }) }
+    if r.len() > 0 {
+        b.fits(a.no, r[0], thin)
+        return (r[0], if r.len() > 1 { r[1].to_u32() } else { 3 })
+    }
     let v = a.nums("bevel")?
-    if v.len() > 0 { return (v[0], if v.len() > 1 { v[1].to_u32() } else { 1 }) }
+    if v.len() > 0 {
+        b.fits(a.no, v[0], thin)
+        return (v[0], if v.len() > 1 { v[1].to_u32() } else { 1 })
+    }
     (b.soften(thin, wide), 1)
+}
+fn Builder.fits(mut b: Builder, no: u32, asked: f32, thin: f32) { if asked > thin * 0.501 { b.slip(.Wide, no, 0, asked, thin * 0.5) } }
+/// Notes what a line did not get. Copies of the line share one note; `got` of a cut counts them.
+fn Builder.slip(mut b: Builder, what: Slip, no: u32, part: u64, asked: f32, got: f32) {
+    let file = if file_of(no) > 0 { b.files[file_of(no).to_u64()].name.clone() } else { "" }
+    for s in mut b.kit.slips { if s.what == what && s.line == line_of(no) && s.file == file {
+        if what is .Cut { s.got += got }
+        return
+    } }
+    b.kit.slips.push(Slipped { what, line: line_of(no), file, part: part.to_u32(), asked, got })
+}
+/// The height `h`; 1 m, and a note, when neither it nor a `scale=` is given.
+fn Builder.tall(mut b: Builder, mut a: Args) -> f32 fails { Bad } {
+    if a.pick("h") is .Some(i) {
+        if a.items[i].1 is .Num { v } { return v }
+        fail a.wrong(i, "a number")
+    }
+    if !a.has("scale") { b.slip(.Short, a.no, 0, 0.0, 1.0) }
+    1.0
 }
 /// The outline a line draws: `path="M0 0 L…"` or `points=[(x,y), …]`, with `smooth` pieces per curve and `half`
 /// to mirror a half drawing across x = 0.
@@ -61,7 +86,7 @@ fn known_as(k: str) -> str {
     if k == "sphere" || k == "ellipsoid" { "ball" } else if k == "cube" { "box" } else if k == "sweep" { "pipe" } else if k == "revolve" { "lathe" } else if k == "disc" || k == "disk" { "cylinder" } else { k.clone() }
 }
 /// Extrudes and turns a drawing: free ones face along `axis` (z unless given); mounted with `on` they lie on the surface.
-fn Builder.plate(b: Builder, mut a: Args, o: Outline, depth: f32) -> Solid fails { Bad } {
+fn Builder.plate(mut b: Builder, mut a: Args, o: Outline, depth: f32) -> Solid fails { Bad } {
     if depth <= 0.0 { fail fault(a.no, "depth must be above 0") }
     let (lo, hi) = o.bounds()
     let rim = b.rim(mut a, fmin(depth, fmin(hi.x - lo.x, hi.y - lo.y)), fmax(hi.x - lo.x, hi.y - lo.y))?
@@ -110,7 +135,7 @@ fn Builder.make(mut b: Builder, mut a: Args) -> (Solid, Option<math.Transform>) 
     if k == "cylinder" || k == "cone" || k == "prism" || k == "pyramid" {
         let n = if k == "prism" { a.num("sides", 6.0)? } else if k == "pyramid" { 4.0f32 } else { 0.0f32 }
         let r = a.num("r", 0.5)?
-        let h = if spans { len } else { a.num("h", 1.0)? }
+        let h = if spans { len } else { b.tall(mut a)? }
         let top = a.key("top", if k == "cone" || k == "pyramid" { 0.0 } else { r })?
         let low = a.key("bottom", r)?
         if r < 0.0 || h <= 0.0 || top < 0.0 || low < 0.0 || (top <= 0.0 && low <= 0.0) { fail fault(a.no, "${k} needs a radius and a height above 0") }
@@ -127,7 +152,7 @@ fn Builder.make(mut b: Builder, mut a: Args) -> (Solid, Option<math.Transform>) 
     }
     if k == "capsule" {
         let r = a.num("r", 0.25)?
-        let h = if spans { len + r * 2.0 } else { a.num("h", 1.0)? }
+        let h = if spans { len + r * 2.0 } else { b.tall(mut a)? }
         return (capsule(r, h, b.sides(mut a, r)?), line_up)
     }
     if k == "torus" {
@@ -140,7 +165,7 @@ fn Builder.make(mut b: Builder, mut a: Args) -> (Solid, Option<math.Transform>) 
     if k == "tube" {
         let r = a.num("r", 0.5)?
         let i = a.num("inner", r * 0.8)?
-        let h = if spans { len } else { a.num("h", 1.0)? }
+        let h = if spans { len } else { b.tall(mut a)? }
         if i >= r || i <= 0.0 { fail fault(a.no, "tube needs inner between 0 and r") }
         let m = b.rim(mut a, fmin(r - i, h), r * 2.0)?
         return (tube(r, i, h, b.sides(mut a, r)?, m.0, m.1), line_up)
