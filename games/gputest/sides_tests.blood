@@ -238,3 +238,62 @@ test "sides: a closed model that is repainted with its corners elsewhere gets it
         assert rhi.take_error() == ""
     }
 }
+
+/// A box whose near wall is drawn together to a point: through the hole one sees the far sides of the wall behind.
+fn without_near_wall() -> geo.Mesh {
+    let m = geo.box(math.Vec3.splat(1.0))
+    for i in 0..m.vertex_count() { if m.nrm[i * 3 + 2] > 0.5 { for k in 0..3u64 { m.pos[i * 3 + k] = if k == 2 { 0.5 } else { -0.5 } } } }
+    m
+}
+test "sides: a closed thing that gets a hole by other corners or another mesh shows its far sides" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        for placed in [false, true] { for whole in [false, true] {
+            let f = plain()
+            let b = gfx.Batch.new(f)
+            let k = glowing(math.Vec3.new(0.0, 1.0, 0.0))
+            let id = b.add_mesh(geo.box(math.Vec3.splat(1.0)), k)
+            if placed { let _ = b.place(id, [math.Mat4.IDENTITY], []) } else { b.push(id, math.Mat4.IDENTITY) }
+            assert lit(shoot(mut f, mut b, dim(), []), 0, 0)
+            if whole { b.remesh(id, 0, without_near_wall(), 0, 0) } else { b.repaint(id, geo.Model { meshes: [without_near_wall()], materials: [k] }) }
+            assert lit(shoot(mut f, mut b, dim(), []), 0, 0)
+            // Closed again it is drawn as before, now and once it is known.
+            b.repaint(id, geo.Model { meshes: [geo.box(math.Vec3.splat(1.0))], materials: [k] })
+            for _ in 0..3 { assert lit(shoot(mut f, mut b, dim(), []), 0, 0) }
+            gfx.Batch.free(move b)
+        } }
+        assert rhi.take_error() == ""
+    }
+}
+/// A ring as thin as a wire: its coarser meshes are drawn flat, and then one sees through them.
+fn wire(thick: f32) -> geo.Mesh {
+    let (m, round, across) = (geo.Mesh {}, 96u32, 24u32)
+    for i in 0..round { for k in 0..across {
+        let (a, c) = (i.to_f32() / round.to_f32() * 6.2831855, k.to_f32() / across.to_f32() * 6.2831855)
+        let out = math.Vec3.new(a.cos() * c.cos(), c.sin(), a.sin() * c.cos())
+        let _ = m.add(math.Vec3.new(a.cos(), 0.0, a.sin()).add(out.scale(thick)), out, 0.0, 0.0)
+        let (x, y) = ((i + 1) % round * across, (k + 1) % across)
+        m.tri(i * across + k, i * across + y, x + k)
+        m.tri(i * across + y, x + y, x + k)
+    } }
+    m
+}
+test "sides: where the processor draws, each coarser mesh loses its far sides only if nobody sees one" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let f = plain()
+        let b = gfx.Batch.new(f)
+        for m in [wire(0.03), wire(0.2), geo.sphere(1.0, 48)] {
+            let id = b.add_mesh(m, geo.Material {})
+            b.push(id, math.Mat4.IDENTITY)
+            for _ in 0..3 { let _ = shoot(mut f, mut b, dim(), []) }
+            let known = b.far_sides_left_out(id)[0]
+            let rough = gfx.rough_levels_of(m)
+            // Only with BONES_GPU=software there are any.
+            assert known[0] && known.len() == if rhi.caps().software { rough.len() + 1 } else { 1 }
+            for i in 1..known.len() { assert known[i] == gfx.leaves_out(rough[i - 1]) }
+        }
+        gfx.Batch.free(move b)
+        assert rhi.take_error() == ""
+    }
+}

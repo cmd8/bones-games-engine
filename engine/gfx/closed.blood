@@ -85,16 +85,35 @@ fn Batch.look_on(mut b: Batch) {
     if b.waits.len() == 0 || b.looked % LOOKS_TELL == 0 { for s in 0..b.sheets.len() { b.shut_rows(s) } }
 }
 
-/// The corners of a part have new words. Where one lies elsewhere now nothing is known of it any more; else what is known stays, and what waits goes on waiting.
+/// The corners of a part get new words. If all lie where they were, what is known stays and what waits goes on waiting; else nothing is known of it any more.
 fn Batch.moved(mut b: Batch, p: u64, v: [u32], stamp: u32) {
-    if !b.parts[p].seamless { return }
-    if geo.sum_of(places_in(v), []) == b.parts[p].places {
+    if b.parts[p].places == 0 { return }
+    let places = geo.sum_of(places_in(v), [])
+    if places == b.parts[p].places {
         for w in mut b.waits { if w.part.to_u64() == p && w.stamp == b.parts[p].stamp { w.stamp = stamp } }
         return
     }
+    b.parts[p].places = places
     b.parts[p].seamless = false
     b.parts[p].shut = false
-    for t in mut b.parts[p].thin { t.shut = false }
+    for s in 0..b.sheets.len() { b.shut_rows(s) }
+}
+/// Asks again of what `moved` knows nothing of any more, for these are its triangles. `all` as `painted` gives them.
+fn Batch.look_again(mut b: Batch, all: [(u32, u32, Vec<u32>)], m: geo.Model) {
+    let order: Vec<u64> = if m.nodes.len() == 0 { [i for i in 0..m.meshes.len()] } else { [n.mesh.to_u64() for n in m.nodes if n.mesh >= 0] }
+    for i in 0..all.len() {
+        let (p, g) = (b.parts[all[i].1.to_u64()], m.meshes[order[i]])
+        // Not of what did not take the new corners, or has other triangles.
+        if p.places == 0 || p.seamless || p.stamp != b.changed || geo.sum_of([], g.idx) != p.order { continue }
+        // Whether the eye is outside is asked of the box that it had when it came.
+        let box = g.bounds()
+        let (lo, hi) = (box.min.sub(p.centre), box.max.sub(p.centre))
+        if lo.x < -p.half.x || lo.y < -p.half.y || lo.z < -p.half.z || hi.x > p.half.x || hi.y > p.half.y || hi.z > p.half.z { continue }
+        let first = geo.places_of(g.pos, [])
+        if !geo.seamless(g.idx, first) { continue }
+        b.parts[all[i].1.to_u64()].seamless = true
+        b.parts[all[i].1.to_u64()].shut = b.told(g) ?? b.learn(all[i].1, 0, g.idx, g.pos, first)
+    }
     for s in 0..b.sheets.len() { b.shut_rows(s) }
 }
 
@@ -168,6 +187,17 @@ fn View.beside(v: View, s: Stand) -> bool {
     d.x.abs() > s.half.x + v.near || d.y.abs() > s.half.y + v.near || d.z.abs() > s.half.z + v.near
 }
 
+/// For each part of a model whether its far sides are left out, first of the whole mesh and then of each coarser one, as far as that is known by now.
+pub fn Batch.far_sides_left_out(b: Batch, model: u32) -> Vec<Vec<bool>> {
+    let out: Vec<Vec<bool>> = []
+    for p in b.models[model.to_u64()] {
+        let q = b.parts[p.to_u64()]
+        let one = [q.front || q.shut]
+        for t in q.thin { one.push(q.front || t.shut) }
+        out.push(one)
+    }
+    out
+}
 /// Whether the card is told to leave out the far sides of a mesh, once it is looked through: what the engine really does with it, so a verdict that it brings along counts.
 /// For tools that judge that: `tools/far_sides`.
 pub fn leaves_out(m: geo.Mesh) -> bool {

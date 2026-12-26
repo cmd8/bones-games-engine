@@ -307,8 +307,9 @@ struct Part {
     hidden: bool = false
     /// Solid, rigid and without an edge, and with something solid behind every triangle: see closed.blood. The second may be known a little later than the first.
     seamless: bool = false
-    /// A sum of the places of its corners, if it is seamless.
+    /// Sums of the places of its corners and of its triangles, if it was seamless when it came. Without the first nothing is asked of it again.
     places: u64 = 0
+    order: u64 = 0
     /// Whether one of the copies pushed in this frame is a mirror image.
     mirrored: bool = false
     shut: bool = false
@@ -995,7 +996,11 @@ fn clear_pane(k: geo.Material, size: math.Vec3) -> bool {
 }
 /// Sends new places, normals and colours for a model already added, for example one repainted by its player. Every mesh
 /// must have as many vertices as before; one that does not is left alone. Materials and textures stay as they are.
-pub fn Batch.repaint(mut b: Batch, model: u32, m: geo.Model) needs { rhi.Host } { b.wear(b.painted(model, m)) }
+pub fn Batch.repaint(mut b: Batch, model: u32, m: geo.Model) needs { rhi.Host } {
+    let all = b.painted(model, m)
+    b.wear(all)
+    b.look_again(all, m)
+}
 /// The parts of a model that change with it: whose, which, and their corners in words.
 fn Batch.painted(b: Batch, model: u32, m: geo.Model) -> Vec<(u32, u32, Vec<u32>)> {
     let parts = b.models[model.to_u64()].clone()
@@ -1117,6 +1122,7 @@ fn Batch.part(mut b: Batch, m: geo.Mesh, mats: [geo.Material], shelves: [(u64, b
     // What shows its front only needs no verdict.
     if tight && !front {
         b.parts[id.to_u64()].places = geo.sum_of(m.pos, [])
+        b.parts[id.to_u64()].order = geo.sum_of([], m.idx)
         b.parts[id.to_u64()].shut = b.told(m) ?? b.learn(id, 0, m.idx, m.pos, first)
         for i in 0..b.parts[id.to_u64()].thin.len() {
             let t = b.parts[id.to_u64()].thin[i]

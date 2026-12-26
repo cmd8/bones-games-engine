@@ -224,6 +224,12 @@ pub struct Pen {
     last: u64 = 0
     /// Where another place in the drawing order begins, and with which sprite.
     starts: Vec<(u64, u32)> = []
+    /// Nothing, see `Copies.apart` of `gfx`: `held` goes up with every sprite, and the pens of all threads lie side by side.
+    apart: [u64; 16] = [0u64; 16]
+}
+test "no two threads that put sprites write to one line of memory" {
+    // What a pen needs, and a whole line of the widest kind more.
+    assert std.mem.size_of<Pen>() >= 8 * 5 + 24 * 4 + std.mem.size_of<View>() + std.mem.size_of<Ink>() + 128
 }
 /// Like `Batch.put`.
 pub fn Pen.put(mut p: Pen, s: Sprite) {

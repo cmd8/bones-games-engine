@@ -8,7 +8,7 @@ const run = (...a) => { const r = spawnSync(a[0], a.slice(1), { cwd: root, encod
 const built = run('tools/blood', 'build', 'far_sides.main', '--release', '-o', 'build/far_sides'); if (built.code !== 0) { console.log(built.text); process.exit(1) }
 const files = [...list('library/models'), ...readdirSync(join(root, 'games')).flatMap(g => list(`games/${g}/assets`))], own = ['shapes', 'vehicles', 'figures', 'creatures', ...files]
 let bad = false
-for (const [what, least, ...a] of [['meshes', 1000, '--rays', 2000, ...own], ['their levels', 3000, '--levels', '--rays', 2000, ...own], ['houses, plans and dungeons', 10000, '--rays', 300, 'houses']]) {
+for (const [what, least, ...a] of [['meshes', 1000, '--rays', 2000, ...own], ['their levels', 3000, '--levels', '--rays', 2000, ...own], ['their levels where the processor draws', 1000, '--rough', '--rays', 2000, ...own], ['houses, plans and dungeons', 10000, '--rays', 300, 'houses']]) {
   const r = run('build/far_sides', ...a.map(String)), told = r.text.match(/(\d+) meshes, (\d+) drawn without far sides, \d+ of them wrongly/), ok = r.code === 0 && told && +told[2] >= least; bad ||= !ok
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}: ${told?.[0] ?? 'no answer'}`); if (!ok) console.log(r.text.split('\n').filter(l => !/^(kept|left out)/.test(l)).join('\n'), told && +told[2] < least ? `at least ${least} should be: was all of it found?` : '')
 }
