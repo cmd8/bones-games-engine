@@ -349,6 +349,7 @@ fn Edges.ease(mut e: Edges, width: f32, mut slack: Vec<f32>) -> bool {
 fn Rounded.done(r: Rounded, width: f32) -> Solid {
     let s = r.s.clone()
     s.weld(width * 0.0005)
+    s.part_walls()
     s
 }
 fn arc_at(a: u32, b: u32, inner: u32, n: u32, k: u32, back: bool) -> u32 {

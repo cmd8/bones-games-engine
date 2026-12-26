@@ -11,16 +11,28 @@ pub fn Solid.shell(mut s: Solid, thick: f32, open: math.Vec3) {
 fn Solid.hollowed(s: Solid, thick: f32, open: math.Vec3) -> Option<Solid> {
     if thick <= 0.0 { return .None }
     let o = s.walls(thick, open)
+    // Corners that meet on their way in are one.
+    o.weld(thick * 0.0005)
+    o.part_walls()
     // A surface with holes, or one that passes through itself already, cannot be judged.
     if s.open_edges() > 0 || o.whole() || !s.whole() { return .Some(move o) }
-    let inner = s.inside(thick, open)
-    if inner.faces() == 0 { return .None }
-    let r = boolean(s, inner, .Cut)
-    if r.whole() { .Some(move r) } else { .None }
+    // A hair thinner is worth a try where faces of the inside fall together.
+    for k in [1.0f32, 0.998, 0.995] {
+        let inner = s.inside(thick * k, open)
+        if inner.faces() == 0 { return .None }
+        let r = boolean(s, inner, .Cut)
+        r.drop_crumbs(thick * thick * thick * 0.1)
+        let tidy = r.clone()
+        tidy.weld(thick * 0.0005)
+        tidy.part_walls()
+        if tidy.whole() { return .Some(move tidy) }
+        if r.whole() { return .Some(move r) }
+    }
+    .None
 }
 /// Whether a solid is closed, faces out and nowhere passes through itself.
 fn Solid.whole(s: Solid) -> bool {
-    if s.open_edges() > 0 { return false }
+    if s.faces() == 0 || s.open_edges() > 0 { return false }
     let t = s.clone()
     t.triangulate()
     t.flaw(t.tree(), true) is .None
@@ -60,7 +72,7 @@ fn Solid.inside(s: Solid, thick: f32, open: math.Vec3) -> Solid {
     let d = open.normalize_or_zero()
     let wall = Solid { p: s.p.clone() }
     for f in 0..s.faces() { if !along_open(s.normal(f), d) { wall.add(s.face(f), s.mat[f]) } }
-    let off = wall.offsets()
+    let off = wall.mitres()
     // Behind each flat piece a block as deep as the wall, its sides slanted so that it meets those of its neighbours.
     let rows: Vec<Solid> = []
     for f in 0..wall.faces() {
@@ -70,13 +82,7 @@ fn Solid.inside(s: Solid, thick: f32, open: math.Vec3) -> Solid {
         let t = wall.cut_face(f)
         let pieces: Vec<Vec<u32>> = if wall.convex(f) { [v.to_vec()] } else { [[v[t[k * 3].to_u64()], v[t[k * 3 + 1].to_u64()], v[t[k * 3 + 2].to_u64()]] for k in 0..t.len() / 3] }
         for q in pieces {
-            let p: Vec<math.Vec3> = []
-            for c in q {
-                let (at, o) = (s.p[c.to_u64()], off[c.to_u64()])
-                p.push(at)
-                p.push(at.sub(o.add(n.scale(1.0 - o.dot(n))).scale(thick)))
-            }
-            let b = hull(p, 0)
+            let b = wall_block(s.p, q, off, n, thick)
             if b.faces() == 0 { continue }
             b.paint(wall.mat[f])
             rows.push(move b)
@@ -89,7 +95,74 @@ fn Solid.inside(s: Solid, thick: f32, open: math.Vec3) -> Solid {
         rows = move next
     }
     if rows.len() == 0 { return Solid {} }
-    boolean_two(s, rows[0], .Cut)
+    let room = boolean_two(s, rows[0], .Cut)
+    room.drop_crumbs(thick * thick * thick * 0.1)
+    room
+}
+/// Takes away the pieces that hold less than `least` cubic metres.
+fn Solid.drop_crumbs(mut s: Solid, least: f32) {
+    let (id, n) = s.shells()
+    if n == 0 { return }
+    let v: Vec<f32> = Vec.filled(n.to_u64(), 0.0f32)
+    let o = s.bounds().min
+    for f in 0..s.faces() {
+        let c = s.face(f)
+        let a = s.p[c[0].to_u64()].sub(o)
+        for i in 1..c.len() - 1 { v[id[f].to_u64()] += a.dot(s.p[c[i].to_u64()].sub(o).cross(s.p[c[i + 1].to_u64()].sub(o))) / 6.0 }
+    }
+    let r = Solid { p: s.p.clone() }
+    for f in 0..s.faces() { if v[id[f].to_u64()].abs() >= least { r.add(s.face(f), s.mat[f]) } }
+    r.clean()
+    s = move r
+}
+/// For each point the way that brings it one metre behind all of its faces, exact where three planes meet.
+fn Solid.mitres(s: Solid) -> Vec<math.Vec3> {
+    let norm = [d3(s.area_normal(f)).unit() for f in 0..s.faces()]
+    let seen: Vec<Vec<D3>> = Vec.filled(s.p.len(), [])
+    for f in 0..s.faces() { for c in s.face(f) { if !seen[c.to_u64()].any({ n => n.dot(norm[f]) > 0.999999 }) { seen[c.to_u64()].push(norm[f]) } } }
+    let zero = D3 { x: 0.0, y: 0.0, z: 0.0 }
+    let out: Vec<math.Vec3> = []
+    for list in seen {
+        let sum = zero
+        for n in list { sum = sum.add(n) }
+        let u = sum.unit()
+        // Least squares for n . q = 1, leaning on the mean way where the faces leave a choice.
+        let e: f64 = 0.0000001
+        let (x, y, z) = (D3 { x: e, y: 0.0, z: 0.0 }, D3 { x: 0.0, y: e, z: 0.0 }, D3 { x: 0.0, y: 0.0, z: e })
+        for n in list {
+            x = x.add(n.scale(n.x))
+            y = y.add(n.scale(n.y))
+            z = z.add(n.scale(n.z))
+        }
+        let b = sum.add(u.scale(e))
+        let det = x.dot(y.cross(z))
+        let q = if det.abs() < 0.0000000000000001 { u } else { y.cross(z).scale(b.x).add(z.cross(x).scale(b.y)).add(x.cross(y).scale(b.z)).scale(1.0 / det) }
+        out.push((if q.long() > 3.0 { q.unit().scale(3.0) } else { q }).vec())
+    }
+    out
+}
+/// The block behind a flat piece. Its lower corners are those of its neighbours too, bit for bit, so that nothing thin is left between them.
+fn wall_block(p: [math.Vec3], q: [u32], off: [math.Vec3], n: math.Vec3, thick: f32) -> Solid {
+    let s = Solid { p: [p[c.to_u64()] for c in q] }
+    let k = q.len()
+    for c in q {
+        let o = off[c.to_u64()]
+        // Where more than three planes meet no one place is right for all of them: then this face has its own.
+        let deep = o.dot(n)
+        if (deep - 1.0).abs() > 0.02 { o = o.add(n.scale(1.0 - deep)) }
+        let _ = s.point(p[c.to_u64()].sub(o.scale(thick)))
+    }
+    for i in 0..k {
+        let j = (i + 1) % k
+        // A side that folds over: its corners move further than it is long.
+        if s.p[j].sub(s.p[i]).dot(s.p[k + j].sub(s.p[k + i])) <= 0.0 { return hull(s.p, 0) }
+        s.quad(j.to_u32(), i.to_u32(), (k + i).to_u32(), (k + j).to_u32(), 0)
+    }
+    let top = [i.to_u32() for i in 0..k]
+    let low_ = [(2 * k - 1 - i).to_u32() for i in 0..k]
+    s.add(top, 0)
+    s.add(low_, 0)
+    s
 }
 fn Solid.convex(s: Solid, f: u64) -> bool {
     if s.bent(f) { return false }
@@ -122,8 +195,8 @@ pub fn Solid.roominess(s: Solid, open: math.Vec3) -> f32 {
     }
     let step = size.scale(0.05)
     for _i in 0..12 {
-        for k in 0..6u32 {
-            let p = at.add(axis_unit(k / 2).mul(step).scale(if k % 2 == 0 { 1.0 } else { -1.0 }))
+        for k in 0..27u32 {
+            let p = at.add(v3((k % 3).to_f32() - 1.0, (k / 3 % 3).to_f32() - 1.0, (k / 9).to_f32() - 1.0).mul(step))
             let h = depth_of(all, wall, p, far)
             if h > best {
                 best = h

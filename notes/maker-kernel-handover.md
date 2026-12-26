@@ -1,5 +1,22 @@
 # maker-kernel: handover to SpaceTower
 
+## A state that can be joined
+
+This commit, against `join/0.7` at 448e2a3d with the same cases and judges (SpaceTower, x86-64):
+
+| judge | 448e2a3d | here |
+|---|---|---|
+| rounded blocks, 300 | open 15, doubled 19, crossing 149 | 0, 0, 0 |
+| hollowed blocks, 300 | open 0, doubled 25, crossing 263 | 299 made: 0, 0, 0; 1 refused with its reason |
+| cut blocks, 300 | open 0, doubled 25, crossing 0 | 0, 0, 0 |
+| pairs of solids, 379 | doubled 19 | 0, 0, 0 |
+| chains of cuts, 400 | doubled 384, crossing 7 | 0, 0, 0 |
+| thin triangles, rounded / cut / chains | 12,755 / 5,937 / 109,431 | 9,452 / 693 / 7,508 |
+| library, 150 files | | 128 the same, the others within 0.002 % in volume, -17.5 to +6.7 % in triangles |
+
+`test engine/model`: 133 of 133. Not run for this state: the tests of what depends on `model`, `lint`, `size`, wasm against native; baked files, sums and
+thumbs are the old ones. Known: one long edge in ten of the rounded blocks gets less than half of the width it was asked for in its middle.
+
 Branch `v07/maker-kernel`, from `exchange/join/0.7` at a5596410. All numbers here: SpaceSpark (aarch64), `nice -n 10`, beside other agents, one run a file; read times as sizes. Nothing was taken under the measuring turn.
 **This note and `notes/maker-kernel/` go before the merge**, and so do the lines with `dbg("#...` in `Joining.close` (`engine/model/boolean.blood`).
 

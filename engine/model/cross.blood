@@ -83,6 +83,7 @@ fn Bvh.through(t: Bvh, i: u64, j: u64, hair: f64) -> Option<D3> {
 }
 /// Looks at a solid of triangles, with its tree. One with open edges has no inside, so only its crossings are told.
 fn Solid.flaw(s: Solid, t: Bvh, closed: bool) -> Option<Flaw> {
+    if t.lo.len() == 0 { return .None }
     let p = t.passes(2000)
     if p.len() > 0 {
         let who = [q.tri for q in p]
@@ -115,7 +116,11 @@ fn Solid.flaw(s: Solid, t: Bvh, closed: bool) -> Option<Flaw> {
     }
     .None
 }
-fn Solid.faces_out(s: Solid, t: Bvh, f: u64, hair: f32) -> bool { t.winding(s.centre(f).add(s.normal(f).scale(hair))).abs() < 0.5 }
+fn Solid.faces_out(s: Solid, t: Bvh, f: u64, hair: f32) -> bool {
+    // No further off than a small piece is wide.
+    let h = fmin(hair, s.area_normal(f).length().sqrt() * 0.05)
+    t.winding(s.centre(f).add(s.normal(f).scale(h))).abs() < 0.5
+}
 /// Names the parts that pass through themselves. Parts that sink into each other are meant, and no fault.
 fn Kit.crossed(k: Kit, s: Held, open: [u64], mut r: Report) {
     let rows: Vec<(u64, Vec<u64>, Vec<str>)> = []

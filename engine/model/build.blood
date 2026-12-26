@@ -676,7 +676,7 @@ fn Builder.change(mut b: Builder, mut a: Args, mut s: Solid, mut smooth: f32) ne
             let open = if words.len() > 0 { side_dir(words[0]) } else { math.Vec3.ZERO }
             let .Some(o) = s.hollowed(n[0], open) else {
                 let most = s.roominess(open)
-                fail fault(a.no, "shell=${digits(n[0])} leaves no room inside, or a wall that passes through itself; walls up to about ${fine(most * 0.95)} m fit there")
+                fail fault(a.no, if n[0] < most * 0.95 { "shell=${digits(n[0])}: its walls would pass through each other where cuts come close; use another thickness, or cut this part after it is hollow" } else { "shell=${digits(n[0])} leaves no room inside; walls up to about ${fine(most * 0.95)} m fit there" })
             }
             s = move o
         } else if k == "panel" {

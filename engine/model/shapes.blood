@@ -428,8 +428,8 @@ fn Solid.drop_straight(mut s: Solid) {
     pub twist: f32 = 0.0
     pub steps: u32 = 1
 }
-/// Moves every edge of a counter-clockwise loop inwards by `d` (outwards for holes).
-fn inset_loop(q: [math.Vec2], d: f32) -> Vec<math.Vec2> {
+/// For each point of a counter-clockwise loop the way that brings its two edges one metre inwards (outwards for holes).
+fn inset_ways(q: [math.Vec2]) -> Vec<math.Vec2> {
     let n = q.len()
     let out: Vec<math.Vec2> = []
     for i in 0..n {
@@ -437,10 +437,60 @@ fn inset_loop(q: [math.Vec2], d: f32) -> Vec<math.Vec2> {
         let u = b.sub(a).normalize_or_zero()
         let w = c.sub(b).normalize_or_zero()
         let m = v2(-u.y - w.y, u.x + w.x)
-        let k = fmax(m.length_sq() * 0.5, 0.25)
-        out.push(b.add(m.scale(d / k)))
+        out.push(m.scale(1.0 / fmax(m.length_sq() * 0.5, 0.25)))
     }
     out
+}
+/// Shortens the ways of all loops where a rim `d` wide would fold over or run into another one, there and nowhere else.
+fn fit_rim(loops: [Vec<math.Vec2>], d: f32, mut way: Vec<Vec<math.Vec2>>) {
+    let (q, w, next): (Vec<math.Vec2>, Vec<math.Vec2>, Vec<u64>) = ([], [], [])
+    for l in 0..loops.len() {
+        let from = q.len()
+        let n = loops[l].len()
+        for i in 0..n {
+            q.push(loops[l][i])
+            w.push(way[l][i].scale(d))
+            next.push(from + (i + 1) % n)
+        }
+    }
+    let part: Vec<f32> = Vec.filled(q.len(), 1.0f32)
+    let any = false
+    for _round in 0..8 {
+        let p = [q[i].add(w[i].scale(part[i])) for i in 0..q.len()]
+        let bad: Vec<bool> = Vec.filled(q.len(), false)
+        for i in 0..q.len() { if p[next[i]].sub(p[i]).dot(q[next[i]].sub(q[i])) < 0.0 { for k in [i, next[i]] { bad[k] = true } } }
+        let row = [(fmin(p[i].x, p[next[i]].x), i) for i in 0..q.len()]
+        row.sort_by() { (a: (f32, u64), b: (f32, u64)) -> Ordering => if a.0 < b.0 || (a.0 == b.0 && a.1 < b.1) { Ordering.Less } else { Ordering.Greater } }
+        for k in 0..row.len() {
+            let i = row[k].1
+            let end = fmax(p[i].x, p[next[i]].x)
+            for m in k + 1..row.len() {
+                if row[m].0 > end { break }
+                let j = row[m].1
+                if next[i] != j && next[j] != i && cross_over(p[i], p[next[i]], p[j], p[next[j]]) { for c in [i, next[i], j, next[j]] { bad[c] = true } }
+            }
+        }
+        if !bad.contains(true) { break }
+        any = true
+        for i in 0..q.len() { if bad[i] { part[i] = if part[i] < 0.13 { 0.0 } else { part[i] * 0.5 } } }
+        // Along the outline the rim grows no faster than half of the way.
+        for back in [false, false, true, true] { for k in 0..q.len() {
+            let i = if back { q.len() - 1 - k } else { k }
+            let (a, b) = if back { (next[i], i) } else { (i, next[i]) }
+            part[b] = fmin(part[b], part[a] + q[a].distance(q[b]) / (d * 2.0))
+        } }
+    }
+    if !any { return }
+    let i: u64 = 0
+    for l in 0..way.len() { for k in 0..way[l].len() {
+        way[l][k] = way[l][k].scale(part[i])
+        i += 1
+    } }
+}
+/// Whether two lines pass through each other; touching is none.
+fn cross_over(a: math.Vec2, b: math.Vec2, c: math.Vec2, d: math.Vec2) -> bool {
+    if fmax(a.y, b.y) < fmin(c.y, d.y) || fmax(c.y, d.y) < fmin(a.y, b.y) { return false }
+    cross2(a, b, c) * cross2(a, b, d) < 0.0 && cross2(c, d, a) * cross2(c, d, b) < 0.0
 }
 pub fn extrude(o: Outline, e: Extrude) -> Solid {
     let s = Solid {}
@@ -461,13 +511,18 @@ pub fn extrude(o: Outline, e: Extrude) -> Solid {
     } }
     let nl = layers.len().to_u32()
     let starts: Vec<u32> = []
+    let ways = [inset_ways(l) for l in o.loops]
+    if bevel > 0.0 { fit_rim(o.loops, bevel, mut ways) }
     for l in o.loops {
         starts.push(s.p.len().to_u32())
         for k in layers {
             let t = (k.1 + h) / e.depth
             let (sn, c) = deg(e.twist * t).sin_cos()
             let z = mix(1.0, e.taper, t)
-            for p in inset_loop(l, k.0) { let _ = s.point(v3((p.x * c - p.y * sn) * z, (p.x * sn + p.y * c) * z, k.1)) }
+            for i in 0..l.len() {
+                let p = l[i].add(ways[starts.len() - 1][i].scale(k.0))
+                let _ = s.point(v3((p.x * c - p.y * sn) * z, (p.x * sn + p.y * c) * z, k.1))
+            }
         }
         let b = starts[starts.len() - 1]
         let n = l.len().to_u32()
@@ -505,6 +560,12 @@ pub fn extrude(o: Outline, e: Extrude) -> Solid {
                 ends.push(ids.len().to_u32())
             }
             let t = facets([p2(v) for v in q], ends)
+            // On the narrower cap one of them may have turned over; then the cap is cut by its own rim.
+            let own = [math.Vec2 { x: s.p[c.to_u64()].x, y: s.p[c.to_u64()].y } for c in ids]
+            for k in 0..t.len() / 3 { if cross2(own[t[k * 3].to_u64()], own[t[k * 3 + 1].to_u64()], own[t[k * 3 + 2].to_u64()]) < 0.0 {
+                t = facets([p2(v) for v in own], ends)
+                break
+            } }
             for k in 0..t.len() / 3 {
                 let (a, b, c) = (ids[t[k * 3].to_u64()], ids[t[k * 3 + 1].to_u64()], ids[t[k * 3 + 2].to_u64()])
                 if back { s.tri(a, c, b, 0) } else { s.tri(a, b, c, 0) }

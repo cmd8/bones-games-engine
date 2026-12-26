@@ -456,9 +456,7 @@ priv struct Joining { p: Vec<D3> = [], first: [Vec<u32>; 2], count: [Vec<i32>; 2
 pub fn boolean(a: Solid, b: Solid, op: Op) -> Solid {
     // Pieces of one tool that lie in each other count twice: they are joined first.
     let tool = b.single()
-    let s = if op is .Union { boolean_two(a.single(), tool, op) } else { boolean_two(a, tool, op) }
-    s.part_walls()
-    s
+    if op is .Union { boolean_two(a.single(), tool, op) } else { boolean_two(a, tool, op) }
 }
 /// The solid with overlapping pieces joined.
 fn Solid.single(s: Solid) -> Solid {
@@ -736,6 +734,7 @@ fn Joining.close(mut j: Joining, a: Solid, b: Solid, m: Meeting, np: u32) -> Sol
         for i in 0..t.len() / 3 { o.tri(ids[t[i * 3].to_u64()], ids[t[i * 3 + 1].to_u64()], ids[t[i * 3 + 2].to_u64()], j.look[g]) }
     }
     o.clean()
+    o.part_walls()
     o
 }
 /// Takes away faces that lie back to back, with nothing between them.

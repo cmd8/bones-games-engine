@@ -581,7 +581,6 @@ fn Builder.combine(mut b: Builder, l: Line) needs { std.tasks.Tasks } fails { Ba
     let (_, logic) = b.placed(mut a, mut s, line_up)?
     a.finish()?
     s.transform(b.frame[t].inverse().mul(b.pre).mul(logic))
-    let was = b.kit.parts[t].body.open_edges()
     let r = b.tape.shape() ?? {
         if b.tape.full(cut_work(b.kit.parts[t].body.triangles() + s.triangles())) { fail b.stop() }
         let m = boolean(b.kit.parts[t].body, s, if l.verb == "cut" { .Cut } else if l.verb == "join" { .Union } else { .Common })
@@ -590,16 +589,6 @@ fn Builder.combine(mut b: Builder, l: Line) needs { std.tasks.Tasks } fails { Ba
     }
     if r.faces() > MAX_FACES { fail fault(l.no, "`${brief(l.name)}` has more than ${MAX_FACES} faces after this ${l.verb}; use fewer cuts, or fewer sides= for each") }
     if r.faces() == 0 { fail fault(l.no, "nothing of `${brief(l.name)}` is left after this ${l.verb}") }
-    if was == 0 && s.open_edges() == 0 && r.open_edges() > 0 {
-        // Exact cutting left a crack: rebuild the shape from distance fields instead.
-        let box = b.kit.parts[t].body.bounds()
-        let c = Clay {}
-        c.add_solid(b.kit.parts[t].body, Lump {})
-        c.add_solid(s, Lump { mode: if l.verb == "cut" { .Carve } else if l.verb == "join" { .Add } else { .Keep } })
-        let m = b.plain(b.kit.parts[t].body.mat[0])
-        r = c.mesh(box.max.sub(box.min).length() / 90.0)
-        r.paint(m)
-    }
     if l.verb == "cut" {
         let (all, tool, left) = (b.kit.parts[t].body.volume(), s.volume().abs(), r.volume())
         let gone = (all - left).abs()
@@ -618,10 +607,7 @@ fn Builder.edit(mut b: Builder, l: Line) needs { std.tasks.Tasks } fails { Bad }
         s.transform(b.to_logic[i])
         let smooth = b.kit.parts[i].smooth
         if a.has("remesh") && b.print_slots(s).len() > 0 { fail fault(l.no, "remesh melts the surface away under the print; print after it") }
-        let cut = b.kit.slips.any({ q => q.what is .Cut && q.part.to_u64() == i }) && a.items.any({ q => q.0 == "bevel" || q.0 == "round" })
-        let folds = if cut { s.folds() } else { 0 }
         b.change(mut a, mut s, mut smooth)?
-        if cut && s.folds() > folds { b.slip(.Torn, l.no, i, 0.0, 0.0) }
         b.refit(s)
         if a.has("mat") || a.has("color") {
             let look = b.look(mut a)?

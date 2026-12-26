@@ -204,7 +204,7 @@ fn Kit.slipped(k: Kit, mut r: Report) {
     for s in k.slips {
         let at = Origin { line: s.line, file: s.file.clone() }.at()
         // The parts of that line, or the one that it cuts.
-        let mine: Vec<u64> = if s.what is .Cut || s.what is .Torn { [s.part.to_u64()] } else { [i for i in 0..k.parts.len() if k.parts[i].origin.line == s.line && k.parts[i].origin.file == s.file] }
+        let mine: Vec<u64> = if s.what is .Cut { [s.part.to_u64()] } else { [i for i in 0..k.parts.len() if k.parts[i].origin.line == s.line && k.parts[i].origin.file == s.file] }
         let who = if mine.is_empty() || k.parts[mine[0]].origin.name.is_empty() { at.clone() } else { "`${k.parts[mine[0]].origin.name}` ($at)" }
         match s.what {
             .Wide => r.fault("its edges leave no flat side: $who, ${fine(s.asked)} m wide where at most ${fine(s.got)} m fit, half of the thinnest side; write bevel=${fine(s.got * 0.2)}, or round=${fine(s.got * 0.99)} for a side that is all round")
@@ -212,7 +212,6 @@ fn Kit.slipped(k: Kit, mut r: Report) {
             .Cut => {
                 if s.got == 0.0 { r.fault("this cut touches nothing: $who; its at= counts like that of any part, from the middle of the group it stands in") }
             }
-            .Torn => r.fault("torn edge: $who; a bevel after a cut folds the surface over at the hole. Bevel the part on its own line, above the cut")
         }
     }
 }
