@@ -114,6 +114,26 @@ test "the camera sets out for a corner, a roof and a pit's edge before they are 
         (v3(0.0, y, z), v3(0.0, if y < 0.0 && y > -4.0 { -19.6 * (t - 0.5) } else { 0.0 }, -5.0))
     }) < 0.45
 }
+test "after a tear at the mouse the camera comes in for a lamp post no faster than it may" {
+    // A post beside somebody who sets out asks for far more speed than the rig allows itself: it must not carry on with that in the next tick.
+    let worst = 0.0f32
+    for way in [0.0f32, 1.5708, 4.7124] { for i in 0..48u32 {
+        let (px, pz) = (i.to_f32() * 0.1309).sin_cos()
+        let post = [math.Aabb.new(v3(px * 0.9 - 0.08, 0.0, pz * 0.9 - 0.08), v3(px * 0.9 + 0.08, 4.0, pz * 0.9 + 0.08))]
+        let r = Rig.new(RigDesc { recenter: 0.0, ..RigDesc.new(.Orbit) })
+        r.face(0.0, -0.24)
+        let (wx, wz) = way.sin_cos()
+        let last = 0.0f32
+        for t in 0..90u32 {
+            let gone = (t.to_f32() / 60.0 - 1.0).max(0.0)
+            let who = Subject { pos: v3(wx, 0.0, wz).scale(gone * 2.0), vel: v3(wx, 0.0, wz).scale(if t < 60 { 0.0 } else { 2.0 }) }
+            let _ = r.tick([who], RigInput { look_x: if t == 60 { 0.4 } else { 0.0 } }, 1.0 / 60.0, { p, b, c => cast_boxes(post, p, b, c) })
+            if t > 61 { worst = worst.max(last - r.boom) }
+            last = r.boom
+        }
+    } }
+    assert worst < 0.35
+}
 test "blends start and end on the cameras and never jump" {
     let s = Switcher { seconds: 1.0 }
     let (a, b, c) = (View.look(v3(0.0, 2.0, 5.0), v3(0.0, 1.0, 0.0), 0.8), View.look(v3(5.0, 2.0, 0.0), v3(0.0, 1.0, 0.0), 0.6), View.look(v3(0.0, 9.0, -20.0), v3(4.0, 0.0, 9.0), 1.1))
