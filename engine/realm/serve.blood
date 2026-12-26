@@ -91,24 +91,48 @@ fn above(folder: str) -> str {
     let p = std.path.parent(folder) ?? "."
     if p.is_empty() { "." } else { p.clone() }
 }
+/// Makes a folder that only its owner can read, and those above it that are missing. Back from here a power cut does not take it any more.
+fn make_home(folder: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fresh: Vec<str> = []
+    let at = folder.clone()
+    while !std.sys.Fs.exists(at)? {
+        fresh.push(at.clone())
+        at = above(at)
+    }
+    if fresh.is_empty() { return }
+    std.sys.Fs.make_dir_all(above(folder))?
+    std.sys.Fs.create_dir_mode(folder, 0o700)?
+    // What a folder is called stands in the one above it.
+    for f in fresh { std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(above(f)))? }
+}
+/// Puts `key` into the folder's `server.key`, for its owner only, unless there is one. It gets its name when it is whole and on the disk: a start
+/// that is cut short, by a kill, a full disk or a power cut, leaves nothing that the next one would take for a key.
+fn keep_key(folder: str, key: [u8]) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let (path, part) = ("$folder/server.key", "$folder/server.key.part")
+    let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(part), .ReadWriteCreate, 0o600)?
+    defer std.sys.Fs.close_quiet(move fd)
+    // Two servers may start at once: the second waits here, and then finds the key of the first.
+    std.sys.Fs.lock(fd, .Exclusive)?
+    if std.sys.Fs.exists(path)? {
+        if std.sys.Fs.exists(part)? { std.sys.Fs.remove(part)? }
+        return
+    }
+    std.sys.Fs.truncate(fd, 0)?
+    std.sys.Fs.write_all(fd, key)?
+    std.sys.Fs.sync(fd, .Stable)?
+    std.sys.Fs.rename(part, path)?
+}
 /// The server's secret, made on the first start, readable by its owner only.
 fn secret_of(folder: str) -> [u8; 32] needs { std.sys.Fs, std.sys.Random } fails { std.sys.IoError, std.os.Errno } {
     let path = std.path.OsPath.from_str("$folder/server.key")
-    if !std.sys.Fs.exists(folder)? {
-        std.sys.Fs.make_dir_all(above(folder))?
-        std.sys.Fs.create_dir_mode(folder, 0o700)?
-    }
-    if !std.sys.Fs.exists_os(path)? {
-        let fresh = std.sys.Random.bytes(32)?
-        let fd = std.sys.Fs.open_mode_os(path, .CreateNew, 0o600)?
-        defer std.sys.Fs.close_quiet(move fd)
-        std.sys.Fs.write_all(fd, fresh)?
-        std.sys.Fs.sync(fd, .Stable)?
-    }
+    make_home(folder)?
+    if !std.sys.Fs.exists_os(path)? { keep_key(folder, std.sys.Random.bytes(32)?)? }
+    // At every start, for the one that made the key may have been cut short right before this. Players only hear of a key that stays.
+    std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(folder))?
     // A key others can read is no secret any more.
     if std.sys.Fs.stat_os(path)?.mode & 0o077 != 0 { fail std.sys.IoError { kind: .Denied, path: "$folder/server.key can be read by others: chmod 600" } }
     let raw = std.sys.Fs.read_os(path)?
-    if raw.len() != 32 { fail std.sys.IoError { kind: .Invalid, path: "$folder/server.key is not a key" } }
+    if raw.len() != 32 { fail std.sys.IoError { kind: .Invalid, path: "$folder/server.key is not a key: put your copy of it there. If no player ever got in, delete it, and the next start makes a new one" } }
     key_of(raw)
 }
 fn key_of(raw: [u8]) -> [u8; 32] {
