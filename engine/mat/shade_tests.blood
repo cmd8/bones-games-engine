@@ -86,3 +86,9 @@ test "palette effects pass the checker and keep each byte of a colour" {
     let w = check(.Screen, effect_source("underwater")).wrap_flat()
     assert !w.text.contains("bones_scene_depth") && w.text.contains("fn depth_at") && w.text.contains("fn grey")
 }
+test "only a surface that may have holes can drop a pixel" {
+    let hole = "if (s.alpha < 0.5) { discard; }"
+    let plain = "fn surface(in: SurfaceIn) -> Look { return look(in.tint, in.normal, 0.5, 0.0); }"
+    assert !check(.Surface, plain).wrap(.Draw).text.contains(hole)
+    for with in [STANDARD.clone(), "fn surface(in: SurfaceIn) -> Look { var s = look(in.tint, in.normal, 0.5, 0.0); s.alpha = in.uv.x; return s; }"] { assert check(.Surface, with).wrap(.Draw).text.contains(hole) }
+}
