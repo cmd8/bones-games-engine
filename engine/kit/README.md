@@ -163,7 +163,7 @@ entity ground
 entity street
   path points=0,22;0,9;1,-10 width=3 of=cobbles    // stones, cobbles, planks
 ```
-- **`cover`** grows grass that bends in the wind and round whoever walks through it, with flowers, ferns and stones. At the foot it has the colour of the ground, so it fits every ground; `tips` names another colour for the top, and `thick`, `height`, `flowers`, `stones` and `reach` change the rest. Nothing grows on paths, in water, on steep ground, or where something stands or lies less than a metre above.
+- **`cover`** grows grass that bends in the wind and round whoever walks through it, with flowers, ferns and stones. At the foot it has the colour of the ground, so it fits every ground; `tips` names another colour for the top, and `thick`, `height`, `flowers`, `stones` and `reach` change the rest. Nothing grows on paths, in water, on steep ground, or where something stands or lies less than a metre above. `k.grows(land, look, "meadow")` does the same for ground of your own.
   It is one pipeline without compute shaders, so it also grows over WebGL2. It throws no shadows. `engine/foliage` has grass for whole countries, with more of everything.
 - **`vary`** gives every copy of a plant or rock its own size, turn, lean and tint, with its collision. Other models differ in tint only, for a fence has to fit, and so do models that stand in one entity with others. `vary tint` leaves sizes alone, `vary none` beside one thing leaves it as it is.
 - **`path … of=…`** lays stones, cobbles or planks along the points. They are to look at: feet stand on the ground between them, 3 to 6 cm lower.

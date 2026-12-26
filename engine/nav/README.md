@@ -29,6 +29,7 @@ v.path(mut s, a, b); v.steer(way, mut turn, pos, vel, speed, accel)
 m.drive(mut s, pose, goal, nav.Car { turn_radius: 5.0 }, f); nav.pursue(way, mut at, pose, 4.0)
 let k = nav.Walker.of(hero.body.d.stride(), hero.run)  // ways for this very body: radius, height, step, slope, how high and far it leaps
 w.finer(door_at, half, 3)                           // voxels a third as wide in the tiles this box touches: doors, stairs, narrow bridges
+let far = nav.Mesh.open(w, bake, x, z, 160.0)      // a window on a land without an end: `far.roam(x, z)` takes it along, `while far.update_some(w, at) {}` makes what is new
 m.report(); m.overlay()                             // a line of text; a coloured mesh for a blended material
 ```
 Gaps to jump and ledges to drop from are found by themselves; ladders, doors and zones are given. `nav.problem_of(w, bake)` says in a sentence what is wrong with a world. A `Spot` is good until the next `update`.
@@ -64,6 +65,7 @@ Taking the ground as triangles, one core of an Intel Core Ultra 9 285K (Linux, s
 - Agents squeeze by up to a quarter of their radius in a jam. A gap 2 m wide lets fewer than two people a second through.
 - A path to a goal that is cut off searches all the ground it can reach.
 - Drivers and flyers do not avoid each other or the crowd. `Mesh.drive` searches over poses and is the dearest call here: plan once, then `pursue`.
+- A mesh from `Mesh.open` knows what lies inside its window. Paths lead no farther, and whoever is left outside has no ground until it is set down again. `worlds.Ways` keeps one filled.
 - Moving platforms are no ground: use a door zone and an authored link.
 - There is no snapshot in bytes: for rollback keep a `clone()` of the crowd, and of the world and mesh if doors or things move.
 - After a door or tile changes, `Crowd.tick` rebuilds one shared route per tick. Agents wait for their route, and `route_left` reports infinity until it is ready. Crowding updates are due every 120 ticks and yield to changes in the mesh.

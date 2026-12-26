@@ -1,6 +1,6 @@
 namespace fuzz
 
-const TERRAIN: [str; 5] = ["terrain/recipe", "terrain/build", "terrain/describe", "terrain/raw", "terrain/png"]
+const TERRAIN: [str; 6] = ["terrain/recipe", "terrain/build", "terrain/describe", "terrain/raw", "terrain/png", "worlds/log"]
 const TOWN: [str; 6] = ["town/recipe", "town/build", "town/house", "town/describe", "town/sketch", "town/drawing"]
 const DUNGEON: [str; 3] = ["dungeon/recipe", "dungeon/build", "dungeon/describe"]
 const CRYPT: str = """
@@ -167,6 +167,7 @@ fn land_samples(name: str) -> (bool, Vec<Vec<u8>>) {
         "dungeon/describe" => (true, of(["a small dark crypt on two storeys with three locked doors", "a huge flooded sewer without foes, seed 12", "space station with 40 rooms and 9 keys"]))
         "city/plan" | "city/build" => (true, of([PLAN]))
         "city/osm" | "city/osm_build" => (true, of([MAP]))
+        "worlds/log" => (true, of([worlds.Endless.new(seed.Seed.new(7), worlds.Rules {}).log.text(), LAND_LOG]))
         _ => (true, of([LAND]))
     }
 }
@@ -185,6 +186,19 @@ fn land_call(name: str, b: [u8]) -> str needs { std.tasks.Tasks } {
             built(r, [terrain.File { name: "a.png", bytes: heights_png() }])
         }
         "terrain/raw" | "terrain/png" => built(terrain.Recipe { size: 64.0, samples: 33, steps: [.Import(terrain.Import { file: "a.png" })] }, [terrain.File { name: "a.png", bytes: b.to_vec() }])
+        "worlds/log" => {
+            let w = worlds.Endless.new(seed.Seed.new(7), worlds.Rules { plants: [worlds.Plant { thing: "oak", tall: true }], things: [worlds.Thing { name: "oak" }] })
+            w.load(t) catch { worlds.Refused { why } => return told(why) }
+            // The ground at every change is asked for, and the text comes back out as it went in.
+            for k in 0..std.num.min(w.log.digs.len(), 20) {
+                let d = w.log.digs[k]
+                let y = w.spot(d.x.to_f32() * 0.5, d.z.to_f32() * 0.5).y
+                if !(y.abs() < 1.0e6) { return "the ground at a hole lies at $y" }
+            }
+            let all = w.log.text()
+            w.load(all) catch { worlds.Refused { why } => return "a saved land is refused: $why" }
+            same(all, w.log.text())
+        }
         "town/house" => match town.House.parse(t.replace("\n", " ")) {
             .Err(e) => told(e)
             .Ok(h) => {
@@ -285,3 +299,10 @@ fn built(r: terrain.Recipe, files: [terrain.File]) -> str needs { std.tasks.Task
     for h in m.heights.h { if !h.is_finite() { return "the land holds a height that is not a number" } }
     ""
 }
+const LAND_LOG: str = """
+land 7 maker 1 rules 12345
+cut 4 -9 216 -486
+bare -120 355
+dig -40 12 6 -150
+dig 1000000 -900000 9 80
+"""

@@ -48,11 +48,21 @@ the chart for its place near the planned one (`isle.blood`); then `nav` and a bo
 
 The demo was tuned on the first hundred; the second hundred had not been seen before. Without a chart a trial of the same island made 90 of 100, and 82 were walked there and back.
 
+## A land without an end
+`Endless` makes hills, mountains, fens, moors and red table land from a seed and plain rules, with rivers, woods, villages, roads and bridges, as far as anybody walks. It takes at most 2 ms of a frame, bodies and `nav` come along, and
+what players dig and fell is a short text. Everything about it, with numbers and limits: [ENDLESS.md](ENDLESS.md). [`show_endless`](../../games/show_endless) is a whole game of it.
+```blood
+let w = worlds.Endless.new(seed.Seed.new(7), worlds.Rules { height: worlds.hills(), things, plants, places, regions })
+w.follow(mut k.batch, eye, mut k.spare)            // once a frame
+foot.follow(mut w, mut world, [hero.pos]); ways.follow(w, hero.pos, mut k.spare)      // ground for phys, and for nav
+w.dig(x, z, 3.0, -1.0); w.fell(x, z, 4.0); let saved = w.log.text()
+```
+
 ## Size
 Packed (brotli) for the browser: a game with `terrain` in it grows by 19 kB with a chart that searches, claims, lays roads and paves them. `Chart.town` brings all of `town` along, 167 kB more. A game that does not name `worlds` pays nothing.
 
 ## Limits
-- One height for each place, square cells, up to 65,000 claims. A chart is for a finite land; for land without end the same questions have to be asked cell by cell (see `notes/next/procgen-3d.md`).
+- One height for each place, square cells, up to 65,000 claims. A chart is for a finite land; for land without end there is `Endless`, and `Endless.chart` gives a piece of it as a `Chart`.
 - Places are looked at from 49 points whatever their size: a pillar of rock between them goes unseen.
 - A road joins others only at its end. It does not cross them on a bridge, and has no tunnels or steps.
 - Bridges go straight, from bank to bank at one height. A river wider than `bridge` needs a ford or a ferry of your own.
