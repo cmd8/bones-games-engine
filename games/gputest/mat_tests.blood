@@ -195,3 +195,45 @@ test "the batch draws baked textures without reading them back" {
         }
     }
 }
+
+/// The middle of the third picture of a card with this surface, in a lit scene.
+fn surfaced(body: str) -> Vec<u8> needs { rhi.Host } {
+    let f = plain()
+    let p = mat.Painter.new(f)
+    let id = p.shader("look", body)
+    assert p.problem(id) == ""
+    let k = p.custom(id, .None)
+    let m = p.mesh(facing_card(0.8))
+    p.push(m, k, math.Mat4.from_rotation_y(0.4))
+    for i in 0..3u32 {
+        p.upload()
+        f.begin(SIDE, SIDE, i.to_f64() / 60.0, gfx.Camera { eye: math.Vec3.new(0.0, 0.0, 4.0) }, day(), [])
+        let c = rhi.Cmd.new()
+        f.begin_opaque(mut c)
+        p.draw(mut c)
+        c.end()
+        f.begin_late(mut c)
+        p.draw_late(mut c)
+        c.end()
+        f.finish(mut c)
+        assert c.submit()
+    }
+    assert rhi.take_error() == ""
+    rhi.read_pixels(rhi.SCREEN, SIDE, SIDE, true)
+}
+fn striped(blend: str, rest: str) -> Vec<u8> needs { rhi.Host } {
+    surfaced("${blend}fn surface(in: SurfaceIn) -> Look { var s = look(vec3f(0.7, 0.3, 0.1), in.normal, 0.4, 0.2); s.emissive = vec3f(0.1, 0.3, 0.2) * in.uv.x; s.alpha = 0.8; ${rest} return s; }")
+}
+test "a surface that needs less of the light than another looks the same without it" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        for blend in ["", "// @blend\n"] {
+            // The first of each two is told to be simple, the second cannot be told, and never is what it could be.
+            let lit = striped(blend, "")
+            assert lit == striped(blend, "if (in.uv.x > 9.0) { s.sheen = 1.0; s.clearcoat = 1.0; s.aniso = 1.0; s.translucency = 1.0; s.transmission = 1.0; }")
+            let dark = striped(blend, "s.unlit = 1.0;")
+            assert dark == striped(blend, "s.unlit = 1.0 + 0.0 * in.uv.x;") && dark != lit
+        }
+        assert surfaced("fn surface(in: SurfaceIn) -> Look { return written(in.uv.xyx); }") == surfaced("fn surface(in: SurfaceIn) -> Look { var s = written(in.uv.xyx); return s; }")
+    }
+}
