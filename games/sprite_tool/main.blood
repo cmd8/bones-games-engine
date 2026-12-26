@@ -361,6 +361,7 @@ fn run(a: [str]) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.tas
             if a.len() < 4 { fail Failed { why: HELP.clone() } }
             draw_file(a)?
         }
+        "level" => return level_run(a)?
         "guide" => say(draw.guide(if a.len() > 1 { a[1] } else { "" }))
         _ => fail Failed { why: HELP.clone() }
     }
