@@ -134,6 +134,20 @@ either. How the same look could come into a running game: [INK_IN_GAMES.md](INK_
 **Layers and blocks**: `stack NAME gap=0.01 to=front` lays its lines on each other, `blocks NAME` fuses equal blocks that share a face and drops the
 faces between them (blocks of different `tint` stay apart). Both keep what `check` can find: a sheet that lies over nothing and a block that touches none.
 
+**Blobs** keep their grid only where the surface is, in bricks of 8 x 8 x 8 places, and in each of these ask only the lumps that can have a share in the seam there: so a blob of a hundred lumps costs
+little more than its surface. `chips=0.3` on a blob breaks flat faces out of it, for rock: up to 0.3 of half its width deep, `chips=(0.3,20)` for 20 of them all round instead of 12. None faces down, bumps stay
+between them, colours stay on them. In code `Clay.chip`. Milliseconds from lumps to a closed mesh, before it is thinned out, one core of an Intel Core Ultra 9 285K, least of three, before and now:
+
+| Library recipe | Lumps | Native | WebAssembly in Node 24 |
+|---|---|---|---|
+| `boulders`, three blobs, without `chips` | 7, 3, 3 | 35 → 8 | 66 → 16 |
+| `tree_stump` | 66 | 235 → 17 | 315 → 25 |
+| `treehouse`, two blobs | 88, 35 | 916 → 77 | 1722 → 161 |
+| `dragon` | 102 | 1012 → 49 | 1534 → 79 |
+
+What is around it stays: `bones model look dragon` takes 392 ms instead of 432 with all 24 cores, for most of that is drawing, `check dragon` 60 instead of 103; a level that `tools/bake.sh` worked out beforehand
+has its blobs already and starts no faster. `start_coop` without that file: 1.7 instead of 2.5 s of code until its first frames, in Node on one thread.
+
 Limits: booleans want closed solids and fall back to a 3D grid (rounded edges) when exact cutting fails. UVs of a plain
 `finish` repeat, so painting details needs `atlas`; it projects along the axes, keeps no texture for skinned or glass
 meshes, and fills about half the square. Skin weights come from distance to bones, not heat. Clips are keyed turns, moves
