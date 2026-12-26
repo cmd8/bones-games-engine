@@ -362,6 +362,8 @@ pub struct Batch {
     spare_models: Vec<u32> = []
     /// Meshes that still have to be looked through, see `Batch.sift`.
     sifts: Vec<Sift> = []
+    /// Frames in which that went on.
+    sifted: u32 = 0
     spare_parts: Vec<u32> = []
     spare_rows: Vec<(u32, u32)> = []
     spare_bones: Vec<(u32, u32)> = []
@@ -1063,7 +1065,7 @@ fn Batch.part(mut b: Batch, m: geo.Mesh, mats: [geo.Material], shelves: [(u64, b
     let part = Part { vb: if paged { rhi.Buffer {} } else { rhi.buffer_u32(v, if level { rhi.BUF_VERTEX | rhi.BUF_COPY_SRC } else { rhi.BUF_VERTEX }) }, asked: !level, words: v.len(), skin, ib, outline, count: m.idx.len().to_u32(), short, look, casts: k.casts, material: base + which.to_u32(), shelf: shelves[which].0, local, centre, radius, half: if n == 0 { math.Vec3.ZERO } else { box.max.sub(box.min).scale(0.5) }, glass, pane, vertices: n.to_u32(), heaped, heap_ib: if heaped { index_buffer(sorted, short, level) } else { rhi.Buffer {} }, thin, each: thin.len() > 0, stamp: b.changed + 1, kind, morph, lit: k.emissive_tex < 0 && std.num.max(k.emissive.x, std.num.max(k.emissive.y, k.emissive.z)) >= 0.5, paint, ink: paint && k.contour > 0.0, living, rich, bare, seamless: tight, front, home: is_identity(local) }
     if paged { b.settle(mut part, v, m.idx, order) }
     let id = b.keep_part(part)
-    if tight { b.sifts.push(Sift.of(id, b.parts[id.to_u64()].stamp, m.idx, v, first)) }
+    if tight { if outward(m.idx, v, first) { b.parts[id.to_u64()].shut = true } else { b.sifts.push(Sift.of(id, b.parts[id.to_u64()].stamp, m.idx, v, first)) } }
     if heaped {
         while b.heaps.len() <= id.to_u64() { b.heaps.push([]) }
         b.heaps[id.to_u64()] = heaps

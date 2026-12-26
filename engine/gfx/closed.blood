@@ -21,6 +21,56 @@ namespace gfx
     g ^ (g >> 32)
 }
 
+/// Whether a seamless mesh is made of pieces that each face away from a middle of their own, as balls, boxes, rods and cones do, and what is put together from them. Then
+/// something solid is behind every triangle: a line from there away from the middle leaves the piece at every triangle of it that it meets, and never enters it. It takes
+/// a look at each triangle, where `Sift` needs many.
+fn outward(idx: [u32], v: [u32], first: [u32]) -> bool {
+    let n = idx.len() / 3
+    let up: Vec<u32> = [i.to_u32() for i in 0..first.len()]
+    for i in 0..n {
+        let a = root(mut up, first[idx[i * 3].to_u64()])
+        for k in 1..3u64 {
+            let b = root(mut up, first[idx[i * 3 + k].to_u64()])
+            if a < b { up[b.to_u64()] = a } else {
+                up[a.to_u64()] = b
+                a = b
+            }
+        }
+    }
+    // The box of each piece, at its root.
+    let low: Vec<math.Vec3> = Vec.filled(first.len(), math.Vec3.splat(std.f32.INFINITY))
+    let high: Vec<math.Vec3> = Vec.filled(first.len(), math.Vec3.splat(-std.f32.INFINITY))
+    for i in idx {
+        let p = corner_at(v, first[i.to_u64()])
+        let r = root(mut up, first[i.to_u64()]).to_u64()
+        low[r] = low[r].min(p)
+        high[r] = high[r].max(p)
+    }
+    for i in 0..n {
+        let r = root(mut up, first[idx[i * 3].to_u64()]).to_u64()
+        let p = corner_at(v, first[idx[i * 3].to_u64()])
+        let side = corner_at(v, first[idx[i * 3 + 1].to_u64()]).sub(p).cross(corner_at(v, first[idx[i * 3 + 2].to_u64()]).sub(p))
+        let len = side.length()
+        if len < 0.000000000001 { continue }
+        let wide = high[r].sub(low[r])
+        if p.sub(low[r].add(high[r]).scale(0.5)).dot(side) <= len * 0.0001 * (wide.x + wide.y + wide.z) { return false }
+    }
+    n > 0
+}
+@inline(always) fn corner_at(v: [u32], i: u32) -> math.Vec3 {
+    let o = i.to_u64() * 8
+    math.Vec3.new(std.f32.from_bits(v[o]), std.f32.from_bits(v[o + 1]), std.f32.from_bits(v[o + 2]))
+}
+/// The first of those that hang together, and a shorter way to it for the next time.
+@inline(always) fn root(mut up: Vec<u32>, i: u32) -> u32 {
+    let at = i
+    while up[at.to_u64()] != at {
+        up[at.to_u64()] = up[up[at.to_u64()].to_u64()]
+        at = up[at.to_u64()]
+    }
+    at
+}
+
 /// A seamless mesh of which it is not known yet whether every triangle has something solid behind it. From points right behind them it looks along one line and counts how
 /// often that leaves the mesh and enters it again. The line is askew, or it would run along the walls of everything that stands straight.
 struct Sift {
@@ -35,6 +85,8 @@ struct Sift {
     side: u64 = 0
     starts: Vec<u32> = []
     held: Vec<u32> = []
+    /// For each of `held` where it lies: from and to across, from and to the other way, and up to where along the line.
+    walls: Vec<[f32; 5]> = []
     low: math.Vec2 = math.Vec2 { x: 0.0, y: 0.0 }
     per: math.Vec2 = math.Vec2 { x: 0.0, y: 0.0 }
     /// How far behind a triangle a point lies.
@@ -42,8 +94,8 @@ struct Sift {
     next: u64 = 0
 }
 const ASKEW: (f32, f32) = (0.1371, 0.0713)
-/// So many triangles a frame: a quarter of a millisecond in a browser.
-const SIFTS: u64 = 1200
+/// So many looks a frame: a quarter to half a millisecond.
+const SIFTS: u64 = 3000
 fn Sift.of(part: u32, stamp: u32, idx: [u32], v: [u32], first: [u32]) -> Sift {
     let at: Vec<f32> = Vec.filled(v.len() / 8 * 3, 0.0f32)
     for i in 0..v.len() / 8 {
@@ -57,9 +109,10 @@ fn Sift.of(part: u32, stamp: u32, idx: [u32], v: [u32], first: [u32]) -> Sift {
 /// Which meshes of the net a triangle may touch.
 fn Sift.reach(s: Sift, i: u64) -> (u64, u64, u64, u64) {
     let (a, b, c) = (s.idx[i * 3].to_u64() * 3, s.idx[i * 3 + 1].to_u64() * 3, s.idx[i * 3 + 2].to_u64() * 3)
-    let (x, z) = ((std.f32.min(s.at[a], std.f32.min(s.at[b], s.at[c])), std.f32.max(s.at[a], std.f32.max(s.at[b], s.at[c]))), (std.f32.min(s.at[a + 1], std.f32.min(s.at[b + 1], s.at[c + 1])), std.f32.max(s.at[a + 1], std.f32.max(s.at[b + 1], s.at[c + 1]))))
+    let (x, z) = (span(s.at[a], s.at[b], s.at[c]), span(s.at[a + 1], s.at[b + 1], s.at[c + 1]))
     (s.column(x.0), s.column(x.1), s.row(z.0), s.row(z.1))
 }
+@inline(always) fn span(a: f32, b: f32, c: f32) -> (f32, f32) { (std.f32.min(a, std.f32.min(b, c)), std.f32.max(a, std.f32.max(b, c))) }
 @inline(always) fn Sift.column(s: Sift, x: f32) -> u64 { ((x - s.low.x) * s.per.x * s.side.to_f32()).clamp(0.0, s.side.to_f32() - 1.0).to_u64() }
 @inline(always) fn Sift.row(s: Sift, z: f32) -> u64 { ((z - s.low.y) * s.per.y * s.side.to_f32()).clamp(0.0, s.side.to_f32() - 1.0).to_u64() }
 fn Sift.spread(mut s: Sift) {
@@ -74,27 +127,34 @@ fn Sift.spread(mut s: Sift) {
     s.deep = 0.0002 * (hi[0] - lo[0] + hi[1] - lo[1] + hi[2] - lo[2])
     // Coarser where long triangles would lie in too many meshes of it.
     s.side = std.num.min(n.to_f32().sqrt().to_u64() + 1, 128)
+    let spans: Vec<(u64, u64, u64, u64)> = Vec.with_capacity(n)
     while true {
         let sum: u64 = 0
+        spans.clear()
         for i in 0..n {
             let q = s.reach(i)
             sum += (q.1 - q.0 + 1) * (q.3 - q.2 + 1)
+            spans.push(q)
         }
         if s.side == 1 || sum <= n * 12 { break }
         s.side = s.side / 2
     }
     s.starts = Vec.filled(s.side * s.side + 1, 0u32)
-    for i in 0..n {
-        let q = s.reach(i)
+    for q in spans {
         for z in q.2..q.3 + 1 { for x in q.0..q.1 + 1 { s.starts[z * s.side + x + 1] += 1 } }
     }
     for i in 0..s.side * s.side { s.starts[i + 1] += s.starts[i] }
     let next = s.starts.clone()
     s.held = Vec.filled(s.starts[s.side * s.side].to_u64(), 0u32)
+    s.walls = Vec.filled(s.held.len(), [0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32])
     for i in 0..n {
-        let q = s.reach(i)
+        let q = spans[i]
+        let (a, b, c) = (s.idx[i * 3].to_u64() * 3, s.idx[i * 3 + 1].to_u64() * 3, s.idx[i * 3 + 2].to_u64() * 3)
+        let (x, y, z) = (span(s.at[a], s.at[b], s.at[c]), span(s.at[a + 2], s.at[b + 2], s.at[c + 2]), span(s.at[a + 1], s.at[b + 1], s.at[c + 1]))
+        let wall = [x.0, x.1, z.0, z.1, y.1]
         for z in q.2..q.3 + 1 { for x in q.0..q.1 + 1 {
             s.held[next[z * s.side + x].to_u64()] = i.to_u32()
+            s.walls[next[z * s.side + x].to_u64()] = wall
             next[z * s.side + x] += 1
         } }
     }
@@ -104,6 +164,9 @@ fn Sift.solid(s: Sift, x: f32, z: f32, y: f32) -> bool {
     let sum: i32 = 0
     let cell = s.row(z) * s.side + s.column(x)
     for k in s.starts[cell].to_u64()..s.starts[cell + 1].to_u64() {
+        // Most of them are beside the point or before it.
+        let w = s.walls[k]
+        if x < w[0] || x > w[1] || z < w[2] || z > w[3] || y >= w[4] { continue }
         let i = s.held[k].to_u64() * 3
         let (a, b, c) = (s.idx[i].to_u64() * 3, s.idx[i + 1].to_u64() * 3, s.idx[i + 2].to_u64() * 3)
         let turn = s.edge(a, b, x, z) + s.edge(b, c, x, z) + s.edge(c, a, x, z)
@@ -125,47 +188,59 @@ fn Sift.solid(s: Sift, x: f32, z: f32, y: f32) -> bool {
     if zb > za { 1 } else { -1 }
 }
 fn Sift.place(s: Sift, o: u64) -> math.Vec3 { math.Vec3.new(s.at[o] - ASKEW.0 * s.at[o + 2], s.at[o + 2], s.at[o + 1] - ASKEW.1 * s.at[o + 2]) }
-/// Whether triangle `i` has something solid behind it, wherever it is looked at: once where a mesh is fine, more often where its triangles are large.
-fn Sift.backed(s: Sift, i: u64) -> bool {
+/// Whether triangle `i` has something solid behind it, wherever it is looked at: once where a mesh is fine, more often where its triangles are large. And how many looks
+/// that took.
+fn Sift.backed(s: Sift, i: u64) -> (bool, u64) {
     let (a, b, c) = (s.idx[i * 3].to_u64() * 3, s.idx[i * 3 + 1].to_u64() * 3, s.idx[i * 3 + 2].to_u64() * 3)
     let (p, q, r) = (s.place(a), s.place(b), s.place(c))
     let n = q.sub(p).cross(r.sub(p))
     let len = n.length()
-    if len < 0.000000000001 { return true }
+    if len < 0.000000000001 { return (true, 1) }
     let back = n.scale(-s.deep / len)
-    let side: u64 = if s.idx.len() <= 1200 { 4 } else if s.idx.len() <= 6000 { 2 } else { 1 }
+    let most: u64 = if s.idx.len() <= 1200 { 4 } else if s.idx.len() <= 6000 { 2 } else { 1 }
+    // `deep` is the 5000th part of the width, height and depth together: looks lie at most a tenth of that apart, or as close as four on an edge.
+    let long = std.f32.max(q.distance(p), std.f32.max(r.distance(q), p.distance(r)))
+    let side = (long / (s.deep * 500.0)).clamp(1.0, most.to_f32()).ceil().to_u64()
     for u in 0..side { for w in 0..side - u {
         let (e, f) = ((u.to_f32() + 0.3333) / side.to_f32(), (w.to_f32() + 0.3333) / side.to_f32())
         let m = p.add(q.sub(p).scale(e)).add(r.sub(p).scale(f)).add(back)
-        if !s.solid(m.x + ASKEW.0 * m.y, m.z + ASKEW.1 * m.y, m.y) { return false }
+        if !s.solid(m.x + ASKEW.0 * m.y, m.z + ASKEW.1 * m.y, m.y) { return (false, side * side) }
     } }
-    true
+    (true, side * (side + 1) / 2)
 }
-/// Looks at so many triangles more. None while it is not known yet.
-fn Sift.step(mut s: Sift, most: u64) -> Option<bool> {
-    if s.side == 0 { s.spread() }
+/// Goes on for so many looks, and takes from `left` what it did. None while it is not known yet.
+fn Sift.step(mut s: Sift, mut left: u64) -> Option<bool> {
     let n = s.idx.len() / 3
-    let to = std.num.min(s.next + most, n)
-    for i in s.next..to { if !s.backed(i) { return .Some(false) } }
-    s.next = to
-    if to == n { .Some(true) } else { .None }
+    if s.side == 0 {
+        s.spread()
+        left -= std.num.min(left, n)
+    }
+    while s.next < n {
+        if left == 0 { return .None }
+        let (sound, looks) = s.backed(s.next)
+        if !sound { return .Some(false) }
+        left -= std.num.min(left, looks)
+        s.next += 1
+    }
+    .Some(true)
 }
 /// Goes on with the meshes that wait, a few thousand looks a frame.
 fn Batch.sift(mut b: Batch) {
+    if b.sifts.len() == 0 { return }
     let left = SIFTS
     while left > 0 && b.sifts.len() > 0 {
         let k = b.sifts.len() - 1
-        let (part, n) = (b.sifts[k].part.to_u64(), b.sifts[k].idx.len() / 3 - b.sifts[k].next)
+        let part = b.sifts[k].part.to_u64()
         // Its place may have gone to another by now.
-        let known: Option<bool> = if b.parts[part].stamp == b.sifts[k].stamp { b.sifts[k].step(left) } else { .Some(false) }
-        if known is .Some(sound) {
-            let step = b.sifts[k].step
-            if b.parts[part].stamp == b.sifts[k].stamp { if step == 0 { b.parts[part].shut = sound } else { b.parts[part].thin[step - 1].shut = sound } }
-            b.sifts.truncate(k)
-        }
-        left -= std.num.min(left, n)
-        if b.sifts.len() == 0 { for s in 0..b.sheets.len() { b.shut_rows(s) } }
+        let known: Option<bool> = if b.parts[part].stamp == b.sifts[k].stamp { b.sifts[k].step(mut left) } else { .Some(false) }
+        let .Some(sound) = known else { break }
+        let step = b.sifts[k].step
+        if b.parts[part].stamp == b.sifts[k].stamp { if step == 0 { b.parts[part].shut = sound } else { b.parts[part].thin[step - 1].shut = sound } }
+        b.sifts.truncate(k)
     }
+    // What is known so far counts at once, but to ask thousands of things in every frame would cost more than it brings.
+    b.sifted += 1
+    if b.sifts.len() == 0 || b.sifted % 32 == 0 { for s in 0..b.sheets.len() { b.shut_rows(s) } }
 }
 
 /// The box around a copy in the world, along its axes.
@@ -245,7 +320,11 @@ fn corners_at(at: [math.Vec3]) -> Vec<u32> {
 fn judged(idx: [u32], v: [u32]) -> bool {
     let first = places_of(v, [])
     let s = Sift.of(0, 0, idx, v, first)
-    seamless(idx, first) && s.step(1000000) == .Some(true)
+    let most: u64 = 100000000
+    let by_looks = seamless(idx, first) && s.step(mut most) == .Some(true)
+    // The short way may say no where the long one says yes, and never the other way round.
+    assert by_looks || !(seamless(idx, first) && outward(idx, v, first))
+    by_looks
 }
 fn judged_mesh(m: geo.Mesh) -> bool { judged(m.idx, vertex_words(m)) }
 test "a closed mesh is told from one with a hole, and from one that is inside out" {
@@ -274,6 +353,28 @@ test "a closed mesh is told from one with a hole, and from one that is inside ou
 test "what is solid may be drawn without its far sides, and what is folded through itself not" {
     assert judged_mesh(geo.box(math.Vec3.new(1.0, 2.0, 0.01))) && judged_mesh(geo.sphere(1.0, 24)) && judged_mesh(geo.sphere(0.01, 48))
     assert roofed(0.05) && !roofed(0.0)
+}
+fn plainly(m: geo.Mesh) -> bool {
+    let v = vertex_words(m)
+    let first = places_of(v, [])
+    seamless(m.idx, first) && outward(m.idx, v, first)
+}
+/// The same mesh once more beside itself, or in itself, each triangle the other way round if so wished.
+fn twice(m: geo.Mesh, aside: f32, scale: f32, turned: bool) -> geo.Mesh {
+    let out = m.clone()
+    let n = m.vertex_count().to_u32()
+    for i in 0..m.vertex_count() { let _ = out.add(m.at(i).scale(scale).add(math.Vec3.new(aside, 0.0, 0.0)), math.Vec3.Y, 0.0, 0.0) }
+    for i in 0..m.idx.len() / 3 { if turned { out.tri(n + m.idx[i * 3], n + m.idx[i * 3 + 2], n + m.idx[i * 3 + 1]) } else { out.tri(n + m.idx[i * 3], n + m.idx[i * 3 + 1], n + m.idx[i * 3 + 2]) } }
+    out
+}
+test "balls and boxes, and what is made of them, are known to be solid at once" {
+    let (box, ball) = (geo.box(math.Vec3.new(1.0, 2.0, 0.01)), geo.sphere(1.0, 24))
+    assert plainly(box) && plainly(ball)
+    // Beside each other, one through the other, and one inside the other.
+    assert plainly(twice(ball, 3.0, 1.0, false)) && plainly(twice(ball, 0.7, 1.0, false)) && plainly(twice(ball, 0.0, 0.5, false))
+    // A piece that is inside out is not, be it alone or a hollow in a ball. Of the hollow the long way finds that it is solid all the same.
+    assert !plainly(twice(ball, 3.0, 1.0, true)) && !judged_mesh(twice(ball, 3.0, 1.0, true))
+    assert !plainly(twice(ball, 0.0, 0.5, true)) && judged_mesh(twice(ball, 0.0, 0.5, true))
 }
 /// A roof of six sides whose rim hangs so high, where its floor is at 0.035: the profile from the axis out and back to it.
 fn roofed(rim: f32) -> bool {
