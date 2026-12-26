@@ -268,9 +268,9 @@ export const MAKE = {
     run: async (ctx, a) => { const out = shot(ctx, 'town', a.out), env = { RECIPE: need(a, 'what', 'the town in words') }; if (a.seed !== undefined) env.SEED = String(a.seed); if (a.camera) { const v = vec(a.camera, 6); env.EYE = v.slice(0, 3).join(','); env.AIM = v.slice(3).join(',') } return answer(await filmed(ctx, 'town_demo', env, out, 40), [out]) }
   },
   scene: {
-    about: 'Scene files: check (rules of layout, reachability, missing files), map, outline, near (what is around an entity), view (real picture), bake (static indirect light to --save FILE.bgi), edit (--say with lines such as "move crate by 1,0,0"), fix (applies the critic\'s advice), undo, redo, blocks (everything a scene may contain; name a game to see its organs\' blocks too), guide (edit and place commands). A running game follows the file.',
-    args: { do: act(['check', 'map', 'outline', 'near', 'view', 'bake', 'edit', 'fix', 'undo', 'redo', 'blocks', 'guide'], 'what to do'), what: what('.scene file, or a game: then its first scene'), say: { type: 'string', about: 'for edit: one command a line or separated by ;' }, name: { type: 'string', about: 'the entity for near' }, radius: { type: 'number', about: 'metres for near, default 3' }, camera: { type: 'string', about: 'for view: eyeX,eyeY,eyeZ,targetX,targetY,targetZ' }, out: OUT,
-      save: SAVE, center: { type: 'string', about: 'for bake, x,y,z in metres, default scene centre' }, spacing: { type: 'number', about: 'for bake, finest probe spacing in metres, 0.25 to 4, default 0.75' }, cascades: { type: 'number', about: 'for bake, 1 to 4 boxes of 6 MiB each, default 2' } },
+    about: 'Scene files: check (rules of layout, reachability, missing files), map, outline, near (what is around an entity), view (real picture), bake (static indirect light to --save FILE.bgi), export (the whole scene to --save FILE.glb for other programs: names, pivots, parents, materials, lamps; --light in fewer bytes), edit (--say with lines such as "move crate by 1,0,0"), fix (applies the critic\'s advice), undo, redo, blocks (everything a scene may contain; name a game to see its organs\' blocks too), guide (edit and place commands). A running game follows the file.',
+    args: { do: act(['check', 'map', 'outline', 'near', 'view', 'bake', 'export', 'edit', 'fix', 'undo', 'redo', 'blocks', 'guide'], 'what to do'), what: what('.scene file, or a game: then its first scene'), say: { type: 'string', about: 'for edit: one command a line or separated by ;' }, name: { type: 'string', about: 'the entity for near' }, radius: { type: 'number', about: 'metres for near, default 3' }, camera: { type: 'string', about: 'for view: eyeX,eyeY,eyeZ,targetX,targetY,targetZ' }, out: OUT,
+      save: SAVE, light: { type: 'boolean', about: 'for export: a third fewer bytes a corner, for games; programs must know KHR_mesh_quantization' }, center: { type: 'string', about: 'for bake, x,y,z in metres, default scene centre' }, spacing: { type: 'number', about: 'for bake, finest probe spacing in metres, 0.25 to 4, default 0.75' }, cascades: { type: 'number', about: 'for bake, 1 to 4 boxes of 6 MiB each, default 2' } },
     run: async (ctx, a) => {
       if (a.do === 'blocks' || a.do === 'guide') return answer(await program(ctx, 'studio', ['scene', a.do], a.what ? await blocksOf(ctx, sceneOf(a.what)) : {}))
       const f = sceneOf(need(a, 'what', 'a .scene file or a game')), out = shot(ctx, 'scene', a.out), env = await blocksOf(ctx, f)
@@ -291,6 +291,11 @@ export const MAKE = {
         copyFileSync(file, to)
         rmSync(file)
         return answer(r, [], to)
+      }
+      if (a.do === 'export') {
+        const to = saving(need(a, 'save', 'where the .glb goes'), '.glb'), r = await program(ctx, 'scene_view', ['export', ...(a.light ? ['light'] : [])], { ...HEADLESS, BONES_SIZE: '64x64', ...env, ...staged(f) }), file = r.made.find(p => p.endsWith('-level.glb'))
+        if (r.code || r.sig || !file) return answer({ ...r, code: 1, text: r.text + '\nNothing saved.' })
+        copyFileSync(file, to); rmSync(file); return answer(r, [], to)
       }
       if (a.do === 'edit' || a.do === 'fix') {
         const to = ctx.session.path('scripts', 'edited.scene'), ops = ctx.session.path('scripts', 'edit.txt'); rmSync(to, { force: true }); writeFileSync(ops, a.do === 'fix' ? '' : need(a, 'say', 'commands such as "move crate by 1,0,0" (bones scene guide)').split(';').map(s => s.trim()).join('\n'))

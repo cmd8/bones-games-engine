@@ -169,6 +169,21 @@ test('a scene is checked, edited, and the edit taken back', async () => {
   // Killed after the file was put back and before that was noted: the next undo goes on, and nothing is stuck behind it.
   writeFileSync(f, text); const again = await tool('scene', { do: 'undo', what }); assert.ok(!again.bad, again.text); assert.equal(readFileSync(f, 'utf8'), text); assert.ok(!(await tool('scene', { do: 'redo', what })).bad); assert.equal(readFileSync(f, 'utf8'), now)
 })
+/// The JSON of a .glb, and where each of its nodes stands, by name.
+const glb = f => { const b = readFileSync(f), g = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))), up = {}; g.nodes.forEach((n, i) => n.children?.forEach(c => up[c] = i)); return { ...g, up: name => g.nodes[up[g.nodes.findIndex(n => n.name === name)]]?.name, at: name => g.nodes.find(n => n.name === name)?.translation ?? [0, 0, 0] } }
+test('a whole scene goes out as one file, with names, parents, pivots, doors, cars and lamps', async () => {
+  const save = 'build/make-test/yard.glb', file = join(ROOT, save), what = 'games/scene_view/assets/yard.scene', r = await tool('scene', { do: 'export', what, save }); assert.ok(!r.bad, r.text)
+  assert.match(r.text, /reads back the same/); assert.match(r.text, /left out: .*water \(1\).*people \(2\)/); const g = glb(file), names = g.nodes.map(n => n.name)
+  // Every entity is a node, also those that show nothing, at the place the scene file gives.
+  for (const [n, p] of [['start', [0, 0, 12]], ['terrace', [6, 0, -7]], ['rider', [0, .2, 0]], ['lift', [-12, 0, -11]], ['house', [-15, 0, -3]], ['gem', [6, .4, -3.4]]]) assert.ok(g.at(n).every((x, i) => Math.abs(x - p[i]) < 1e-3), `${n} at ${g.at(n)}`)
+  assert.equal(g.up('rider'), 'lift'); assert.equal(g.up('door'), 'house'); assert.equal(g.up('wheel 1'), 'sports car'); for (const n of ['ground', 'path', 'ada']) assert.ok(names.includes(n) || n === 'path', n)
+  const lamps = g.extensions.KHR_lights_punctual.lights; assert.ok(lamps.some(l => l.name === 'sun' && l.type === 'directional')); assert.ok(lamps.some(l => l.name === 'lamp light' && l.type === 'point' && l.range === 9))
+  // Three crates are three nodes and one mesh, or one for each tint.
+  assert.ok(g.meshes.length < g.nodes.filter(n => n.mesh !== undefined).length); assert.equal(new Set(g.materials.map(m => JSON.stringify(m))).size, g.materials.length, 'equal materials are one')
+  const size = statSync(file).size, l = await tool('scene', { do: 'export', what, save: 'build/make-test/light.glb', light: true }); assert.ok(!l.bad, l.text); assert.ok(statSync(join(ROOT, 'build/make-test/light.glb')).size < size * .9)
+  // A scene with an error gives no file, and the one that was there stays.
+  const broken = 'build/make-test/broken.scene'; writeFileSync(join(ROOT, broken), 'scene b\nentity a\n  mesh box\n  place row of 3 every 1 along missing\n'); const bad = await tool('scene', { do: 'export', what: broken, save }); assert.ok(bad.bad, bad.text); assert.equal(statSync(file).size, size)
+})
 test('scene bake validates arguments before rendering', async () => {
   const bake = args => tool('scene', { do: 'bake', what: 'start_first', save: 'build/make-test/test.bgi', ...args })
   for (const args of [{ cascades: 0 }, { cascades: 1.5 }, { spacing: 0 }, { center: '1,2' }, { center: '1,,2' }, { save: 'engine/gfx/out.bgi' }, { save: 'build/make-test/wrong.png' }]) assert.ok((await bake(args)).bad)

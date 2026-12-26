@@ -115,6 +115,7 @@ A scene file lists entities and their blocks: models, houses, lights, effects, s
 ```
 bones scene check GAME                          layout, reachability, missing files, with a map
 bones scene view GAME --camera 8,6,8,0,1,0      the real picture
+bones scene export GAME --save build/level.glb   all of it for Blender, three.js or another engine
 bones scene near GAME --name well               what stands around it
 bones scene edit GAME --say "move well by 2,0,0; set lamp light.power=8"
 bones scene undo GAME

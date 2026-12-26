@@ -121,6 +121,7 @@ export class Run {
     const round = this.state.notes['last round']; if (round !== this.round) { this.round = round; if (round) this.w.ends?.push({ t: this.t, text: round.replace(/^\d+: /, '') }) }
     for (const [k, done] of Object.entries(this.state.goals)) if (done) this.met.add(k)
     for (const [k, [count, tick, peak]] of Object.entries(this.state.cues)) { const c = this.w.cues[k] ??= { peak: 0 }; c.peak = Math.max(c.peak, peak); if (tick !== c.tick) Object.assign(c, { tick, count, history: this.history }) }
+    if (this.state.camera?.faults) this.w.filmed?.(this.state.camera.faults, this)
     this.mark()
     return this.state
   }
