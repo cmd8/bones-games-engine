@@ -14,9 +14,3 @@ shadow=soft shadow_at=(0.9,1.3) shadow_dark=0.42 font=bold
 # models: matt sheets with sharp edges and air between them
 normals=smooth bevel=0 sides=24 rough=(0.95,1) metal=(0,0) pattern=0
 steps=2 line=0 inner=0 layer=1.2
-
-# in a running game: folded paper, each face one tone, with a bright cut edge
-own fibre=0.5 0 1 how much one sees that it is paper
-own layer=0.6 0 1 how dark the shade of one sheet on the next is
-own fold=0.8 0 1 how flat each face is
-game shader=cut-paper calm=200 soft=0.25 warm=#fff3df cool=#8f97bd line=2 inner=1.4 reach=120 creases=0.7 air=0.7
