@@ -117,10 +117,49 @@ test "still: only what changed is sent" {
         for i in 0..6u64 { all[i * 1000].seed = 0.33 }
         let _ = e.show(all, 4)
         assert e.p.sent_bytes() == 6 * ITEM
+        // A thing of a new kind, pushed and thought better of before the `upload`, leaves the others where they are.
+        e.p.clear()
+        e.p.push(e.p.mesh(facing_card(0.1)), e.skins[0], math.Mat4.IDENTITY)
+        let other = easel()
+        assert unchanged(e.show(all, 5), other.show(all, 5))
         // Pushed as something else and then once more before the `upload`: the card gets what stands there in the end.
         e.p.clear()
         for _ in all { e.p.push(e.meshes[0], e.skins[0], math.Mat4.IDENTITY) }
         let new = easel()
         assert unchanged(e.show(all, 5), new.show(all, 5))
+    }
+}
+test "still: what is placed is drawn as if it were pushed, and only sent once" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let (e, new) = (easel(), easel())
+        let all: Vec<Stood> = [Stood { ball: false, blue: i % 2 == 0, seed: 0.0, ..stood(i) } for i in 0..24u64]
+        let some: Vec<Stood> = [s for s in all if s.blue]
+        let rest: Vec<Stood> = [s for s in all if !s.blue]
+        let h = e.p.place(e.meshes[0], e.skins[1], [s.at for s in some], [s.tint for s in some])
+        assert unchanged(e.show(rest, 0), new.show(all, 0))
+        rest[3].at = rest[3].at.mul(turned())
+        let _ = e.show(rest, 1)
+        assert e.p.sent_bytes() == ITEM
+        // Something of the same kind is pushed beside them.
+        rest.push(Stood { ball: false, blue: true, seed: 0.0, ..stood(30) })
+        let (more, other) = (easel(), [s for s in rest])
+        for s in some { other.push(s) }
+        assert unchanged(e.show(rest, 2), more.show(other, 2))
+        // Gone, twice, and another in its place.
+        e.p.unplace(h)
+        e.p.unplace(h)
+        let less = easel()
+        assert unchanged(e.show(rest, 3), less.show(rest, 3))
+        // One that goes before anybody saw it.
+        assert e.p.place(e.meshes[0], e.skins[0], [some[1].at, some[2].at], []) == h
+        e.p.unplace(h)
+        assert e.p.place(e.meshes[1], e.skins[0], [some[0].at], []) == h
+        let ball = Stood { ball: true, blue: false, tint: math.Vec4.splat(1.0), seed: 0.0, at: some[0].at }
+        rest.push(ball)
+        let last = easel()
+        let with_ball = last.show(rest, 4)
+        let _ = rest.pop() ?? ball
+        assert unchanged(e.show(rest, 4), with_ball)
     }
 }
