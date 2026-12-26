@@ -149,7 +149,8 @@ pub fn Level.prove(l: Level) -> Proof {
     let gone: u32 = 0
     for s in l.spots { if l.has(s.x, s.y) && !p.reached[(s.y * l.w + s.x).to_u64()] && l.open(s.x, s.y) { gone += 1; if gone <= 5 { p.notes.push("${s.name} at ${cell(s.x, s.y)} cannot be reached") } } }
     if gone > 5 { p.notes.push("and ${gone - 5} things more cannot be reached") }
-    for s in l.spots { if s.role == "foe" && l.narrow(s.x, s.y) { p.notes.push("${s.name} at ${cell(s.x, s.y)} stands in a pass one cell wide on the way to the goal: it has to be beaten there, one cannot walk around it") } }
+    let narrow = if l.spots.any({ s => s.role == "foe" }) { l.narrows() } else { [] }
+    for s in l.spots { if s.role == "foe" && l.has(s.x, s.y) && narrow[(s.y * l.w + s.x).to_u64()] { p.notes.push("${s.name} at ${cell(s.x, s.y)} stands in a pass one cell wide on the way to the goal: it has to be beaten there, one cannot walk around it") } }
     p.ok = p.faults.is_empty()
     p
 }
@@ -183,14 +184,23 @@ fn Game.steps(g: Game, l: Level, list: [Moment], back: [u32], to: u64) -> Vec<St
     }
     out
 }
-/// Whether a cell is a pass of one cell's width without which the goal cannot be reached.
-pub fn Level.narrow(l: Level, x: i32, y: i32) -> bool {
-    let (a, b) = (l.open(x - 1, y) || l.open(x + 1, y), l.open(x, y - 1) || l.open(x, y + 1))
-    // Walls on two sides that face each other; an open corner needs the longer look as well.
-    if a && b && (l.open(x - 1, y - 1) || !l.open(x - 1, y) || !l.open(x, y - 1)) && (l.open(x + 1, y - 1) || !l.open(x + 1, y) || !l.open(x, y - 1)) && (l.open(x - 1, y + 1) || !l.open(x - 1, y) || !l.open(x, y + 1)) && (l.open(x + 1, y + 1) || !l.open(x + 1, y) || !l.open(x, y + 1)) { return false }
-    if (x, y) == l.start || (x, y) == l.goal || !l.open(x, y) { return false }
-    let shut: Vec<bool> = Vec.filled(l.cells.len(), false)
-    shut[(y * l.w + x).to_u64()] = true
-    let (own, _s) = l.areas(shut)
-    own[(l.start.1 * l.w + l.start.0).to_u64()] != own[(l.goal.1 * l.w + l.goal.0).to_u64()]
+/// The cells that everybody has to go through on the way to the goal, all in one go: along one way, how far ahead does all that hangs on its cells so far come without the next one?
+pub fn Level.narrows(l: Level) -> Vec<bool> {
+    let out: Vec<bool> = Vec.filled(l.cells.len(), false)
+    let way = l.way_back(l.steps([l.start]), l.goal.0, l.goal.1)
+    let order: Vec<i32> = Vec.filled(l.cells.len(), -1)
+    for i in 0..way.len() { order[(way[i].1 * l.w + way[i].0).to_u64()] = i.to_i32() }
+    let seen: Vec<bool> = Vec.filled(l.cells.len(), false)
+    let (far, list): (i32, Vec<(i32, i32)>) = (0, [])
+    for i in 0..way.len() {
+        if i > 0 && i + 1 < way.len() && far <= i.to_i32() { out[(way[i].1 * l.w + way[i].0).to_u64()] = true }
+        list.push(way[i])
+        while (try list.pop()).ok() is .Some(c) { for s in SIDES {
+            let (x, y) = (c.0 + s.1, c.1 + s.2)
+            if !l.open(x, y) { continue }
+            let k = (y * l.w + x).to_u64()
+            if order[k] >= 0 { far = std.num.max(far, order[k]) } else if !seen[k] { seen[k] = true; list.push((x, y)) }
+        } }
+    }
+    out
 }

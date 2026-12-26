@@ -8,7 +8,7 @@ const LINES: [(str, str, str, str); 23] = [
     ("", "level", "", "view size tries"), ("", "kind", "solid top slow hurts door", ""), ("", "pick", "", ""), ("", "plan", "", ""), ("", "room", "", "size shape kind if")
     ("", "piece", "once turns", "for weight tension ? a b c d if"), ("", "join", "", "width doors kind wobble"), ("", "fill", "", ""), ("", "place", "", "in on apart flat near away from chance if"), ("", "keep", "", "at size if"), ("", "prove", "", "")
     ("plan", "start", "", "side"), ("plan", "goal", "", "side"), ("plan", "way", "", "rooms pieces tension"), ("plan", "loop", "oneway", "rooms if chance"), ("plan", "branch", "", "rooms ends chance side if")
-    ("plan", "lock", "spent", "key behind oneway if"), ("fill", "blobs", "", "share on count size side near away from if"), ("fill", "scatter", "", "share on clumps near away from if"), ("fill", "edge", "", "depth except if"), ("fill", "stream", "", "from to width bridges if")
+    ("plan", "lock", "spent", "key behind oneway if"), ("fill", "blobs", "", "share on count size side near away from if"), ("fill", "scatter", "", "share on clumps near away from if"), ("fill", "edge", "", "depth except if"), ("fill", "stream", "", "from to width if")
     ("fill", "area", "clear", "size kind count near away from if"), ("fill", "ground", "", "depth size if")
 ]
 const FORMS: [(str, Form); 5] = [("plain", Form.Plain), ("cut", Form.Cut), ("round", Form.Round), ("pillars", Form.Pillars), ("cave", Form.Cave)]
@@ -105,7 +105,7 @@ fn span(s: str) -> Option<Span> {
 }
 /// `6x5`.
 fn size(s: str) -> Option<Size> {
-    let i = s.find("x") catch { _ => return .None }
+    let i = (try s.find("x")).ok()?
     .Some(Size { w: whole(s[0..i])?, h: whole(s[i + 1..s.len()])? })
 }
 fn sizes(s: str) -> Option<(Size, Size)> {
@@ -297,7 +297,6 @@ fn Reader.want(mut r: Reader, mut rules: Rules, l: Row) {
             q.side = r.side(l, "side")
         }
         .Way | .Loop => {
-            let i: u64 = 1
             q.to = l.word(3)
             if l.word(2) != "->" || q.to.is_empty() { r.say(l.n, "a $w leads from one room to another, such as `$w start -> goal`") }
             q.rooms = r.span(l, if l.key("pieces") is .Some(_) { "pieces" } else { "rooms" }, ROOMS_MOST, Span { lo: 3, hi: 5 })
@@ -384,7 +383,7 @@ fn Reader.rows(mut r: Reader, rows: [(str, u32)]) -> (Vec<Vec<u8>>, u64) {
     for l in rows {
         let v: Vec<u8> = [l.0.byte(k) for k in pad..l.0.len()]
         for c in v { if c < 32 || c > 126 { r.say(l.1, "a drawing holds only plain letters"); return ([], pad) } }
-        while v.len() < wide - pad { v.push(' ') }
+        for _ in v.len()..wide - pad { v.push(' ') }
         out.push(v)
     }
     (out, pad)
@@ -427,7 +426,6 @@ fn Reader.fill(mut r: Reader, mut rules: Rules, l: Row, first: bool) {
         f.from = r.side(l, "from")
         f.to = r.side(l, "to")
         if f.from == 0 || f.to == 0 || f.from == f.to { r.say(l.n, "a stream runs from one side to another, such as `stream ~ from=north to=east`") }
-        f.bridges = l.key("bridges") is .Some(_)
     } else { f.from = r.side(l, "side"); f.tests = r.tests(l) }
     f.width = r.span(l, if f.op is .Stream { "width" } else { "depth" }, 64, if f.op is .Stream { Span { lo: 2, hi: 3 } } else { Span { lo: 1, hi: 3 } })
     f.clumps = r.share(l, "clumps", 0)
@@ -500,6 +498,19 @@ fn Rules.marks(r: Rules, letter: u8) -> bool {
     if letter == ' ' || letter == '?' || letter == '%' || r.side && (letter == '<' || letter == '>') || r.kind(letter) is .Some(_) { return false }
     r.pieces.any({ p => p.rows.any({ v => v.contains(letter) }) }) || r.keeps.any({ p => p.rows.any({ v => v.contains(letter) }) })
 }
+/// Whether the way can lead through a drawing: in at `<`, out at `>`, both with ground below them.
+fn Reader.ends(mut r: Reader, rules: Rules, line: u32, rows: [Vec<u8>], enter: bool, leave: bool) {
+    if rows.is_empty() { return }
+    let sides: Vec<(u8, u64, bool, str)> = [('<', 0, enter, "the first"), ('>', rows[0].len() - 1, leave, "the last")]
+    for (c, at, asked, says) in sides {
+        let y: Option<u64> = .None
+        for i in 0..rows.len() { if rows[i][at] == c { y = .Some(i) } }
+        let letter = std.text.from_utf8([c]) ?? ""
+        if y is .Some(i) {
+            if i + 1 >= rows.len() || rules.kind(rows[i + 1][at]) is .None || rules.kinds[rules.kind(rows[i + 1][at]) ?? 0].flags & (SOLID | TOP) == 0 { r.say(line, "one cannot stand at the $letter of this drawing: below it there has to be ground") }
+        } else if asked { r.say(line, "seen from the side a drawing has a $letter in $says column, where the way ${if c == '<' { "comes in" } else { "goes on" }}") }
+    }
+}
 /// Names that lead nowhere, and what does not go together.
 fn Reader.links(mut r: Reader, rules: Rules) {
     let roles = rules.roles()
@@ -516,7 +527,10 @@ fn Reader.links(mut r: Reader, rules: Rules) {
     for q in rules.keeps { whens.push((q.line, q.when.clone())) }
     for w in whens { if !w.1.is_empty() && !words.contains(w.1) { r.say(w.0, "no pick has the word '${brief(w.1)}'${closest(w.1, words)}") } }
     let (start, goal) = (rules.plan.any({ q => q.what is .Start }), rules.plan.any({ q => q.what is .Goal }))
+    let drawn = [q.clone() for q in rules.plan if (q.what is .Start) || (q.what is .Goal)].any({ q => q.of.len() == 1 })
+    if drawn && rules.plan.any({ q => !(q.what is .Lock) && q.of.len() != 1 }) { r.say(1, "where start and goal are letters of a drawing, the level is drawn by hand: both are letters then, and there is no way, loop or branch") }
     if !start || !goal { r.say(1, "a plan wants a line `start` and a line `goal`") }
+    for k in rules.keeps { if k.x + std.num.max(k.w, if k.rows.is_empty() { 1 } else { k.rows[0].len().to_i32() }) > rules.w || k.y + std.num.max(k.h, k.rows.len().to_i32()) > rules.h { r.say(k.line, "keep '${brief(k.name)}' does not fit into the level of ${rules.w}x${rules.h}") } }
     for q in rules.plan {
         match q.what {
             .Way | .Loop => for x in [q.of, q.to] { if !roles.contains(x) { r.say(q.line, "no room is called '${brief(x)}'${closest(x, roles)}") } }
@@ -556,5 +570,14 @@ fn Reader.links(mut r: Reader, rules: Rules) {
         .Traps => if !rules.side { r.say(p.line, "`no traps` is for levels seen from the side: from above one can always turn round, and one-way doors are always proved") }
         _ => {}
     } }
+    for f in rules.fills { if rules.side != (f.op is .Ground) { r.say(f.line, if rules.side { "seen from the side a fill has only the line `ground`" } else { "`ground` is for levels seen from the side" }) } }
+    if rules.side {
+        if !rules.kinds.any({ k => k.flags & (SOLID | TOP) != 0 }) { r.say(1, "seen from the side there has to be ground: add a kind such as `kind # ground solid`") }
+        for q in rules.plan { if (q.what is .Loop) || (q.what is .Lock) { r.say(q.line, "`loop` and `lock` are for levels seen from above") } }
+        let (first, last): (Vec<str>, Vec<str>) = (["start"], ["goal"])
+        for q in rules.plan { if q.what is .Start { first.push(q.of.clone()) } else if q.what is .Goal { last.push(q.of.clone()) } }
+        for p in rules.pieces { r.ends(rules, p.line, p.rows, p.roles.any({ x => !first.contains(x) }), p.roles.any({ x => x == "way" || first.contains(x) })) }
+        for k in rules.keeps { if k.rows.is_empty() { r.say(k.line, "seen from the side `keep` wants a drawing with a < and a >, for the way leads through it") } else { r.ends(rules, k.line, k.rows, true, true) } }
+    }
     if rules.side && !(rules.join.how is .Touch) && rules.join.line > 0 { r.say(rules.join.line, "seen from the side pieces meet: `join touch`") }
 }

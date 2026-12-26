@@ -1,7 +1,8 @@
-/// The texts that the tests make levels of. They are what an agent would write; `notes/next/procgen-ways/a-gen.md` explains them.
+/// Levels to start from: copy one and change it. Each can be made with any seed.
 namespace gen
 
-const CRYPT: str = """
+/// A floor of a dungeon crawler: a way, a one-way short cut back, a key behind a detour.
+pub const CRYPT: str = """
 level undercrypt view=top size=64x40 tries=20
 kind # wall solid
 kind . floor
@@ -50,7 +51,8 @@ place light lamp 8..14 on=wall apart=7
 prove goal
 prove all rooms
 """
-const FARM: str = """
+/// A farm: a yard drawn by hand, fields one can plough, a brook, a pond or a lake.
+pub const FARM: str = """
 level farm view=top size=80x65 tries=10
 kind . grass
 kind : soil
@@ -87,7 +89,7 @@ piece mine for=mine once
 join path width=2 kind=_ wobble=0.3
 
 fill
-  stream ~ from=north to=east width=2..3 if=brook bridges=way
+  stream ~ from=north to=east width=2..3 if=brook             // roads cross it on bridges
   blobs ~ share=0.05 count=1..2 if=pond away=_:3
   blobs ~ share=0.18 count=1 side=west if=lake away=_:1
   area field size=14x9..22x14 count=3 from=yard:4..45 clear     // room to farm; nothing else inside
@@ -100,7 +102,8 @@ prove goal
 prove reach field all
 prove open field>=350                           // cells one can really plough
 """
-const RIDGE: str = """
+/// A level of a platformer, seen from the side: pieces in the order of a wanted tension.
+pub const RIDGE: str = """
 level ridge view=side size=240x28 tries=30
 kind . air
 kind # ground solid
@@ -173,7 +176,8 @@ place foe crab 3..6 on=ground flat>=5 from=start:20 apart=12
 prove goal
 prove every coin
 """
-const CAVE: str = """
+/// Winding tunnels between hollows.
+pub const CAVE: str = """
 level warren view=top size=72x44 tries=20
 kind # rock solid
 kind . floor
@@ -194,7 +198,8 @@ place foe spider 5..9 in=way apart=5 from=start:10
 prove goal
 prove all rooms
 """
-const ISLE: str = """
+/// An island: first the land by noise, then places on it, then roads.
+pub const ISLE: str = """
 level gull_isle view=top size=88x60 tries=20
 kind ~ sea solid
 kind . sand
@@ -222,7 +227,7 @@ prove goal
 prove all rooms
 """
 /// A level drawn by hand in the same words: letters mark places, a lock names the letter of its door.
-const DRAWN: str = """
+pub const DRAWN: str = """
 level vault view=top size=20x9
 kind # wall solid
 kind . floor
@@ -234,7 +239,7 @@ keep all at=0,0
   #@..#.b.#....#.....#
   #...R...>....B..X..#
   #.r.#...#....#.....#
-  #...####..............
+  #...#####....#.....#
   ####################
 plan
   start @
