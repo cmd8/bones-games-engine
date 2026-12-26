@@ -61,7 +61,7 @@ fn give_row(mut spare: Vec<(u32, u32)>, from: u32, n: u32) {
     spare = left
 }
 /// Puts the mesh of a part into a page. `v` has 8 words a corner.
-fn Batch.settle(mut b: Batch, mut p: Part, v: [u32], idx: [u32], outline: Option<Vec<u32>>) needs { rhi.Host } {
+fn Batch.settle(mut b: Batch, mut p: Part, v: [u32], idx: [u32], outline: [u32]) needs { rhi.Host } {
     let kin = kin_of(p)
     let (n, t) = (up_to((v.len() / 8).to_u32(), PAGE_BLOCK), up_to(idx.len().to_u32(), PAGE_STEP))
     let (at, base, first): (u64, u32, u32) = (b.pages.len(), 0, 0)
@@ -95,7 +95,7 @@ fn Batch.settle(mut b: Batch, mut p: Part, v: [u32], idx: [u32], outline: Option
     b.pages[at].parts += 1
     rhi.write_u32(b.pages[at].vb, base.to_u64() * 32, v)
     rhi.write_u32(b.pages[at].ib, first.to_u64() * 2, pack_from(idx, base, t))
-    if b.pages[at].outline.id != 0 { rhi.write_u32(b.pages[at].outline, first.to_u64() * 2, if outline is .Some(o) { pack_from(o, base, t) } else { pack_from(idx, base, t) }) }
+    if b.pages[at].outline.id != 0 { rhi.write_u32(b.pages[at].outline, first.to_u64() * 2, pack_from(if outline.len() > 0 { outline } else { idx }, base, t)) }
     p.vb = b.pages[at].vb
     p.ib = b.pages[at].ib
     p.outline = b.pages[at].outline
@@ -109,6 +109,16 @@ fn pack_from(idx: [u32], base: u32, room: u32) -> Vec<u32> {
     for i in 0..idx.len() / 2 { v[i] = (idx[i * 2] + base) | ((idx[i * 2 + 1] + base) << 16) }
     if idx.len() % 2 == 1 { v[idx.len() / 2] = (idx[idx.len() - 1] + base) | (base << 16) }
     v
+}
+/// Gives a part of a page buffers of its own, for its mesh is about to get levels. `corners` and `order` are what was read back.
+fn Batch.move_out(mut b: Batch, part: u64, corners: [u8], order: [u8]) needs { rhi.Host } {
+    let (words, count, base) = (b.parts[part].words, b.parts[part].count.to_u64(), b.parts[part].base)
+    let v = [word(corners, i) for i in 0..words]
+    let idx = [(order[i * 2].to_u32() | order[i * 2 + 1].to_u32() << 8) - base for i in 0..count]
+    b.leave_page(part)
+    b.parts[part].vb = rhi.buffer_u32(v, rhi.BUF_VERTEX | rhi.BUF_COPY_SRC)
+    b.parts[part].ib = index_buffer(idx, true, true)
+    if b.parts[part].casts { if outline_of(idx, places_of(v, [])) is .Some(o) { b.parts[part].outline = index_buffer(o, true, true) } }
 }
 /// Takes the mesh of a part out of its page. The part has none then.
 fn Batch.leave_page(mut b: Batch, part: u64) needs { rhi.Host } {

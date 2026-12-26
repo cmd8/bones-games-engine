@@ -179,6 +179,20 @@ fn stand_of(w: [u32], o: u64, centre: math.Vec3, half: math.Vec3) -> Option<Stan
         half: math.Vec3.new(m[0].abs() * half.x + m[1].abs() * half.y + m[2].abs() * half.z, m[4].abs() * half.x + m[5].abs() * half.y + m[6].abs() * half.z, m[8].abs() * half.x + m[9].abs() * half.y + m[10].abs() * half.z)
     })
 }
+/// Whether a matrix makes a mirror image of what it places.
+@inline(always) fn mirrors(m: math.Mat4) -> bool {
+    let (x, y, z) = (m.x_axis, m.y_axis, m.z_axis)
+    x.x * (y.y * z.z - z.y * y.z) - y.x * (x.y * z.z - z.y * x.z) + z.x * (x.y * y.z - y.y * x.z) <= 0.0
+}
+/// The same as `stand` for what was pushed: `put` has noted which meshes have a mirror image, and where the copies stand is asked only for those around the eye. It would
+/// have to be found anew in every frame.
+fn Batch.stand_pushed(b: Batch, mut l: Lot) {
+    for r in mut l.runs {
+        let p = b.parts[r.part.to_u64()]
+        r.stand = if p.seamless && !p.mirrored { .Some(0) } else { .None }
+    }
+    for h in mut l.herds { h.upright = h.first.len() > 0 && !b.parts[b.ladders[h.ladder.to_u64()].steps[0].parts[0].to_u64()].mirrored }
+}
 /// Notes for every run of a seamless mesh where its copies stand, if none is a mirror image. `w` has the items of the lot.
 fn Batch.stand(b: Batch, mut l: Lot, w: [u32]) {
     l.stands.clear()
@@ -195,31 +209,6 @@ fn Batch.stand(b: Batch, mut l: Lot, w: [u32]) {
         h.upright = if h.first.len() == 0 { false } else { for i in 0..h.count { if stand_of(w, (h.first[0] + i).to_u64() * 16, math.Vec3.ZERO, math.Vec3.ZERO) is .None { break false } } else { true } }
     }
 }
-/// The same where copies move and all this is needed anew in every frame: only whether they are mirror images. Where they stand is worked out for the few beside the eye.
-fn Batch.stand_moving(b: Batch, mut l: Lot, w: [u32]) {
-    for r in mut l.runs { if b.parts[r.part.to_u64()].shut { r.stand = if mirrors(w, r.first.to_u64(), r.count.to_u64()) { .None } else { .Some(LATER) } } }
-    for h in mut l.herds { h.upright = h.first.len() > 0 && !mirrors(w, h.first[0].to_u64(), h.count.to_u64()) }
-}
-const LATER: u64 = 0xffffffffffff
-/// Whether any of `n` items is a mirror image.
-fn mirrors(w: [u32], first: u64, n: u64) -> bool {
-    for i in first..first + n {
-        let m = w[i * 16..i * 16 + 16]
-        let (a, b, c, d, e, f, g, h, k) = (std.f32.from_bits(m[0]), std.f32.from_bits(m[1]), std.f32.from_bits(m[2]), std.f32.from_bits(m[4]), std.f32.from_bits(m[5]), std.f32.from_bits(m[6]), std.f32.from_bits(m[8]), std.f32.from_bits(m[9]), std.f32.from_bits(m[10]))
-        if a * (e * k - f * h) - b * (d * k - f * g) + c * (d * h - e * g) <= 0.0 { return true }
-    }
-    false
-}
-/// Whether the eye is outside of the copies `from` to `to` of a run, which lie in the ball `whole`, and none is a mirror image.
-fn Batch.away(b: Batch, v: View, l: u64, run: Run, whole: Ball, from: u64, to: u64) -> bool {
-    let .Some(s) = run.stand else { return false }
-    if v.outside([whole]) { return true }
-    if s != LATER { return b.lot_at(l).outside(v, whole, s + from, s + to) }
-    let p = b.parts[run.part.to_u64()]
-    let near = Lot {}
-    for i in from..to { if stand_of(b.sent().view_of(), (run.first.to_u64() + i) * 16, p.centre, p.half) is .Some(x) { near.stands.push(x) } }
-    near.outside(v, whole, 0, near.stands.len())
-}
 /// The same for balls.
 fn View.outside(v: View, balls: [Ball]) -> bool {
     for x in balls { if x.at.distance(v.eye) <= x.radius + v.near { return false } }
@@ -228,12 +217,23 @@ fn View.outside(v: View, balls: [Ball]) -> bool {
 /// Whether the eye is outside these copies, and so far that the near side of the view cuts none open.
 fn Lot.outside(l: Lot, v: View, whole: Ball, from: u64, to: u64) -> bool {
     if v.outside([whole]) { return true }
+    for i in from..to { if !v.beside(l.stands[i]) { return false } }
+    true
+}
+/// The same for copies `from` to `to` of a run that were pushed, by what is on the card. Only a copy whose ball holds the eye is looked at closer.
+fn Batch.outside_pushed(b: Batch, v: View, r: Run, whole: Ball, from: u64, to: u64) -> bool {
+    if v.outside([whole]) { return true }
+    let p = b.parts[r.part.to_u64()]
     for i in from..to {
-        let s = l.stands[i]
-        let d = s.at.sub(v.eye)
-        if d.x.abs() <= s.half.x + v.near && d.y.abs() <= s.half.y + v.near && d.z.abs() <= s.half.z + v.near { return false }
+        if r.ball is .Some(ball) && v.outside(b.lots[0].balls[ball + i..ball + i + 1]) { continue }
+        let .Some(s) = stand_of(b.sent().view_of(), (r.first.to_u64() + i) * 16, p.centre, p.half) else { return false }
+        if !v.beside(s) { return false }
     }
     true
+}
+fn View.beside(v: View, s: Stand) -> bool {
+    let d = s.at.sub(v.eye)
+    d.x.abs() > s.half.x + v.near || d.y.abs() > s.half.y + v.near || d.z.abs() > s.half.z + v.near
 }
 
 /// Corners at these places, for the tests.

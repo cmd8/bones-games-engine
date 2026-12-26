@@ -20,13 +20,10 @@ const LEVELS_WORK: u64 = 16000
 const LEVELS_OUTLINE: f32 = 0.5
 
 /// A mesh on its way to its levels. `stamp` tells whether the part is still the same.
-struct Thinning { part: u32, stamp: u32, corners: Vec<u8> = [], order: Vec<u8> = [], read: (u32, u32), waited: u32 = 0, chain: Vec<fewer.Chain> = [] }
+struct Thinning { part: u32, stamp: u32, corners: Vec<u8> = [], order: Vec<u8> = [], read: (u32, u32), waited: u32 = 0, chain: Vec<fewer.Chain> = [], made: Vec<fewer.Level> = [] }
 
 /// Whether a mesh may ever get levels: solid things with a fixed shape. Holes and what grows hair keep every triangle, and so does paint, whose contour would show it.
 fn levels_suit(triangles: u64, vertices: u64, k: geo.Material, look: u32) -> bool { look == 0 && triangles >= LEVELS_LEAST && triangles <= LEVELS_MOST && vertices < 65536 && k.paint is .Off && k.skin == 0.0 && k.strands == 0.0 }
-fn Thin.free(t: Thin) needs { rhi.Host } { for x in [t.vb, t.ib, t.outline] { if x.id != 0 { rhi.destroy_buffer(x) } } }
-/// The corners that a step draws with.
-fn Part.corner_buffer(p: Part, step: u64) -> rhi.Buffer { if step > 0 && p.thin[step - 1].vb.id != 0 { p.thin[step - 1].vb } else { p.vb } }
 
 /// How many coarser meshes a model has got by itself so far, all its parts together; see `Batch.thins`.
 pub fn Batch.coarser(b: Batch, model: u32) -> u64 {
@@ -84,8 +81,11 @@ fn Batch.further(mut b: Batch, mut t: Thinning, work: bool) -> bool needs { rhi.
         if !work { return true }
         let q = b.parts[t.part.to_u64()]
         t.chain.push(fewer.Chain.of(soup_of(t.corners, t.order, q.base, q.count, q.shelf != 0), q.radius, b.shine_of(q.material)))
-        t.corners = []
-        t.order = []
+        // What lies in a page has to leave it for its levels.
+        if q.page == NONE {
+            t.corners = []
+            t.order = []
+        }
         return true
     }
     if b.parts[t.part.to_u64()].stamp != t.stamp { return false }
@@ -93,23 +93,54 @@ fn Batch.further(mut b: Batch, mut t: Thinning, work: bool) -> bool needs { rhi.
     let (room, once) = (LEVELS_WORK, std.num.min(b.parts[t.part.to_u64()].count.to_u64() * 3, LEVELS_WORK))
     while room >= once && !t.chain[0].over {
         room -= once
-        if t.chain[0].step(LEVELS_WORK) is .Some(l) {
-            let v = packed_soup(l.soup)
-            let q = b.parts[t.part.to_u64()]
-            // A closed thing is drawn without its far sides. The coarser mesh is only if it is closed as well.
-            if q.seamless {
-                let first = places_of(v, [])
-                if seamless(l.soup.tri, first) {
-                    let s = Sift.of(t.part, t.stamp, l.soup.tri, v, first)
-                    s.step = q.thin.len() + 1
-                    b.sifts.push(s)
-                }
-            }
-            let thin = Thin { vb: rhi.buffer_u32(v, rhi.BUF_VERTEX), ib: index_buffer(l.soup.tri, true), outline: index_buffer(by_place(l.soup), true), count: l.soup.tri.len().to_u32(), short: true, pixel: std.f32.max(l.error, l.shape / LEVELS_OUTLINE), texel: l.shape }
-            b.parts[t.part.to_u64()].thin.push(thin)
-        }
+        if t.chain[0].step(LEVELS_WORK) is .Some(l) { t.made.push(l) }
     }
+    if t.chain[0].over && t.made.len() > 0 { b.join_levels(t) }
     !t.chain[0].over
+}
+/// Lays the levels of a mesh behind it, into the same buffers: its corners behind those it has, its triangles behind its own, once as they are and once for shadows.
+fn Batch.join_levels(mut b: Batch, t: Thinning) needs { rhi.Host } {
+    let p = t.part.to_u64()
+    if b.parts[p].page != NONE { b.move_out(p, t.corners, t.order) }
+    let q = b.parts[p]
+    let (corners, order, seen): (Vec<u32>, Vec<u32>, Vec<u32>) = ([], [], [])
+    // Indices are copied four bytes at a time, two of them.
+    let behind = (q.count + 1) / 2 * 2
+    let thin: Vec<Thin> = []
+    for l in t.made {
+        let v = packed_soup(l.soup)
+        // A closed thing is drawn without its far sides. The coarser mesh is only if it is closed as well.
+        if q.seamless {
+            let first = places_of(v, [])
+            if seamless(l.soup.tri, first) {
+                let s = Sift.of(t.part, t.stamp, l.soup.tri, v, first)
+                s.step = thin.len() + 1
+                b.sifts.push(s)
+            }
+        }
+        thin.push(Thin { first: behind + order.len().to_u32(), base: ((q.words + corners.len()) / 8).to_u32(), count: l.soup.tri.len().to_u32(), pixel: std.f32.max(l.error, l.shape / LEVELS_OUTLINE), texel: l.shape })
+        for x in v { corners.push(x) }
+        for x in l.soup.tri { order.push(x) }
+        for x in by_place(l.soup) { seen.push(x) }
+    }
+    let c = rhi.Cmd.new()
+    let vb = longer(mut c, q.vb, q.words * 4, corners, rhi.BUF_VERTEX)
+    let ib = longer(mut c, q.ib, behind.to_u64() * 2, pack_short(order), rhi.BUF_INDEX)
+    // What had no outline of its own casts its shadow with the triangles as they are, or as the heaps sort them.
+    let outline = if q.casts { longer(mut c, if q.outline.id != 0 { q.outline } else if q.heaped { q.heap_ib } else { q.ib }, behind.to_u64() * 2, pack_short(seen), rhi.BUF_INDEX) } else { rhi.Buffer {} }
+    let _ = c.submit()
+    for x in [q.vb, q.ib, q.outline] { if x.id != 0 { rhi.destroy_buffer(x) } }
+    b.parts[p].vb = vb
+    b.parts[p].ib = ib
+    b.parts[p].outline = outline
+    b.parts[p].thin = thin
+}
+/// A buffer with the first `size` bytes of another, and `more` behind them.
+fn longer(mut c: rhi.Cmd, from: rhi.Buffer, size: u64, more: [u32], usage: u32) -> rhi.Buffer needs { rhi.Host } {
+    let to = rhi.buffer(size + more.len() * 4, usage | rhi.BUF_COPY_DST)
+    rhi.write_u32(to, size, more)
+    c.copy_buffer(from, 0, to, 0, size)
+    to
 }
 /// How much brighter or darker a surface gets where its normal turns: a highlight is as wide as the square of the roughness, and as bright as what is thrown back.
 fn Batch.shine_of(b: Batch, material: u32) -> f32 {

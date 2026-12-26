@@ -44,99 +44,70 @@ fn Batch.supply_rolls(mut b: Batch) needs { rhi.Host } {
     for i in 0..b.sheets.len() { if b.sheets[i].lot.roll.id == 0 && b.enrolled(b.sheets[i].lot) > 0 { b.sheets[i].lot.roll = b.bind_roll(b.sheets[i].lot.buf) } }
 }
 fn Batch.bind_roll(b: Batch, items: rhi.Buffer) -> rhi.Group needs { rhi.Host } { rhi.group(b.layout, [rhi.Bind.buffer(0, items), rhi.Bind.buffer(1, b.pal_buf), rhi.Bind.buffer(2, b.mat_buf), rhi.Bind.buffer(3, b.roll_buf)]) }
-/// Draws a run by a list, `plain` or, where that pass is `lit`, without the far sides of what is closed and seen from outside. False when it is not worth one, or there is no room: then nothing was drawn.
-fn Batch.call_roll(b: Batch, mut c: rhi.Cmd, mut pen: Pen, l: u64, run: Run, plain: rhi.Pipeline, lit: bool, v: View) -> bool {
-    let n = (run.count.to_u64() + CHUNK - 1) / CHUNK
-    let lot = b.lot_at(l)
-    if n <= ROLL_CHUNKS || lot.roll.id == 0 { return false }
-    let part = b.parts[run.part.to_u64()]
-    if part.heaped || part.kind == BENT { return false }
-    // Of each chunk: 0 unseen, MIXED if its copies differ, else one more than their mesh.
-    let fates: Vec<u8> = Vec.filled(n, 0u8)
-    let (turns, last, seen): (u64, u8, u64) = (0, 0, 0)
-    let away = lit && part.shut
-    for k in 0..n {
-        let whole = lot.chunks[run.chunk + k]
-        let fate: u8 = 0
-        if v.sees(whole.at, whole.radius) {
-            let count = std.num.min(CHUNK, run.count.to_u64() - k * CHUNK)
-            seen += count
-            away = away && b.away(v, l, run, whole, k * CHUNK, k * CHUNK + count)
-            let (fine, coarse) = b.steps_of(part, v, whole, lot.sizes[run.chunk + k])
-            let alike = (part.corners(fine) - part.corners(coarse)).to_u64() * count <= DRAW_WORTH.to_u64() * 3
-            fate = if run.ball.is_some() && (!alike || !(v.holds(whole.at, whole.radius) is .Whole)) { MIXED } else { fine.to_u8() + 1 }
-        }
-        if fate != last || fate == MIXED { turns += 1 }
-        last = fate
-        fates[k] = fate
-    }
-    if turns <= part.thin.len() + ROLL_CHUNKS { return false }
-    let to = c.sending(b.roll_buf)
-    if c.sends[to].count + seen > b.roll_room { return false }
-    // Who is seen, and with which mesh.
-    let (slots, steps, counts): (Vec<u32>, Vec<u8>, Vec<u64>) = (Vec.filled(seen, 0u32), Vec.filled(seen, 0u8), Vec.filled(part.thin.len() + 1, 0u64))
-    let m: u64 = 0
-    for k in 0..n {
-        let fate = fates[k]
-        if fate == 0 { continue }
-        let from = k * CHUNK
-        let end = std.num.min(from + CHUNK, run.count.to_u64())
-        if fate != MIXED {
-            for i in from..end {
-                slots[m] = run.first + i.to_u32()
-                steps[m] = fate - 1
-                m += 1
-            }
-            counts[(fate - 1).to_u64()] += end - from
-            continue
-        }
-        let ball = run.ball ?? 0
-        for i in from..end {
-            let one = lot.balls[ball + i]
-            if v.holds(one.at, one.radius) is .Out { continue }
-            let step = if part.thin.len() > 0 && b.thins { part.step(v, one.at, one.radius, one.radius, b.detail) } else { 0 }
-            slots[m] = run.first + i.to_u32()
-            steps[m] = step.to_u8()
-            counts[step] += 1
-            m += 1
+/// `n` copies from slot `at` on that a view sees, all with the same mesh. `kind` is twice that mesh, and one more where the eye is outside of them.
+@derive(Copy) struct Stretch { at: u32, n: u32, kind: u32 }
+fn Pen.note(mut pen: Pen, at: u32, n: u32, step: u64, away: bool) {
+    let kind = step.to_u32() * 2 + if away { 1 } else { 0 }
+    let last = pen.list.len()
+    if last > 0 {
+        let s = pen.list[last - 1]
+        if s.kind == kind && s.at + s.n == at {
+            pen.list[last - 1].n += n
+            return
         }
     }
-    // A few that could do with a coarser mesh come along with those that need the finer one.
-    let becomes: Vec<u64> = [s for s in 0..counts.len()]
-    for back in 1..counts.len() {
-        let s = counts.len() - back
-        if counts[s] * (part.corners(s - 1) - part.corners(s)).to_u64() > DRAW_WORTH.to_u64() * 3 { continue }
-        counts[s - 1] += counts[s]
-        counts[s] = 0
-        for q in s..counts.len() { if becomes[q] == s { becomes[q] = s - 1 } }
-    }
-    let first = c.sends[to].count
-    c.sends[to].reserve(m)
-    let next: Vec<u64> = Vec.filled(counts.len(), first)
-    for s in 1..counts.len() { next[s] = next[s - 1] + counts[s - 1] }
-    let starts = next.clone()
-    let words = std.mem.take(mut c.sends[to].words)
-    for i in 0..m {
-        let s = becomes[steps[i].to_u64()]
-        words[next[s]] = slots[i]
-        next[s] += 1
-    }
-    c.sends[to].words = words
-    c.sends[to].count = first + m
-    pen.rolls = true
-    for s in 0..counts.len() {
-        if counts[s] == 0 { continue }
-        pen.step = s
-        b.ink(mut c, mut pen, l, run.part, if away && part.closed(s) { b.shut_pipe(part) } else { plain })
-        c.draw_indexed(part.corners(s), counts[s].to_u32(), if s == 0 { part.from } else { 0 }, 0, ROLL + starts[s].to_u32())
-    }
-    pen.step = 0
-    pen.rolls = false
-    true
+    pen.list.push(Stretch { at, n, kind })
 }
-const MIXED: u8 = 255
-/// The mesh for the nearest and largest copy that may be in a chunk, and that for the farthest and smallest.
-@inline(always) fn Batch.steps_of(b: Batch, part: Part, v: View, whole: Ball, sizes: (f32, f32)) -> (u64, u64) {
-    if part.thin.len() == 0 || !b.thins { return (0, 0) }
-    (part.step(v, whole.at, whole.radius, sizes.1, b.detail), part.step(v, whole.at, 0.0 - whole.radius, sizes.0, b.detail))
+fn count_up(mut row: [u32], from: u32) { for i in 0..row.len() { row[i] = from + i.to_u32() } }
+/// Draws the stretches that `pen` has noted of a run: by a list, or each by itself where they are few or there is no room.
+fn Batch.call_list(b: Batch, mut c: rhi.Cmd, mut pen: Pen, l: u64, id: u32, mut with: rhi.Pipeline, plain: rhi.Pipeline) {
+    let list = std.mem.take(mut pen.list)
+    let part = b.parts[id.to_u64()]
+    let counts: Vec<u64> = Vec.filled(part.thin.len() * 2 + 2, 0u64)
+    for s in list { counts[s.kind.to_u64()] += s.n.to_u64() }
+    let seen: u64 = 0
+    for n in counts { seen += n }
+    let to = if list.len() > counts.len() / 2 + ROLL_CHUNKS { c.sending(b.roll_buf) } else { 0 }
+    if list.len() <= counts.len() / 2 + ROLL_CHUNKS || c.sends[to].count + seen > b.roll_room {
+        for s in list {
+            b.turn_to(mut c, mut pen, l, id, mut with, s.kind % 2 == 1, plain, (s.kind / 2).to_u64(), s.n)
+            b.span(mut c, mut pen, l, id, with, s.at, s.n, true)
+        }
+    } else {
+        // A few that could do with a coarser mesh come along with those that need the finer one.
+        let becomes: Vec<u64> = [s for s in 0..counts.len()]
+        for back in 1..counts.len() - 1 {
+            let s = counts.len() - back
+            if counts[s] * (part.corners(s / 2 - 1) - part.corners(s / 2)).to_u64() > DRAW_WORTH.to_u64() * 3 { continue }
+            counts[s - 2] += counts[s]
+            counts[s] = 0
+            for q in s..counts.len() { if becomes[q] == s { becomes[q] = s - 2 } }
+        }
+        let first = c.sends[to].count
+        c.sends[to].reserve(seen)
+        let next: Vec<u64> = Vec.filled(counts.len(), first)
+        for s in 1..counts.len() { next[s] = next[s - 1] + counts[s - 1] }
+        let starts = next.clone()
+        let words = std.mem.take(mut c.sends[to].words)
+        for s in list {
+            let k = becomes[s.kind.to_u64()]
+            count_up(mut words[next[k]..next[k] + s.n.to_u64()], s.at)
+            next[k] += s.n.to_u64()
+        }
+        c.sends[to].words = words
+        c.sends[to].count = first + seen
+        pen.rolls = true
+        for s in 0..counts.len() {
+            if counts[s] == 0 { continue }
+            pen.step = s / 2
+            b.ink(mut c, mut pen, l, id, if s % 2 == 1 && part.closed(pen.step) { b.shut_pipe(part) } else { plain })
+            let (from, base) = part.place(pen.step)
+            c.draw_indexed(part.corners(pen.step), counts[s].to_u32(), from, base, ROLL + starts[s].to_u32())
+        }
+        pen.step = 0
+        pen.rolls = false
+    }
+    list.clear()
+    pen.list = list
+    pen.lists = false
 }

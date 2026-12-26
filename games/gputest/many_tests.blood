@@ -21,6 +21,8 @@ fn motley(mut b: gfx.Batch) -> (Vec<u32>, Vec<u32>) needs { rhi.Host } {
 fn odd_spot(i: u32, aside: f32) -> math.Mat4 { math.Mat4.from_translation(math.Vec3.new((i % 9).to_f32() * 0.42 - 1.7 + aside, (i / 9).to_f32() * 0.42 - 1.5 + aside, aside - (i % 4).to_f32() * 0.3)).mul(math.Mat4.from_rotation_y(i.to_f32())) }
 /// Uploads until nothing more is gathered.
 fn settle(mut b: gfx.Batch) needs { rhi.Host } { for _ in 0..40u32 { b.upload() } }
+/// Until it is known which meshes are closed, which may move an edge by a shade, but not so long that anything is gathered.
+fn look_through(mut b: gfx.Batch) needs { rhi.Host } { for _ in 0..6u32 { b.upload() } }
 
 test "what was placed one by one is drawn together, and the picture stays the same to the bit" {
     provide { rhi.Host, plat.Plat } {
@@ -28,6 +30,7 @@ test "what was placed one by one is drawn together, and the picture stays the sa
         let f = plain()
         let b = gfx.Batch.new(f)
         let (_, _) = motley(mut b)
+        look_through(mut b)
         let before = shoot(mut f, mut b, day(), [])
         let ((calls, seen), (cast_calls, _)) = costs(mut f, b, gfx.Camera { eye: math.Vec3.new(0.0, 0.0, 4.0) }, day())
         assert b.gathered() == 0 && calls > 60 && cast_calls > 40
@@ -42,6 +45,7 @@ test "what was placed one by one is drawn together, and the picture stays the sa
         let part = shoot_from(mut f, mut b, near, day(), [])
         let all = gfx.Batch.new(f)
         let (_, _) = motley(mut all)
+        look_through(mut all)
         assert shoot_from(mut f, mut all, near, day(), []) == part && all.gathered() == 0
         gfx.Batch.free(move b)
         gfx.Batch.free(move all)
@@ -76,6 +80,7 @@ test "whatever happens to one of many things that are drawn together, all others
             let a = gfx.Batch.new(f)
             let (m, l) = motley(mut a)
             for k in 0..=step { meddle(mut a, m, mut l, k) }
+            look_through(mut a)
             let alone = shoot(mut f, mut a, day(), [])
             assert a.gathered() == 0
             assert at_once == alone
@@ -112,7 +117,7 @@ test "a smoothed picture takes no notice of what is drawn together" {
             f.post.taa = true
             let b = gfx.Batch.new(f)
             let (_, _) = motley(mut b)
-            if together { settle(mut b) } else { b.upload() }
+            if together { settle(mut b) } else { look_through(mut b) }
             assert (b.gathered() > 0) == together
             pictures.push(shoot(mut f, mut b, day(), []))
         }
@@ -176,7 +181,8 @@ test "of a great many copies a view lists those it sees, a call for each mesh, a
             for _ in 0..300u32 { b.upload() }
             assert b.coarser(ball) >= 2
             let ((calls, few), (cast_calls, _)) = costs(mut f, b, walker(), day())
-            assert calls <= 8 && cast_calls <= 8 && few * 2 < many
+            // What is pushed chooses its mesh for 32 copies at once.
+            assert calls <= 8 && cast_calls <= 8 && few * (if way == 0 { 4 } else { 6 }) < many * 3
             let (mean, _) = unlike(before, shoot_from(mut f, mut b, walker(), day(), []))
             assert mean < 0.5
             // Labels and smoothing follow the lists.
@@ -213,3 +219,36 @@ test "labels know each of many copies that are drawn from a list" {
         assert rhi.take_error() == ""
     }
 }
+test "what several threads push looks as if one had pushed it" {
+    provide { rhi.Host, plat.Plat, std.tasks.PoolTasks } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let f = plain()
+        let all = orchard(60)
+        let turn = math.Transform.from_scale_rotation_translation(math.Vec3.ONE, math.Quat.from_rotation_z(0.6), math.Vec3.new(0.0, 0.7, 0.0))
+        let two = geo.Model { meshes: [geo.sphere(0.5, 12), geo.Mesh { material: 1, ..geo.box(math.Vec3.new(0.3, 0.9, 0.3)) }], materials: [MATT, geo.Material { albedo: math.Vec3.new(0.8, 0.2, 0.1) }], nodes: [geo.Node { name: "a", mesh: 0, local: math.Transform.from_translation(math.Vec3.ZERO) }, geo.Node { name: "b", mesh: 1, local: turn }] }
+        let pane = geo.Material { rough: 0.1, transmission: 1.0 }
+        // One mesh, two of which one is turned, glass; and of the first only two of three.
+        for way in 0..4u32 {
+            let pictures: Vec<Vec<u8>> = []
+            for threads in [false, true] {
+                let b = gfx.Batch.new(f)
+                let first = b.add_mesh(geo.sphere(0.4, 10), MATT)
+                let id = if way == 1 { b.add(two) } else if way == 2 { b.add_mesh(geo.box(math.Vec3.new(0.4, 0.6, 0.02)), pane) } else { b.add_mesh(geo.sphere(0.8, 16), MATT) }
+                let n: u64 = if way == 2 { 200 } else { all.len() }
+                for _ in 0..3u32 {
+                    b.clear()
+                    b.push(first, math.Mat4.from_translation(math.Vec3.new(0.0, 0.0, 0.5)))
+                    if threads { b.push_all(id, n) { _, mut p => for i in p[0].from..p[0].to { if way != 3 || i % 3 != 1 { p[0].put(all[i], shade_of(i)) } } } } else {
+                        for i in 0..n { if way != 3 || i % 3 != 1 { b.push_tinted(id, all[i], shade_of(i)) } }
+                    }
+                    for _ in 0..3u32 { b.upload() }
+                }
+                pictures.push(shoot_from(mut f, mut b, walker(), day(), []))
+                gfx.Batch.free(move b)
+            }
+            assert pictures[0] == pictures[1]
+        }
+        assert rhi.take_error() == ""
+    }
+}
+fn shade_of(i: u64) -> math.Vec4 { math.Vec4.new((i % 7).to_f32() / 7.0, 0.5, (i % 3).to_f32() * 0.4, 1.0) }

@@ -1,0 +1,124 @@
+namespace gfx
+
+// Thousands of copies that are somewhere else in every frame. To work out where takes longer than to draw them, so several threads share it, and all that follows from it.
+
+/// What `push_all` knows already of the copies from slot `first` on: their chunks, as `add_run` would make them.
+struct Grouped { first: u64, count: u64, chunks: Vec<(Ball, (f32, f32))> }
+/// Of a part what its items need.
+@derive(Copy) struct Shape { home: bool, local: math.Mat4, material: u32, centre: math.Vec3, radius: f32 }
+
+/// Pushes copies of a model on one of several threads, see `Batch.push_all`.
+pub struct Copies {
+    /// The numbers it is to push: `from` and on, below `to`. It may push one copy for each, or none.
+    pub from: u64 = 0
+    pub to: u64 = 0
+    /// The parts of the model. None where they need the batch: then `words` has only matrices and tints, 20 numbers a copy.
+    shapes: Vec<Shape> = []
+    /// For each part room for all its copies.
+    words: Vec<u32> = []
+    balls: Vec<Ball> = []
+    chunks: Vec<(Ball, (f32, f32))> = []
+    held: u64 = 0
+    mirrored: bool = false
+}
+/// Like `Batch.push_tinted`.
+pub fn Copies.put(mut p: Copies, m: math.Mat4, tint: math.Vec4) {
+    let (i, room) = (p.held, p.to - p.from)
+    if i == room { return }
+    p.held = i + 1
+    if p.shapes.len() == 0 {
+        let o = i * 20
+        for c in [m.x_axis, m.y_axis, m.z_axis, m.w_axis, tint] { for x in [c.x, c.y, c.z, c.w] {
+            p.words[o] = x.to_bits()
+            o += 1
+        } }
+        return
+    }
+    if mirrors(m) { p.mirrored = true }
+    let t = (half2(tint.x, tint.y), half2(tint.z, tint.w))
+    for k in 0..p.shapes.len() {
+        let s = p.shapes[k]
+        let at = if s.home { m } else { m.mul(s.local) }
+        let o = k * room + i
+        p.balls[o] = Ball { at: at.transform_point3(s.centre), radius: s.radius * largest_scale(at) }
+        pack_item(mut p.words, o * 16, at, 0, s.material, t)
+    }
+    if p.held % CHUNK == 0 || p.held == room {
+        let from = i / CHUNK * CHUNK
+        for k in 0..p.shapes.len() { p.chunks[k * ((room - 1) / CHUNK + 1) + i / CHUNK] = group_of(p.balls[k * room + from..k * room + p.held]) }
+    }
+}
+fn append<T: Copy + Clone>(mut to: Vec<T>, more: [T]) {
+    to.reserve(more.len())
+    for i in 0..more.len() { to.push(more[i].clone()) }
+}
+/// Pushes up to `count` copies of a model, for thousands that move: several threads work out where they are, each with `Copies` of its own for the numbers from `from` to
+/// `to`. The picture is the same as if one thread had pushed them in the order of their numbers. In a browser `provide { par.Web }` gives the threads.
+///
+/// ```
+/// provide { par.Web } { b.push_all(fish, all.len()) { _, mut p => for i in p[0].from..p[0].to { p[0].put(all[i].placed(time), all[i].tint) } } }
+/// ```
+pub fn Batch.push_all(mut b: Batch, model: u32, count: u64, f: |u64, mut [Copies]| -> () from {}) needs { std.tasks.Tasks } {
+    if count == 0 { return }
+    let parts = b.models[model.to_u64()].clone()
+    let shapes: Vec<Shape> = []
+    if b.ladder_of[model.to_u64()] == NONE && parts.all({ p => b.parts[p.to_u64()].kind == RIGID && b.parts[p.to_u64()].look != 3 && b.parts[p.to_u64()].count > 0 }) { for p in parts {
+        let q = b.parts[p.to_u64()]
+        shapes.push(Shape { home: q.home, local: q.local, material: q.material, centre: q.centre, radius: q.radius })
+    } }
+    // Whole chunks, and so many turns that the threads end together.
+    let each = std.num.max(((count - 1) / 16 / CHUNK + 1) * CHUNK, CHUNK * 16)
+    let n = (count - 1) / each + 1
+    let pens = std.mem.take(mut b.pens)
+    while pens.len() < n { pens.push(Copies {}) }
+    for i in 0..n {
+        let (from, to) = (i * each, std.num.min((i + 1) * each, count))
+        pens[i].from = from
+        pens[i].to = to
+        pens[i].held = 0
+        pens[i].mirrored = false
+        pens[i].shapes = shapes.clone()
+        let all = (to - from) * shapes.len()
+        let words = if shapes.len() == 0 { (to - from) * 20 } else { all * 16 }
+        if pens[i].words.len() < words { pens[i].words = Vec.filled(words, 0u32) }
+        if pens[i].balls.len() < all { pens[i].balls = Vec.filled(all, Ball { at: math.Vec3.ZERO, radius: 0.0 }) }
+        let chunks = ((to - from - 1) / CHUNK + 1) * shapes.len()
+        if pens[i].chunks.len() < chunks { pens[i].chunks = Vec.filled(chunks, (Ball { at: math.Vec3.ZERO, radius: 0.0 }, (0.0, 0.0))) }
+    }
+    par.chunks(mut pens.items.slice_mut(0, n), 1, f)
+    let total: u64 = 0
+    for i in 0..n { total += pens[i].held }
+    if shapes.len() == 0 { for i in 0..n { for k in 0..pens[i].held {
+        let w = pens[i].words[k * 20..k * 20 + 20]
+        let c = [math.Vec4.new(std.f32.from_bits(w[j * 4]), std.f32.from_bits(w[j * 4 + 1]), std.f32.from_bits(w[j * 4 + 2]), std.f32.from_bits(w[j * 4 + 3])) for j in 0..5u64]
+        b.push_tinted(model, math.Mat4.from_cols(c[0], c[1], c[2], c[3]), c[4])
+    } } } else if total > 0 { for k in 0..parts.len() {
+        let first = b.enroll(parts[k], total)
+        let (words, balls) = (std.mem.take(mut b.words), std.mem.take(mut b.balls))
+        if total == count {
+            par.chunks(mut words.items.slice_mut(first * 16, (first + total) * 16), each * 16) { i, mut row => { let _ = std.slice.copy_from(mut row, pens[i].words[k * row.len()..(k + 1) * row.len()]) } }
+            let known = Grouped { first, count, chunks: Vec.with_capacity((count - 1) / CHUNK + 1) }
+            for i in 0..n {
+                let (room, many) = (pens[i].held, (pens[i].held - 1) / CHUNK + 1)
+                let _ = std.slice.copy_from(mut balls.items.slice_mut(first + i * each, first + i * each + room), pens[i].balls[k * room..(k + 1) * room])
+                append(mut known.chunks, pens[i].chunks[k * many..(k + 1) * many])
+            }
+            b.grouped.push(known)
+        } else {
+            let at = first
+            for i in 0..n {
+                let (from, held) = (k * (pens[i].to - pens[i].from), pens[i].held)
+                let _ = std.slice.copy_from(mut words.items.slice_mut(at * 16, (at + held) * 16), pens[i].words[from * 16..(from + held) * 16])
+                let _ = std.slice.copy_from(mut balls.items.slice_mut(at, at + held), pens[i].balls[from..from + held])
+                at += held
+            }
+        }
+        b.words = words
+        b.balls = balls
+        for i in 0..n { if pens[i].mirrored {
+            b.parts[parts[k].to_u64()].mirrored = true
+            b.mirrors = true
+        } }
+    } }
+    b.pens = pens
+}

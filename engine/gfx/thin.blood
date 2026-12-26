@@ -2,18 +2,16 @@ namespace gfx
 
 /// The triangles of a part once more, but fewer. levels.blood makes them where many are drawn. Where the processor draws (`rhi.Caps.software`) `add` does, in a
 /// rougher way: the corners of one small cell are one corner. For there each triangle costs a whole block of four pixels, however small it is.
-struct Thin {
-    /// Corners of its own, or none for those of the part.
-    vb: rhi.Buffer = rhi.Buffer {}
-    ib: rhi.Buffer
-    /// The same triangles for shadows, where corners in one place are one; or none.
-    outline: rhi.Buffer = rhi.Buffer {}
+@derive(Copy) struct Thin {
+    /// Where it begins in the indices of the part, in `Part.ib` and in `Part.outline` alike, and its corners among those of the part. All meshes of a part lie in the same
+    /// buffers: to turn from one to the next binds nothing.
+    first: u32
+    base: u32 = 0
     count: u32
-    short: bool
     /// It is shown where a pixel covers at least so many metres of the mesh, and a texel of the shadow map there so many. What casts a shadow asks only for the texel.
     pixel: f32
     texel: f32
-    /// Whether it can do without its far sides, as `Part.shut`. Where it has no corners of its own, `Batch.part` has looked at it together with the part.
+    /// Whether it can do without its far sides, as `Part.shut`.
     shut: bool = false
 }
 /// A mesh that casts a shadow may be off by this share of a texel, and the one that is shown by a whole one: shadows let as much pass before a surface shades itself.
@@ -95,7 +93,9 @@ fn Part.step(p: Part, v: View, at: math.Vec3, near: f32, radius: f32, detail: f3
     k
 }
 /// Whether nobody outside that mesh sees the far side of one of its triangles, if the whole one is `shut`.
-fn Part.closed(p: Part, step: u64) -> bool { step == 0 || p.thin[step - 1].shut || p.thin[step - 1].vb.id == 0 }
+fn Part.closed(p: Part, step: u64) -> bool { step == 0 || p.thin[step - 1].shut }
+/// Where that mesh begins in the indices, and in the corners.
+fn Part.place(p: Part, step: u64) -> (u32, i32) { if step == 0 { (p.from, 0) } else { (p.thin[step - 1].first, p.thin[step - 1].base.to_i32()) } }
 /// Corners in that mesh.
 fn Part.corners(p: Part, step: u64) -> u32 { if step == 0 { p.count } else { p.thin[step - 1].count } }
 
@@ -119,7 +119,7 @@ test "a copy far away shows fewer triangles than a near one" {
     let m = math.Mat4.perspective_infinite_reverse_rh(1.0, 1.5, 0.1).mul(math.Mat4.look_at_rh(math.Vec3.ZERO, math.Vec3.NEG_Z, math.Vec3.Y))
     let v = View.from(m, math.Vec3.ZERO, 0.0012, OF_CAMERA)
     let p = Part { vb: rhi.Buffer {}, words: 0, ib: rhi.Buffer {}, count: 6000, short: true, look: 0, casts: true, material: 0, shelf: 0, local: math.Mat4.IDENTITY, centre: math.Vec3.ZERO, radius: 1.0, glass: 0, vertices: 3000, stamp: 1
-        thin: [Thin { ib: rhi.Buffer {}, count: 3000, short: true, pixel: 0.012, texel: 0.004 }, Thin { ib: rhi.Buffer {}, count: 900, short: true, pixel: 0.048, texel: 0.016 }] }
+        thin: [Thin { first: 0, count: 3000, pixel: 0.012, texel: 0.004 }, Thin { first: 0, count: 900, pixel: 0.048, texel: 0.016 }] }
     assert p.step(v, math.Vec3.new(0.0, 0.0, -0.5), 1.0, 1.0, 1.0) == 0 && p.step(v, math.Vec3.new(0.0, 0.0, -3.0), 1.0, 1.0, 1.0) == 0
     assert p.step(v, math.Vec3.new(0.0, 0.0, -8.0), 1.0, 1.0, 1.0) == 1 && p.step(v, math.Vec3.new(0.0, 0.0, -30.0), 1.0, 1.0, 1.0) == 2
     // A shadow map asks only for the shape. Where one has fine texels, the camera must not show what lies deeper than these.
