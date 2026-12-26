@@ -86,6 +86,7 @@ async function film(ctx, g, a, frames) {
   } else for (let k = 0; k < frames.length; k += 3) await Promise.all(frames.slice(k, k + 3).map(async (n, j) => {
     const p = begin({ frames: n, shot: files[k + j], shaders: n === end }), timer = setInterval(() => { if (!starting(p.r) && progress(p.r).age > 120000) forget(p.r) }, 1000); await p.exited; clearInterval(timer)
     const log = reason(p.r); notes.push(...await verdicts(ctx, p.r)); forget(p.r); if (ctx.signal?.aborted) throw new Refusal('cancelled'); if (p.code !== 0) throw new Refusal(`${g} stopped before frame ${n} (${p.sig || 'exit code ' + p.code})`, `read what it said:\n${log}`)
+    if (!existsSync(files[k + j])) throw new Refusal(`${g} ended by itself and left no picture of frame ${n}`, `is it a game with a window that runs that long? It said:\n${log}`)
   })) } finally { ctx.signal?.removeEventListener('abort', stopAll); stopAll(); if (script) rmSync(script, { force: true }) }
   return { files, notes: [...new Set(notes)], end }
 }

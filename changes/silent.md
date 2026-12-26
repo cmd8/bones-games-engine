@@ -15,3 +15,4 @@
 - `bones screenshot` no longer calls a picture in two colours flat.
 - A shader file that is not there is called that, not a shader without a function.
 - A game without letters of its own no longer asks for a font without a name.
+- `bones screenshot` of a program that ends without a picture says so, not that a file is missing.
