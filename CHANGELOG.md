@@ -10,7 +10,7 @@ PATCH goes up when things are only repaired or made faster. Entries that ask som
 
 0.7.0 makes games start sooner and draw faster without a change to them, puts Bones beside three.js scene by scene, and lets your agent find faults in models, cameras and files by itself. Build your game again and it has the first part:
 
-* shaders compile in about half the time, so the first picture of a first visit comes sooner: `starter` after 1.26 instead of 1.49 s, `show_players` after 1.15 instead of 1.36 (Chromium, Linux, RTX 5090);
+* shaders compile in about half the time, so the first picture of a first visit comes sooner: `starter` after 1.26 instead of 1.49 s, `show_players` after 1.15 instead of 1.36 (Chromium, Linux, RTX 5090), and a plain page with one glTF helmet after 0.53 instead of 0.90;
 * the graphics card draws solid things nearest first and leaves out the far sides of closed models: an NVIDIA GB10 has two fifths less work with `start_top`, a sixth less with `start_third`, an eighth less with `start_first`, and as much as before with `starter`;
 * many copies of a fine model get their levels of detail by themselves: with 100,000 copies the card has 1.07 instead of 2.88 ms of work for a picture (Chromium, Linux, RTX 5090);
 * what is new in the picture, such as a first effect, no longer costs a picture when its shader is ready in time;
