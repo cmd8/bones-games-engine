@@ -52,12 +52,13 @@ pub fn Shelf.tick(mut s: Shelf, mut sheet: sprite.Sheet) -> bool needs { plat.Pl
         if s.files[i].state != Reading.Asked { continue }
         let n = plat.Plat.file_size(s.files[i].ticket)
         if n == -1 { continue }
+        // Reading gives the ticket back, of a file that is not there as well: there are 255 of them.
+        let b: Vec<u8> = Vec.filled(std.num.max(n, 0).to_u64(), 0u8)
+        let _ = plat.Plat.file_read(s.files[i].ticket, mut b)
         if n < 0 {
             s.files[i].state = .Missing
             continue
         }
-        let b: Vec<u8> = Vec.filled(n.to_u64(), 0u8)
-        let _ = plat.Plat.file_read(s.files[i].ticket, mut b)
         s.files[i].bytes = b
         s.files[i].state = .Here
     }
