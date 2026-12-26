@@ -79,7 +79,7 @@ fn gi_aim(org: vec3f, count: u32) -> GiAim {
 /// WGSL after `gfx.PRELUDE` and `RAYS`: light leaving a hit point.
 pub const HIT_LIGHT: str = """
 struct GiLamp { dir: vec3f, dist: f32, power: vec3f };
-//#more
+//#shaped
 /// A light of `gfx`'s second list, which have a shape or a pattern: from a random place on it.
 fn gi_shaped(i: u32, at: vec3f) -> GiLamp {
   let g = bones_lights[i]; let h = bones_lights[i + bones.counts.w]; let far = dot(g.pos - at, g.pos - at) / (g.range * g.range); var p = g.pos; var power = g.color * (saturate(1.0 - far * far) * saturate(1.0 - far * far)); let even = g.kind < 4.5;
@@ -92,11 +92,11 @@ fn gi_shaped(i: u32, at: vec3f) -> GiLamp {
 //#end
 /// One of `bones_lights` seen from a point, with the same falloff as `bones_light`, unshadowed.
 fn gi_lamp(i: u32, at: vec3f) -> GiLamp {
-//#more
+//#shaped
   if (i >= bones.counts.x) { return gi_shaped(i, at); }
 //#end
   let g = bones_lights[i]; let d = g.pos - at; let r2 = dot(d, d); let dist = sqrt(max(r2, 1e-6)); let l = d / dist; if (r2 > g.range * g.range || !bones_in_room(g, at)) { return GiLamp(l, dist, vec3f(0.0)); }
-  let w = saturate(1.0 - pow(r2 / (g.range * g.range), 2.0)); var k = w * w / max(r2, 0.01); if (g.kind > 0.5) { k *= smoothstep(g.cone, mix(g.cone, 1.0, 0.3), dot(-l, g.dir)); } return GiLamp(l, dist, g.color * k);
+  let w = saturate(1.0 - pow(r2 / (g.range * g.range), 2.0)); var k = w * w / max(r2, 0.01); if (g.kind > 0.5) { k *= bones_rim(g.kind, g.cone, dot(-l, g.dir)); } return GiLamp(l, dist, g.color * k);
 }
 /// Direct light on a diffuse surface, as radiance times pi over albedo: the sun, and one lamp chosen by its brightness here.
 fn gi_direct(at: vec3f, n: vec3f, seed: u32) -> vec3f {

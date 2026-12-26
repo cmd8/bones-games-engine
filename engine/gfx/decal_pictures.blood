@@ -33,7 +33,7 @@ pub fn Decals.picture_maps(mut s: Decals, m: Maps, side: u32) -> u32 needs { rhi
     if s.print.layout.id == 0 {
         s.print = Printer.new()
         // From now on shaders have the part that lays decals.
-        rhi.more()
+        rhi.part_gently("decals")
     }
     let p = s.print
     let c = rhi.Cmd.new()
