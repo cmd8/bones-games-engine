@@ -72,6 +72,8 @@ test "plain text is drawn as ever; only a rim too thick for the small picture ta
     let all = c.shapes()
     assert c.count() == 10 && c.fonts.slots.len() == 6
     assert all[6].flags == (K_FREE | 2 << 12) && all[6].wide == 9.0 && all[8].flags == K_GLYPH
+    // The bit for the large picture is that of a blurred panel, but these letters are none.
+    assert c.panes.len() == 0
     // Both stand in the same place.
     assert near(all[6].x, all[8].x, 1.0) && near(all[6].y, all[8].y, 1.0)
 }

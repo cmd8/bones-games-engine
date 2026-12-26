@@ -38,6 +38,8 @@ fn fog_at(p: vec3f, dist: f32) -> vec4f {
   return vec4f(c, d);
 }
 """
+// Fog has a volume of its own beside the air's, for the sky behind it. Until a game first has fog nobody reads or writes it: `//#airfog`, joined by `Sky.prepare`. It is a third
+// of the work, and more on a card whose memory is its bottleneck.
 /// The ray of a column and the light along it, then the light of its cell `z` between `a` and `b`.
 const FOG_RAY: str = """
   let n = vec3f(textureDimensions(dst)); if (any(id.xy >= vec2u(n.xy))) { return; } let start = fract(ign(vec2f(id.xy)) + floor(k.step.w * 0.5) * 0.61803399); let uv = (vec2f(id.xy) + 0.5) / n.xy; let r = column_ray(uv); let from_ = column_eye(uv);
@@ -47,18 +49,25 @@ const FOG_CELL: str = """
     let b = cell_far((f32(z) + 1.0) / n.z); let at = vec3u(id.xy, z); var now = vec4f(0); var now_fog = vec4f(0); var known = false;
     if (k.vol.w > 0.0) {
       let q = bones.prev_vp * vec4f(from_ + r.xyz * mix(a, b, 0.5), 1.0); let s = q.xy / q.w * vec2f(0.5, -0.5) + 0.5; known = q.w > 0.0 && all(s > vec2f(0.0)) && all(s < vec2f(1.0));
-      if (known) { let w = vec3f(s, (f32(z) + 0.5) / n.z); now = textureSampleLevel(last, clamped, w, 0.0); now_fog = textureSampleLevel(last_fog, clamped, w, 0.0); }
+      if (known) { let w = vec3f(s, (f32(z) + 0.5) / n.z); now = textureSampleLevel(last, clamped, w, 0.0);
+//#airfog
+        now_fog = textureSampleLevel(last_fog, clamped, w, 0.0);
+//#end
+      }
     }
     if (!known || ((z + u32(k.step.w)) & 1u) == 0u) {
       let t = mix(a, b, fract(start + f32(z) * 0.38196601)); let p = from_ + r.xyz * t; let q = vec3f(r.x * t, p.y, r.z * t); let h = altitude(q); let up = normalize(q + vec3f(0.0, RG, 0.0));
-      let m = air_at(h); let fog = fog_at(vec3f(p.x, h, p.z), t); let ms = dot(up, k.sun.xyz); let shade = cloud_shade(p) * solid_shade(p, t / r.w); let u = below_ceiling(h);
+      let m = air_at(h); let ms = dot(up, k.sun.xyz); let shade = cloud_shade(p) * solid_shade(p, t / r.w); let u = below_ceiling(h);
       var air = sun_at(h, ms) * k.sun_e.rgb * mix(1.0, shade, sun_key) * (m.ray * ph.x + m.mie * ph.y) + mix(multi_at(h, ms) * k.sun_e.rgb, k.under.rgb, u) * (m.ray + m.mie);
       if (k.air.z > 1.5) { let mm = dot(up, k.moon.xyz); air += (sun_at(h, mm) * mix(shade, 1.0, sun_key) * (m.ray * ph.z + m.mie * ph.w) + multi_at(h, mm) * (1.0 - u) * (m.ray + m.mie)) * k.moon_e.rgb; }
-      var into = vec3f(0); if (fog.a > 1e-6) {
+      var fog = vec4f(0); var into = vec3f(0);
+//#airfog
+      fog = fog_at(vec3f(p.x, h, p.z), t); if (fog.a > 1e-6) {
         into = k.key_e.rgb * sun_at(h, dot(up, k.key.xyz)) * shade * ahead + mix(k.up.rgb * 0.7 + k.down.rgb * 0.3, k.under.rgb * 0.8, u);
         if (t < 250.0) { for (var i = 0u; i < min(bones.counts.x, 64u); i++) { let g = bones_lights[i]; let e = g.pos - p; let r2 = dot(e, e); if (r2 > g.range * g.range || !bones_in_room(g, p)) { continue; } let to = e / sqrt(max(r2, 1e-6)); let w = clamp(1.0 - pow(r2 / (g.range * g.range), 2.0), 0.0, 1.0);
           var f = w * w / max(r2, 0.25); if (g.kind > 0.5) { f *= bones_rim(g.kind, g.cone, dot(-to, g.dir)); } into += g.color * f * mix(hg(k.fog.w, dot(r.xyz, to)), 0.0796, 0.35); } }
       }
+//#end
       let fresh = vec4f(air + fog.rgb * into, dot(m.ext, vec3f(0.333)) + fog.a); let fresh_fog = vec4f(fog.rgb * into, fog.a); let w = select(1.0, 0.16, known); now = mix(now, fresh, w); now_fog = mix(now_fog, fresh_fog, w);
     }
 """
@@ -67,8 +76,12 @@ const FOG_COLUMN: str = """
 @compute @workgroup_size(8, 8) fn light(@builtin(global_invocation_id) id: vec3u) {
 ${FOG_RAY}  var a = 0.0; var l = vec3f(0); var tr = 1.0; var fl = vec3f(0); var ft = 1.0;
   for (var z = 0u; z < u32(n.z); z++) {
-${FOG_CELL}    let e = max(now.a, 1e-9); let x = exp(-e * (b - a)); l += tr * now.rgb * (1.0 - x) / e; tr *= x; let g = max(now_fog.a, 1e-9); let y = exp(-g * (b - a)); fl += ft * now_fog.rgb * (1.0 - y) / g; ft *= y; a = b;
-    textureStore(dst, at, now); textureStore(dst_fog, at, now_fog); textureStore(dst_sum, at, vec4f(l, tr));
+${FOG_CELL}    let e = max(now.a, 1e-9); let x = exp(-e * (b - a)); l += tr * now.rgb * (1.0 - x) / e; tr *= x;
+    textureStore(dst, at, now); textureStore(dst_sum, at, vec4f(l, tr));
+//#airfog
+    let g = max(now_fog.a, 1e-9); let y = exp(-g * (b - a)); fl += ft * now_fog.rgb * (1.0 - y) / g; ft *= y; textureStore(dst_fog, at, now_fog);
+//#end
+    a = b;
   }
   textureStore(dst_far, id.xy, vec4f(fl, ft));
 }
