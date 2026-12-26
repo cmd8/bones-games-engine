@@ -1,6 +1,6 @@
 # Plants of a land without an end: the form of the calls
 
-For `v08/endless`, 26 December 2026, branch `v08/plants`. `engine/foliage/woods.blood` is there and tested; what is marked **soon** keeps this form.
+For `v08/endless`, 26 December 2026, branch `v08/plants`. All of it is there and tested (`woods.blood`, `follow.blood` and `roll.blood` in `engine/foliage`); speed is still being worked on, the form stays.
 
 ```blood
 let w = foliage.Woods.new(plan, foliage.Changes {})            // plan: a foliage.Planting without damp; Changes: what was saved
@@ -17,9 +17,12 @@ w.fell(id)            // Option<Stem>: for good. w.clear(x, z, radius); w.add(ru
 w.log                 // foliage.Changes { felled, planted, cleared }: plain values, all that must be saved
 w.near(x, z, 4.0)     // stems by id; w.trunks(x, z, 4.0) for physics; w.find(id); w.cover_at(x, z)
 
-forest.follow(mut w)                                           // soon: sends what came, went and changed since the last call
-let turf = foliage.Turf.rolling(frame, turf_desc, roll_desc)   // soon: ground for `Grass` that goes with the eye
-turf.follow(eye, 300) { x, z => (soil, (grass, crowns, bare, flowers)) }   // soon: true when all is there
+forest.follow(mut w)                                           // once a frame before compute: sends what came, went and changed
+let turf = foliage.Turf.rolling(foliage.TurfDesc {}, foliage.RollDesc { distance: 100.0 })   // ground for `Grass` that goes with the eye
+let grass = foliage.Grass.new(frame, turf, foliage.GrassDesc { distance: 100.0 })
+turf.follow(eye.x, eye.z, 100, { x, z => height }, { x, z => (grass, crowns, bare, flowers) })   // at most 100 places a call; true when all is there
+turf.redo(x, z, 12.0)                                          // after a tree fell or a hole was dug
+grass.upload_on(frame, turf, movers)                           // instead of upload; compute, cast and draw as ever. Something else draws the ground
 ```
 
 What the ground function must keep to:

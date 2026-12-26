@@ -398,7 +398,7 @@ fn Plot.cover_at(p: Plot, x: f32, z: f32) -> f32 {
     let (i, j) = (std.num.clamp(u.floor().to_i32() - p.c0, 0, p.cw - 2), std.num.clamp(v.floor().to_i32() - p.c1, 0, p.ch - 2))
     let at = (j * p.cw + i).to_u64()
     let w = p.cw.to_u64()
-    lerp(lerp(p.cover[at], p.cover[at + 1], u.fract()), lerp(p.cover[at + w], p.cover[at + w + 1], u.fract()), v.fract())
+    lerp(lerp(p.cover[at], p.cover[at + 1], u - u.floor()), lerp(p.cover[at + w], p.cover[at + w + 1], u - u.floor()), v - v.floor())
 }
 fn Plot.word(p: Plot, s: Stem) -> u32 {
     let yaw = (std.f32.rem_euclid(s.yaw, 6.2831853) * 40.743665).to_u32() & 255
