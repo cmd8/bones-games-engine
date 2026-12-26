@@ -43,7 +43,7 @@ fn Batch.paged(b: Batch, m: geo.Mesh, kind: u64, look: u32) -> bool needs { rhi.
     true
 }
 /// Takes `n` in a row out of what was given back.
-fn claim_row(mut spare: Vec<(u32, u32)>, n: u32) -> Option<u32> {
+@cold fn claim_row(mut spare: Vec<(u32, u32)>, n: u32) -> Option<u32> {
     for i in 0..spare.len() {
         let (from, room) = spare[i]
         if room < n { continue }
@@ -53,7 +53,7 @@ fn claim_row(mut spare: Vec<(u32, u32)>, n: u32) -> Option<u32> {
     .None
 }
 /// Gives `n` in a row back. Neighbours become one again.
-fn give_row(mut spare: Vec<(u32, u32)>, from: u32, n: u32) {
+@cold fn give_row(mut spare: Vec<(u32, u32)>, from: u32, n: u32) {
     let (a, z) = (from, from + n)
     let left: Vec<(u32, u32)> = []
     for x in spare { if x.0 + x.1 == a { a = x.0 } else if x.0 == z { z = x.0 + x.1 } else { left.push(x) } }
@@ -61,7 +61,7 @@ fn give_row(mut spare: Vec<(u32, u32)>, from: u32, n: u32) {
     spare = left
 }
 /// Puts the mesh of a part into a page. `v` has 8 words a corner.
-fn Batch.settle(mut b: Batch, mut p: Part, v: [u32], idx: [u32], outline: [u32]) needs { rhi.Host } {
+@cold fn Batch.settle(mut b: Batch, mut p: Part, v: [u32], idx: [u32], outline: [u32]) needs { rhi.Host } {
     let kin = kin_of(p)
     let (n, t) = (up_to((v.len() / 8).to_u32(), PAGE_BLOCK), up_to(idx.len().to_u32(), PAGE_STEP))
     let (at, base, first): (u64, u32, u32) = (b.pages.len(), 0, 0)
@@ -104,14 +104,14 @@ fn Batch.settle(mut b: Batch, mut p: Part, v: [u32], idx: [u32], outline: [u32])
     p.from = first
 }
 /// Indices that count from `base`, two a word, up to `room` of them: what is left over is a triangle without a size.
-fn pack_from(idx: [u32], base: u32, room: u32) -> Vec<u32> {
+@cold fn pack_from(idx: [u32], base: u32, room: u32) -> Vec<u32> {
     let v: Vec<u32> = Vec.filled(room.to_u64() / 2, base | (base << 16))
     for i in 0..idx.len() / 2 { v[i] = (idx[i * 2] + base) | ((idx[i * 2 + 1] + base) << 16) }
     if idx.len() % 2 == 1 { v[idx.len() / 2] = (idx[idx.len() - 1] + base) | (base << 16) }
     v
 }
 /// Gives a part of a page buffers of its own, for its mesh is about to get levels. `corners` and `order` are what was read back.
-fn Batch.move_out(mut b: Batch, part: u64, corners: [u8], order: [u8]) needs { rhi.Host } {
+@cold fn Batch.move_out(mut b: Batch, part: u64, corners: [u8], order: [u8]) needs { rhi.Host } {
     let (words, count, base) = (b.parts[part].words, b.parts[part].count.to_u64(), b.parts[part].base)
     let v = [word(corners, i) for i in 0..words]
     let idx = [(order[i * 2].to_u32() | order[i * 2 + 1].to_u32() << 8) - base for i in 0..count]
@@ -121,7 +121,7 @@ fn Batch.move_out(mut b: Batch, part: u64, corners: [u8], order: [u8]) needs { r
     if b.parts[part].casts { if outline_of(idx, places_of(v, [])) is .Some(o) { b.parts[part].outline = index_buffer(o, true, true) } }
 }
 /// Takes the mesh of a part out of its page. The part has none then.
-fn Batch.leave_page(mut b: Batch, part: u64) needs { rhi.Host } {
+@cold fn Batch.leave_page(mut b: Batch, part: u64) needs { rhi.Host } {
     let at = b.parts[part].page.to_u64()
     if at == NONE.to_u64() { return }
     b.unsheet_part(part.to_u32())

@@ -43,7 +43,7 @@ fn Batch.supply_rolls(mut b: Batch) needs { rhi.Host } {
     for l in b.loose { if b.lots[l.to_u64()].roll.id == 0 && b.enrolled(b.lots[l.to_u64()]) > 0 { b.lots[l.to_u64()].roll = b.bind_roll(b.lots[l.to_u64()].buf) } }
     for i in 0..b.sheets.len() { if b.sheets[i].lot.roll.id == 0 && b.enrolled(b.sheets[i].lot) > 0 { b.sheets[i].lot.roll = b.bind_roll(b.sheets[i].lot.buf) } }
 }
-fn Batch.bind_roll(b: Batch, items: rhi.Buffer) -> rhi.Group needs { rhi.Host } { rhi.group(b.layout, [rhi.Bind.buffer(0, items), rhi.Bind.buffer(1, b.pal_buf), rhi.Bind.buffer(2, b.mat_buf), rhi.Bind.buffer(3, b.roll_buf)]) }
+@cold fn Batch.bind_roll(b: Batch, items: rhi.Buffer) -> rhi.Group needs { rhi.Host } { rhi.group(b.layout, [rhi.Bind.buffer(0, items), rhi.Bind.buffer(1, b.pal_buf), rhi.Bind.buffer(2, b.mat_buf), rhi.Bind.buffer(3, b.roll_buf)]) }
 /// `n` copies from slot `at` on that a view sees, all with the same mesh. `kind` is twice that mesh, and one more where the eye is outside of them.
 @derive(Copy) struct Stretch { at: u32, n: u32, kind: u32 }
 fn Pen.note(mut pen: Pen, at: u32, n: u32, step: u64, away: bool) {

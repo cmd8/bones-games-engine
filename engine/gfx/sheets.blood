@@ -24,7 +24,7 @@ struct Row { part: u32, mark: u32, singles: Vec<Single> = [], chunks: Vec<Ball> 
 /// Lots by number: those of `place`, then the sheets.
 @inline(always) fn Batch.lot_at(b: Batch, l: u64) -> view Lot { if l < b.lots.len() { b.lots[l] } else { b.sheets[l - b.lots.len()].lot } }
 /// The lots that are drawn by themselves, in order.
-fn Batch.list_loose(mut b: Batch) {
+@cold fn Batch.list_loose(mut b: Batch) {
     b.loose.clear()
     for l in 0..b.lots.len() {
         b.lots[l].listed = l == 0 || (b.lots[l].live && b.lots[l].sheet == NONE)
@@ -37,7 +37,7 @@ fn Batch.fits_sheet(b: Batch, l: Lot) -> bool {
     true
 }
 /// Gathers things, at most one sheet in an upload.
-fn Batch.gather(mut b: Batch) needs { rhi.Host } {
+@cold fn Batch.gather(mut b: Batch) needs { rhi.Host } {
     b.waited += 1
     if b.changed != b.quiet_at {
         b.quiet_at = b.changed
@@ -68,7 +68,7 @@ fn Batch.gather(mut b: Batch) needs { rhi.Host } {
     // The next one need not wait.
     if more { b.waited = SHEET_WAIT }
 }
-fn Batch.make_sheet(mut b: Batch, list: [u32]) needs { rhi.Host } {
+@cold fn Batch.make_sheet(mut b: Batch, list: [u32]) needs { rhi.Host } {
     // Every thing by its part: part, lot and place in the lot.
     let (found, keys): (Vec<(u32, u32, u32)>, Vec<u64>) = ([], [])
     for l in list { for r in b.lots[l.to_u64()].runs { for i in r.first..r.first + r.count {
@@ -144,16 +144,16 @@ fn Batch.make_sheet(mut b: Batch, list: [u32]) needs { rhi.Host } {
     b.bind_sheet(number.to_u64())
     b.shut_rows(number.to_u64())
 }
-fn Batch.shut_rows(mut b: Batch, s: u64) { for r in 0..b.sheets[s].rows.len() { b.sheets[s].rows[r].shut = b.sheets[s].rows[r].upright && b.sheets[s].rows[r].singles.all({ x => b.parts[x.part.to_u64()].shut }) } }
+@cold fn Batch.shut_rows(mut b: Batch, s: u64) { for r in 0..b.sheets[s].rows.len() { b.sheets[s].rows[r].shut = b.sheets[s].rows[r].upright && b.sheets[s].rows[r].singles.all({ x => b.parts[x.part.to_u64()].shut }) } }
 /// Whether all in it are smaller than this.
 fn Lot.chunks_hold(l: Lot, wide: f32) -> bool { l.chunks.all({ c => c.radius < wide }) }
 @overflow(wrap) fn less(a: u32, b: u32) -> u32 { a - b }
-fn Lot.place_of(l: Lot, i: u32) -> math.Vec3 {
+@cold fn Lot.place_of(l: Lot, i: u32) -> math.Vec3 {
     let o = i.to_u64() * 16
     math.Vec3.new(std.f32.from_bits(l.words[o + 3]), std.f32.from_bits(l.words[o + 7]), std.f32.from_bits(l.words[o + 11]))
 }
 /// Gives a thing of a lot its place in the sheet that is being made.
-fn Batch.seat(mut b: Batch, mut words: Vec<u32>, mut spots: Vec<Ball>, who: (u32, u32, u32)) {
+@cold fn Batch.seat(mut b: Batch, mut words: Vec<u32>, mut spots: Vec<Ball>, who: (u32, u32, u32)) {
     let l = who.1.to_u64()
     let o = who.2.to_u64() * 16
     let q = b.parts[who.0.to_u64()]
@@ -163,13 +163,13 @@ fn Batch.seat(mut b: Batch, mut words: Vec<u32>, mut spots: Vec<Ball>, who: (u32
     spots.push(Ball { at: mat.transform_point3(q.centre), radius: q.radius * largest_scale(mat) })
     for k in 0..16u64 { words.push(b.lots[l].words[o + k]) }
 }
-fn Batch.bind_sheet(mut b: Batch, s: u64) needs { rhi.Host } {
+@cold fn Batch.bind_sheet(mut b: Batch, s: u64) needs { rhi.Host } {
     for g in [b.sheets[s].lot.group, b.sheets[s].lot.roll] { if g.id != 0 { rhi.destroy_group(g) } }
     b.sheets[s].lot.roll = rhi.Group {}
     b.sheets[s].lot.group = rhi.group(b.layout, [rhi.Bind.buffer(0, b.sheets[s].lot.buf), rhi.Bind.buffer(1, b.pal_buf), rhi.Bind.buffer(2, b.mat_buf), rhi.Bind.buffer(3, b.sheets[s].owners)])
 }
 /// Takes the things of a lot out of its sheet. Until the sheet is made anew they are there without a size.
-fn Batch.unsheet(mut b: Batch, l: u64) needs { rhi.Host } {
+@cold fn Batch.unsheet(mut b: Batch, l: u64) needs { rhi.Host } {
     let s = b.lots[l].sheet.to_u64()
     if s == NONE.to_u64() { return }
     let none: Vec<u32> = Vec.filled(16, 0u32)
@@ -184,7 +184,7 @@ fn Batch.unsheet(mut b: Batch, l: u64) needs { rhi.Host } {
     }
 }
 /// Undoes a sheet. Its things are drawn by themselves until they are gathered again.
-fn Batch.dissolve(mut b: Batch, s: u64) needs { rhi.Host } {
+@cold fn Batch.dissolve(mut b: Batch, s: u64) needs { rhi.Host } {
     for l in 1..b.lots.len() { if b.lots[l].sheet == s.to_u32() {
         b.lots[l].sheet = NONE
         b.lots[l].seats = []
@@ -200,13 +200,13 @@ fn Batch.dissolve(mut b: Batch, s: u64) needs { rhi.Host } {
     b.untidy = true
     b.list_loose()
 }
-fn Sheet.free(s: Sheet) needs { rhi.Host } {
+@cold fn Sheet.free(s: Sheet) needs { rhi.Host } {
     for g in [s.lot.group, s.lot.roll] { if g.id != 0 { rhi.destroy_group(g) } }
     rhi.destroy_buffer(s.lot.buf)
     rhi.destroy_buffer(s.owners)
 }
 /// Undoes the sheets that show a part whose mesh is about to change.
-fn Batch.unsheet_part(mut b: Batch, part: u32) needs { rhi.Host } {
+@cold fn Batch.unsheet_part(mut b: Batch, part: u32) needs { rhi.Host } {
     let s = b.sheets.len()
     while s > 0 {
         s -= 1
