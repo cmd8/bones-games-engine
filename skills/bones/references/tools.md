@@ -23,7 +23,7 @@ Run from the engine folder. `tools/bones help COMMAND` prints every option; an M
 | Faults that programs find who play by what they see | `tools/bones players NAME --minutes 1` |
 | Who plays better, yours or ours | `tools/bones bench run start_third` |
 | A figure, from all sides | `tools/bones character sheet ranger` |
-| The user's own sprites and maps | `tools/bones sprite show FILE`; `tools/bones sprite check NAME` says what is wrong with all of a game's, and what to do |
+| The user's own sprites and maps | `tools/bones sprite show FILE`; `tools/bones sprite check NAME` says what is wrong with all of a game's, and what to do; for pixel art `sprite check FILE.png --with "palette=8-bit size=16x24"`, for a screenshot `--with screen` |
 | Cards, icons and other stills in one sheet | `tools/bones sprite pack A.png,B.png --with static --save games/NAME/assets/cards.png`; without `static`, `ruby-1` and `ruby-3` become a clip `ruby` |
 | A whole scene for another program | `tools/bones scene export NAME --save build/level.glb`: names, pivots, parents, materials, lamps, in the places of the scene file; `--light` in fewer bytes. It says what it leaves out: sky, grass, water, people, effects |
 | One model recipe in many colours, sizes or views | `tools/bones model view RECIPE --variants LIST --save games/NAME/assets/all.png`, or `model export … --save FOLDER`; `model check … --variants LIST` says which are sound; pieces for a board: `--base 38 --view "35 11; map=35 54"`; the list: `tools/bones model guide variants` |

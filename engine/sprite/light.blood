@@ -25,6 +25,9 @@ namespace sprite
     /// Glow around bright things, and how much lit air shows.
     pub bloom: f32 = 0.6
     pub haze: f32 = 0.06
+    /// Every colour reaches the screen as it was painted, for art of a fixed palette: no bloom and no haze, and what is brighter than white is cut. Without it light colours bend
+    /// softly towards white, and a fine dither keeps skies from showing bands.
+    pub exact: bool = false
 }
 const SUB: i32 = 4
 /// Distances to walls and the reach of the sky, made from a map on the CPU when the map changes.

@@ -19,7 +19,9 @@ struct Shader {
     cast: rhi.Pipeline = rhi.Pipeline {}
 }
 /// `ours` is for the engine's own code: a mistake there is an engine bug and must reach `rhi.take_error`, not hide.
-fn Shader.load(name: str, mut book: Book, source: str, ours: bool) -> Shader needs { rhi.Host } {
+fn Shader.load(name: str, mut book: Book, source: str, ours: bool) -> Shader needs { rhi.Host } { Shader.load_as(name, mut book, source, ours, false) }
+/// `flat`: for a picture without a frame, see `Screen.flat`.
+fn Shader.load_as(name: str, mut book: Book, source: str, ours: bool, flat: bool) -> Shader needs { rhi.Host } {
     let kind = book.kind
     let c = book.check(source)
     let none = Wrapped { text: "", first: 0 }
@@ -27,7 +29,7 @@ fn Shader.load(name: str, mut book: Book, source: str, ours: bool) -> Shader nee
         let p = c.report()
         return Shader { name: name.clone(), source: source.clone(), checked: c, state: .Broken, problem: p, draw_text: none, cast_text: Wrapped { text: "", first: 0 } }
     }
-    let d = c.wrap(.Draw)
+    let d = if flat { c.wrap_flat() } else { c.wrap(.Draw) }
     let k = if kind == Kind.Surface { c.wrap(.Cast) } else { none }
     let dm = if ours { rhi.shader(d.text) } else { rhi.try_shader(d.text) }
     let km = if kind == Kind.Surface { if ours { rhi.shader(k.text) } else { rhi.try_shader(k.text) } } else { rhi.Shader {} }

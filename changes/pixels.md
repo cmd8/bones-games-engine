@@ -1,0 +1,8 @@
+### Added
+- `sprite`: pixel art from few calls. `sprite.ramp(colour, n)` gives a stuff its colours from shadow to light, with the hue turning; `sprite.palette("8-bit")` and nine others say what may be used, `Art.to_palette` brings a picture into them. `Art` paints `crown trunk pine tufts rock cloud hills bricks planks crate barrel plate tube dome wheel`, `sprite.water` and `sprite.flames` that move, and `sprite.ground_tiles` for tiles with edges and corners, and `rim` draws an outline that follows the light.
+- `sprite.Doll`: figures from a few colours and measures, with eight movements of 2 to 8 drawings set by hand (`idle walk run jump strike hurt fall creep`), from one side, four or eight. Movements of your own are a few lines of numbers.
+- `tools/bones sprite check FILE --with "palette=handheld size=16x24"`: colours that do not belong, lonely points and wrong sizes, each with its place and what to do; `--with screen` looks at a screenshot for points of mixed size and for places between two points. In code `Art.faults`, `Art.screen_faults`, `Batch.faults`.
+- `standee`, and in `kit` `k.doll`, `k.standee`, `k.stand` and the block `standee` of a scene: pixel figures that stand in 3D, lit, with shadows, from the side the eye sees. Hundreds are one draw call.
+- `mat.Screen.flat()`: screen effects over 2D games, which have no `gfx.Frame`. New effects "glass tube" and "dither", and `mat.palette_effect(colours)`, which leaves only those in the picture; all three follow the points of the art.
+- `sprite.Sky { exact: true }` shows every colour as it was painted; until now light ones bent towards white and `#f8f8f8` came out as `#f3f3f3`.
+- `Kind.auto` takes several sets of 47 tiles and mixes them.
