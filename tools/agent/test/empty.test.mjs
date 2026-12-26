@@ -1,15 +1,17 @@
 // node --test --test-force-exit tools/agent/test/empty.test.mjs: `bones new NAME --kind KIND --empty` for every kind. What each is like is told here, that each builds and can be won: kinds.test.mjs.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ROOT } from '../core.mjs'
 import { kinds } from '../build.mjs'
 import { empty, pick } from '../empty.mjs'
+import { scratch, sweep } from './scratch.mjs'
 
 const all = Object.keys(kinds()), files = Object.fromEntries(all.map(k => [k, Object.fromEntries(empty('my_game', k))]))
-const name = 'test_empty_' + process.pid, dir = join(ROOT, 'games', name), bones = (...a) => spawnSync(join(ROOT, 'tools/bones'), a, { encoding: 'utf8' })
+const name = scratch(''), dir = join(ROOT, 'games', name), bones = (...a) => spawnSync(join(ROOT, 'tools/bones'), a, { encoding: 'utf8' })
 const none = (t, re, where) => { const m = re.exec(t); assert.ok(!m, `${where}: ${m?.[0]}`) }
 after(() => rmSync(dir, { recursive: true, force: true }))
 
@@ -40,4 +42,15 @@ test('the command says what to read, tells of itself in one line, and takes ligh
   const lit = bones('new', name, '--empty', '--idea', 'a first person game with soft shadows and forgiving jumps'); assert.equal(lit.status, 0, lit.stderr); assert.match(lit.stdout, /kind first/); assert.doesNotMatch(lit.stdout, /Applied.*[A-Z]{3}/)
   assert.match(readFileSync(join(dir, 'assets/world.scene'), 'utf8'), /^ +sun .*width=3/m); assert.ok(existsSync(join(dir, name + '_tests.blood')))
   const again = bones('new', name, '--empty'); assert.equal(again.status, 1); assert.match(again.stderr, /taken/)
+})
+test('the games a test makes are its own: another run that is still going keeps its games', t => {
+  const at = mkdtempSync(join(tmpdir(), 'bones-scratch-')); t.after(() => rmSync(at, { recursive: true, force: true }))
+  // Our parent stands for a run that is still going, a process that has ended for one that is not.
+  const mine = scratch('race'), theirs = scratch('race', process.ppid), left = scratch('race', spawnSync(process.execPath, ['-e', '']).pid)
+  assert.notEqual(mine, theirs)
+  for (const n of [mine, theirs, left, 'my_game']) mkdirSync(join(at, n))
+  sweep(at)
+  assert.deepEqual(readdirSync(at).sort(), ['my_game', theirs].sort())
+  for (const k of all) assert.match(scratch(k, 4194304), /^[a-z][a-z0-9_]{1,30}$/, 'a name that `bones new` takes')
+  assert.equal(spawnSync('git', ['check-ignore', '-q', `games/${mine}/package.blood`], { cwd: ROOT }).status, 0, 'git leaves it alone')
 })

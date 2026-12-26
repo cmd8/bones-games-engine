@@ -24,7 +24,7 @@ Trial of 26 December 2026 on branch `v08/procgen-2d`. Four kinds of level, nine 
 
 ## Numbers
 
-1,000 seeds for each row, SpaceSpark (arm64), one thread, `nice -n 10`.
+1,000 seeds for each row, a desktop with an arm64 chip, one thread, `nice -n 10`.
 
 | Kind | Method | Time, middle / worst (ms) | Longest slice (ms) | First go | Proved | Different (closest two) | Route | Range | Lines besides the recipe |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -138,7 +138,7 @@ Two wishes for what is there: `dungeon` should work in slices and take a fixed p
 - A bot in the tests, which follows the game's own way and the prover's presses, reaches the goal in all 14 pairs (two seeds each).
 - Windows of 2 x 2 signs gave only noise for the land (12 % proved); 3 x 3 with wishes alone took 770 ms and five tries. Only the sketch as a hard wish, away from its borders, helped.
 - The tests measure difference, not whether one likes it. No other person has played.
-- Not tried: grammars of shapes, answer sets and other real solvers, large pieces in the manner of Dead Cells with several ways out at once, vertical platform levels, levels for two heroes, seasons of a farm, hexagons, other machines than SpaceSpark.
+- Not tried: grammars of shapes, answer sets and other real solvers, large pieces in the manner of Dead Cells with several ways out at once, vertical platform levels, levels for two heroes, seasons of a farm, hexagons, any machine but that desktop.
 
 ## Where the ideas come from
 

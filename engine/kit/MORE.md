@@ -87,6 +87,9 @@ until something breaks them in: three blows of 1,000 J or two of 2,000, `wrecks.
 - **`sky fog_near=#c8b8a0 fog_far=#5a7898`** gives the fog of `sky fog` two colours: things near by turn to the first, far ones to the second, and sky and land meet in it without an edge. With the weather's sky the two tint its lit fog, so it still follows the sun.
 - **`vehicle glass=0.35 gloss=1`**: windows that show seats, wheel and dash (`glass`: 0, as before, is a dark pane, 0.3 tinted, 1 clear), and paint in a deep, even gloss (`gloss` 0 to 1). Truck, bus and motorcycle keep dark panes.
 
+## Light of a scene
+`light spot ies=lamps/down.ies` loads a type C photometric profile from the game assets. A scene's `sky bake=hall.bgi` loads one [baked volume](../gi/README.md). The kit reuses it on edits and detaches it when the field goes away. Restart after replacing a file under the same name. The level caches file bytes in addition to the GPU copy. `sun width` and `contact`, `sky roofs` and `mirror` also work with the weather sky. `sky ao` and `ao_radius` control the frame's ambient occlusion. The offline scene tool sets `Level.baking` before loading and takes the static models, placements and lamps with `take_static()`. Normal play keeps no extra model copies.
+
 ## For tools
 The kit declares everything `tools/bones` needs: goals and pickups as markers, controls, bounds, zones for the profiler (simulate, gather, record, interface, submit), commands `restart` and `menu title|play|pause|settings|over`,
 and, when something is wrong, the note `interface`: clipped, overlapping, too small or low-contrast widgets of the present screen.
