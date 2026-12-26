@@ -1,6 +1,6 @@
 # Making worlds in 3D: three trials
 
-26 December 2026, branch `v08/procgen-3d`, from `v08/base` (be7ac5d4), Blood 0.0.23. Three games under `games/`: `trial_isle`, `trial_pieces`, `trial_endless`. Nothing under `engine/`, `library/` or `tools/` was changed. Times: SpaceSpark (20 arm64 cores, NVIDIA GB10), shared with four other agents, natively unless named.
+26 December 2026, branch `v08/procgen-3d`, from `v08/base` (be7ac5d4), Blood 0.0.23. Three games under `games/`: `trial_isle`, `trial_pieces`, `trial_endless`. Nothing under `engine/`, `library/` or `tools/` was changed. Times: a desktop with an arm64 chip (20 cores, NVIDIA GB10), shared with four other agents, natively unless named.
 
 ## 1. Findings
 
