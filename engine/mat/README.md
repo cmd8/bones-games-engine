@@ -35,7 +35,7 @@ Each frame: `paint.clear(); paint.push(mesh, stone, matrix); paint.upload()`, `f
   `mat.blended(top, under, amount)` joins two recipes by height.
 - **Shaders**: `mat.surface_names()` toon, hologram, dissolve, force field, triplanar, parallax, interior, puddles, flag, hair.
   Add `displace` or `cutout` functions to move or cut the mesh (shadows follow), and `// @blend` to draw over the scene.
-  `shader_file(path)` with `reload()` follows edits natively. A refused shader draws a magenta checker, a refused edit keeps
+  `shader_file(path)` with `reload()` follows edits natively. A refused shader draws a magenta checker (in a browser its things are missing for the few pictures until the answer comes), a refused edit keeps
   the last good version.
 - **Effects**: `mat.effect_names()` film grain, chromatic aberration, crt, toon outline, pixelate, underwater, heat haze,
   colour blind (simulate or correct), vignette.
@@ -66,7 +66,7 @@ fn surface(in: SurfaceIn) -> Look {
 
 - `SurfaceIn`: `world`, `local` (metres from the mesh's origin), `normal` (the mesh's, facing the eye), `view`, `uv` (counts tiles), `pixel`, `time`, `seed`, `tint`, `front`.
 - `Look`: `albedo` (linear), `rough`, `normal` (in the world), `metal`, `emissive`, `ao`, `clearcoat`, `sheen`, `translucency`, `ior`, `alpha`, `unlit` (1 shows
-  only `emissive`; a surface that always sets `s.unlit = 1.0;`, outside every `if`, is made without the engine's light and is there sooner), `aniso`, `transmission`, `height`, `curve`.
+  only `emissive`), `aniso`, `transmission`, `height`, `curve`.
 - Start with `standard(in)`, `base(uv)`, `base_box(in.local, in.normal)` (no texture coordinates needed), or `look(albedo, normal, rough, metal)` without textures.
 - Helpers: `hash21` `hash31` `noise2` `noise3` `fbm2` `fbm3` (0 to 1), `grain3(p, lumps_per_metre)` (does not sparkle far away), `turn2(p, angle)`,
   `bump(normal_in_texture_space)`, `base_height(uv)`, `parallax(in, uv, metres)`, `weather(look, in)`, `sun_at(in, normal)`; in the late pass also `behind(in, offset)` and `gap_behind(in)`.
