@@ -92,6 +92,62 @@ test "what joints bend gets coarser meshes as well, and bends as it did" {
         assert rhi.take_error() == ""
     }
 }
+/// A tube bent by so much. With `mark` it says of itself that it is a kept pose, as `anim.Crowd` does.
+fn bend(by: f32, mark: u32) -> Vec<math.Mat4> {
+    let first = math.Mat4.IDENTITY
+    if mark != 0 { first.x_axis.w = std.f32.from_bits(0x400000 | mark) }
+    [first, math.Mat4.from_rotation_z(by)]
+}
+/// Many limbs in three poses, with or without marks. Two that have a pose to themselves stand before and between those that share theirs.
+fn push_limbs(mut b: gfx.Batch, limb: u32, marks: u32, more: f32) {
+    b.clear()
+    let push = many_balls()
+    for i in 0..push.len() {
+        let k = (i % 3).to_u32()
+        b.push_skinned(limb, push[i], if i == 0 || i == 50 { bend(1.4, 0) } else { bend(k.to_f32() * 0.4 + more, marks * (k + 1)) })
+    }
+}
+test "poses that stay on the card look as if they were sent anew" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let f = plain()
+        let b = gfx.Batch.new(f)
+        let limb = b.add_mesh(tube(), geo.Material { albedo: math.Vec3.new(0.7, 0.3, 0.1), rough: 0.6 })
+        push_limbs(mut b, limb, 0, 0.0)
+        let plain_ = shoot(mut f, mut b, ball_day(), [])
+        // The first time they come, once they stand, and when the buffer has grown under them.
+        for round in 0..5u32 {
+            push_limbs(mut b, limb, 1, 0.0)
+            if round == 3 { for i in 0..400u32 { b.push_skinned(limb, math.Mat4.from_translation(math.Vec3.new(0.0, -900.0, 0.0)), bend(i.to_f32() * 0.01, 0)) } }
+            assert shoot(mut f, mut b, ball_day(), []) == plain_
+        }
+        // Other joints under the same mark: a hand that the game moved.
+        push_limbs(mut b, limb, 0, 0.2)
+        let moved = shoot(mut f, mut b, ball_day(), [])
+        assert moved != plain_
+        push_limbs(mut b, limb, 1, 0.2)
+        assert shoot(mut f, mut b, ball_day(), []) == moved
+        push_limbs(mut b, limb, 1, 0.0)
+        assert shoot(mut f, mut b, ball_day(), []) == plain_
+        // A game that draws between its ticks gives each figure a pose of its own.
+        for t in [0.0f32, 0.5, 1.0] {
+            push_limbs(mut b, limb, 1, 0.0)
+            b.between(1.0, true)
+            b.upload()
+            push_limbs(mut b, limb, 1, 0.2)
+            b.between(t, true)
+            let eased = shoot(mut f, mut b, ball_day(), [])
+            if t == 0.0 { assert eased == plain_ }
+            if t == 1.0 { assert eased == moved }
+        }
+        // Another batch has its own.
+        let b2 = gfx.Batch.new(f)
+        limb = b2.add_mesh(tube(), geo.Material { albedo: math.Vec3.new(0.7, 0.3, 0.1), rough: 0.6 })
+        push_limbs(mut b2, limb, 1, 0.0)
+        assert shoot(mut f, mut b2, ball_day(), []) == plain_
+        assert rhi.take_error() == ""
+    }
+}
 test "a mesh that goes or changes while its levels are made leaves nothing behind" {
     provide { rhi.Host, plat.Plat } {
         assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
