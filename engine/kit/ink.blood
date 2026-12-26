@@ -149,7 +149,7 @@ fn with_of(t: str) -> Option<(u64, str, u64)> {
     .Some((at, rest[0..n].trim().clone(), at + mark.len() + n))
 }
 fn Kit.no_style(mut k: Kit, want: str, why: str) -> bool needs { plat.Plat } {
-    app.log("style: $why")
+    app.mistake("style: $why")
     k.dress.worn = want.clone()
     k.dress.refused = true
     k.dress.gentle = k.settings.access.reduced_motion

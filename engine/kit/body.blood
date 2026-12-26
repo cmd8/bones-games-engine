@@ -71,7 +71,7 @@ pub fn Body.open<S: organ.Set>(mut k: Kit, move all: S) -> Body<S> needs { plat.
     for w in b.add_blocks(mut words) { m.brought.wrong.push(w.clone()) }
     m.words = [w.clone() for w in words.words() if !before.contains(w)]
     k.words = .Some(words)
-    for w in m.brought.wrong { app.log("organs: $w") }
+    for w in m.brought.wrong { app.mistake("organs: $w") }
     m
 }
 /// Tells the organs which of their blocks the scene holds, whenever it was built anew.
@@ -139,7 +139,7 @@ fn Body.make<S: organ.Set>(mut m: Body<S>, mut k: Kit) needs { rhi.Host, plat.Pl
     m.made = true
     for r in m.brought.models {
         let made = try { model.build_text(r.text, "")? } catch { model.Bad { text } => {
-            app.log("organs: the model ${m.full(r.organ, r.name)} cannot be built: $text")
+            app.mistake("organs: the model ${m.full(r.organ, r.name)} cannot be built: $text")
             continue
         } }
         m.models.push((r.organ, r.name.clone(), k.batch.add(still(made.finish(BAKE)))))

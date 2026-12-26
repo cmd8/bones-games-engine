@@ -5,6 +5,7 @@
 /// - A thing in the world: `THINGS`, boxes of blocks by name. In the game: `vox.map.set(x, y, z, block)` and `vox.map.get(x, y, z)`.
 /// - What happens: `Game.step`, 60 times a second.
 /// - A button: `k.bind` in `init`, then `k.actions.pressed("name")`. A sound: `k.sound` from words, then `k.hear`.
+/// - Chance: `logic.Rng.new(k.seed, "loot")` in a field of `Game`, never the clock. The seed is new at every start, and 1 for tools, so that they see the same game twice.
 /// - What stands on the picture: `Game.hud`. The last screen: `k.over(title, stars, rows)`, or `k.ended(title, sentence, won, rows)`.
 /// - Try it: `bones test NAME` plays the rules, `bones playtest NAME` the game, `bones screenshot NAME` shows it.
 namespace NAME

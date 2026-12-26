@@ -54,7 +54,8 @@ What a kind of game costs, in pictures a second (seconds to the first picture), 
 - The first two ways at High and free of the screen's 60 beats; the last with automatic quality, which draws a quarter of the width there. Single runs; the processor alone swings by a third from run to run, `start_tiles` from 13 to 42.
 - Measured before the levels of the starters had `cover`. The grass of `foliage` is in the first column only. A game that takes under 60 through WebGL2 at High is given less by `app.Quality`.
 - If your players themselves have no graphics card: few models, few triangles, one camera, or 2D.
-- A tester of your own reads the game's state from the console, where a game in a worker writes too. It should not decode pictures on the game's own page while it waits for the next line.
+- **Play it there without a script of your own**: `tools/bones playtest NAME --web` presses every control in the browser build, plays the best run and compares it with the native game; `tools/bones screenshot NAME --web --play "hold W 2s"` gives the picture and the errors.
+- `app.log(line)`, or `g.k.app.log(line)`, is a line of the page's console. One each ten pictures for a state is no load; a long one in every picture is. A tester of your own reads the game's state from there, where a game in a worker writes too. It should not decode pictures on the game's own page while it waits for the next line.
 - Yours: `tools/build-web.sh NAME`, then `node tools/web-paths.mjs NAME --table`. The first two columns above: `--paths=webgpu,webgl2 --free --query=BONES_QUALITY=2`.
 
 ## The next visit

@@ -16,7 +16,7 @@ pub fn Film.follow(mut f: Film, l: Level) -> bool needs { plat.Plat } {
     if f.file.poll() is .Some(t) { f.text = t }
     if f.file.missing && f.script.sequences.is_empty() && f.problem.is_empty() {
         f.problem = "${f.file.path} cannot be read"
-        app.log("film: ${f.problem}")
+        app.mistake("film: ${f.problem}")
     }
     if !l.ready { return false }
     if !f.text.is_empty() {
@@ -27,7 +27,7 @@ pub fn Film.follow(mut f: Film, l: Level) -> bool needs { plat.Plat } {
             }
             .Err(e) => {
                 f.problem = e.clone()
-                app.log("film: $e")
+                app.mistake("film: $e")
             }
         }
         f.text = ""

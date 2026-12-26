@@ -131,7 +131,7 @@ const firstScene = g => scenesOf(game(g))[0]
 const vec = (s, n) => { const v = s.split(',').map(Number); if (v.length !== n || v.some(x => !Number.isFinite(x))) throw new Refusal(`"${s}" is not ${n} numbers with commas`); return v }
 
 /// The demo shows hills when a recipe is wrong; here that is a failure.
-const checkedLand = r => { if (/^terrain: /m.test(r.text)) r.code ||= 1; return r }
+const checkedLand = r => { if (/^(mistake: )?terrain: /m.test(r.text)) r.code ||= 1; return r }
 
 /// The 2D art of a game: what is played or drawn as a whole, not the pictures those files name.
 const artOf = (g, rest) => {

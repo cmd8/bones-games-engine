@@ -212,6 +212,11 @@ pub struct Kit {
     caught: bool = false
     sounds: Vec<Known> = []
     bursts: Vec<Burst> = []
+    /// For chance in the rules: `logic.Rng.new(k.seed, "loot")`. Another number at every start, and always 1 for tools, tests and pictures: two playtests of one game are the same game.
+    /// `SEED=4` before the command, or `?SEED=4` in a browser, asks for one.
+    pub seed: u64 = 1
+    /// Names asked for in vain, told once each.
+    missed: Vec<str> = []
     inks: Inks = Inks {}
     song: Option<mixer.Voice> = Option.None
     /// Characters made so far: what was asked for, and the models.
@@ -277,8 +282,6 @@ pub struct Kit {
     began: u64 = 0
     /// Heroes drawn in this frame: each is one thing in labels.
     heroes: u32 = 0
-    /// What `unknown` has said.
-    missed: Vec<str> = []
 }
 
 //# Setting up
@@ -300,7 +303,7 @@ pub fn Kit.open(move d: KitDesc) -> Kit needs { rhi.Host, plat.Plat } {
     let rig = match seq.RigDesc.parse(d.camera) {
         .Ok(r) => seq.Rig.new(r)
         .Err(why) => {
-            app.log("camera: $why")
+            app.mistake("camera: $why")
             seq.Rig.new(seq.RigDesc {})
         }
     }
@@ -319,6 +322,7 @@ pub fn Kit.open(move d: KitDesc) -> Kit needs { rhi.Host, plat.Plat } {
         let _ = k.put_on()
     }
     k.edited = app.env("BONES_HOT").is_some()
+    k.seed = seed_of(app.env("SEED"), k.agent.on || k.app.headless, plat.Plat.now_ms())
     k.asks = plat.Plat.is_web() != 0
     // `pads` rounds off the sticks already.
     k.actions.dead_zone = 0.0
@@ -332,6 +336,15 @@ pub fn Kit.open(move d: KitDesc) -> Kit needs { rhi.Host, plat.Plat } {
     k.menu = match app.env("KIT_MENU") ?? "" { "title" => .Title, "pause" => .Pause, "settings" => .Settings, "over" => .Over, "play" => .Play, "page" => .Page, _ => if plain { Menu.Play } else { Menu.Title } }
     if k.menu == .Over { k.ending = sample_ending() }
     k
+}
+
+/// The number above 0 that `SEED` asks for, else 1 where a tool looks on, else one from the moment of the start. Below 2^31, so that it fits a recipe, too.
+fn seed_of(asked: Option<str>, watched: bool, ms: f64) -> u64 {
+    let n = std.num.parse_u64(asked ?? "") ?? 0
+    if n > 0 { return n }
+    if watched { return 1 }
+    let r = logic.Rng.new((ms * 1000.0).to_u64(), "seed")
+    1 + r.below(0x7FFFFFFE).to_u64()
 }
 
 /// For looking at the closing screen without playing to the end.
@@ -735,6 +748,7 @@ pub fn Kit.light(mut k: Kit, l: gfx.Light) { k.lights.push(l) }
 /// Teaches the kit a sound: the name of a preset, or words such as `soft wooden knock`.
 pub fn Kit.sound(mut k: Kit, name: str, words: str) {
     let r = mixer.Sfx.preset(words, 1) ?? mixer.Sfx.describe(words)
+    if mixer.Sfx.preset(words, 1).is_none() && !mixer.Sfx.understands(words) { k.app.mistake("sound $name: \"$words\" names nothing that makes a sound, so it is a wooden knock; `bones sound list` has names") }
     k.add_sound(name, r)
 }
 pub fn Kit.add_sound(mut k: Kit, name: str, r: mixer.Recipe) { k.sounds.push(Known { name: name.clone(), sound: k.mix.add_recipe(r) }) }
@@ -743,23 +757,23 @@ pub fn Kit.find_sound(k: Kit, name: str) -> Option<mixer.Sound> {
     for s in k.sounds { if s.name == name { return .Some(s.sound) } }
     .None
 }
-/// Says once that a game asked for something by a name that nobody taught the kit: it does nothing, and else nobody would know why.
-fn Kit.unknown(mut k: Kit, what: str, name: str, known: Vec<str>) {
+/// Tells once that a game asked for something by a name that nobody taught the kit: it does nothing, and else nobody would know why.
+fn Kit.miss(mut k: Kit, what: str, name: str, known: Vec<str>) {
     let key = "$what $name"
     if name.is_empty() || k.missed.contains(key) || k.missed.len() > 40 { return }
     k.missed.push(key)
-    k.app.log(untaught(what, name, known))
+    k.app.mistake(no_such(what, name, known))
 }
-fn untaught(what: str, name: str, known: Vec<str>) -> str {
+fn no_such(what: str, name: str, known: Vec<str>) -> str {
     let some = std.text.join(known.slice(0, std.num.min(known.len(), 12)), ", ")
-    "kit: no $what is called `$name`, so nothing happens; ${if known.is_empty() { "the game has taught the kit none" } else { "there are $some${if known.len() > 12 { " and ${known.len() - 12} more" } else { "" }}" }}"
+    "no $what is called $name; there are ${if known.is_empty() { "none yet: k.${if what == "decal" { "add_decal" } else { what }}(name, words) makes one" } else { "$some${if known.len() > 12 { " and ${known.len() - 12} more" } else { "" }}" }}"
 }
 /// Plays a sound for the player's own ears.
 pub fn Kit.hear(mut k: Kit, name: str) { k.play(name, mixer.Play {}) }
 /// Plays a sound at a point in the world. A name that nobody taught the kit does nothing but say so once in the log.
 pub fn Kit.hear_at(mut k: Kit, name: str, pos: math.Vec3) { k.play(name, mixer.Play { place: .Some(mixer.Place { pos }) }) }
 pub fn Kit.play(mut k: Kit, name: str, p: mixer.Play) {
-    let .Some(s) = k.find_sound(name) else { return k.unknown("sound", name, [s.name.clone() for s in k.sounds]) }
+    let .Some(s) = k.find_sound(name) else { return k.miss("sound", name, [s.name.clone() for s in k.sounds]) }
     if p.place is .Some(at) { k.agent.cue_at(name, at.pos) } else { k.agent.cue(name) }
     let _ = k.mix.play(s, p)
 }
@@ -780,7 +794,7 @@ pub fn Kit.shake_of(mut k: Kit, pad: u64, name: str, power: f32) {
 pub fn Kit.effect(mut k: Kit, name: str, words: str) {
     let e = vfx.preset(words) ?? {
         let said = vfx.Effect.describe(words)
-        if said.unknown.len() > 0 { k.app.log("kit: the effect `$name` is made without these words, which are not understood: ${std.text.join(said.unknown, ", ")}") }
+        if !said.unknown.is_empty() { k.app.log("effect $name: not understood: ${std.text.join(said.unknown, ", ")}; see it with `bones vfx describe \"$words\"`") }
         said.effect
     }
     k.add_effect(name, e)
@@ -790,7 +804,7 @@ pub fn Kit.add_effect(mut k: Kit, name: str, e: vfx.Effect) { k.bursts.push(Burs
 pub fn Kit.burst(mut k: Kit, name: str, pos: math.Vec3) -> vfx.Playing { k.burst_as(name, vfx.Place { pos }) }
 pub fn Kit.burst_as(mut k: Kit, name: str, at: vfx.Place) -> vfx.Playing {
     for b in k.bursts { if b.name == name { return k.fx.play(b.effect, vfx.Place { seed: at.seed + k.ticks.to_u32() * 7, ..at }) } }
-    k.unknown("effect", name, [b.name.clone() for b in k.bursts])
+    k.miss("effect", name, [b.name.clone() for b in k.bursts])
     vfx.Playing {}
 }
 
@@ -1171,7 +1185,7 @@ fn Kit.save_settings(k: Kit) needs { plat.Plat } {
 pub fn Kit.texts(mut k: Kit, text: str) needs { plat.Plat } {
     match ui.Strings.parse(text) {
         .Ok(s) => { k.ui.strings = s }
-        .Err(why) => return app.log(why)
+        .Err(why) => return app.mistake("texts: $why")
     }
     if app.env("LANG_CODE") is .Some(code) { let _ = k.ui.strings.choose([code]) } else if !k.agent.on && !k.app.headless { let _ = k.ui.strings.choose(app.languages()) }
     k.recall_language()

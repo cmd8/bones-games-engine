@@ -62,11 +62,8 @@ export function causes(blocks, game) {
   return out
 }
 
-/// What a log says that must not be overlooked: GPU errors, traps, page errors, what is wrong in a scene, a recipe, a material, a person or a name, and models that are missing or white.
-export const TROUBLE = new RegExp([/\[bones gpu\]/, /^\[bones\] shader refused/, /^blood (trap|failure)/, /page error/, /^bones: cannot/, /^film: /,
-  /^level: .*(cannot be|is missing|is not an IES file|needs a relative|do not fit|this build holds no)/, /^level: (material |no )/, /^\S+\.scene: (line \d+: )?error: /,
-  /^(cast|hero|organs|terrain|woods|recipe|camera|effect|decal [^:]+|gesture [^:]+|move [^:]+|letters `[^`]*`): /, /^camera \d+ cannot draw/, /^kit: no /,
-  /^asset: .*\.(fbx|glb|gltf|obj|stl|ply|bvh): (?!warning: )/, /^asset: .*: warning: texture .*(was not found|save it as)/i].map(r => r.source).join('|'), 'i')
+/// What a log says that must not be overlooked: GPU errors, traps, page errors, whatever the author has to mend (`app.mistake`: a word, a name, a file), and models that are missing or white.
+export const TROUBLE = /\[bones gpu\]|^\[bones\] shader refused|^mistake: |^blood (trap|failure)|page error|^bones: cannot|^asset: .*\.(fbx|glb|gltf|obj|stl|ply|bvh): (?!warning: )|^asset: .*: warning: texture .*(was not found|save it as)/i
 /// A shader that does not compile says so in several lines: they stay together, as the first names only the kind of the error.
 /// Causes come first, and errors that only follow from one are counted, not listed.
 export function troubles(log, game) {
@@ -77,7 +74,7 @@ export function troubles(log, game) {
     const b = [all[i], ...more].join('\n'); if (seen.has(b)) continue
     seen.add(b); out.push(b)
   }
-  const told = causes(out, game); return told.length > 6 ? [...told.slice(0, 6), `and ${told.length - 6} more`] : told
+  const told = causes(out, game); return told.length > 10 ? [...told.slice(0, 10), `and ${told.length - 10} more`] : told
 }
 
 /// The texts in a file that BONES_SHADERS named, each once.

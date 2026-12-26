@@ -121,7 +121,7 @@ Open the picture: two halves. The tool has pressed Play already and is the first
   The rules, without window or graphics, are in `rules.blood`, the world in `assets/hill.scene`.
 - **Words for a button** come from `k.keys("jump")`, never "A": pads have other signs. `k.shake("hit", 1.0)` shakes the hand of the player turned to.
 - **Script**: `pad A`, `stick left 0,1 2s` are the first gamepad, `pad2` to `pad4` and `stick2` to `stick4` the others.
-- The smallest whole game is "Two to four players at one screen" in `docs/RECIPES.md`; views, monitors, mirrors and maps are in `engine/kit/README.md`; pads in `docs/CONTROLLERS.md`. No real pad has been tried yet: ask your user to.
+- The smallest whole game is "Two to four players at one screen" in `docs/RECIPES.md`; views, monitors, mirrors and maps are in `engine/kit/MORE.md`; pads in `docs/CONTROLLERS.md`. No real pad has been tried yet: ask your user to.
 
 ## A 2D game from your user's own files
 

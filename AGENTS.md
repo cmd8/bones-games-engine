@@ -25,16 +25,17 @@ A game engine in the language Blood, made for agents: no editor, you write code 
 
 `--kind` is one of `first third side top boat flight race tiles rogue platform blocks click split coop party world`. `tools/bones guide` lists short guides by topic, `tools/bones help COMMAND` every option.
 
-**What can I call?** `tools/bones api kit` lists what a package offers, `tools/bones api kit.KitDesc Ui.title_screen` some names in full, `tools/bones api --find "shake the camera"` finds one by what it does. Never search the engine's source for a signature. Most games need only `kit`; [which package for what](skills/bones/references/packages.md).
+**What can I call?** `tools/bones api kit` lists what a package offers, `tools/bones api kit.KitDesc Ui.title_screen` some names in full, `tools/bones api --find "shake the camera"` finds one by what it does. Never search the engine's source for a signature. Most games need only `kit`; [which package for what](skills/bones/references/packages.md). **In which order?** [One whole small game](skills/bones/references/drive.md): land, hero, own page, sky, chance, console.
 
 ## Making a game
 Your files are in `games/my_game`: rules in `tick` or `step` (60 times a second, no clocks, only seeded chance), pictures in `frame`. Keep it running at every step: rules with plain boxes first, then light and ground, then models, then sound.
 ```sh
-tools/bones check my_game                            # after every edit: file, line, reason, fix
+tools/bones check my_game                            # after every edit: file, line, reason, fix; reads your recipes too (land, models, sounds, scenes …)
 tools/bones screenshot my_game --play "hold W 1s"    # open the picture and judge it
 tools/bones test my_game                             # your own tests, for the rules
 tools/bones playtest my_game                         # plays to your goals; faults come with a picture and a replay
 tools/bones screenshot my_game --web                 # the same in a browser
+tools/bones playtest my_game --web                   # plays the browser build, too
 ```
 A checkout just made or updated needs `sh tools/fetch-native.sh`, `npm ci` and `tools/blood pkg fetch` once; models alone need only the last. Always `tools/blood`, never `blood`.
 

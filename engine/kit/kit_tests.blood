@@ -685,9 +685,9 @@ test "a recipe that cannot be built says why in one line" {
     assert cannot_build("a.txt", "1\n2\n3\n4\n5") == "level: a.txt cannot be built: 1; 2; 3; and 2 more"
 }
 test "a name that nobody taught the kit is told with those there are" {
-    assert untaught("sound", "jmup", ["jump", "land"]) == "kit: no sound is called `jmup`, so nothing happens; there are jump, land"
-    assert untaught("decal", "x", []).ends_with("the game has taught the kit none")
-    assert untaught("effect", "x", ["$i" for i in 0..14u32]).ends_with("10, 11 and 2 more")
+    assert no_such("sound", "jmup", ["jump", "land"]) == "no sound is called jmup; there are jump, land"
+    assert no_such("decal", "x", []).ends_with("there are none yet: k.add_decal(name, words) makes one") && no_such("sound", "x", []).contains(" k.sound(name")
+    assert no_such("effect", "x", ["$i" for i in 0..14u32]).ends_with("10, 11 and 2 more")
 }
 test "a block says which materials of its file are skin, hair and eyes, and the same file without the words stays as it was" {
     let d = scene.parse("scene all\nentity a\n  model file=man.glb\nentity b\n  model file=man.glb skin=Body hair=none\nentity c\n  model file=man.glb eyes=auto\nentity d\n  model file=man.glb skin=Fell\n", schemas())
@@ -717,4 +717,10 @@ test "looks can change for ever: files that a game has not, and empty ones, give
             assert nowhere.read() == .Some("")
         }
     }
+}
+test "a game gets the seed that was asked for, 1 under a tool, else another at every start" {
+    assert seed_of(.Some("42"), true, 5.0) == 42 && seed_of(.Some("42"), false, 5.0) == 42
+    assert seed_of(.None, true, 5.0) == 1 && seed_of(.Some("x"), true, 5.0) == 1
+    let (a, b) = (seed_of(.None, false, 812.4), seed_of(.None, false, 812.5))
+    assert a != b && a > 0 && a < 0x8000_0000u64 && b > 0 && b < 0x8000_0000u64
 }

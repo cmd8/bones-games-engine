@@ -197,7 +197,7 @@ fn Kit.fit_camera(mut k: Kit, i: u64) needs { rhi.Host, plat.Plat } {
     let most = std.num.min(rhi.caps().max_texture, CAMERA_MOST)
     let (w, h, s) = (std.num.min(std.num.max(d.w, 1), most), std.num.min(std.num.max(d.h, 1), most), std.num.min(d.shadows, most))
     if w == d.w && h == d.h && s == d.shadows { return }
-    app.log("camera $i cannot draw ${d.w}x${d.h} pixels with shadows of ${d.shadows}; it draws ${w}x${h} with shadows of $s. Sides go from 1 to $most.")
+    app.mistake("camera $i cannot draw ${d.w}x${d.h} pixels with shadows of ${d.shadows}; it draws ${w}x${h} with shadows of $s. Sides go from 1 to $most.")
     k.cameras[i].desc.w = w
     k.cameras[i].desc.h = h
     k.cameras[i].desc.shadows = s

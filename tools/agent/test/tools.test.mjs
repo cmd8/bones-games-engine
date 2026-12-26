@@ -366,6 +366,6 @@ test('the copy of P-256 is what the tls of the locked Blood has, and a change in
   } finally { rmSync(at, { recursive: true, force: true }) }
 })
 test('a model that is missing, white or without bones is a problem; a remark about one is not', () => {
-  for (const l of ['asset: hero.fbx: the FBX is cut short', 'asset: a/hero.FBX: "a/hero.FBX" was not found below the assets folder', 'asset: hero.fbx: warning: texture "skin.png" was not found beside the model', 'asset: crate.fbx: the model has no skeleton', 'level: a.fbx cannot be read: it is empty']) assert.match(l, TROUBLE)
+  for (const l of ['asset: hero.fbx: the FBX is cut short', 'asset: a/hero.FBX: "a/hero.FBX" was not found below the assets folder', 'asset: hero.fbx: warning: texture "skin.png" was not found beside the model', 'asset: crate.fbx: the model has no skeleton', 'mistake: level: a.fbx cannot be read: it is empty']) assert.match(l, TROUBLE)
   for (const l of ['asset: textures/skin.png: "textures/skin.png" was not found below the assets folder', 'asset: hero.fbx: warning: some points follow more than 4 bones', 'level: a.fbx: mesh "x" is shown subdivided']) assert.doesNotMatch(l, TROUBLE)
 })

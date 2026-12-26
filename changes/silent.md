@@ -5,8 +5,9 @@
 
 ### Changed
 - A refused shader is one message at the line of your own file, the cause first. Errors that only follow from it are counted.
-- `bones screenshot` also reports what the engine said about scenes, recipes, materials, people, decals, effects and fonts it could not take.
-- `kit`: a sound, effect or decal asked for by a name that nobody taught the kit is named once in the log, with those there are.
+- `bones playtest` reports missing and white models as well as mistakes.
+- What the engine says about a scene, a recipe, a material, a person, a decal, a camera or letters that it could not take begins with `mistake:`, too. `App.mistake` is for functions without `needs`.
+- A decal asked for by a name that nobody taught the kit is told once, like a sound and an effect.
 - A scene says why a recipe cannot be built, not only that it cannot.
 
 ### Fixed
