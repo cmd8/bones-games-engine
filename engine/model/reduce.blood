@@ -185,7 +185,7 @@ fn Thinning.step(mut t: Thinning, mut n: Net, whole: bool) -> bool {
         }
         .Sort => {
             t.cand.retain() { e => e.1 != NONE }
-            t.cand.sort_by() { (a: (f64, u32, u32), b: (f64, u32, u32)) -> Ordering => if a.0 < b.0 { Ordering.Less } else if a.0 > b.0 { Ordering.Greater } else { a.1.cmp(b.1) } }
+            sorting.by(mut t.cand) { (a: (f64, u32, u32), b: (f64, u32, u32)) -> Ordering => if a.0 < b.0 { Ordering.Less } else if a.0 > b.0 { Ordering.Greater } else { a.1.cmp(b.1) } }
             t.locked = Vec.filled(np, false)
             t.mark = Vec.filled(np, NONE)
             t.dead = Vec.filled(n.mat.len(), false)

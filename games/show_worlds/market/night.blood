@@ -23,7 +23,7 @@ struct Night {
     wide: u32 = 0
     high: u32 = 0
     tile: rhi.Sampler
-    street: rhi.Pipeline = rhi.Pipeline {}
+    street: gfx.DepthFirst = gfx.DepthFirst {}
     street_mirror: rhi.Pipeline = rhi.Pipeline {}
     street_cast: rhi.Pipeline = rhi.Pipeline {}
     back: rhi.Pipeline = rhi.Pipeline {}
@@ -91,6 +91,8 @@ fn Night.lend(n: Night, mut f: gfx.Frame) needs { rhi.Host } {
     let data = rhi.buffer_f32([0.5, AIR_FAR, 3.6, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0], rhi.BUF_UNIFORM)
     f.use_sky(gfx.SkyViews { env: rhi.view(blank, rhi.ViewDesc { dim: .Cube }), air: n.air.view(), clouds: flat.view(), data })
     f.set_sky(gfx.Sky { wgsl: NIGHT_SKY })
+    // Only lamps throw shadows tonight.
+    f.sun_casts = false
 }
 /// Builds pipelines in small steps, one call a frame. True when there are no more.
 fn Night.build(mut n: Night, f: gfx.Frame, step: u32) -> bool needs { rhi.Host } {
@@ -100,8 +102,8 @@ fn Night.build(mut n: Night, f: gfx.Frame, step: u32) -> bool needs { rhi.Host }
     match step {
         0 => {
             let s = rhi.shader("${gfx.PRELUDE}${COMMON}${STREET}")
-            n.street = rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, layouts: layouts.to_vec(), cull: .None, depth_format: gfx.DEPTH, samples: gfx.SAMPLES, targets: [hdr], buffers: street_vertices() })
-            n.back = rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, vs_entry: "back", fs_entry: "fs_back", layouts: layouts.to_vec(), cull: .None, depth_format: gfx.DEPTH, depth_write: false, depth_cmp: .Always, samples: gfx.SAMPLES, targets: [hdr] })
+            n.street = gfx.DepthFirst.new(rhi.PipelineDesc { vs: s, fs: s, layouts: layouts.to_vec(), cull: .None, depth_format: gfx.DEPTH, samples: gfx.SAMPLES, targets: [hdr], buffers: street_vertices() })
+            n.back = rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, vs_entry: "back", fs_entry: "fs_back", layouts: layouts.to_vec(), cull: .None, depth_format: gfx.DEPTH, depth_write: false, depth_cmp: .Equal, samples: gfx.SAMPLES, targets: [hdr] })
             n.street_mirror = rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, vs_entry: "vs_mirror", fs_entry: "fs_mirror", layouts: layouts.to_vec(), cull: .None, depth_format: gfx.DEPTH, targets: [hdr], buffers: street_vertices() })
             n.back_mirror = rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, vs_entry: "back", fs_entry: "fs_back_mirror", layouts: layouts.to_vec(), cull: .None, depth_format: gfx.DEPTH, depth_write: false, depth_cmp: .Always, targets: [hdr] })
         }
@@ -280,16 +282,18 @@ fn Night.draw_mirror(n: Night, f: gfx.Frame, mut c: rhi.Cmd) {
 }
 fn Night.draw(n: Night, mut c: rhi.Cmd) {
     c.group(1, n.group)
-    c.pipeline(n.back)
-    c.draw(3, 1)
     if gfx.view_of(c) is .Some(v) {
-        c.pipeline(n.street)
-        gfx.twin(mut c, n.street) { rhi.Twin { still: true, wgsl: "${COMMON}${STREET_LABEL}", desc: rhi.PipelineDesc { vs: rhi.Shader {}, layouts: [n.layout], cull: .None, buffers: street_vertices() } } }
+        let from = n.street.begin(mut c)
+        gfx.twin(mut c, n.street.light) { rhi.Twin { still: true, wgsl: "${COMMON}${STREET_LABEL}", desc: rhi.PipelineDesc { vs: rhi.Shader {}, layouts: [n.layout], cull: .None, buffers: street_vertices() } } }
         let houses: u32 = 0
         for q in n.chunks { houses = std.num.max(houses, q.house) }
         gfx.numbers(mut c, HOUSES, houses + 1, "house", "building")
         n.chunks_in(mut c, v, 10000.0)
+        n.street.end(mut c, from)
     }
+    // Last, and only where no house stands.
+    c.pipeline(n.back)
+    c.draw(3, 1)
 }
 fn Night.draw_late(n: Night, mut c: rhi.Cmd, holo: rhi.Group) {
     c.group(1, n.ground_group)
@@ -355,8 +359,6 @@ fn Night.picture(mut n: Night, mut p: Play, mut f: gfx.Frame, mut b: gfx.Batch, 
     rhi.write_f32(n.uni, 0, u)
     let c = rhi.Cmd.new()
     for k in f.shadows() {
-        // No sun tonight: only lamps throw shadows.
-        if k < gfx.CASCADES { continue }
         f.begin_shadow(mut c, k)
         n.cast(mut c)
         b.cast(mut c)

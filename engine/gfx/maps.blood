@@ -3,7 +3,7 @@ namespace gfx
 // The shadow maps of the sun and of lamps take 90 MB of a graphics card at the usual sizes. A 2D game never begins a frame of the scene, and most games in the open
 // have no lamp that throws a shadow. So groups hold a texture of one texel until the maps are needed: the sun's from the first `Frame.begin` on, by when the quality
 // has said how large they are to be, and the lamps' from the first view of a lamp, or from above, that is due. `begin` knows both before anything is recorded, so
-// the first picture has them.
+// the first picture has them. A game without a sun says so (`Frame.sun_casts`) and never has the first.
 
 fn shadow_layers(size: u32, layers: u32) -> rhi.Texture needs { rhi.Host } {
     rhi.texture(rhi.TextureDesc { w: size, h: size, layers, format: DEPTH, usage: rhi.TEX_RENDER | rhi.TEX_BIND })

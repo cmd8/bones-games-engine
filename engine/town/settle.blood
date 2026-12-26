@@ -47,7 +47,8 @@ pub fn Recipe.build_on(r: Recipe, land: geo.Heights, ground: Ground) -> Town {
     let mid = s.centre()
     let own = ground.n == 0
     if own && r.river { s.dig_river(mid, reach) }
-    if !own { if ground.river(mid.x, mid.z, reach * 1.2) is .Some(l) { s.river = l } }
+    // The ways out of the village go on for 70 m beyond its streets, and the lanes beside them.
+    if !own { if ground.river(mid.x, mid.z, reach * 1.2 + 90.0) is .Some(l) { s.river = l } }
     let edits: Vec<Edit> = []
     if own && s.river.pts.len() > 1 {
         let bed: Vec<math.Vec3> = [p.sub(v3(0.0, 1.3, 0.0)) for p in s.river.pts]
@@ -81,7 +82,9 @@ fn Site.shape(mut s: Site, land: geo.Heights, move edits: Vec<Edit>) {
         .Some(q) => edits.push(Edit.Pad { x: q.x, z: q.z, half_x: q.hx + 1.0, half_z: q.hz + 1.0, yaw: q.yaw, y: s.level - 0.05, blend: 5.0 })
         .None => {}
     }
-    for q in s.t.roads { if q.kind != Way.Bridge { edits.push(Edit.Path { points: [p.sub(v3(0.0, 0.05, 0.0)) for p in q.points], half: q.width * 0.5 + 0.5, blend: 2.6 }) } }
+    // Land that others made may be coarse and steep: its samples beside a lane have to lie level with it too, or it leans.
+    let (more, blend): (f32, f32) = if s.ground.n > 0 { (land.cell * 0.35, 4.0) } else { (0.0, 2.6) }
+    for q in s.t.roads { if q.kind != Way.Bridge { edits.push(Edit.Path { points: [p.sub(v3(0.0, 0.05, 0.0)) for p in q.points], half: q.width * 0.5 + 0.5 + more, blend }) } }
     s.land = copy_of(land)
     for e in edits { e.apply(mut s.land) }
     s.t.edits = edits
@@ -174,7 +177,7 @@ fn Site.lay_streets(mut s: Site, mid: math.Vec3, reach: f32) {
         // The first street runs for the river, so there is a bridge to see.
         let near = s.river.pts[0]
         for p in s.river.pts { if flat(p.sub(mid)).length() < flat(near.sub(mid)).length() { near = p } }
-        turn = std.f32.atan2(near.z - mid.z, near.x - mid.x)
+        if s.ground.n == 0 || flat(near.sub(mid)).length() < reach * 1.2 { turn = std.f32.atan2(near.z - mid.z, near.x - mid.x) }
     }
     s.level = mid.y
     if s.r.square {
@@ -208,7 +211,7 @@ fn Site.lay_streets(mut s: Site, mid: math.Vec3, reach: f32) {
         let go = flat(end.sub(from)).normalize_or_zero().scale(70.0)
         let far = v3(end.x + go.x, 0.0, end.z + go.z)
         far.y = s.land.height(far.x, far.z)
-        if !s.off_land(far, 2.0) && s.ground.at(far.x, far.z) == FREE {
+        if !s.off_land(far, 2.0) && s.ground.at(far.x, far.z) == FREE && (s.ground.n == 0 || s.river.pts.len() < 2 || s.river.near(far.x, far.z).0 > s.river.half + 8.0) {
             let track = smooth(trace(s.land, end, far, s.river, s.lines, s.ground), 3, 2.0)
             let _ = s.stop_at_kept(mut track)
             if track.len() > 1 { s.road(track, 1.5, Way.Lane) }
@@ -355,6 +358,8 @@ fn Site.road(mut s: Site, path: Vec<math.Vec3>, half: f32, kind: Way) {
             .None => {}
         }
     }
+    // The first steps off a bridge are level: the deck reaches a metre over them.
+    if s.ground.n > 0 { for q in 0..n { if !wet[q] && (q > 0 && wet[q - 1] || q + 1 < n && wet[q + 1]) { soft[q] = if q > 0 && wet[q - 1] { y[q - 1] } else { y[q + 1] } } } }
     for q in 0..n { p[q] = v3(p[q].x, soft[q], p[q].z) }
     let a: u64 = 0
     while a + 1 < n {
@@ -424,7 +429,7 @@ fn Site.choose_plots(mut s: Site) -> Vec<(House, Spot)> {
             at += 1.5
         }
     }
-    tries.sort_by { a, b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else if a.1 != b.1 { if a.1 < b.1 { .Less } else { .Greater } } else if a.2 != b.2 { if a.2 < b.2 { .Less } else { .Greater } } else if a.3 < b.3 { .Less } else if a.3 > b.3 { .Greater } else { .Equal } }
+    sorting.by(mut tries) { a, b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else if a.1 != b.1 { if a.1 < b.1 { .Less } else { .Greater } } else if a.2 != b.2 { if a.2 < b.2 { .Less } else { .Greater } } else if a.3 < b.3 { .Less } else if a.3 > b.3 { .Greater } else { .Equal } }
     let out: Vec<(House, Spot)> = []
     let held: Vec<u32> = [0, 0, 0, 0]
     for i in 0..queue.len() {
@@ -839,7 +844,7 @@ fn Site.ramparts(mut s: Site, mid: math.Vec3) {
             for k in 0..q.len() - 1 { match crossing(a, b, q[k], q[k + 1]) { .Some(t) => holes.push(Breach { at: t * l, half: s.lines[j].half, dir: flat(q[k + 1].sub(q[k])).normalize_or_zero(), y: q[k].y }), .None => {} } }
         }
         for k in 0..std.num.max(s.river.pts.len(), 1) - 1 { match crossing(a, b, s.river.pts[k], s.river.pts[k + 1]) { .Some(t) => holes.push(Breach { at: t * l, half: s.river.half + 1.5, dir: math.Vec3.ZERO, y: 0.0 }), .None => {} } }
-        holes.sort_by { p, q => if p.at < q.at { .Less } else if p.at > q.at { .Greater } else { .Equal } }
+        sorting.by(mut holes) { p, q => if p.at < q.at { .Less } else if p.at > q.at { .Greater } else { .Equal } }
         let at: f32 = 0.0
         let k: u64 = 0
         while k < holes.len() {
@@ -1054,6 +1059,7 @@ fn Site.gardens(mut s: Site, spots: Vec<(House, Spot)>) {
         if deep > 6.5 { let _ = s.stand(if s.r.style == "mediterranean" { "cypress" } else { "tree" }, p.x, p.z, s.dice.unit() * 6.0, 0.3) }
         let w = b.point(v3(-half + 0.9, 0.0, -deep * 0.5 + 0.8))
         let _ = s.stand("bush", w.x, w.z, s.dice.unit() * 6.0, 0.0)
+        s.t.gardens.push(plot)
         s.taken.push(plot)
     }
 }

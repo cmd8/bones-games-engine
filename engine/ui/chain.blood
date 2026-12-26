@@ -308,7 +308,7 @@ fn put32(mut o: Vec<u8>, v: u32) {
 /// Tables as one font file.
 pub fn write_sfnt(kind: u32, move tables: Vec<(u32, Vec<u8>)>) -> Vec<u8> {
     let list = move tables
-    list.sort_by { (a: (u32, Vec<u8>), b: (u32, Vec<u8>)) -> Ordering => if a.0 < b.0 { Ordering.Less } else if a.0 > b.0 { Ordering.Greater } else { Ordering.Equal } }
+    sorting.by(mut list) { (a: (u32, Vec<u8>), b: (u32, Vec<u8>)) -> Ordering => if a.0 < b.0 { Ordering.Less } else if a.0 > b.0 { Ordering.Greater } else { Ordering.Equal } }
     let o: Vec<u8> = []
     let n = list.len().to_u32()
     let log: u32 = 0

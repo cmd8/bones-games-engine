@@ -264,6 +264,10 @@ Each name links to a README with the API by example, and with measured costs and
 - **[stage](engine/stage/README.md)**: a finished landscape with path, trees, grass, mountains and sky from a few settings, and a hero in a cloak to walk in it.
 - **[voxel](engine/voxel/README.md)**: worlds of blocks from a sentence, to dig, build and blow up; what nothing holds falls, and breaks where it lands.
 - **[town](engine/town/README.md)**: villages that follow the land, houses with rooms and stairs in ten styles, ruins, a castle, floating islands.
+- **[seed](engine/seed/README.md)**: one seed for a whole game, from a number or words. Every part takes a branch of its own by name, number or place, so a new part changes no other.
+- **[gen](engine/gen/README.md)**: levels for 2D games from a short text and a seed, seen from above or from the side: rooms with a purpose, keys before their locks, caves, farms, platform levels. Every level is played before you get it.
+- **[pieces](engine/pieces/README.md)**: towns, castles and stations from pieces that fit together. A set of pieces is a text you write; every place has a way to its top, and players build on while the game runs.
+- **[worlds](engine/worlds/README.md)**: one map of a finite land that every maker reads and writes: places by wish, claims, roads with bridges, villages on land that is there.
 - **[dungeon](engine/dungeon/README.md)**: levels under a roof from a recipe or a sentence: crypt, sewer, mine, bunker or space station, with storeys, locks and keys, foes and lamps.
 - **[floorplan](engine/floorplan/README.md)**: a drawing of a floor plan read into walls, doors and rooms, then built as a house to walk through.
 - **[plans](engine/plans/README.md)**: such a plan as plain numbers, shared by `floorplan` and `town`.
@@ -338,7 +342,7 @@ build/model_demo guide              # the language on one page
 - **[gltf](engine/gltf/README.md)**: reads and writes glTF, OBJ, STL and PLY. **FBX:** versions 6000 to 7700, with skeletons and moves. `tools/bones assets info FILE` says what was left out. Ship .glb: it is smaller and loads faster.
 
 ### Foundation
-- **[app](engine/app/README.md)**: window, main loop and input. **[geo](engine/geo/README.md)**: meshes, materials, ground. **[par](engine/par/README.md)**: work for all cores, in browsers too. **[live](engine/live/README.md)**: models thought up during play, made a little in each frame. **[rhi](engine/rhi/README.md)**: graphics card. **[plat](engine/plat/README.md)**: window, files, sound and network of the machine. **[input](engine/input/README.md)**: keys, fingers and pads without a window. **[kept](engine/kept/README.md)**: results kept under a key of all that they were made from, in browsers also for the player's next visit. **[held](engine/held/README.md)**: what a browser build leaves out because no file of the game names it.
+- **[app](engine/app/README.md)**: window, main loop and input. **[geo](engine/geo/README.md)**: meshes, materials, ground. **[par](engine/par/README.md)**: work for all cores, in browsers too. **[sorting](engine/sorting/README.md)**: lists in order, with one copy of the code for all of them. **[live](engine/live/README.md)**: models thought up during play, made a little in each frame. **[rhi](engine/rhi/README.md)**: graphics card. **[plat](engine/plat/README.md)**: window, files, sound and network of the machine. **[input](engine/input/README.md)**: keys, fingers and pads without a window. **[kept](engine/kept/README.md)**: results kept under a key of all that they were made from, in browsers also for the player's next visit. **[held](engine/held/README.md)**: what a browser build leaves out because no file of the game names it.
 
 ### Agent tools
 - **[agent](engine/agent/README.md)**: lets a running game be seen, driven and tested from outside.
@@ -438,19 +442,19 @@ The package READMEs name further limits.
 
 ## Packages
 
-74 packages under `engine/`. Most depend only on the foundation ones and take plain data from the others. `stage`, `cast`, `kit` and `theatre` are built from several.
+79 packages under `engine/`. Most depend only on the foundation ones and take plain data from the others. `stage`, `cast`, `kit` and `theatre` are built from several.
 
 | Group | Packages |
 | --- | --- |
-| Foundation | `rhi` graphics card · `plat` window, input, files, sound, network · `app` main loop · `input` keys, fingers, pads · `geo` meshes, ground, rays · `fewer` meshes with fewer triangles · `par` threads · `gfx` renderer · `held` what a browser build leaves out · `kept` results from an earlier run |
+| Foundation | `rhi` graphics card · `plat` window, input, files, sound, network · `app` main loop · `input` keys, fingers, pads · `geo` meshes, ground, rays · `fewer` meshes with fewer triangles · `par` threads · `sorting` lists in order · `seed` one seed for a whole game · `gfx` renderer · `held` what a browser build leaves out · `kept` results from an earlier run |
 | Look | `sky` `gi` `rays` `mat` `press` `vgeo` `vfx` `wgsl` |
-| World | `globe` `stage` `terrain` `voxel` `foliage` `town` `dungeon` `plans` `floorplan` `city` `water` `scene` |
+| World | `globe` `stage` `terrain` `voxel` `foliage` `town` `worlds` `pieces` `dungeon` `gen` `plans` `floorplan` `city` `water` `scene` |
 | Motion | `phys` `vehicle` `cloth` `ruin` `fluid` `anim` `cast` `figure` |
 | Play | `kit` `logic` `nav` `net` `lobby` `rtc` `p256` `ws` `realm` `organ` `graft` `nerve` `wasm` `residents` |
 | Senses | `mixer` `ui` `sprite` `art` `draw` `style` `puppet` `letters` `lines` `seq` `theatre` |
 | Making | `model` `live` `asset` `blocks` `gltf` `agent` `hotload` `episode` `bench` `pilot` `tester` |
 
-How they fit together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Commands for people: `tools/blood check`, `tools/test.sh NAME` (tests of one package; without a name all of them and 31 other suites), `tools/blood lint`.
+How they fit together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Commands for people: `tools/blood check`, `tools/test.sh NAME` (tests of one package; without a name all of them and 33 other suites), `tools/blood lint`.
 Use `tools/blood` instead of `blood`: it limits how many compilers run at once.
 
 ## Contributing

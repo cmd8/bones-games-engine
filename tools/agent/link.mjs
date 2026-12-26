@@ -13,16 +13,20 @@ import { chunks } from './script.mjs'
 // On Linux `ps` counts the start back from the clock on the wall, and says another second when that clock is set. The kernel's own count since the start of the machine stays.
 const ticks = pid => { const s = readFileSync(`/proc/${pid}/stat`, 'utf8'); return `${readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim()} ${s.slice(s.lastIndexOf(')') + 2).split(' ')[19]}` }
 const born = pid => { try { return process.platform === 'linux' ? ticks(pid) : execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8' }).trim() } catch { return '' } }
+/// The whole of a log, from the first line: what goes wrong first is the cause. Of one that is too long, the first 6 MB and the last lines.
+export const wholeLog = r => { try { const b = readFileSync(r.log), n = 6 << 20; return b.length <= n ? b.toString('utf8') : `${b.toString('utf8', 0, n)}\n${b.toString('utf8', b.length - 200000)}` } catch { return '' } }
 export const readLog = (r, n = 12) => { try { return readFileSync(r.log, 'utf8').trimEnd().split('\n').slice(-n).join('\n') } catch { return '' } }
 
 /// The lines of a log that explain why a game ended, else its last ones.
-export const reason = r => { const l = readLog(r, 400).split('\n'), hit = l.filter(x => /^\[bones|^bones: |^blood (trap|failure)|page error|no Chromium/.test(x)); return (hit.length ? [...new Set(hit)].slice(0, 5) : l.slice(-8)).join('\n') || '(it is empty)' }
+export const reason = r => { const l = wholeLog(r).trimEnd().split('\n'), hit = l.filter(x => /^\[bones|^bones: |^blood (trap|failure)|page error|no Chromium/.test(x)); return (hit.length ? [...new Set(hit)].slice(0, 5) : l.slice(-8)).join('\n') || '(it is empty)' }
 
 // Games of this process that nobody asked to keep: they end with it.
 const mine = new Set(); process.on('exit', () => { for (const r of mine) forget(r) })
 
 /// Starts a built game. Options: exe or web (folder), size, env, headless, paused, script, frames, shot, idle, assets (another folder than the game's), blind (natively without a graphics card).
 /// The record it returns is plain data: any process that can read it can connect.
+/// Where a native run leaves its shaders when it is started with `shaders`.
+export const shaderFile = r => join(r.dir, 'shaders')
 export function start(session, game, o) {
   const id = `${game}-${randomBytes(3).toString('hex')}`, dir = mkdtempSync(join(tmpdir(), 'bones-')), token = randomBytes(24).toString('hex'), sock = join(dir, 's'), log = session.path('logs', id + '.log'), save = session.path('save', id, 'x').slice(0, -2)
   mkdirSync(save, { recursive: true }); const assets = o.assets ?? join(ROOT, 'games', game, 'assets')
@@ -31,7 +35,7 @@ export function start(session, game, o) {
   Object.assign(env, { BONES_LINK: sock, BONES_LINK_TOKEN: token })
   let cmd = o.exe, args = o.args ?? []
   if (o.web) { cmd = process.execPath; args = [join(ROOT, 'tools/agent/web-host.mjs')]; env.BONES_WEB = JSON.stringify({ dir: o.web, set: { ...set, ...(hasAgent(game) ? { BONES_LINK: '1', BONES_LINK_IDLE: '0' } : {}) }, size: o.size || '1280x720', script: o.script }) }
-  else { Object.assign(env, set, { BONES_SAVE: save, BONES_LINK_IDLE: String(o.idle ?? 900) }); if (existsSync(assets)) env.BONES_ASSETS = assets; if (o.script) env.BONES_SCRIPT = o.script; if (o.shot) env.BONES_SHOT = o.shot }
+  else { Object.assign(env, set, { BONES_SAVE: save, BONES_LINK_IDLE: String(o.idle ?? 900) }); if (existsSync(assets)) env.BONES_ASSETS = assets; if (o.shaders) env.BONES_SHADERS = shaderFile({ dir }); if (o.script) env.BONES_SCRIPT = o.script; if (o.shot) env.BONES_SHOT = o.shot }
   const fd = openSync(log, 'w', 0o600), p = spawn(cmd, args, { cwd: ROOT, env, stdio: ['ignore', fd, fd], detached: true }); closeSync(fd)
   const r = { id, game, pid: p.pid, sock, token, log, dir, save, web: !!o.web, blind: !!o.blind && !o.web, window: o.headless === false && !o.web, part: o.part, linked: !o.part && (!!o.web || hasAgent(game)), started: Date.now(), env: o.env || {} }
   const state = { r, code: undefined, sig: null, exited: null }; mine.add(r)

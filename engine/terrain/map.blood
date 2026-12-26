@@ -59,7 +59,7 @@ pub fn Builder.new(r: Recipe, files: [File]) -> Builder fails { Bad } {
     let why = r.problem()
     if !why.is_empty() { fail Bad { why } }
     let n = r.samples
-    Builder { recipe: r.clone(), files: [File { name: f.name.clone(), bytes: f.bytes.clone() } for f in files], w: Work { n, cell: r.size / (n - 1).to_f32(), half: r.size * 0.5, seed: r.seed, sea: r.sea, h: Vec.filled(n.to_u64() * n.to_u64(), 0.0f32) } }
+    Builder { recipe: r.clone(), files: [File { name: f.name.clone(), bytes: f.bytes.clone() } for f in files], w: Work { n, cell: r.size / (n - 1).to_f32(), half: r.size * 0.5, seed: r.seed, sea: r.sea, rows: (0, n), h: Vec.filled(n.to_u64() * n.to_u64(), 0.0f32) } }
 }
 /// The finished landscape; what is still missing is built first.
 pub fn Builder.finish(move b: Builder) -> Map needs { std.tasks.Tasks } fails { Bad } {
@@ -69,18 +69,33 @@ pub fn Builder.finish(move b: Builder) -> Map needs { std.tasks.Tasks } fails { 
     m
 }
 /// Goes on by one step. True when the landscape is done.
-pub fn Builder.step(mut b: Builder) -> bool needs { std.tasks.Tasks } fails { Bad } {
+pub fn Builder.step(mut b: Builder) -> bool needs { std.tasks.Tasks } fails { Bad } { b.go(1048576, 262144, false)? }
+/// Goes on by a smaller piece, for land that is made while somebody plays: about `samples` of the map where a step decides each place by itself, one round of rain,
+/// else a whole step. True when the landscape is done; it is the same landscape. Calls of `step` and `part` mix as you like.
+pub fn Builder.part(mut b: Builder, samples: u32) -> bool needs { std.tasks.Tasks } fails { Bad } { b.go(samples, samples, true)? }
+fn Builder.go(mut b: Builder, rain: u32, cover: u32, bands: bool) -> bool needs { std.tasks.Tasks } fails { Bad } {
     if b.rain.len() > 0 {
-        if b.rain[0].step(mut b.w) { b.rain.clear() }
+        if b.rain[0].step(mut b.w, rain) { b.rain.clear() }
         return false
     }
     if b.at < b.recipe.steps.len() {
         let s = b.recipe.steps[b.at]
+        if (bands || b.row > 0) && s.alone() {
+            let n = b.w.n
+            // Eight rows are what one thread takes at a time.
+            let to = std.num.min(b.row + std.num.max(cover / n / 8, 1) * 8, n)
+            b.w.rows = (b.row, to)
+            b.carve(s)?
+            b.w.rows = (0, n)
+            b.row = if to == n { 0 } else { to }
+            if to == n { b.at += 1 }
+            return false
+        }
         b.at += 1
         b.carve(s)?
         return false
     }
-    let (n, sea, rain, half) = (b.w.n, b.recipe.sea, b.recipe.rain, b.w.half)
+    let (n, sea, falls, half) = (b.w.n, b.recipe.sea, b.recipe.rain, b.w.half)
     let square = b.w.cell * b.w.cell
     match b.at - b.recipe.steps.len() {
         0 => {
@@ -92,18 +107,18 @@ pub fn Builder.step(mut b: Builder) -> bool needs { std.tasks.Tasks } fails { Ba
             let f = b.flow.pop() ?? Flow.new(n)
             let water = Water { sea }
             // Ribs of rock keep clear of every hollow, also of those that stay dry: `pond` changes the water, never the heights.
-            if b.recipe.pond > 0.0 && rain > 0.0 && b.w.cell <= HOLDS { b.damp = moisture(f, b.w.h, b.w.cell, sea, rain) }
-            if rain > 0.0 {
+            if b.recipe.pond > 0.0 && falls > 0.0 && b.w.cell <= HOLDS { b.damp = moisture(f, b.w.h, b.w.cell, sea, falls) }
+            if falls > 0.0 {
                 water.lakes = ponds(mut f, b.w.h, b.w.cell, half, b.recipe)
-                water.rivers = if b.w.rivers.len() > 0 { b.w.rivers.clone() } else { trace(f, b.w.cell, half, sea, b.recipe.streams(), 6.0, rain) }
+                water.rivers = if b.w.rivers.len() > 0 { b.w.rivers.clone() } else { trace(f, b.w.cell, half, sea, b.recipe.streams(), 6.0, falls) }
             }
             let left_out = b.recipe.dried(f, b.w.h, b.w.cell, water)
             let c = b.w.h.len()
             b.map = [Map {
                 recipe: b.recipe.clone()
                 heights: geo.Heights { n, cell: b.w.cell, origin_x: -half, origin_z: -half, h: b.w.h.clone(), ground: Vec.filled(c, 0u8) }
-                wet: moisture(f, b.w.h, b.w.cell, sea, rain)
-                pool: [if rain > 0.0 { std.f32.max(f.fill[i] - b.w.h[i], 0.0) } else { 0.0 } for i in 0..c]
+                wet: moisture(f, b.w.h, b.w.cell, sea, falls)
+                pool: [if falls > 0.0 { std.f32.max(f.fill[i] - b.w.h[i], 0.0) } else { 0.0 } for i in 0..c]
                 flow: [a * square for a in f.area]
                 splat_a: Vec.filled(c * 4, 0u8)
                 splat_b: Vec.filled(c * 4, 0u8)
@@ -120,7 +135,7 @@ pub fn Builder.step(mut b: Builder) -> bool needs { std.tasks.Tasks } fails { Ba
         2 | 4 => {
             if b.at - b.recipe.steps.len() == 4 && b.w.cell > HOLDS { return true }
             // A band of rows at a time.
-            let to = std.num.min(b.row + std.num.max(262144 / n, 1), n)
+            let to = std.num.min(b.row + std.num.max(cover / n, 1), n)
             // Before the ribs the rules see every slope as it is: snow that bridges rock must not move the heights.
             b.map[0].spread(Rect { x0: 0, z0: b.row, x1: n, z1: to }, b.at - b.recipe.steps.len() == 4 || b.w.cell > HOLDS)
             b.row = if to == n { 0 } else { to }
@@ -174,6 +189,11 @@ fn Work.mean(w: Work) -> f32 {
     (sum / std.num.max(w.h.len(), 1).to_f64()).to_f32()
 }
 /// One step of the recipe.
+/// Whether each height follows from its place and the height there alone, so that the map can be done band by band.
+fn Step.alone(s: Step) -> bool { match s {
+    .Level(_) | .Slope(_) | .Valley(_) | .Noise(_) | .Mountains(_) | .Island(_) | .Dunes(_) | .Terraces(_) | .Crater(_) | .Volcano(_) | .Shore(_) | .Scarp(_) | .Atoll(_) => true
+    _ => false
+} }
 fn Builder.carve(mut b: Builder, s: Step) needs { std.tasks.Tasks } fails { Bad } {
     match s {
         .Level(k) => b.w.each(k, 0)
@@ -283,7 +303,7 @@ pub fn over(r: Recipe, h: geo.Heights) -> Map needs { std.tasks.Tasks } {
 }
 /// Damp ground: along channels, around lakes and just above the sea.
 fn moisture(f: Flow, h: [f32], cell: f32, sea: f32, rain: f32) -> Vec<f32> needs { std.tasks.Tasks } {
-    let w = Work { n: f.n, cell, half: 0.0, seed: 0, sea, h: Vec.filled(h.len(), 0.0f32) }
+    let w = Work { n: f.n, cell, half: 0.0, seed: 0, sea, rows: (0, f.n), h: Vec.filled(h.len(), 0.0f32) }
     // Where it hardly ever rains, valleys without a lake are as dry as the rest.
     let some = std.f32.min(rain / 0.08, 1.0)
     for i in 0..h.len() {

@@ -38,6 +38,11 @@ pub fn Chart.town(mut c: Chart, r: town.Recipe, g: geo.Heights) -> town.Town fai
         c.enter(r.name, p, false)
         c.close(p)
     }
+    for p in t.gardens {
+        // A fence is as good as a wall.
+        c.enter(r.name, p, false)
+        c.close(p)
+    }
     for q in t.roads { c.roads.push(Road { name: r.name.clone(), width: q.width, points: q.points.clone(), over: Vec.filled(q.points.len(), q.kind == .Bridge), made: true }) }
     t
 }

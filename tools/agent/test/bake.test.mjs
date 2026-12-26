@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { cpus } from 'node:os'
-import { mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT, exec } from '../core.mjs'
 
@@ -25,4 +25,11 @@ test('the same scene gives the same bytes on one thread of a busy machine and on
       for (const f of names) assert.ok(busy[f].equals(quiet[i][f]), `${g}/${f}: ${busy[f].length} bytes on the busy machine, ${quiet[i][f].length} on the quiet one`)
     }
   } finally { for (const p of others) p.kill() }
+})
+test('a recipe in an art style with a model of the library is worked out as a scene builds it, and scene check takes it', async () => {
+  const at = join(ROOT, 'build/bake-test/styled'), out = join(at, 'out'); rmSync(at, { recursive: true, force: true }); mkdirSync(out, { recursive: true })
+  writeFileSync(join(at, 'a.scene'), 'scene a min=-9,-2,-9 max=9,9,9\nentity one\n  model file=one.txt\n'); writeFileSync(join(at, 'one.txt'), 'model one\nstyle art=low-poly\nuse barrel\na: box 1 at=(0,0.5,0) color=main\nb: barrel at=(2,0,0)\n')
+  const r = await exec(join(ROOT, 'tools/bake.sh'), ['build/bake-test/styled', out]); assert.equal(r.code, 0, r.all); assert.match(r.all, /a\.scene: 1 recipes/)
+  const good = await exec('node', ['tools/bones', 'scene', 'check', 'build/bake-test/styled/a.scene']); assert.match(good.all, /\b0 errors/); assert.doesNotMatch(good.all, /no style|not here/)
+  writeFileSync(join(at, 'one.txt'), 'model one\nstyle art=low-polly\na: box 1\n'); const bad = await exec('node', ['tools/bones', 'scene', 'check', 'build/bake-test/styled/a.scene']); assert.match(bad.all, /one\.txt: line 2: .*low-polly/)
 })

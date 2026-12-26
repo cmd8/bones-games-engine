@@ -1,72 +1,73 @@
 # worlds
 
-What joins the makers of land, villages and crypts. `Endless`: a land without an end that a game describes and walks through. `Chart`: one plain map of a finite land that every maker reads and writes, with roads on it (`chart.blood`, `road.blood`, `join.blood`).
-
-## A land without an end
+One plain map of a finite land that every maker reads and writes: height, slope, water, who has claimed what, and the roads. Instead of each part asking "what is already here?" with code of its own.
 
 ```blood
-let rules = worlds.Rules {
-    height: worlds.hills()                                       // peaks, fens, moors, mesas, or waves of your own
-    things: [worlds.Thing { name: "oak", model: oak, solids: [worlds.trunk(0.35, 5.0)] }, worlds.Thing { name: "fern", model: fern }, worlds.Thing { name: "hut", model: hut, room: 5.0 }]
-    plants: [worlds.Plant { thing: "oak", tall: true, high: 70.0 }, worlds.Plant { thing: "fern", woods: 1.0 }]
-    places: [worlds.PlaceRule { name: "village", radius: 26.0, seat: true, parts: [worlds.Part { thing: "hut", least: 5, most: 8, near: 16.0, yaw: 3.14 }] }]
-    regions: [worlds.Region { name: "hills" }, worlds.Region { name: "mountains", height: worlds.peaks(), woods: 1.5 }]
-}
-let w = worlds.Endless.new(seed.Seed.new(7), rules)              // rules.problem() says what is wrong, "" if nothing
+let m = terrain.build(recipe)?
+let c = worlds.Chart.of(m, 4.0)                    // cells of 4 m; Chart.over(heights, tide, 4.0) for heights from anywhere, then c.add_river(line, widths)
 
-w.follow(mut k.batch, eye, mut k.spare)                          // once a frame. par.Share.whole() before the first picture
-if w.meadow(eye) is .Some(m) { k.grows(m.land, m.look, "meadow") }   // grass near the eye, in the colours of the land
-foot.follow(mut w, mut world, [hero.pos])                        // worlds.Footing: ground, trunks and houses for phys, before the characters step
-ways.follow(w, hero.pos, mut k.spare)                            // worlds.Ways: ways.mesh is a nav.Mesh that goes along; crowds and paths as ever
+let p = c.find(worlds.Wish { radius: 40.0, relief: 4.0, water: worlds.Span { hi: 60.0 }, far: [("village", 150.0)] })?
+c.claim("tower", p.pos.x, p.pos.z, 40.0)?          // others are kept out from now on
+c.owner(x, z)  c.from(x, z, "tower")               // who has it, metres to its edge
 
-w.dig(x, z, 3.0, -1.0); w.fell(x, z, 4.0)                        // seen a few frames later, everywhere at once
-let saved = w.log.text(); w.load(saved)                          // only what players changed
-w.height(x, z); w.spot(x, z); w.country(x, z)                    // ground; metres to road and place; name of the region
-w.nearest(x, z, "village", 12); w.roads_from(site)               // where to go, and along what
-w.chart(x, z, 800.0)                                             // a piece as a Chart: water, slopes, claims, roads
-w.attend([a, b], mut share, now); w.follow_all(mut batch, [a, b], mut share)   // without a card, for a server; for several who look
+let t = c.town(town.Recipe { name: "Ford", x, z, houses: 14, seed }, m.heights)?    // claims its houses, closes them to roads, bridges the river
+t.terrace(mut m.heights)
+c.look(m.heights)                                  // the land has changed
+
+let r = c.road("track", p.pos, "Ford", worlds.RoadDesc { grade: 0.25, bridge: 40.0 })?      // to the nearest street; road_to for a place
+for b in r.bridges { ... }                         // from b.a to b.b, b.width wide: the deck is yours to draw and to stand on
+c.pave(mut m, geo.DIRT)                            // cuts and fills the land for all roads, covers it anew, lays earth on them
 ```
 
-Rules are plain data: a game in a browser can keep them, and `Rules.mark` is one number for all that decides where something is.
+- **Refusals are sentences.** `Refused.why` says who is in the way and how far to stay off, how many places each part of a wish cost and which to loosen first, or where a road fails and which field would help:
+  "a bridge at 27, -111 would be 14 m long, and 5 are allowed (`bridge`)". Show them, log them, or put them into a `left_out` of your own and go on without.
+- The lists of a `Chart` (`h`, `slope`, `sea`, `river`, `lake`, `who`, `shut`) are there to read: one number for each cell, row by row. `sea`, `river` and `lake` are metres to the nearest one.
+- `find_by` takes a taste of your own on top of the wish: points for a view, for sun, for being near a planned spot. `toward` is the simplest one.
+- `RoadDesc.through` names claims that a road may cross. Where it begins and where it ends it always may.
+- `closed` ground (`c.close(plot)`) lets nobody through, whoever has it: houses, pits.
+- `ground_for(name)` is the chart as `town.Recipe.build_on` reads it, if you want to build the settlement yourself.
 
-**How it works.** `layers.blood` has the table: regions and bare land, then the best ground of every cell of 360 m, the seats of regions, places, trails between neighbouring cells, great roads between neighbouring regions, roads, ground, and last plants and furniture. A layer reads only lower ones, from a distance that is known, so everything comes out the same in any order and from any side, also a road over kilometres. What is far away is forgotten and made again. Ground comes in tiles of 64 m to 1 km. A tile is made when the eye is a third farther off than where it will be seen, so that no coarse land shows. A job is cut into steps of 0.1 to 0.4 ms, and `follow` stops at `slice` (1.8 ms) or when the frame's `Share` is spent.
+## Rooms under the ground
+`terrain` has one height for each place and so no holes. Dig a pit for the rooms (`town.Edit.Pad`), and lay `worlds.lid(land_before, box, holes, 0.4)` over it: the land as it was, as a mesh of its own, open where
+the stair comes up. Give the mesh to `phys` and `nav` too.
 
-**Changes.** The log is text with whole numbers: `cut` a plant's cell and place, `dig` middle, radius and depth. A save from other rules, or from an engine that makes another land (`MAKER`), keeps all of it: holes stay where they are, and where a tree was felled nothing tall grows. Broken or hostile text is refused in a sentence.
+## A whole island
+`games/isle_demo` is the example: beach, village, road and crypt from one seed, about 440 lines without pictures and proof. The places are planned first, on paper, and the land is made to fit (`plan.blood`); then each maker asks
+the chart for its place near the planned one (`isle.blood`); then `nav` and a body in `phys` walk it there and back (`proof.blood`). When a plan fails, the next branch of the same seed is tried.
 
-## Numbers
+| 200 islands, seeds 1 to 200 | |
+| --- | --- |
+| Made, by the first plan | 200, 200 |
+| `nav` finds a way from the beach through the village into the last room of the crypt | 200 |
+| A body in `phys` walks it there, and back | 200, 200 |
+| Length of the walk | 310 to 738 m |
+| With a bridge | 70 |
+| Something of the village stands on its streets, or a street lies off the ground (`Town.check`) | 14 |
+| A piece of a road that `nav` has to go round | 4 |
+| To make one, 2 threads, busy machine, roughly | 0.8 to 3.8 s, mostly the land and the woods |
 
-`games/show_endless`, three walks of ten minutes at 6 m/s with seeds 1, 2 and 3: 1.8 km out and the same way back, four to ten trees felled and ten holes and heaps on the way, somebody walking behind. SpaceSpark (20 arm64 cores, Linux, 90 to 100 % busy with other work), one thread. "Own" leaves out the time that Linux let the thread stand in line for a processor.
+The demo was tuned on the first hundred; the second hundred had not been seen before. Without a chart a trial of the same island made 90 of 100, and 82 were walked there and back.
 
-| ms a frame, 36,000 frames each | 1 in 100 | 1 in 1,000 | worst |
-|---|---|---|---|
-| land, own | 1.61 to 1.65 | 1.70 to 1.72 | 1.99 to 2.10 |
-| land, by the clock | 1.63 to 1.66 | 1.76 to 2.63 | 5.9 to 15 |
-| `Ways`, own | 0.92 to 0.93 | 1.00 to 1.04 | 1.31 to 1.36 |
-| body, `Footing` and the one behind, by the clock | 0.21 to 0.27 | 2.1 to 2.3 | 5.6 to 9.3 |
+## A land without an end
+`Endless` makes hills, mountains, fens, moors and red table land from a seed and plain rules, with rivers, woods, villages, roads and bridges, as far as anybody walks. It takes at most 2 ms of a frame, bodies and `nav` come along, and
+what players dig and fell is a short text. Everything about it, with numbers and limits: [ENDLESS.md](ENDLESS.md). [`show_endless`](../../games/show_endless) is a whole game of it.
+```blood
+let w = worlds.Endless.new(seed.Seed.new(7), worlds.Rules { height: worlds.hills(), things, plants, places, regions })
+w.follow(mut k.batch, eye, mut k.spare)            // once a frame
+foot.follow(mut w, mut world, [hero.pos]); ways.follow(w, hero.pos, mut k.spare)      // ground for phys, and for nav
+w.dig(x, z, 3.0, -1.0); w.fell(x, z, 4.0); let saved = w.log.text()
+```
 
-- In most frames there is nothing to make: the middle is 0.0 for the land and 0.04 to 0.06 for the bodies.
-- No frame had coarse land in place of fine, also at 12 m/s; no tick had the body below the ground; no ground had to be made in haste.
-- 183 to 216 tiles and plantings came back after they had been forgotten, and all were what they had been.
-- Kept: 610 to 660 pieces, 157 to 204 tiles in sight, 6,100 to 24,600 plants. The whole program takes 380 to 420 MB and does not grow after the second minute.
-- Beginning: 0.53 to 0.62 s for all in sight, 0.03 to 0.05 s for `Ways`. The call of `dig` or `fell`: 0.06 ms, at worst 0.13. A save with 14 to 20 changes: 310 to 470 bytes.
-- Size of a game in the browser: 4.48 MB with the land, 4.16 without; packed 1,736 KB and 1,615, so 121 KB for it.
-- `games/same`: one hash natively with 1, 3 and all threads, as wasm, saved half way and rolled back.
-
-## Two players far apart
-
-`follow_all` and `attend` take several eyes: pieces are made and kept round each, those they share once. Two who are more than 6 km apart cost twice the memory and twice the work; the slice stays, so each gets new land half as fast. Bodies: `Footing.follow` takes all walkers. `nav`: one `Ways` for each. Over a net only the seed and the log need to go, and then each change as one line; the land itself never. Who changes the same spot at the same time must be put in one order by the host, for digs add up.
+## Size
+Packed (brotli) for the browser: a game with `terrain` in it grows by 19 kB with a chart that searches, claims, lays roads and paves them. `Chart.town` brings all of `town` along, 167 kB more. A game that does not name `worlds` pays nothing.
 
 ## Limits
+- One height for each place, square cells, up to 65,000 claims. A chart is for a finite land; for land without end there is `Endless`, and `Endless.chart` gives a piece of it as a `Chart`.
+- Places are looked at from 49 points whatever their size: a pillar of rock between them goes unseen.
+- A road joins others only at its end. It does not cross them on a bridge, and has no tunnels or steps.
+- Bridges go straight, from bank to bank at one height. A river wider than `bridge` needs a ford or a ferry of your own.
+- Streets of a village may still end up with something of its own on them (see above); `Town.check` names the place.
 
-- Positions are 32-bit floats: a millimetre at 16 km from the middle, 8 mm at 100 km. Farther out things begin to tremble. Moving the middle along is not done.
-- One height for each place: no caves and no overhangs. All water lies at one height, so there are no waterfalls; draw the water yourself at y = 0.
-- A road that finds no way with 33 % climb, 13 m of cutting and bridges of 64 m is not built; about four in ten neighbouring seats have none.
-- Tiles from 1 km on show no roads and places. Places and tall plants end at `tall_sight`; beyond, ground wears the colour of crowns.
-- Grass reaches 60 m. `Ways` is a square of up to 400 m; whoever is outside of it stands still.
-- Rules have no functions of your own. A new form of ground is a new `Form`.
-- `chart` is for reading: what other makers do on it does not change the land.
-- `foliage.Woods` plants closer and draws from the card's own lists; `Endless` keeps its own planting, whose models are things in the `Batch`. Both can stand on one land.
-
-## Where ideas come from
-
-Layers with margins: Johansen's LayerProcGen (2023), read as a description, no code. Places by jittered cells: Worley 1996. Rivers along the zero lines of noise: Perlin's noise as used by many. Ways: Dijkstra 1959 over lanes, prices in the manner of Galin et al. 2010. Tiles that halve: Ulrich's chunked level of detail, 2002. The first version was the trial `games/trial_endless` (`notes/next/procgen-3d.md`).
+## Built on
+Cheapest ways over slope and water: Galin, Peytavie, Maréchal and Guérin 2010, *Procedural Generation of Roads*, on Dijkstra 1959. Distances over the grid: Borgefors 1986, *Distance transformations in digital
+images*. Rounded bends: Chaikin 1974. Places first and land to fit them: Smelik et al. 2011, *A declarative approach to procedural modeling of virtual worlds*. The code is our own.

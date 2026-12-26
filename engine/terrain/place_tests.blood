@@ -59,3 +59,20 @@ test "a land too small for its rivers says so, before and after" {
         assert made("terrain size=500 samples=65\nlevel height=5\n")?.left_out.len() == 0
     }
 }
+test "land made in small pieces is the same land" {
+    provide { std.tasks.PoolTasks } {
+        let r = Recipe.parse("terrain size=900 samples=150 seed=9 sea=0 rain=0.9\nlevel height=6\nnoise height=20 scale=300\nisland radius=400 height=20 depth=20\nmountains height=120 x=-90 z=40 reach=130 long=1.6\nerode amount=0.3\nrivers catchment=0.03\nflatten x=60 z=60 radius=40 over=1\nshore width=60\nground kind=grass\nground kind=rock slope=35..91~6\n")?
+        let whole = build(r)?.apart().1
+        for samples in [1u32, 5000, 100000] {
+            let b = Builder.new(r, [])?
+            let n: u32 = 0
+            while !b.part(samples)? {
+                n += 1
+                // A step in between does no harm.
+                if n == 3 { let _ = b.step()? }
+            }
+            assert kept.write(b.finish()?.apart().1) == kept.write(whole)
+            if samples == 1 { assert n > 150 }
+        }
+    }
+}

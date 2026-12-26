@@ -40,9 +40,9 @@ pub fn Kit.decal(k: Kit, name: str) -> Option<gfx.Decal> {
     .None
 }
 /// Leaves a mark of something that happened: a hit, a splash. `facing` is the normal of what was hit, `turn` in radians. The last 300 stay.
-/// Unknown names do nothing.
+/// Unknown names do nothing but say so once in the log.
 pub fn Kit.mark(mut k: Kit, name: str, at: math.Vec3, facing: math.Vec3, turn: f32) {
-    let .Some(d) = k.decal(name) else { return }
+    let .Some(d) = k.decal(name) else { return k.unknown("decal", name, [i.name.clone() for i in k.inks.all]) }
     let ring = k.inks.marks ?? k.frame.decals.ring(MARKS)
     k.inks.marks = .Some(ring)
     let _ = k.frame.decals.mark(ring, gfx.Decal { at, facing, turn, ..d })
@@ -53,13 +53,13 @@ fn takes_print(ground: u32) -> f32 {
     match ground { geo.SNOW => 1.0, geo.MUD => 1.0, geo.SAND => 0.9, geo.DIRT => 0.9, geo.GRASS => 0.85, geo.GRAVEL => 0.5, geo.WATER => 0.0, geo.ICE => 0.0, _ => 0.4 }
 }
 /// Leaves a print of the decal `name`, such as `footprint`, wherever a foot has just come down. Call it after every `step`; the ground says how
-/// clear it is. Unknown names do nothing.
+/// clear it is. Unknown names do nothing but say so once in the log.
 pub fn Hero.track(mut h: Hero, mut k: Kit, name: str) {
     let now = if h.body.grounded { h.walker.contacts } else { 0u8 }
     let fresh = now & ~h.trod
     h.trod = now
     if fresh == 0 || !h.body.grounded { return }
-    let .Some(d) = k.decal(name) else { return }
+    let .Some(d) = k.decal(name) else { return k.unknown("decal", name, [i.name.clone() for i in k.inks.all]) }
     let ring = k.inks.prints ?? k.frame.decals.ring(PRINTS)
     k.inks.prints = .Some(ring)
     let clear = takes_print(h.body.ground_kind)
@@ -100,7 +100,7 @@ fn Level.ink(l: Level, mut k: Kit, b: scene.Block) -> Option<gfx.Decal> needs { 
         app.log("level: $file: ${held.missing("pictures from files")}")
         return .None
     }
-    let m = image.decode(l.bytes(file), image.Caps {}) catch { _ => {
+    let m = held.picture(l.bytes(file), image.Caps {}) catch { _ => {
         app.log("level: decal $file cannot be read")
         return .None
     } }

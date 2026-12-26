@@ -26,10 +26,13 @@ pub fn Batch.fill(mut b: Batch, model: u32, m: geo.Model, last: bool) needs { rh
     for l in b.awaited[i].lots.clone() {
         let at = l.0.to_u64()
         let lot = b.lot_of(model, l.1, l.2)
+        b.unsheet(at)
+        lot.listed = b.lots[at].listed
         rhi.destroy_buffer(b.lots[at].buf)
-        rhi.destroy_group(b.lots[at].group)
+        for g in [b.lots[at].group, b.lots[at].roll] { if g.id != 0 { rhi.destroy_group(g) } }
         b.lots[at] = lot
     }
+    b.untidy = true
     b.sync()
     if last { let _ = b.awaited.try_remove(i) }
 }

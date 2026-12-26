@@ -22,6 +22,9 @@ pub extern service Plat {
     /// 1 when, since it was last asked, a pipeline was made or a file read, and as long as pipelines are being made: a frame that took long with that is no
     /// sign of a slow machine. `app.App.end` asks for `app.Quality`.
     fn built() -> u32 = "bones_plat_built";
+    /// Says that nobody sees a world in this frame, only a loading screen. With `first` 1 the frame was the last that drew the world unseen, to have its pipelines made. Answers how many of these
+    /// a browser still makes while loading screens are shown, and 0 where nothing is made beside the pictures, as natively. `app.App.end` calls it.
+    fn loading(first: u32) -> u32 = "bones_plat_loading";
     fn present() = "bones_plat_present";
     fn capture_mouse(on: u32) = "bones_plat_capture_mouse";
     /// Whether a text field waits for typing: starts and stops text input, and shows a phone's keyboard.

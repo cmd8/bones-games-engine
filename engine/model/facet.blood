@@ -278,7 +278,7 @@ fn facets(p: [P2], ends: [u32]) -> Vec<u32> {
         }
         holes.push((h, owner))
     }
-    holes.sort_by() { (a: (u32, u64), b: (u32, u64)) -> Ordering =>
+    sorting.by(mut holes) { (a: (u32, u64), b: (u32, u64)) -> Ordering =>
         let (u, v) = (p[a.0.to_u64()], p[b.0.to_u64()])
         if u.x < v.x || (u.x == v.x && (u.y < v.y || (u.y == v.y && a.0 < b.0))) { Ordering.Less } else { Ordering.Greater }
     }

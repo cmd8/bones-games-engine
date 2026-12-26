@@ -245,7 +245,7 @@ fn Pool.add_mesh(mut p: Pool, m: geo.Mesh, ground: [u8]) -> u32 {
         }
         s.sharp.push(7)
     }
-    half.sort_by { a, b => if a.0 == b.0 { a.1.cmp(b.1) } else { a.0.cmp(b.0) } }
+    sorting.by(mut half) { a, b => if a.0 == b.0 { a.1.cmp(b.1) } else { a.0.cmp(b.0) } }
     let i: u64 = 0
     while i + 1 < half.len() {
         if half[i].0 == half[i + 1].0 {
