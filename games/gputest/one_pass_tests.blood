@@ -4,12 +4,14 @@ namespace gputest
 // picture is the same either way.
 
 /// What a small game of the kit has besides a floor and a box.
-struct Kind { weather: Option<sky.Weather> = Option.None, high: f32 = 1.0, burst: str = "", glass: bool = false, window: bool = false, pool: bool = false, own: bool = false, taa: bool = false, tier: u32 = 2, mirror: f32 = 0.0 }
+struct Kind { weather: Option<sky.Weather> = Option.None, high: f32 = 1.0, burst: str = "", glass: bool = false, window: bool = false, pool: bool = false, own: bool = false, taa: bool = false, tier: u32 = 2, mirror: f32 = 0.0, look: Option<gfx.Post> = Option.None, keep: bool = false }
 /// Six pictures of it: the last one, and the passes of the frame that drew it.
 fn game(x: Kind) -> (Vec<u8>, u32) needs { rhi.Host, plat.Plat } {
     let k = kit.Kit.open(kit.KitDesc { title: "t", camera: "orbit distance 9", sky: x.weather.is_some(), weather: x.weather ?? sky.Weather.CLEAR, mouse_look: false, pause_away: false, taa: x.taa })
     k.quality.hold(x.tier)
     k.env.mirror = x.mirror
+    k.frame.keep_depth = x.keep
+    if x.look is .Some(p) { k.frame.post = p }
     if x.burst != "" { k.effect("it", x.burst) }
     let floor = k.batch.add_mesh(geo.box(math.Vec3.new(60.0, 1.0, 60.0)), geo.Material { rough: 1.0, albedo: math.Vec3.new(0.2, 0.25, 0.15) })
     let tower = k.batch.add_mesh(geo.box(math.Vec3.new(2.0, x.high, 2.0)), geo.Material { rough: 0.7, albedo: math.Vec3.new(0.5, 0.2, 0.1) })
@@ -151,6 +153,21 @@ test "a picture of the scene that a game takes for itself is found when it is ma
         let own = rhi.layout([rhi.Slot.texture(0, rhi.FRAGMENT, .D2)])
         let _ = rhi.group(own, [rhi.Bind.view(0, f.scene_color.view())])
         assert rhi.caps().reads_scene && !f.rejoins()
+        assert rhi.take_error() == ""
+    }
+}
+test "the depth of the scene is copied once a shader or a group of a game reads it" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let f = plain()
+        let b = glow_box(mut f)
+        for _ in 0..3 { let _ = one(mut f, mut b, dim(), Extra {}) }
+        assert !rhi.caps().reads_depth
+        let own = rhi.layout([rhi.Slot.storage(0, rhi.COMPUTE)])
+        let s = rhi.shader("${gfx.PRELUDE}@group(1) @binding(0) var<storage, read_write> out: vec4f;\n@compute @workgroup_size(1) fn main() { out = textureLoad(bones_scene_depth, vec2i(0), 0); }")
+        assert !rhi.caps().reads_depth
+        let _ = rhi.compute(s, "main", [f.layout, own])
+        assert rhi.caps().reads_depth && !rhi.caps().reads_scene && f.rejoins()
         assert rhi.take_error() == ""
     }
 }
