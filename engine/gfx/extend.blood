@@ -53,6 +53,7 @@ pub fn Batch.extend(mut b: Batch, prelude: str, group: Option<BatchGroup>) needs
     for i in 0..b.parts.len() { if b.parts[i].stamp != 0 {
         b.prepare(b.parts[i].look, b.parts[i].kind, b.parts[i].tone(), b.parts[i].pane)
         if b.parts[i].paint { b.prepare_paint(b.parts[i].kind) }
+        if b.parts[i].front { b.prepare_front(b.parts[i].kind, b.parts[i].tone(), b.parts[i].paint) }
     } }
     if b.far_draw.id != 0 {
         rhi.destroy_pipeline(b.far_draw)

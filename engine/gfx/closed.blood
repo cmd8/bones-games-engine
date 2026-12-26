@@ -189,7 +189,7 @@ fn stand_of(w: [u32], o: u64, centre: math.Vec3, half: math.Vec3) -> Option<Stan
 fn Batch.stand_pushed(b: Batch, mut l: Lot) {
     for r in mut l.runs {
         let p = b.parts[r.part.to_u64()]
-        r.stand = if p.seamless && !p.mirrored { .Some(0) } else { .None }
+        r.stand = if (p.seamless || p.front) && !p.mirrored { .Some(0) } else { .None }
     }
     for h in mut l.herds { h.upright = h.first.len() > 0 && !b.parts[b.ladders[h.ladder.to_u64()].steps[0].parts[0].to_u64()].mirrored }
 }
@@ -199,7 +199,7 @@ fn Batch.stand(b: Batch, mut l: Lot, w: [u32]) {
     for r in mut l.runs {
         let p = b.parts[r.part.to_u64()]
         r.stand = .None
-        if !p.seamless { continue }
+        if !p.seamless && !p.front { continue }
         let from = l.stands.len()
         let all = for i in r.first..r.first + r.count { if stand_of(w, i.to_u64() * 16, p.centre, p.half) is .Some(s) { l.stands.push(s) } else { break false } } else { true }
         if all { r.stand = .Some(from) } else { l.stands.truncate(from) }
