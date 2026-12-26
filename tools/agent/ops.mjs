@@ -48,7 +48,17 @@ const page = (ctx, g) => { if (!driver()) throw new Refusal(...NO_DRIVER); retur
 const target = async (ctx, g, web) => web ? { web: await page(ctx, g) } : { exe: await blood.build(ctx, g, false) }
 /// What a log says that must not be overlooked: GPU errors, traps, page errors, and models that are missing or white.
 export const TROUBLE = /\[bones gpu\]|^blood (trap|failure)|page error|^bones: cannot|^film: |^level: .*(cannot be|is missing)|^asset: .*\.(fbx|glb|gltf|obj|stl|ply): (?!warning: )|^asset: .*: warning: texture .*(was not found|save it as)/i
-const complaints = r => [...new Set(readLog(r, 400).split('\n').filter(l => TROUBLE.test(l)))].slice(0, 6)
+/// A shader that does not compile says so in several lines: they stay together, as the first names only the kind of the error.
+export const troubles = log => {
+  const all = log.split('\n'), out = []
+  for (let i = 0; i < all.length; i++) {
+    if (!TROUBLE.test(all[i])) continue
+    const more = []; if (/^\[bones gpu\] \S.*(error|failed)/i.test(all[i])) for (let k = i + 1; k < all.length && more.length < 14 && !/^\[|^\w+: /.test(all[k]); k++) if (all[k].trim() && !/^\s*[│|]\s*$/.test(all[k])) more.push(all[k])
+    out.push([all[i], ...more].join('\n'))
+  }
+  return [...new Set(out)].slice(0, 6)
+}
+const complaints = r => troubles(readLog(r, 400))
 
 /// Starts a game paused, plays `events` for `frames`, hands the link to `f`, and cleans up. Needs engine/agent.
 async function session(ctx, g, o, f) {
@@ -96,7 +106,7 @@ function describe(s, part) {
   if (s.player) o.push(`player ${pos(s.player)} heading ${n(+(s.player[3] * 180 / Math.PI).toFixed(1))} degrees`)
   list('values', Object.entries(s.values).map(([k, v]) => `${k} ${n(v)}${s.ranges?.[k] ? ` [set ${n(s.ranges[k][0])}..${n(s.ranges[k][1])}]` : ''}`)); list('notes', Object.entries(s.notes).map(([k, v]) => `${k} "${v}"`)); list('goals', Object.entries(s.goals).map(([k, v]) => `${k} ${v ? 'done' : 'open'}`))
   if (s.commands) list('commands', Object.keys(s.commands)); if (s.controls) list('controls', Object.entries(s.controls).map(([k, v]) => `${k} ${keyName(v)}`))
-  list('sounds', Object.entries(s.cues).map(([k, [c, , peak]]) => `${k} x${c}${peak < 0.001 ? ' SILENT' : ''}`)); if (rows.length) o.push('entities, nearest first:', ...rows); if (s.gpuErrors) o.push(`GPU ERRORS: ${s.gpuErrors} (see: bones log)`); return o.join('\n')
+  list('sounds', Object.entries(s.cues).map(([k, [c, , peak]]) => `${k} x${c}${peak < 0.001 ? ' SILENT' : ''}`)); if (rows.length) o.push('entities, nearest first:', ...rows); if (s.gpuErrors) o.push(`GPU ERRORS: ${s.gpuErrors}, the first of them above or in bones log`); return o.join('\n')
 }
 const live = (ctx, a) => Runs.need(ctx.session, a.game)
 const seen = r => { if (r.blind) throw new Refusal(`${r.game} runs without drawing, so there is no picture`, `start it without --draw=false: bones run ${r.game}`); return r }

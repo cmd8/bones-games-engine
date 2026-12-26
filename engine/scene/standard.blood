@@ -81,11 +81,11 @@ block effect doc="Particles by recipe name."
   field scale number range=0.01..100 default=1
 block vehicle doc="A drivable vehicle by recipe name."
   field name text required=yes
-block water role=water doc="A flat body of water at the entity's height."
+block water role=water doc="Water at the entity's height. From about 100 m on both sides it is a sea with swell and surf, from 300 m it goes on to the horizon."
   field size vec2 unit=m default=100,100
   field color color default=#1d4a55
   field depth number unit=m range=0..1000 default=3
-  field waves number unit=m range=0..5 default=0.05
+  field waves number unit=m range=0..5 default=0.05 doc="0.05 calm, 0.15 fresh with white crests, 0.3 rough."
 block terrain role=terrain doc="The ground, by recipe."
   field size number unit=m range=1..20000 default=100
   field relief number unit=m range=0..5000 default=0 doc="Height of the hills."
