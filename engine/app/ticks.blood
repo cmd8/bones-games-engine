@@ -45,7 +45,7 @@ fn Pulse.misfit(p: Pulse, one: f64) -> f64 {
 /// Takes the beat from the last frames. One that skipped a picture counts for two.
 fn Pulse.learn(mut p: Pulse) {
     let sorted = p.gaps.clone()
-    sorted.sort()
+    sorting.few(mut sorted)
     if sorted[LEARN / 2] < 0.05 {
         // No screen is this fast: frames that nobody draws, such as the unseen start of a film. There is no beat in them yet.
         p.seen = 0.0

@@ -13,6 +13,8 @@ namespace gfx
     pub skin: rhi.Buffer
     pub indices: rhi.Buffer
     pub index_count: u32
+    /// Where its indices begin: small meshes share buffers. They count from the first corner in the buffer.
+    pub first_index: u32
     pub short: bool
     /// 0 solid, 1 cut-out, 2 blended, 3 glass.
     pub look: u32
@@ -65,7 +67,7 @@ pub fn Batch.has_levels(b: Batch) -> bool { b.ladders.len() > b.spare_ladders.le
 pub fn Batch.part_count(b: Batch) -> u64 { b.parts.len() }
 pub fn Batch.part_info(b: Batch, i: u64) -> BatchPart {
     let p = b.parts[i]
-    BatchPart { vertices: p.vb, vertex_count: p.vertices, skin: p.skin, indices: p.ib, index_count: p.count, short: p.short, look: p.look, casts: p.casts, shelf: p.shelf.to_u32(), centre: p.centre, radius: p.radius, stamp: p.stamp }
+    BatchPart { vertices: p.vb, vertex_count: p.vertices, skin: p.skin, indices: p.ib, index_count: p.count, first_index: p.from, short: p.short, look: p.look, casts: p.casts, shelf: p.shelf.to_u32(), centre: p.centre, radius: p.radius, stamp: p.stamp }
 }
 /// Lot 0 is what was pushed this frame, after `upload`; the others were placed.
 pub fn Batch.lot_count(b: Batch) -> u64 { b.lots.len() }
@@ -83,7 +85,7 @@ pub fn Batch.lot_runs(b: Batch, lot: u64) -> Vec<BatchRun> {
 /// Placed instances are kept for this only on a host with `rhi.has_rays()`. Joints move the mesh as it is without morph targets.
 pub fn Batch.lot_words(b: Batch, lot: u64, run: BatchRun, mut out: Vec<u32>, to: u64) {
     let (from, n) = (run.first.to_u64() * 16, run.count.to_u64() * 16)
-    if lot == 0 { for i in 0..n { out[to + i] = b.sorted[from + i] } } else { for i in 0..n { out[to + i] = b.lots[lot].words[from + i] } }
+    if lot == 0 { for i in 0..n { out[to + i] = b.sent()[from + i] } } else { for i in 0..n { out[to + i] = b.lots[lot].words[from + i] } }
     if b.parts[run.part.to_u64()].kind != BENT { return }
     // What the shaders get for these leads to their morph weights, and those know the joints. See `Batch.bend`.
     for i in 0..run.count.to_u64() {

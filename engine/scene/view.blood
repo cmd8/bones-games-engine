@@ -76,7 +76,7 @@ fn Built.near_box(b: Built, own: math.Aabb, me: u32, radius: f32) -> str {
         let gap = x.min.sub(own.max).max(own.min.sub(x.max)).max(math.Vec3.ZERO).length()
         if gap <= radius { hits.push((gap, u.to_u32())) }
     }
-    hits.sort_by { p, q => if p.0 < q.0 { std.Ordering.Less } else if p.0 > q.0 { std.Ordering.Greater } else { p.1.cmp(q.1) } }
+    sorting.by(mut hits) { p, q => if p.0 < q.0 { std.Ordering.Less } else if p.0 > q.0 { std.Ordering.Greater } else { p.1.cmp(q.1) } }
     if hits.len() == 0 { return "nothing within ${short(radius)} m\n" }
     let s = ""
     // A floor of many stones would drown the rest: of each entity the three nearest copies are told, the others counted.
@@ -134,14 +134,14 @@ pub fn Built.ascii(b: Built, d: Doc, s: Schemas, columns: u32) -> str {
     }
     let whole = (b.hi.x - b.lo.x) * (b.hi.z - b.lo.z)
     order.retain { n => (area.get_cloned(n) ?? 0.0) < whole * 0.45 }
-    order.sort_by { p, q => if (area.get_cloned(p) ?? 0.0) > (area.get_cloned(q) ?? 0.0) { std.Ordering.Less } else if (area.get_cloned(p) ?? 0.0) < (area.get_cloned(q) ?? 0.0) { std.Ordering.Greater } else { p.cmp(q) } }
+    sorting.by(mut order) { p, q => if (area.get_cloned(p) ?? 0.0) > (area.get_cloned(q) ?? 0.0) { std.Ordering.Less } else if (area.get_cloned(p) ?? 0.0) < (area.get_cloned(q) ?? 0.0) { std.Ordering.Greater } else { p.cmp(q) } }
     let signs = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
     let sign: Map<u32, u8> = Map.new()
     for i in 0..order.len() { sign.insert(order[i], if i < signs.len() { signs.byte(i) } else { '#' }) }
     // Low things first, so that a table shows on its floor.
     let units: Vec<u32> = Vec.from_fn(b.flat.units.len()) { u => u.to_u32() }
     let tops: Vec<f32> = Vec.from_fn(units.len()) { u => b.unit_box(u.to_u32()).max.y }
-    units.sort_by { p, q => if tops[p.to_u64()] < tops[q.to_u64()] { std.Ordering.Less } else if tops[p.to_u64()] > tops[q.to_u64()] { std.Ordering.Greater } else { p.cmp(q) } }
+    sorting.by(mut units) { p, q => if tops[p.to_u64()] < tops[q.to_u64()] { std.Ordering.Less } else if tops[p.to_u64()] > tops[q.to_u64()] { std.Ordering.Greater } else { p.cmp(q) } }
     for i in b.flat.items { for k in i.blocks {
         if s.role(k.word) != "water" { continue }
         let v = parse_numbers(s.value(k, "size"), "m") ?? [0.0f32, 0.0f32]
@@ -273,7 +273,7 @@ pub fn Built.map(b: Built, d: Doc, s: Schemas, ground: |f32, f32| -> f32 from {}
     }
     // Low things first.
     let order: Vec<u32> = Vec.from_fn(b.solids.all.len()) { i => i.to_u32() }
-    order.sort_by { p, q => if b.solids.all[p.to_u64()].hi.y < b.solids.all[q.to_u64()].hi.y { std.Ordering.Less } else if b.solids.all[p.to_u64()].hi.y > b.solids.all[q.to_u64()].hi.y { std.Ordering.Greater } else { p.cmp(q) } }
+    sorting.by(mut order) { p, q => if b.solids.all[p.to_u64()].hi.y < b.solids.all[q.to_u64()].hi.y { std.Ordering.Less } else if b.solids.all[p.to_u64()].hi.y > b.solids.all[q.to_u64()].hi.y { std.Ordering.Greater } else { p.cmp(q) } }
     let tall = std.f32.max(b.hi.y - b.lo.y, 1.0)
     for i in order {
         let q = b.solids.all[i.to_u64()]
@@ -363,7 +363,7 @@ fn Built.map_names(b: Built, d: Doc, mut o: Canvas, x0: f32, z0: f32, k: f32, ed
         let size: f32 = if x.is_empty() { if i.blocks.len() > 0 { 50.0 } else { 0.0 } } else { std.f32.min((x.max.x - x.min.x) * (x.max.z - x.min.z), 40.0) + (x.max.y - x.min.y) }
         order.push((size, u.to_u32()))
     }
-    order.sort_by { p, q => if p.0 > q.0 { std.Ordering.Less } else if p.0 < q.0 { std.Ordering.Greater } else { p.1.cmp(q.1) } }
+    sorting.by(mut order) { p, q => if p.0 > q.0 { std.Ordering.Less } else if p.0 < q.0 { std.Ordering.Greater } else { p.1.cmp(q.1) } }
     let taken: Vec<(i32, i32, i32, i32)> = []
     let left: u64 = 0
     for (_s, u) in order {

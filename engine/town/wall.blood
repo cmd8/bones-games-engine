@@ -52,7 +52,7 @@ fn Gap.curve(g: Gap) -> Vec<(f32, f32)> {
 /// What is left of `t` (a rectangle) around openings. Openings must not share a `u`.
 priv fn panels(t: Trap, gaps: Vec<Gap>) -> Vec<Trap> {
     let gs = gaps.clone()
-    gs.sort_by { a, b => if a.u0 < b.u0 { .Less } else if a.u0 > b.u0 { .Greater } else { .Equal } }
+    sorting.by(mut gs) { a, b => if a.u0 < b.u0 { .Less } else if a.u0 > b.u0 { .Greater } else { .Equal } }
     let out: Vec<Trap> = []
     let u = t.l0
     for g in gs {
