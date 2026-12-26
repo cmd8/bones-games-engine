@@ -127,8 +127,8 @@ pub fn frame(mut g: Game) needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
     }
     if sheet {
         let last = g.sheet[g.sheet.len() - 1].1
-        eye = v3(0.0, last.z * 2.25 + 17.0, -last.z * 1.5 - 15.0)
-        to = v3(0.0, 0.0, -last.z * 0.16)
+        eye = v3(0.0, last.z * 2.4 + 18.0, -last.z * 1.6 - 16.0)
+        to = v3(0.0, 0.0, -last.z * 0.05)
     }
     if point("EYE") is .Some(p) { eye = p }
     if point("AIM") is .Some(p) { to = p }
@@ -144,14 +144,14 @@ pub fn frame(mut g: Game) needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
     if g.said != "" { g.k.caption(g.said) }
     g.k.show()
 }
-/// The name of every piece, and of what each side shows.
+/// The name of every piece, below it what it is for, and at each side what that shows.
 fn Game.name_all(mut g: Game) {
     let (eye, back) = (g.k.view.eye, g.k.view.rot.inverse())
     let (w, h, u, f) = (g.k.ui.w * g.k.ui.scale, g.k.ui.h * g.k.ui.scale, g.k.ui.scale, 0.5 / (g.k.view.fov * 0.5).tan())
     let half = g.set.cell * 0.5
     for (_, at, i) in g.sheet {
         let p = g.set.pieces[i]
-        let marks: Vec<(math.Vec3, str, bool)> = [(at.add(v3(0.0, 0.0, -half - 2.2)), "${p.name} (${pieces.ROLES[p.role.to_u64()]})", true)]
+        let marks: Vec<(math.Vec3, str, bool)> = [(at.add(v3(0.0, 0.0, -half - 2.2)), p.name.clone(), true)]
         for q in 0..p.sides.len() { for (k, x, z) in [(0u64, 0.0f32, -1.0f32), (1, 1.0, 0.0), (2, 0.0, 1.0), (3, -1.0, 0.0)] {
             let word = g.set.sides[p.sides[q][k].to_u64()].name
             if q > 0 && word == "air" { continue }
@@ -162,6 +162,7 @@ fn Game.name_all(mut g: Game) {
             if c.z > -0.1 { continue }
             let (x, y) = (w * 0.5 + c.x / -c.z * f * h, h * 0.5 - c.y / -c.z * f * h)
             g.k.ui.canvas.text(t, x, y - 6.0 * u, ui.TextStyle { size: u * (if head { 11.0f32 } else { 9.0 }), align: .Center, font: if head { ui.BOLD } else { ui.SANS }, outline: 0.14, color: if head { ui.rgb(0xffffff) } else { ui.rgb(0xffe08a) } }, 0.0)
+            if head { g.k.ui.canvas.text(pieces.ROLES[p.role.to_u64()], x, y + 6.0 * u, ui.TextStyle { size: 9.0 * u, align: .Center, outline: 0.14, color: ui.rgb(0xd0dcdc) }, 0.0) }
         }
     }
 }
