@@ -312,7 +312,8 @@ pub fn Guide.new() -> Guide needs { std.tasks.Tasks } {
     w.ground(geo.Heights.from_fn(97, 1.0) { x, z => (x * 0.13).sin() * (z * 0.11).cos() * 1.5 })
     let d = Dice { s: 57 }
     for _i in 0..40u32 { let _ = w.add(geo.box(v3(d.span(1.0, 5.0), d.span(2.0, 9.0), d.span(1.0, 5.0))), math.Mat4.from_translation(v3(d.span(-40.0, 40.0), d.span(0.0, 5.0), d.span(-40.0, 40.0))).mul(math.Mat4.from_rotation_y(d.unit() * 3.0))) }
-    let m = nav.Mesh.bake(w, nav.Bake {})
+    w.finer(v3(4.0, 0.0, 4.0), v3(9.0, 4.0, 5.0), 2)
+    let m = nav.Mesh.bake(w, nav.Bake { walker: nav.Walker.of(geo.Stride {}, 4.0) })
     let v = nav.Volume.bake(w, nav.Flyer {}) { _, _, _ => false }
     Guide { mesh: move m, air: move v, search: nav.Search.new() }
 }

@@ -18,6 +18,8 @@ namespace nav
     vert: Vec<math.Vec3> = []
     poly: Vec<Poly> = []
     clusters: u16 = 0
+    /// Its voxels are so many times smaller than those of `Bake`.
+    times: u32 = 1
     /// The door each cluster is, or 0.
     doorway: Vec<u16> = []
     /// Solid intervals per column in 1/128 m above `base`: true ground height, and what jumps must clear.
@@ -31,8 +33,9 @@ const MAX_POLYS: u64 = 2047
 
 fn padding(d: Bake) -> u64 { (d.walker.radius / d.cell).ceil().to_u64() + 2 }
 
-fn build_tile(w: World, soup: Soup, slot: u64, ox: f32, oz: f32, d: Bake) -> Tile {
-    let t = Tile {}
+fn build_tile(w: World, soup: Soup, slot: u64, ox: f32, oz: f32, b: Bake) -> Tile {
+    let t = Tile { times: w.times(ox, oz, b) }
+    let d = Bake { cell: b.cell / t.times.to_f32(), tile: b.tile * t.times, ..b }
     let pad = padding(d)
     let tile = d.tile.to_u64()
     let n = tile + pad * 2

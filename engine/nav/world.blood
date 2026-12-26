@@ -33,6 +33,25 @@ pub const CUSTOM: u8 = 4
     pub jump_far: f32 = 3.2
     /// Deepest fall taken on purpose, metres. 0 turns drops off.
     pub drop: f32 = 4.0
+    /// How far above `jump_up` the feet may rise on the way over something, metres.
+    pub hop: f32 = 0.6
+    /// Metres a second over the map in a leap: the higher the far side, the shorter the leap. 0: any rise leaves all of `jump_far`.
+    pub run: f32 = 0.0
+}
+/// Kept back from what a body can do at best: nobody takes off to the centimetre.
+const SPARE: f32 = 0.02
+/// The walker for one body, whose settings `phys.CharacterDesc.stride` tells; `run` is how fast it goes when it leaps, metres a second,
+/// or 0 for one that never does. How deep it lets itself fall is yours to say: `nav.Walker { drop: 2.0, ..nav.Walker.of(s, 5.0) }`.
+pub fn Walker.of(s: geo.Stride, run: f32) -> Walker {
+    let up = if run > 0.0 { (s.jump - SPARE).max(0.0) } else { 0.0 }
+    let k = Walker { radius: s.radius, height: s.height, step: s.step, slope: s.slope, jump_up: up, jump_far: 0.0, hop: 0.0, run: run.max(0.0) * (GRAVITY / s.gravity.max(0.01)).sqrt() }
+    if up > 0.0 { k.jump_far = k.leap(0.0) }
+    k
+}
+/// How far it gets over the map in a jump that ends `dy` metres higher.
+fn Walker.leap(k: Walker, dy: f32) -> f32 {
+    let top = k.jump_up + k.hop
+    k.run * ((2.0 * top / GRAVITY).sqrt() + (2.0 * (top - dy).max(0.0) / GRAVITY).sqrt())
 }
 @derive(Copy, kept.Data) pub struct Bake {
     pub walker: Walker = Walker {}
@@ -59,6 +78,8 @@ pub const CUSTOM: u8 = 4
     /// Extra metres of walking this link is worth avoiding.
     pub cost: f32 = 0.0
 }
+/// Where the voxels are smaller.
+@derive(Copy, kept.Data) struct Fine { lo: math.Vec3, hi: math.Vec3, times: u32 }
 @derive(Copy, kept.Data) struct Change { lo: math.Vec3, hi: math.Vec3 }
 const KEEP_CHANGES: u64 = 4096
 
@@ -69,6 +90,7 @@ const KEEP_CHANGES: u64 = 4096
     grounds: Vec<geo.Heights> = []
     zones: Vec<Zone> = []
     authors: Vec<Author> = []
+    fines: Vec<Fine> = []
     changes: Vec<Change> = []
     forgotten: u64 = 0
     doors: u16 = 0
@@ -140,6 +162,20 @@ pub fn World.door(mut w: World, center: math.Vec3, half: math.Vec3, yaw: f32) ->
     w.zones.push(Zone { center, half, yaw, area: WALK, door: w.doors })
     w.touch_zone(center, half)
     w.doors
+}
+/// Smaller voxels where it is narrow, as for a door, a stair or a bridge in a wide land: `Bake.cell / times` in every tile that the box
+/// touches. A tile takes at most 144 voxels a side, so with the 48 of `Bake` `times` is 2 or 3; what is more counts as the most.
+pub fn World.finer(mut w: World, center: math.Vec3, half: math.Vec3, times: u32) {
+    w.fines.push(Fine { lo: center.sub(half), hi: center.add(half), times })
+    w.touch(center.sub(half), center.add(half))
+}
+const MOST_VOXELS: u32 = 144
+/// How many times finer the tile with its corner at `x`, `z` is.
+fn World.times(w: World, x: f32, z: f32, d: Bake) -> u32 {
+    let side = d.tile.to_f32() * d.cell
+    let k: u32 = 1
+    for f in w.fines { if f.lo.x < x + side && f.hi.x > x && f.lo.z < z + side && f.hi.z > z { k = std.num.max(k, f.times) } }
+    std.num.max(std.num.min(k, MOST_VOXELS / d.tile), 1)
 }
 /// Ladders, lifts, teleporters: both ends snap to the nearest walkable point within 2 m.
 pub fn World.link(mut w: World, l: Author) {

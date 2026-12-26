@@ -1,0 +1,7 @@
+/// `worlds`: what joins the makers of land, villages and crypts: a chart that all of them read and write, and roads on it. Plain data, no pictures.
+Package {
+    name: "worlds"
+    src: "."
+    caps: [.Scheduler]
+    deps: [Dep { name: "geo" }, Dep { name: "terrain", caps: [.Scheduler] }, Dep { name: "town" }, Dep { name: "math", source: .Blood }]
+}

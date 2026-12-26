@@ -125,6 +125,11 @@ pub struct Frame {
     pub post: Post = Post {}
     /// Where `post.motion_blur` begins, instead of the camera of the last frame drawn: for films made of steps.
     pub blur_from: Option<Camera> = Option.None
+    /// The drawn look that `wear` put on, and its place among the effects.
+    inked: Option<Ink> = Option.None
+    page: Option<u32> = Option.None
+    /// How the cameras of `Filters` expose.
+    exposing: Option<Exposing> = Option.None
     /// Turns the dither of soft shadows and occlusion, 0..1: another value in every subframe of a film averages it away.
     pub turn: f32 = 0.0
     /// Size of the scene passes: the screen size times `scale`.
@@ -654,6 +659,7 @@ pub fn Frame.rebase(mut f: Frame, m: math.Mat4) {
 /// Uploads camera, sun, cascades and lights, updates the sky capture and light clusters. Call before recording passes.
 pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, camera: Camera, env: Environment, lights: [Light]) needs { rhi.Host } {
     f.equip()
+    if f.inked.is_some() { if f.page is .Some(id) { f.set_effect(id, true, math.Vec4.new(shader_seconds(time), 0.0, 0.0, 0.0)) } }
     f.send_for()
     f.guest = f.begun > 0 && f.begun < f.eyes.len()
     if !f.guest { f.begun = 0 }
@@ -766,6 +772,7 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, camera: Camera, env:
     push4(mut u, env.sun_color, camera.shift.x)
     push4(mut u, env.zenith, camera.shift.y)
     push4(mut u, env.horizon, if f.look().soft_sun { 1.0 } else { 0.0 })
+    if f.inked is .Some(k) { fine *= k.calm }
     push4(mut u, env.ground, fine)
     let scale = 23.0 / (CLUSTER_FAR / CLUSTER_NEAR).log2()
     for v in [env.fog_density, env.fog_falloff, env.fog_base, env.fog_max, env.wind.x, env.gust, env.wind.z, 1.0, rw.to_f32(), rh.to_f32(), 1.0 / rw.to_f32(), 1.0 / rh.to_f32()] { u.push(v) }

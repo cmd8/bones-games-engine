@@ -14,12 +14,13 @@ pub fn Png.take(mut p: Png) -> Option<sprite.Art> needs { plat.Plat } {
     let n = plat.Plat.file_size(p.ticket)
     if n == -1 { return Option.None }
     p.done = true
+    // Reading gives the ticket back, of a file that is not there as well: there are 255 of them.
+    let b: Vec<u8> = Vec.filled(std.num.max(n, 0).to_u64(), 0u8)
+    let _ = plat.Plat.file_read(p.ticket, mut b)
     if n < 0 {
         plat.Plat.log("art: ${p.name} is not there; it must lie in the game's folder of assets")
         return Option.None
     }
-    let b: Vec<u8> = Vec.filled(n.to_u64(), 0u8)
-    let _ = plat.Plat.file_read(p.ticket, mut b)
     match try unpack(p.name, b) {
         .Ok(a) => .Some(a)
         .Err(e) => {

@@ -172,6 +172,12 @@ fn bloom(v: u32, i: u32) -> O {
 """
 const GRASS_PIXELS: str = """
 @fragment fn fs(i: O) -> @location(0) vec4f {
+//#ink
+  if (bones.eye.w >= 0.0) {
+    let e = (i.p.xy * bones.screen.zw * vec2f(2, -2) + vec2f(-1, 1)) / vec2f(bones.proj[0][0], bones.proj[1][1]); let g = bones.eye.xyz + (vec4f(e, -1, 0) * bones.view).xyz / i.p.w; let k = unpack4x8unorm(i.k.x);
+    bones_what = BONES_GRASS; return bones_weigh(bones_fog_solid(bones_light(bones_surface(k.rgb * k.rgb, normalize(unpack4x8snorm(i.k.y).xyz), 0.95, 0.0), g, i.p.xy), g));
+  }
+//#end
   if (bones.counts.x == 0u) { return bones_weigh(i.c.rgb); }
   let at = (i.p.xy * bones.screen.zw * vec2f(2, -2) + vec2f(-1, 1)) / vec2f(bones.proj[0][0], bones.proj[1][1]); let w = bones.eye.xyz + (vec4f(at, -1, 0) * bones.view).xyz / i.p.w;
   bones_pixel = i.p.xy; let a = unpack4x8unorm(i.k.x); var s = bones_surface(a.rgb * a.rgb, normalize(unpack4x8snorm(i.k.y).xyz), 0.8, 0.0); s.translucency = a.a * 1.4; return bones_weigh(i.c.rgb + bones_lamps(s, normalize(bones.eye.xyz - w), w) * i.c.a);
