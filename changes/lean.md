@@ -1,0 +1,6 @@
+### Faster
+- `gfx`: a game pays only for what its look shows. What `Frame.post` has switched off is neither made nor drawn: no glow without `bloom`, no light meter with a fixed exposure, and without FXAA and sharpening the picture is developed straight into the window. A look with all of it off takes three passes instead of four and two that compute. The picture is the same. Games need no change; one that wants a plain look from the start sets `post` before `Frame.equip`.
+- `gfx`: the plain sky is drawn last, only where nothing stands before it. The picture is the same.
+- `mat`: a surface that always ends with `unlit = 1.0` is made without the engine's light, so that its shader is there sooner. `Painter` packs what it draws without asking for memory for each thing.
+### Added
+- `rhi`: `Cmd.at_last` draws something behind everything at the end of a pass, and `Pipeline.solid` says what hides it.

@@ -303,7 +303,9 @@ pub fn Painter.upload(mut p: Painter) needs { rhi.Host } {
     for o in order {
         let t = p.items[o.1]
         gfx.push_mat(mut v, t.m)
-        for q in [t.tint, t.uv, math.Vec4.new(t.seed, 0.0, 0.0, 0.0)] { for f in [q.x, q.y, q.z, q.w] { v.push(f) } }
+        put4(mut v, t.tint)
+        put4(mut v, t.uv)
+        put4(mut v, math.Vec4.new(t.seed, 0.0, 0.0, 0.0))
         if o.0 != last {
             p.runs.push(Run { mesh: t.mesh, skin: t.skin, first: (v.len() / 28 - 1).to_u32(), count: 0 })
             last = o.0
@@ -321,6 +323,13 @@ pub fn Painter.upload(mut p: Painter) needs { rhi.Host } {
         p.item_group = rhi.group(p.item_layout, [rhi.Bind.buffer(0, p.item_buf)])
     }
     if v.len() > 0 { rhi.write_f32(p.item_buf, 0, v) }
+}
+/// Number by number: a list of the four would be made anew for every item.
+fn put4(mut v: Vec<f32>, q: math.Vec4) {
+    v.push(q.x)
+    v.push(q.y)
+    v.push(q.z)
+    v.push(q.w)
 }
 @derive(Copy, Eq) enum Pass { Shadow, Solid, Clear }
 fn Painter.run(p: Painter, mut c: rhi.Cmd, pass: Pass) {

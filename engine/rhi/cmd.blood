@@ -18,7 +18,10 @@ pub struct Cmd {
     /// What each index has bound in this pass: id, and above it the offset plus one. True as long as nobody else added words, which `held_at` tells.
     held: [u64; 4] = [0, 0, 0, 0]
     held_at: u64 = 0
+    last: Last = Last {}
 }
+/// What `at_last` was given. `waits` until it is drawn, which was at word `at`; `from` is the first word it may stand at. `over` is the pipeline set since.
+@derive(Copy) struct Last { pipe: u32 = 0, over: u32 = 0, groups: [u32; 2] = [0, 0], waits: bool = false, from: u64 = 0, at: u64 = 0 }
 /// A note on the command that begins at word `at`: what draws the same surface with labels for colours, and which list of things it belongs to.
 pub struct Note { pub at: u64, pub pipe: u32 = 0, pub twin: Option<Twin> = Option.None, pub things: u32 = 0 }
 /// Shader and pipeline of a twin; `gfx` fills in shaders, targets and samples. `still` tells that the surface never moves, or cannot tell how it did:
@@ -33,6 +36,7 @@ pub fn Cmd.reset(mut c: Cmd) {
     c.words.clear()
     c.held = [0, 0, 0, 0]
     c.held_at = 0
+    c.last = Last {}
     c.view.clear()
     c.noting = false
     c.notes.clear()
@@ -46,6 +50,7 @@ pub fn Cmd.back_to(mut c: Cmd, n: u64) {
     c.notes.truncate(kept)
     c.held = [0, 0, 0, 0]
     c.held_at = n
+    if n < c.last.from { c.last = Last {} } else if c.last.pipe != 0 && c.last.at >= n { c.last.waits = true }
 }
 fn put(mut c: Cmd, words: [u32]) {
     let ours = c.held_at == c.words.len()
@@ -62,6 +67,31 @@ fn Cmd.holds(mut c: Cmd, index: u32, group: u64) -> bool {
     let same = c.held[index.to_u64()] == group && !(c.notes.len() > 0 && c.notes[c.notes.len() - 1].at == c.words.len())
     c.held[index.to_u64()] = group
     same
+}
+
+/// Three corners that fill the picture, for what stands behind everything: drawn at the end of this pass, so that no pixel is worked out that something covers later.
+/// Whatever is not `Pipeline.solid`, and so may let it through, finds it drawn already. `p` tests for the farthest depth, and `a` and `b` are its groups 0 and 1.
+pub fn Cmd.at_last(mut c: Cmd, p: Pipeline, a: Group, b: Group) { c.last = Last { pipe: p.id, groups: [a.id, b.id], waits: true, from: c.words.len() } }
+/// Draws what `at_last` was given, if it still waits, and leaves the pipeline and groups 0 and 1 as they were. Only for whoever adds words to a pass by hand.
+pub fn Cmd.settle(mut c: Cmd) {
+    if !c.last.waits { return }
+    c.draw_last(true)
+    if c.last.over != 0 { put(mut c, [2, c.last.over]) }
+}
+/// `more`: something follows in this pass.
+fn Cmd.draw_last(mut c: Cmd, more: bool) {
+    c.last.waits = false
+    c.last.at = c.words.len()
+    let was: [u64; 4] = if c.held_at == c.words.len() { c.held } else { [0, 0, 0, 0] }
+    put(mut c, [2, c.last.pipe])
+    for i in 0..2u32 { c.group(i, Group { id: c.last.groups[i.to_u64()] }) }
+    c.draw(3, 1)
+    if !more { return }
+    for i in 0..2u32 {
+        let g = was[i.to_u64()]
+        if g == 0 || c.holds(i, g) { continue }
+        if g >> 32 == 0 { put(mut c, [3, i, g.to_u32(), 0]) } else { put(mut c, [3, i, (g & 0xffffffff).to_u32(), 1, (g >> 32).to_u32() - 1]) }
+    }
 }
 
 @derive(Copy) pub struct Color {
@@ -85,6 +115,7 @@ pub fn Cmd.render(mut c: Cmd, colors: [Color], depth: Option<Depth>, timer: u32)
     c.view.clear()
     c.noting = false
     c.held = [0, 0, 0, 0]
+    c.last.waits = false
     put(mut c, [1, colors.len().to_u32()])
     for a in colors {
         let k = a.clear ?? (0.0f32, 0.0f32, 0.0f32, 0.0f32)
@@ -104,8 +135,16 @@ pub fn Cmd.compute(mut c: Cmd, timer: u32) {
     put(mut c, [13, if c.untimed { 0 } else { timer }])
 }
 /// Ends the current render or compute pass.
-pub fn Cmd.end(mut c: Cmd) { put(mut c, [12]) }
-pub fn Cmd.pipeline(mut c: Cmd, p: Pipeline) { put(mut c, [2, p.id]) }
+pub fn Cmd.end(mut c: Cmd) {
+    if c.last.waits { c.draw_last(false) }
+    put(mut c, [12])
+}
+pub fn Cmd.pipeline(mut c: Cmd, p: Pipeline) {
+    if c.last.waits {
+        if p.solid { c.last.over = p.id } else { c.draw_last(true) }
+    }
+    put(mut c, [2, p.id])
+}
 /// Costs nothing when the group is bound there already in this pass: groups outlive a change of pipeline.
 pub fn Cmd.group(mut c: Cmd, index: u32, g: Group) { if !c.holds(index, g.id.to_u64()) { put(mut c, [3, index, g.id, 0]) } }
 /// Binds a group with one `uniform_dynamic` slot; the offset is a multiple of `caps().uniform_align`.
@@ -120,10 +159,14 @@ pub fn Cmd.indices_u16(mut c: Cmd, b: Buffer) { put(mut c, [5, b.id, 0, 0]) }
 pub fn Cmd.viewport(mut c: Cmd, x: f32, y: f32, w: f32, h: f32) {
     let lo: f32 = 0.0
     let hi: f32 = 1.0
+    c.settle()
     put(mut c, [6, x.to_bits(), y.to_bits(), w.to_bits(), h.to_bits(), lo.to_bits(), hi.to_bits()])
 }
 /// In pixels, and wholly inside the target, or the submit is rejected.
-pub fn Cmd.scissor(mut c: Cmd, x: u32, y: u32, w: u32, h: u32) { put(mut c, [7, x, y, w, h]) }
+pub fn Cmd.scissor(mut c: Cmd, x: u32, y: u32, w: u32, h: u32) {
+    c.settle()
+    put(mut c, [7, x, y, w, h])
+}
 pub fn Cmd.draw(mut c: Cmd, vertices: u32, instances: u32) { put(mut c, [8, vertices, instances, 0, 0]) }
 pub fn Cmd.draw_range(mut c: Cmd, vertices: u32, instances: u32, first_vertex: u32, first_instance: u32) { put(mut c, [8, vertices, instances, first_vertex, first_instance]) }
 pub fn Cmd.draw_indexed(mut c: Cmd, count: u32, instances: u32, first: u32, base_vertex: i32, first_instance: u32) { put(mut c, [9, count, instances, first, i32_bits(base_vertex), first_instance]) }
@@ -231,4 +274,48 @@ test "what is taken back leaves nothing bound" {
     // Whether these are bound already is not known any more: they are named again.
     c.group(0, Group { id: 5 })
     assert c.words.len() == n + 4
+}
+/// For the test: a pass with something solid in it, and more to come.
+fn half_drawn() -> Cmd {
+    let c = Cmd.new()
+    c.render([], .None, 0)
+    c.group(0, Group { id: 5 })
+    c.at_last(Pipeline { id: 9 }, Group { id: 5 }, Group { id: 6 })
+    c.pipeline(Pipeline { id: 3, solid: true })
+    c.group_at(1, Group { id: 7 }, 256)
+    c.draw(36, 1)
+    c
+}
+test "what stands behind everything is drawn last, but before anything that lets it through" {
+    let sheer = Pipeline { id: 4 }
+    let drawn: [u32; 11] = [2, 9, 3, 1, 6, 0, 8, 3, 1, 0, 0]
+    // Only solid things: at the end of the pass, once.
+    let c = half_drawn()
+    let n = c.words.len()
+    c.end()
+    assert c.words[n..c.words.len() - 1] == drawn && c.words[c.words.len() - 1] == 12
+    // Gone back to before that, also from a later pass, it waits again, and the next pass knows nothing of it.
+    c.render([], .None, 0)
+    c.back_to(n)
+    c.end()
+    assert c.words.len() == n + 12
+    c.render([], .None, 0)
+    let m = c.words.len()
+    c.end()
+    assert c.words.len() == m + 1
+    // Something sheer: right before it, and the group it may rely on is bound again.
+    let d = half_drawn()
+    d.pipeline(sheer)
+    d.draw(6, 1)
+    d.end()
+    assert d.words[n..n + 11] == drawn && d.words[n + 11..n + 16] == [3, 1, 7, 1, 256] && d.words[n + 16..d.words.len()] == [2, 4, 8, 6, 1, 0, 0, 12]
+    // A smaller field is meant for what follows it, and that keeps its pipeline.
+    let e = half_drawn()
+    e.scissor(0, 0, 8, 8)
+    assert e.words[n..n + 11] == drawn && e.words[n + 16..n + 19] == [2, 3, 7]
+    // The whole pass taken back takes it along.
+    e.back_to(0)
+    e.compute(0)
+    e.end()
+    assert e.words == [13, 0, 12]
 }
