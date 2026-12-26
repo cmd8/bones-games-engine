@@ -74,14 +74,14 @@ def frame(c, code):
         return out, [], []
     l, r, u, d = arms(code)
     on, off, again = [], [], []
-    def reach(own, opposite, a, b, near):
+    def reach(own, opposite, a, b):
         """How far beyond the middle an arm goes, to close the corner with what crosses it."""
         across = max(a, b)
         if across == 3 and own != 3 and a == b and not opposite: return -(c.gap / 2)
-        return max(c.w[k] for k in (own, a, b) if k) / 2 if (a or b) else (0 if opposite else 0)
+        return max(c.w[k] for k in (a, b) if k) / 2 if (a or b) else 0
     for k, opp, a, b, side in ((l, r, u, d, 'l'), (r, l, u, d, 'r'), (u, d, l, r, 'u'), (d, u, l, r, 'd')):
         if not k: continue
-        e = reach(k, opp, a, b, side)
+        e = reach(k, opp, a, b)
         def arm(w, e, mid=0):
             if side in 'lr':
                 y = c.band(w, my)

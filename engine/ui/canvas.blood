@@ -19,6 +19,9 @@ namespace ui
     pub turn: f32 = 0.0
     /// Fills with the blurred scene behind the interface, tinted by `fill`.
     pub blur: bool = false
+    /// The shine of glass and gel, 0 to 1: light on the upper half, a glow at the foot, a darker edge. Glass is `blur` with a `fill` that lets
+    /// much through; gel is a full colour.
+    pub gloss: f32 = 0.0
 }
 /// A picture in the shared image atlas, from `Canvas.add_image`, or a texture slot from `Painter.set_texture`.
 @derive(Copy) pub struct Image { pub u: f32 = 0.0, pub v: f32 = 0.0, pub w: f32 = 0.0, pub h: f32 = 0.0, pub slot: u32 = 0 }
@@ -39,6 +42,7 @@ const K_LINE: u32 = 4
 const K_ARC: u32 = 5
 const K_POLY: u32 = 6
 const K_PATH: u32 = 7
+const K_FREE: u32 = 8
 
 /// A list of 2D shapes, text and images, drawn in order by `Painter` in one draw call. Works without a GPU.
 pub struct Canvas {
@@ -77,6 +81,8 @@ pub struct Canvas {
     typed_at: Option<Rect> = Option.None
     /// Set while a field draws its text, in which `<b>` is no markup.
     raw: bool = false
+    /// Pixels to a unit while `Ui` measures, before it draws: faces of points fit their size to whole pixels.
+    grain: f32 = 1.0
 }
 /// A text to lay out in `speak`; `guess` is its size until then.
 priv struct Ask { key: u64, text: str, style: TextStyle, width: f32, raw: bool, w: f32, h: f32, ready: bool = false, layout: Layout = Layout {} }
@@ -110,6 +116,7 @@ pub fn Canvas.begin(mut c: Canvas, w: f32, h: f32) {
     c.asks.clear()
     c.holes.clear()
     c.mirror = .None
+    c.grain = 1.0
     c.w = w
     c.h = h
     c.clip = Clip { r: rect(0.0, 0.0, w, h), radius: 0.0 }
@@ -187,7 +194,7 @@ fn Canvas.put(mut c: Canvas, i: Item, reach: f32) {
 fn Canvas.tone(c: Canvas, k: Color) -> u32 { k.fade(c.form.a).pack() }
 fn Paint.flags(p: Paint, kind: u32) -> u32 {
     let g: u32 = if p.fill2.is_none() { 0 } else if p.radial { 2 } else { 1 }
-    kind | g << 8 | (if p.cut { 1 } else { 0 }) << 12 | (if p.blur { 1 } else { 0 }) << 13
+    kind | g << 8 | (if p.cut { 1 } else { 0 }) << 12 | (if p.blur { 1 } else { 0 }) << 13 | (if p.gloss > 0.0 { 1 } else { 0 }) << 14
 }
 /// A gradient's direction with left and right changed.
 fn Canvas.lean(c: Canvas, a: f32) -> f32 { if c.mirror.is_some() { std.f32.PI - a } else { a } }
@@ -202,7 +209,7 @@ pub fn Canvas.rect(mut c: Canvas, r: Rect, given: Paint) {
     let a = if p.blur { p.fill.pack() } else { c.tone(p.fill) }
     let border: f32 = if p.border > 0.0 { std.f32.max(p.border * s, 1.0) } else { 0.0 }
     if p.blur && !c.blurs.contains(c.marks.len()) { c.blurs.push(c.marks.len()) }
-    c.put(Item { r: m, p: math.Vec4.new(std.f32.min(q.0 * s, most), std.f32.min(q.1 * s, most), std.f32.min(q.2 * s, most), std.f32.min(q.3 * s, most)), border, turn: p.turn, a, b: if p.fill2 is .Some(k) { c.tone(k) } else { a }, line: c.tone(p.border_color), flags: p.flags(K_BOX), g: math.Vec4.new(c.lean(p.angle), c.form.a, 0.0, 0.0) }, if p.turn == 0.0 { 1.0 } else { most })
+    c.put(Item { r: m, p: math.Vec4.new(std.f32.min(q.0 * s, most), std.f32.min(q.1 * s, most), std.f32.min(q.2 * s, most), std.f32.min(q.3 * s, most)), border, turn: p.turn, a, b: if p.fill2 is .Some(k) { c.tone(k) } else { a }, line: c.tone(p.border_color), flags: p.flags(K_BOX), g: math.Vec4.new(c.lean(p.angle), c.form.a, p.gloss * c.form.a, s) }, if p.turn == 0.0 { 1.0 } else { most })
 }
 /// A soft shadow, or a glow when `color` is bright. `blur` is how far it fades.
 pub fn Canvas.shadow(mut c: Canvas, r: Rect, radius: f32, blur: f32, color: Color) {
@@ -218,7 +225,7 @@ pub fn Canvas.circle(mut c: Canvas, x: f32, y: f32, radius: f32, p: Paint) {
     let m = c.map(rect(x - radius, y - radius, radius * 2.0, radius * 2.0))
     let k = radius * s
     let a = c.tone(p.fill)
-    c.put(Item { r: m, p: math.Vec4.new(k, k, k, k), border: p.border * s, a, b: if p.fill2 is .Some(q) { c.tone(q) } else { a }, line: c.tone(p.border_color), flags: Paint { cut: false, ..p }.flags(K_BOX), g: math.Vec4.new(c.lean(p.angle), 0.0, 0.0, 0.0) }, 1.0)
+    c.put(Item { r: m, p: math.Vec4.new(k, k, k, k), border: p.border * s, a, b: if p.fill2 is .Some(q) { c.tone(q) } else { a }, line: c.tone(p.border_color), flags: Paint { cut: false, ..p }.flags(K_BOX), g: math.Vec4.new(c.lean(p.angle), 0.0, p.gloss * c.form.a, s) }, 1.0)
 }
 fn Canvas.side(c: Canvas, x: f32) -> f32 { if c.mirror is .Some(m) { m - x } else { x } }
 /// A straight line with round ends, blending from `a` to `b`.
@@ -267,7 +274,7 @@ pub fn Canvas.polygon(mut c: Canvas, pts: [f32], p: Paint) {
     let s = c.form.s
     let (r, first) = c.points(pts, p.radius * s)
     let a = c.tone(p.fill)
-    c.put(Item { r, p: math.Vec4.new(first.to_f32(), (pts.len() / 2).to_f32(), p.radius * s, 0.0), border: p.border * s, a, b: if p.fill2 is .Some(k) { c.tone(k) } else { a }, line: c.tone(p.border_color), flags: p.flags(K_POLY), g: math.Vec4.new(c.lean(p.angle), 0.0, 0.0, 0.0) }, 1.0)
+    c.put(Item { r, p: math.Vec4.new(first.to_f32(), (pts.len() / 2).to_f32(), p.radius * s, 0.0), border: p.border * s, a, b: if p.fill2 is .Some(k) { c.tone(k) } else { a }, line: c.tone(p.border_color), flags: p.flags(K_POLY), g: math.Vec4.new(c.lean(p.angle), 0.0, p.gloss * c.form.a, s) }, 1.0)
 }
 /// A connected line through x, y pairs, with round joins.
 pub fn Canvas.path(mut c: Canvas, pts: [f32], width: f32, color: Color, closed: bool) {
@@ -350,7 +357,8 @@ pub fn Canvas.nine(mut c: Canvas, i: Image, r: Rect, edge: f32, scale: f32, tint
 @overflow(wrap) fn blend_hash(h: u64, v: u32) -> u64 { (h ^ v.to_u64()) * 0x9e3779b97f4a7c15 ^ h >> 31 }
 /// Runs the layout cache: takes the layout of `t` out of its place, making it if needed. Give it back with `keep`.
 /// A text that waits for `speak` gives only its size, as well as it can be guessed.
-fn Canvas.take(mut c: Canvas, t: str, s: TextStyle, width: f32) -> (u64, Layout) {
+fn Canvas.take(mut c: Canvas, t: str, given: TextStyle, width: f32) -> (u64, Layout) {
+    let s = c.whole(given)
     let h = blend_hash(blend_hash(blend_hash(blend_hash(7, s.font | (if s.upper { 256 } else { 0 }) | (if s.align is .Center { 512 } else if s.align is .Right { 1024 } else { 0 }) | (if c.raw { 2048 } else { 0 })), s.size.to_bits()), width.to_bits()), s.line.to_bits() ^ s.spacing.to_bits() << 1)
     let key = hash_text(t, h ^ c.markup.accent.pack().to_u64())
     let at = key % CACHE
@@ -365,8 +373,17 @@ fn Canvas.take(mut c: Canvas, t: str, s: TextStyle, width: f32) -> (u64, Layout)
         c.asks.push(Ask { key, text: t.clone(), style: s, width, raw: c.raw, w, h: l.h })
         return (CACHE + c.asks.len() - 1, Layout { w, h: l.h, waits: true })
     }
+    if s.size != given.size { l.size = s.size }
     c.cache[at] = Cached { key, text: t.clone() }
     (at, l)
+}
+/// A face of points in the nearest size whose points are whole pixels.
+fn Canvas.whole(c: Canvas, s: TextStyle) -> TextStyle {
+    let n = s.font.to_u64()
+    if n >= c.fonts.faces.len() || c.fonts.faces[n].grid == 0 { return s }
+    let k = c.form.s * c.grain
+    let g = c.fonts.faces[n].grid.to_f32()
+    TextStyle { size: std.f32.max((s.size * k / g + 0.5).floor(), 1.0) * g / k, ..s }
 }
 fn Canvas.keep(mut c: Canvas, at: u64, move l: Layout) { if at < CACHE { c.cache[at].layout = l } }
 /// Forgets every layout, after the language or the fonts changed.
@@ -410,7 +427,7 @@ fn Canvas.set_down(mut c: Canvas, l: Layout, x: f32, y0: f32, given: TextStyle, 
 fn Canvas.foreign(mut c: Canvas, t: str, s: TextStyle) -> bool {
     if !c.on { return false }
     let (at, l) = c.take(t, s, 0.0)
-    let yes = l.waits || l.size > 0.0
+    let yes = l.waits || l.spots.len() > 0
     c.keep(at, move l)
     yes
 }
@@ -447,6 +464,13 @@ fn Canvas.run(mut c: Canvas, glyphs: [Glyph], order: [u32], x: f32, y: f32, s: T
             if image.is_none() { continue }
             t = Slot { w: c.fonts.chain.picts[k].w, h: c.fonts.chain.picts[k].h, x: c.fonts.chain.picts[k].x, y: c.fonts.chain.picts[k].y }
         } else {
+            let (points, bars) = (c.fonts.faces[face.to_u64()].grid > 0, c.fonts.faces[face.to_u64()].bars > 0)
+            if points || bars || pass == 1 && s.outline * f.s > reach_of(px) * px {
+                let tone = if pass == 2 { halo } else if pass == 1 { edge } else if g.color is .Some(k) { c.tone(k) } else { base }
+                let left = if points { (g.x * f.s + 0.01).floor() } else { g.x * f.s }
+                c.stamp(g, Stamp { x: ox + left + c.fonts.advance_of(g) * px * 0.5, y: oy + (g.y * f.s + 0.5).floor() - c.fonts.cap(face) * px * 0.5, px, a: tone, b: tone, wide: if pass == 1 { std.f32.max(s.outline * f.s, 0.7) } else { 0.0 }, soft: if pass == 2 { s.glow * px * 0.15 } else { 0.0 }, unlit: if pass == 0 { s.unlit } else { 0.0 } }, face)
+                continue
+            }
             let slot = c.fonts.slot(face, g.glyph, px)
             if slot < 2 { continue }
             c.fonts.slots[slot.to_u64()].seen = c.fonts.frame

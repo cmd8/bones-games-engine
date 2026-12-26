@@ -37,7 +37,7 @@ pub struct KitDesc {
     pub tagline: str = ""
     /// Folder of the game's files, such as `games/mine/assets`. `$BONES_ASSETS` replaces it unless it is a full path.
     pub assets: str = ""
-    /// How menus and words look: `Midnight`, `Parchment`, `Redline`, `Meadow` or `Relay` (`ui.themes()`). Empty takes the first.
+    /// How menus and words look: `Midnight`, `Parchment`, `Redline`, `Meadow`, `Relay` or `Lagoon` (`ui.themes()`). Empty takes the first.
     pub theme: str = ""
     /// The face of titles and counters: `comic`, `paper`, `block`, `stencil`, `carved`, `racing`, `bubble` or `future`; the name of a theme or of an art
     /// style for the one that belongs to it; or `NAME` for `fonts/NAME.ttf` among the game's files. Empty keeps the letters of all other text.

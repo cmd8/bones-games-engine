@@ -131,7 +131,7 @@ def lettered(name, signs, width, round_, k, capital):
         g[c] = op(base, moved(marks[mark], (1, 0, 0, 1, dx, dy)), PathOp.UNION)
         # Kept as the letter and the mark where they do not touch, which saves a third of the file.
         if mark not in ('cedilla', 'ogonek', 'hook') and g[c].area and abs(abs(g[c].area) - abs(base.area) - abs(marks[mark].area)) < 60 and g.get(ord(s[0])) is base: two[c] = (ord(s[0]), mark, round(dx), round(dy))
-    cell = Cell(0, -260, 600, 940, width, width * 1.9, width * 0.72, width * 0.95, 12)
+    cell = Cell(0, -260, 600, 940, width, width * 1.9, width * 0.72, width * 0.95, 36)
     for c in parts.BOXES:
         f = parts.frame(cell, c)
         if f:
