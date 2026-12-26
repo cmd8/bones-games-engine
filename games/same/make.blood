@@ -146,7 +146,7 @@ fn Sum.plants(mut s: Sum, n: u64) needs { std.tasks.Tasks } {
     for i in land.near(5.0, 5.0, 40.0) { s.u(i.to_u64()) }
 }
 fn Sum.models(mut s: Sum, n: u64) needs { std.tasks.Tasks } fails { model.Bad } {
-    let k = model.build_text([ROBOT, DRAGON, LETTERS][n % 3], "")?
+    let k = model.build_text([ROBOT, DRAGON, LETTERS, BLOCK][n % 4], "")?
     s.text(model.check(k))
     let m = k.finish(model.Bake { ao_rays: 12, texture: 64 })
     s.model(m)
@@ -225,6 +225,20 @@ post: cylinder 0.04 1.0 at=(0,0.5,0.05) mat=iron sides=16
 ring i words r=0.4 at=(0,0.1,0)
   stone: ball (0.12,0.08,0.1) at=(0,0,0) mat=granite
 gear: torus 0.2 0.03 at=(-0.5,1.4,0) mat=brass
+"""
+/// Cuts one after the other, then rounded and hollowed.
+const BLOCK: str = """
+model block ground=yes
+style soft=0 mat=steel
+p: box (1.5,2,1.5)
+cut p: cylinder 0.32 4 sides=24 at=(0.44,-0.63,0.17)
+cut p: box (0.42,0.55,0.55) at=(-0.54,0.86,-0.75)
+cut p: cylinder 0.15 4 sides=24 at=(0.66,-0.38,0.61) rot=(0,0,90)
+edit p: round=(0.02,2)
+q: box (1.5,2,1.5) at=(3,0,0)
+cut q: cylinder 0.32 4 sides=24 at=(3.44,-0.63,0.17) rot=(8,0,5)
+cut q: ball 0.3 at=(2.4,0.8,0.7)
+edit q: shell=0.05
 """
 const ROBOT: str = """
 model robot

@@ -130,5 +130,5 @@ test "what a tape keeps follows from the recipe, not from the clock or the threa
 }
 test "work is counted, and more of it costs more" {
     assert sky_work(1000, 10, 50) == 36300.0 && blob_work(1000, 0) == 25000.0 && blob_work(1000, 100) == 265000.0
-    assert cut_work(100) == 52000.0 && hull_work(8, 8) == 3072.0
+    assert cut_work(100) == 22000.0 && hull_work(8, 8) == 3072.0
 }

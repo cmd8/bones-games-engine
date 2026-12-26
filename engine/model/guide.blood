@@ -42,7 +42,7 @@ Materials, a word alone or mat=: steel iron chrome aluminium gunmetal brass gold
   hoop: torus 0.12 0.008 at=(0,0.15,0) iron
 
 Change, on a part's line: bevel=w round=w every edge | shell=(w,top) hollow, open there | taper=0.5 twist=90 bend=(y,x,45) mirror=x
-  noise=(height,size) subdiv=1 sink=w | later: edit PART: …, but no bevel after a cut
+  noise=(height,size) subdiv=1 sink=w | later: edit PART: …, also bevel, round and shell after a cut
   cut PART: SHAPE … | join PART: … | common PART: …      same coordinates as any line; make a tool longer than its hole
 Many, each with indented lines: repeat i 5 | ring i 8 r=0.4 axis=y start=0 turn=360 | mirror x | along i 9 points=[…] | group NAME at=(…)
   stack NAME, layers | if i>2 … else … | shape leg h=1, your own shape: `a: leg h=2 at=(…)`. i counts from 0
@@ -126,6 +126,7 @@ Most take from=(x,y,z) to=(x,y,z) instead of a height: struts, limbs, ropes.
 const GUIDE_CHANGES: str = """
 Written on a part's line (or `edit PART: …`), run from left to right:
   bevel=w | (w,steps)     round=w | (w,steps)     edges that bend more than 28 degrees
+  round=(w,6,upright)     only edges that go up, as at a table top or a phone; top or bottom: the rim of that side
   shell=w | (w,top)       hollow, open at that side        panel=(front,rim,-depth,glass)  sunk or raised faces
   taper=0.5 | (z,1,0.8,0) sizes from the low to the high end along an axis (y unless named)
   twist=90 | (x,90)       bend=(y,x,45)  bends the y axis towards x      noise=(height,bump size,seed)
