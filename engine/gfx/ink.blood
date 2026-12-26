@@ -26,6 +26,7 @@ var<private> bones_rest: vec4f;  // the place on the resting thing, w 1 where th
 var<private> bones_mark: f32;    // a number for the thing's material
 var<private> bones_turn: mat3x3f = mat3x3f(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0);  // from the resting thing to the world, and metres to one of its units
 var<private> bones_unit: f32 = 1.0;
+var<private> bones_living: bool;  // it has a skeleton: people, animals and what they wear
 var<private> bones_way: vec3f;
 var<private> bones_inked: bool;
 var<private> bones_line: f32 = 1.0;   // a look sets 0 in `look_light` where the page shall draw no lines: grass and leaves have none
@@ -43,6 +44,7 @@ struct Ink {
   px: vec2f, day: f32,           // the pixel; 0 night … 1 day
   time: f32, beat: f32,          // seconds, and the same held for 1/LOOK_BEAT
   cloud: f32, unit: f32,         // 1 in the open, less below a cloud; metres to one unit of `at`
+  living: bool,                  // people, animals and what they wear: what moves on bones
   turn: mat3x3f                  // from the resting thing to the world: `q.turn[1]` is where its up points now
 };
 /// Where the middle of a rigid thing lies in the world: two alike that stand in different places can have their marks fall differently. In a figure each limb has its own.
@@ -56,7 +58,7 @@ fn ink_warm() -> vec3f { let c = bones.sun_color.rgb; return mix(vec3f(1), c / m
 fn ink_cool() -> vec3f { let c = bones_irradiance(vec3f(0, 1, 0), bones.eye.xyz); return mix(vec3f(1), c / max(max(c.r, max(c.g, c.b)), 1e-5), 0.25) * LOOK_COOL * ink_day(); }
 fn ink_beat() -> f32 { return select(bones.eye.w, floor(bones.eye.w * LOOK_BEAT) / max(LOOK_BEAT, 1e-3), LOOK_BEAT > 0.0); }
 fn ink_water(w: vec3f, n: vec3f, color: vec3f, under: vec3f, deep: f32, foam: f32, px: vec2f) -> InkWater {
-  bones_what = BONES_WATER; bones_inked = true; let to = bones.eye.xyz - w; let far = length(to); var q: InkWater; q.w = w; q.n = n; q.color = color; q.under = under; q.deep = deep; q.foam = foam; q.px = px; q.v = to / far; q.foot = far / (bones.proj[1][1] * bones.screen.y * 0.5);
+  bones_what = BONES_WATER; bones_inked = true; bones_pixel = px; let to = bones.eye.xyz - w; let far = length(to); var q: InkWater; q.w = w; q.n = n; q.color = color; q.under = under; q.deep = deep; q.foam = foam; q.px = px; q.v = to / far; q.foot = far / (bones.proj[1][1] * bones.screen.y * 0.5);
   q.facing = dot(n, bones.sun_dir.xyz); q.shadow = select(0.0, bones_shadow(w, vec3f(0, 1, 0)), bones.sun_dir.w > 0.0); q.warm = ink_warm(); q.cool = ink_cool(); q.day = ink_day(); q.time = bones.eye.w; return q;
 }
 fn bones_light(surface: BonesSurface, world: vec3f, pixel: vec2f) -> vec3f {
@@ -71,7 +73,7 @@ fn bones_light(surface: BonesSurface, world: vec3f, pixel: vec2f) -> vec3f {
   if (q.what == BONES_THING && s.translucency > 0.0) { q.what = BONES_LEAF; } if (q.what == BONES_GRASS || q.what == BONES_LEAF) { bones_line = 0.0; }
   // Ground has a line where a ridge stands before something far, and none among the blades that grow on it.
   if (q.what == BONES_GROUND) { bones_line = smoothstep(25.0, 60.0, far); }
-  q.foot = far / (bones.proj[1][1] * bones.screen.y * 0.5); q.sticks = bones_rest.w > 0.5; q.at = select(world, bones_rest.xyz, q.sticks); q.turn = bones_turn; q.unit = bones_unit; q.mark = bones_mark; q.facing = dot(q.n, bones.sun_dir.xyz);
+  q.foot = far / (bones.proj[1][1] * bones.screen.y * 0.5); q.sticks = bones_rest.w > 0.5; q.at = select(world, bones_rest.xyz, q.sticks); q.turn = bones_turn; q.unit = bones_unit; q.living = bones_living; q.mark = bones_mark; q.facing = dot(q.n, bones.sun_dir.xyz);
   q.shadow = select(0.0, bones_shadow(world, flat_n), bones.sun_dir.w > 0.0); q.cloud = bones_cloud_shadow(world); q.warm = ink_warm(); q.cool = ink_cool(); q.day = ink_day(); q.time = bones.eye.w; q.beat = ink_beat();
   let white = bones_surface(vec3f(1), q.n, 1.0, 0.0); let e = 0.55 * q.day / max(ink_noon(), 1e-5); q.lamps = bones_lamps(white, q.v, world) * e;
 //#shaped
@@ -90,6 +92,9 @@ fn bones_weigh(c: vec3f) -> vec4f { let l = ink_ready(c); return vec4f(select(ve
 """
 /// Helpers for both halves.
 const INK_BOTH: str = """
+/// Between linear colours and those of a picture file, in which even steps look even.
+fn ink_srgb(c: vec3f) -> vec3f { let x = max(c, vec3f(0)); return select(1.055 * pow(x, vec3f(1.0 / 2.4)) - 0.055, x * 12.92, x <= vec3f(0.0031308)); }
+fn ink_linear(c: vec3f) -> vec3f { let x = max(c, vec3f(0)); return select(pow((x + 0.055) / 1.055, vec3f(2.4)), x / 12.92, x <= vec3f(0.04045)); }
 fn ink_grey(c: vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722)); }
 fn ink_hash(p: vec2f) -> f32 { var q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 fn ink_noise(p: vec2f) -> f32 { let i = floor(p); let f = p - i; let u = f * f * (3.0 - 2.0 * f); return mix(mix(ink_hash(i), ink_hash(i + vec2f(1, 0)), u.x), mix(ink_hash(i + vec2f(0, 1)), ink_hash(i + vec2f(1, 1)), u.x), u.y); }

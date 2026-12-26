@@ -48,7 +48,7 @@ fn moon_disc(d: vec3f) -> vec3f {
   c += moon * see; let f = textureSampleLevel(fog_tex, clamped, i.uv, 0.0); c = c * f.a + f.rgb;
   let q = clouds(i.uv); if (q.a < 0.999) { let m = textureSampleLevel(cloud_tex, clamped, i.uv, 1, 0.0).g; let a = air_to(i.uv, m * 1000.0); c = c * q.a + q.rgb * a.a + a.rgb * (1.0 - q.a); }
 //#ink
-  bones_what = BONES_SKY; bones_way = d;
+  bones_what = BONES_SKY; bones_way = d; bones_pixel = i.p.xy;
 //#end
   return bones_weigh(min(c, vec3f(2000.0)));
 }

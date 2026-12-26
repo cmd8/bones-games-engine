@@ -3,7 +3,7 @@
 namespace show_styles
 
 /// The looks, as `Kit.draw_as` takes them; the first is the light of the engine.
-const LOOKS: [str; 2] = ["", "cel"]
+const LOOKS: [str; 14] = ["", "cel", "comic-ink", "halftone", "clear-line", "pencil", "ink-wash", "one-bit", "woodcut", "two-tints", "cut-paper", "flow-bands", "glow-grid", "old-rpg"]
 const PLACES: [str; 3] = ["yard", "valley", "hall"]
 
 pub struct Game {
