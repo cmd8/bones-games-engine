@@ -1521,54 +1521,83 @@ fn Batch.pipe_for(b: Batch, p: Part, pipe: u64) -> rhi.Pipeline { b.pipes[(if pi
 fn Batch.choose(b: Batch, view: Option<View>) -> Vec<Vec<Vec<u8>>> {
     [[l.levels(h, b.ladders[h.ladder.to_u64()], view, b.detail) for h in l.herds] for l in b.lots]
 }
+/// The runs of solid things in the order in which the camera's pass draws them: near ones first, so that what they hide is not lit only to be painted over. A run counts
+/// as far as the group of its copies that ends nearest: a ground, whose ball holds everything on it, then comes last. Distances go in steps of a fifth, and in one step the
+/// old order stays: a pass that is the same from frame to frame is recorded once.
+fn Batch.nearest_first(b: Batch, view: Option<View>) -> Vec<(u32, u64, u64)> {
+    let out: Vec<(u32, u64, u64)> = []
+    let .Some(v) = view else { return out }
+    for l in 0..b.lots.len() {
+        if b.lots[l].group.id == 0 { continue }
+        for r in 0..b.lots[l].runs.len() {
+            let run = b.lots[l].runs[r]
+            if b.parts[run.part.to_u64()].look != 0 { continue }
+            let far: f32 = 1.0e12
+            for k in 0..(run.count.to_u64() + CHUNK - 1) / CHUNK {
+                let q = b.lots[l].chunks[run.chunk + k]
+                if v.sees(q.at, q.radius) { far = std.f32.min(far, q.at.distance(v.eye) + q.radius) }
+            }
+            if far < 1.0e12 { out.push((((std.f32.max(far, 0.01) * 100.0).log2() * 4.0).to_u32(), l, r)) }
+        }
+    }
+    out.sort()
+    out
+}
+/// One run of copies, as far as a view sees it.
+fn Batch.record_run(b: Batch, mut c: rhi.Cmd, mut pen: Pen, l: u64, r: u64, look: u32, pipe: u64, view: Option<View>) {
+    let lamp = if view is .Some(v) { v.lamp } else { false }
+    let casting = pipe == 2 || pipe == 3
+    let run = b.lots[l].runs[r]
+    let part = b.parts[run.part.to_u64()]
+    if part.look != look || (lamp && part.lit) || (casting && !part.casts) || (part.hidden && !casting) || (pipe == INK && !part.ink) { return }
+    let with = b.pipe_for(part, pipe)
+    let .Some(v) = view else {
+        b.span(mut c, mut pen, l, run.part, with, run.first, run.count, false)
+        b.flush(mut c, mut pen, l, run.part, with)
+        return
+    }
+    for k in 0..(run.count.to_u64() + CHUNK - 1) / CHUNK {
+        let whole = b.lots[l].chunks[run.chunk + k]
+        if !v.sees(whole.at, whole.radius) { continue }
+        let from = k * CHUNK
+        let to = std.num.min(from + CHUNK, run.count.to_u64())
+        if run.ball is .Some(ball) && (part.thin.len() > 0 || !(v.holds(whole.at, whole.radius) is .Whole)) {
+            for i in from..to {
+                let (one, slot) = (b.lots[l].balls[ball + i], run.first + i.to_u32())
+                let held = v.holds(one.at, one.radius)
+                if held is .Out { continue }
+                let step = part.step(v, one)
+                if step != pen.step {
+                    b.flush(mut c, mut pen, l, run.part, with)
+                    pen.step = step
+                }
+                match held {
+                    .Out => {}
+                    .Partly => if part.heaped && step == 0 { b.pick(mut c, mut pen, l, run.part, with, slot, v) } else { b.span(mut c, mut pen, l, run.part, with, slot, 1, true) }
+                    .Whole => b.span(mut c, mut pen, l, run.part, with, slot, 1, true)
+                }
+            }
+        } else { b.span(mut c, mut pen, l, run.part, with, run.first + from.to_u32(), (to - from).to_u32(), true) }
+    }
+    b.flush(mut c, mut pen, l, run.part, with)
+    pen.step = 0
+}
 /// Draws everything in view that is solid (look 0), cut out (1) or a picture (LOOK_FAR), with these pipelines.
 fn Batch.record(b: Batch, mut c: rhi.Cmd, work: [(u32, u64)], far: rhi.Pipeline) {
     let view = view_of(c)
     let chosen = b.choose(view)
     let pen = Pen {}
     let lamp = if view is .Some(v) { v.lamp } else { false }
+    let near = if view is .Some(v) { !v.lamp && !v.ortho } else { false }
     for q in work {
         let (look, pipe) = q
         let casting = pipe == 2 || pipe == 3
         pen.casting = pipe == 2
+        let sorts = near && look == 0 && pipe == 0
+        if sorts { for q in b.nearest_first(view) { b.record_run(mut c, mut pen, q.1, q.2, look, pipe, view) } }
         for l in 0..b.lots.len() {
             if b.lots[l].group.id == 0 { continue }
-            for r in 0..b.lots[l].runs.len() {
-                let run = b.lots[l].runs[r]
-                let part = b.parts[run.part.to_u64()]
-                if part.look != look || (lamp && part.lit) || (casting && !part.casts) || (part.hidden && !casting) || (pipe == INK && !part.ink) { continue }
-                let with = b.pipe_for(part, pipe)
-                let .Some(v) = view else {
-                    b.span(mut c, mut pen, l, run.part, with, run.first, run.count, false)
-                    b.flush(mut c, mut pen, l, run.part, with)
-                    continue
-                }
-                for k in 0..(run.count.to_u64() + CHUNK - 1) / CHUNK {
-                    let whole = b.lots[l].chunks[run.chunk + k]
-                    if !v.sees(whole.at, whole.radius) { continue }
-                    let from = k * CHUNK
-                    let to = std.num.min(from + CHUNK, run.count.to_u64())
-                    if run.ball is .Some(ball) && (part.thin.len() > 0 || !(v.holds(whole.at, whole.radius) is .Whole)) {
-                        for i in from..to {
-                            let (one, slot) = (b.lots[l].balls[ball + i], run.first + i.to_u32())
-                            let held = v.holds(one.at, one.radius)
-                            if held is .Out { continue }
-                            let step = part.step(v, one)
-                            if step != pen.step {
-                                b.flush(mut c, mut pen, l, run.part, with)
-                                pen.step = step
-                            }
-                            match held {
-                                .Out => {}
-                                .Partly => if part.heaped && step == 0 { b.pick(mut c, mut pen, l, run.part, with, slot, v) } else { b.span(mut c, mut pen, l, run.part, with, slot, 1, true) }
-                                .Whole => b.span(mut c, mut pen, l, run.part, with, slot, 1, true)
-                            }
-                        }
-                    } else { b.span(mut c, mut pen, l, run.part, with, run.first + from.to_u32(), (to - from).to_u32(), true) }
-                }
-                b.flush(mut c, mut pen, l, run.part, with)
-                pen.step = 0
-            }
+            if !sorts { for r in 0..b.lots[l].runs.len() { b.record_run(mut c, mut pen, l, r, look, pipe, view) } }
             for h in 0..b.lots[l].herds.len() {
                 let herd = b.lots[l].herds[h]
                 let steps = chosen[l][h]
