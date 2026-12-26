@@ -519,7 +519,10 @@ fn boolean_two(a: Solid, b: Solid, op: Op) -> Solid {
     } }
     j.group = Vec.filled(cut.len(), NONE)
     j.regroup(a, m.p, 0, cut, m.tol)
+    // A cut shows the walls of its tool from the inside.
+    let own = j.ways.len()
     j.regroup(b, m.q, np, cut, m.tol)
+    if op is .Cut { for i in own..j.ways.len() { j.ways[i] = j.ways[i].scale(-1.0) } }
     // Edges between the groups: whole ones, pieces of those that go through a face, and new ones where two faces cross.
     let ends: Vec<End> = []
     let parts: Vec<(u32, u32)> = []

@@ -148,12 +148,17 @@ between them, colours stay on them. In code `Clay.chip`. Milliseconds from lumps
 What is around it stays: `bones model look dragon` takes 392 ms instead of 432 with all 24 cores, for most of that is drawing, `check dragon` 60 instead of 103; a level that `tools/bake.sh` worked out beforehand
 has its blobs already and starts no faster. `start_coop` without that file: 1.7 instead of 2.5 s of code until its first frames, in Node on one thread.
 
-Limits: booleans want closed solids and fall back to a 3D grid (rounded edges) when exact cutting fails. UVs of a plain
+**Cuts, rounding, walls.** What `cut`, `join` and `common` leave is closed, its flat faces whole again and without spare corners: a plate with 8 by 8 round holes has 8,460
+triangles. `bevel=` and `round=` may follow a cut. Where there is no room for the width, as between a hole and an edge near it, it shrinks there and nowhere else, down to
+nothing. `shell=` holds after cuts too; where a wall is too thick for the part the line is refused, with the thickest that fits. `check` names a part that passes through itself
+or lies inside out. More than 400,000 faces after a cut are an error.
+
+Limits: cuts want closed solids; of a surface with open edges they take or leave pieces and close nothing. UVs of a plain
 `finish` repeat, so painting details needs `atlas`; it projects along the axes, keeps no texture for skinned or glass
 meshes, and fills about half the square. Skin weights come from distance to bones, not heat. Clips are keyed turns, moves
 and scales; there is no IK. The picture renderer is a small ray tracer for judging shape, not a match for the engine's
 look. LODs under about 20 % may lose very thin parts that are not marked `keep`; `atlas` forgets the marks, so make the levels first.
 
-Methods: Wang et al. 2008 (rotation-minimising frames), Ju et al. 2002 (dual contouring), Garland and Heckbert 1997
+Methods: Smith 2009 (cuts that stay closed whatever is rounded), Wang et al. 2008 (rotation-minimising frames), Ju et al. 2002 (dual contouring), Garland and Heckbert 1997
 (quadric simplification), Eberly 2002 (triangles of outlines with holes), Lawson 1977 (turning edges until no triangle is thinner than it must be), Taubin 1995 (smoothing), Van Oosterom and Strackee 1983 (solid angle, winding numbers), Catmull
 and Clark 1978 (subdivision), Quilez (smooth distance blends), Ericson 2005 (closest points), Schuler (tangents on screen).
