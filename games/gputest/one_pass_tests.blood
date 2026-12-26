@@ -154,6 +154,21 @@ test "a picture of the scene that a game takes for itself is found when it is ma
         assert rhi.take_error() == ""
     }
 }
+test "the depth of the scene is copied once a shader or a group of a game reads it" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let f = plain()
+        let b = glow_box(mut f)
+        for _ in 0..3 { let _ = one(mut f, mut b, dim(), Extra {}) }
+        assert !rhi.caps().reads_depth
+        let own = rhi.layout([rhi.Slot.storage(0, rhi.COMPUTE)])
+        let s = rhi.shader("${gfx.PRELUDE}@group(1) @binding(0) var<storage, read_write> out: vec4f;\n@compute @workgroup_size(1) fn main() { out = textureLoad(bones_scene_depth, vec2i(0), 0); }")
+        assert !rhi.caps().reads_depth
+        let _ = rhi.compute(s, "main", [f.layout, own])
+        assert rhi.caps().reads_depth && !rhi.caps().reads_scene && f.rejoins()
+        assert rhi.take_error() == ""
+    }
+}
 
 test "a change of quality and a change between one pass and two come in any order, and the first picture after each is right" {
     provide { rhi.Host, plat.Plat, std.tasks.PoolTasks } {

@@ -460,7 +460,7 @@ fn Frame.group0(f: Frame, color: rhi.Texture, depth: rhi.Texture, cells: rhi.Tex
     let gi = f.gi_input ?? f.gi_none
     // Its own groups are no sign that a game reads the scene.
     let own = color.id == f.scene_color.id
-    if own { rhi.heed(color, false) }
+    if own { for t in [color, depth] { rhi.heed(t, .None) } }
     let g = rhi.group(f.layout, [
         rhi.Bind.buffer(0, f.uni),
         rhi.Bind.view(1, f.shadow.view()),
@@ -480,7 +480,10 @@ fn Frame.group0(f: Frame, color: rhi.Texture, depth: rhi.Texture, cells: rhi.Tex
         rhi.Bind.view(17, sky.clouds),
         rhi.Bind.buffer(18, sky.data),
     ])
-    if own { rhi.heed(color, true) }
+    if own {
+        rhi.heed(color, .Scene)
+        rhi.heed(f.scene_depth, .Depth)
+    }
     g
 }
 /// The size of the picture after a scene of `w` x `h`: with `taa` that of the screen, unless a film draws larger.
@@ -498,9 +501,10 @@ fn Frame.resize(mut f: Frame, w: u32, h: u32) needs { rhi.Host } {
     }
     let shown = f.shown(w, h)
     // What the frame itself makes of it is no sign that somebody reads it.
-    rhi.heed(f.scene_color, false)
+    for t in [f.scene_color, f.scene_depth] { rhi.heed(t, .None) }
     f.chain.resize(f.look(), shown == (f.out_w, f.out_h), f.mirrors, f.look().ao_apart(h), shown.0, shown.1, w, h, f.ms_color, f.ms_depth, f.scene_color, f.scene_depth)
-    rhi.heed(f.scene_color, true)
+    rhi.heed(f.scene_color, .Scene)
+    rhi.heed(f.scene_depth, .Depth)
     f.regroup()
 }
 /// GPU milliseconds of the passes `gfx` times, from a recent frame. Where passes overlap, no more than the whole frame took.
@@ -1013,20 +1017,26 @@ fn Frame.level_cover(f: Frame, mut c: rhi.Cmd) {
     c.pipeline(f.level)
     c.draw(3, 1)
 }
-/// Instead of a late pass, for a game that blends inside its opaque pass: copies only the depth that ambient occlusion and effects read.
+/// Instead of a late pass, for a game that blends inside its opaque pass: copies only the depth that ambient occlusion and effects read. `finish` takes the copy back where
+/// nobody does.
 pub fn Frame.skip_late(f: Frame, mut c: rhi.Cmd) {
     // Nobody will read the mean of the samples that a late pass would have found in `bones_scene_color`.
     if f.weight <= 0.0 && !f.track.on { drop_mean(mut c, f.ms_color.view().id) }
     draw_to(mut c, f.scene_depth.view(), false, f.chain.depth, f.chain.depth_group, 0)
+}
+/// Whether something may read `scene_depth` once the scene is drawn. That `group(true)` is bound, `drop_deep` sees for itself.
+fn Frame.reads_deep(f: Frame, look: Post) -> bool needs { rhi.Host } {
+    f.track.on || f.looks_back || look.ao > 0.0 || look.lens > 0.0 || look.aperture > 0.0 || look.motion_blur > 0.0 || f.chain.effects.any({ e => e.on }) || rhi.caps().reads_depth
 }
 /// Resolves the scene, then runs the post passes set in `post`, up to the screen.
 pub fn Frame.finish(mut f: Frame, mut c: rhi.Cmd) needs { rhi.Host } {
     if f.track.on { f.draw_again(mut c) }
     f.keep_right(c)
     let look = f.look()
+    let spare = !f.reads_deep(look) && drop_deep(mut c, f.ms_color.view().id, f.scene_depth.view().id, f.late.id)
     // `taa` and labels read the samples and their depth afterwards.
     // A mirror reads the last picture in that very pass, so the new one cannot end in its place.
-    let resolved = !f.track.on && end_on_tile(mut c, f.ms_color.view().id, f.chain.hdr[0].view(), !f.mirrors && (!look.fine_edges || f.weight > 0.0))
+    let resolved = !f.track.on && end_on_tile(mut c, f.ms_color.view().id, f.chain.hdr[0].view(), !f.mirrors && (!look.fine_edges || f.weight > 0.0), spare)
     f.chain.pair(look, f.whole())
     f.chain.settle(look, f.env.exposure, f.index <= 1)
     // The look may have changed since `begin`, and something may only now read the samples one by one.

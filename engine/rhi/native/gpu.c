@@ -33,7 +33,7 @@ static int has_rays, has_marks;
 #else
 enum { has_rays = 0 };
 #endif
-typedef struct { WGPUTexture t; WGPUTextureView v; int heeded; } TexRec;
+typedef struct { WGPUTexture t; WGPUTextureView v; uint32_t heeded; } TexRec;
 // Views and groups remember what they are made of: sending a group whose buffer or texture is gone would end the program.
 typedef struct { WGPUTextureView v; uint32_t tex; } ViewRec;
 typedef struct { WGPUBindGroup g; uint32_t n, id[32]; uint8_t kind[32]; } GrpRec;
@@ -223,8 +223,8 @@ void bones_gpu_present(uint32_t beats) { if (!D || lost) return; if (!drawn) bon
 static uint32_t plain, covers;
 // Somebody reads what a frame may leave out: a shader that says so, or a group, view or copy of a texture that a frame asked to be told of.
 static uint32_t reads_scene;
-static void heed(uint32_t tex) { if (alive(TEX, tex) && ((TexRec *)T[TEX].p[tex & (SLOTS - 1)])->heeded) reads_scene = 1; }
-void bones_gpu_heed(uint32_t tex, uint32_t on) { if (!tex) reads_scene = 1; else if (alive(TEX, tex)) ((TexRec *)T[TEX].p[tex & (SLOTS - 1)])->heeded = on != 0; }
+static void heed(uint32_t tex) { if (alive(TEX, tex)) reads_scene |= ((TexRec *)T[TEX].p[tex & (SLOTS - 1)])->heeded; }
+void bones_gpu_heed(uint32_t tex, uint32_t what) { if (!tex) reads_scene |= what; else if (alive(TEX, tex)) ((TexRec *)T[TEX].p[tex & (SLOTS - 1)])->heeded = what; }
 uint32_t bones_gpu_caps(uint32_t *o, size_t n) { if (!D) lim = (WGPULimits){ .maxTextureDimension2D = 8192, .maxStorageBuffersPerShaderStage = 8, .maxStorageBufferBindingSize = 1 << 27, .minUniformBufferOffsetAlignment = 256, .maxComputeInvocationsPerWorkgroup = 256, .maxStorageTexturesPerShaderStage = 4, .maxSampledTexturesPerShaderStage = 16, .maxColorAttachments = 8 };
   uint32_t v[] = { 0, has_ts, lim.maxTextureDimension2D, lim.maxStorageBuffersPerShaderStage, (uint32_t)(lim.maxStorageBufferBindingSize > 0xffffffffu ? 0xffffffffu : lim.maxStorageBufferBindingSize), lim.minUniformBufferOffsetAlignment, lim.maxComputeInvocationsPerWorkgroup, D && wgpuDeviceHasFeature(D, WGPUFeatureName_Float32Filterable), D && wgpuDeviceHasFeature(D, WGPUFeatureName_TextureCompressionBC), lim.maxStorageTexturesPerShaderStage, lim.maxSampledTexturesPerShaderStage, lim.maxColorAttachments, D && has_rays, D && wgpuDeviceHasFeature(D, WGPUFeatureName_TextureCompressionASTC), D && wgpuDeviceHasFeature(D, WGPUFeatureName_TextureCompressionETC2), without_compute(), plain, covers, reads_scene, software() };
   uint32_t k = sizeof v / 4; for (uint32_t i = 0; i < k && i < n; i++) o[i] = v[i]; return k; }
