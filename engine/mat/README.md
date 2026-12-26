@@ -36,7 +36,7 @@ Each frame: `paint.clear(); paint.push(mesh, stone, matrix); paint.upload()`, `f
 - **Shaders**: `mat.surface_names()` toon, hologram, dissolve, force field, triplanar, parallax, interior, puddles, flag, hair.
   Add `displace` or `cutout` functions to move or cut the mesh (shadows follow), and `// @blend` to draw over the scene.
   `shader_file(path)` with `reload()` follows edits natively. A refused shader draws a magenta checker, a refused edit keeps
-  the last good version.
+  the last good version; the log has the reason and the line either way.
 - **Effects**: `mat.effect_names()` film grain, chromatic aberration, crt, toon outline, pixelate, underwater, heat haze,
   colour blind (simulate or correct), vignette.
 

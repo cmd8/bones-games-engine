@@ -36,6 +36,9 @@ test "mistakes are found before the GPU, by line, with a hint" {
     assert wrong(.Screen, "fn effect(in: ScreenIn) -> vec3f { var c = vec3f(0); for (var i = 0; i < 100; i++) { c += scene(in.uv); } return c; }").contains("texture reads per pixel")
     assert wrong(.Surface, "fn displace(in: VertexIn) -> vec3f { return in.local * sun_at(in, in.local); }\nfn surface(in: SurfaceIn) -> Look { return standard(in); }").contains("shadow pass")
 }
+test "a file that is not there is named, not a missing function" {
+    assert wrong(.Surface, "// cannot read this file: shaders/ice.wgsl\n") == "cannot read this file: shaders/ice.wgsl; a path is counted from the folder in which the game was started"
+}
 test "cost counts loops and called functions" {
     let c = check(.Screen, "fn twice(uv: vec2f) -> vec3f { return scene(uv) + scene(uv); }\nfn effect(in: ScreenIn) -> vec3f { var c = vec3f(0); for (var i = 0; i < 4; i++) { c += twice(in.uv); } return c; }")
     assert c.cost.samples >= 8 && c.cost.samples <= 10

@@ -672,3 +672,13 @@ fn area_from_above(m: geo.Mesh) -> f32 {
     }
     sum
 }
+
+test "a recipe that cannot be built says why in one line" {
+    assert cannot_build("a.txt", "line 1: this\n  line 2: that") == "level: a.txt cannot be built: line 1: this; line 2: that"
+    assert cannot_build("a.txt", "1\n2\n3\n4\n5") == "level: a.txt cannot be built: 1; 2; 3; and 2 more"
+}
+test "a name that nobody taught the kit is told with those there are" {
+    assert untaught("sound", "jmup", ["jump", "land"]) == "kit: no sound is called `jmup`, so nothing happens; there are jump, land"
+    assert untaught("decal", "x", []).ends_with("the game has taught the kit none")
+    assert untaught("effect", "x", ["$i" for i in 0..14u32]).ends_with("10, 11 and 2 more")
+}

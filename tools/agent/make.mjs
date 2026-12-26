@@ -312,9 +312,9 @@ export const MAKE = {
       }
       if (a.do === 'edit' || a.do === 'fix') {
         const to = ctx.session.path('scripts', 'edited.scene'), ops = ctx.session.path('scripts', 'edit.txt'); rmSync(to, { force: true }); writeFileSync(ops, a.do === 'fix' ? '' : need(a, 'say', 'commands such as "move crate by 1,0,0" (bones scene guide)').split(';').map(s => s.trim()).join('\n'))
-        const r = await program(ctx, 'studio', ['scene', a.do, f, ops, out, to], env); if (existsSync(to)) { const next = readFileSync(to, 'utf8'); if (next !== readFileSync(f, 'utf8')) { History.write(ctx.session, f, next, a.say ?? 'fix'); r.text += `\nwrote ${rel(f)} (bones scene undo ${rel(f)} takes it back)` } } return answer(r, [out])
+        const r = await program(ctx, 'studio', ['scene', a.do, f, ops, out, to], { ...env, ...home() }); if (existsSync(to)) { const next = readFileSync(to, 'utf8'); if (next !== readFileSync(f, 'utf8')) { History.write(ctx.session, f, next, a.say ?? 'fix'); r.text += `\nwrote ${rel(f)} (bones scene undo ${rel(f)} takes it back)` } } return answer(r, [out])
       }
-      return answer(await program(ctx, 'studio', ['scene', a.do === 'map' ? 'check' : a.do, f, a.name ?? '', out, String(a.radius ?? 3)], env), [out])
+      return answer(await program(ctx, 'studio', ['scene', a.do === 'map' ? 'check' : a.do, f, a.name ?? '', out, String(a.radius ?? 3)], { ...env, ...home() }), [out])
     }
   },
   seq: {
