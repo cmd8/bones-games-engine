@@ -144,6 +144,8 @@ pub struct Level {
     /// Not 0: walls broke or stand again, and in so many ticks the map of the ways learns it. Never in the tick of the blow, which has enough to do.
     broke: u32 = 0
     waiting: bool = false
+    /// An edit named files that have not come yet.
+    owed: bool = false
     /// It has said that the scene file is not there.
     told: bool = false
     /// Edits made to the scene before it is first built.
@@ -197,27 +199,34 @@ pub fn Level.follow(mut l: Level, mut k: Kit) -> bool needs { rhi.Host, plat.Pla
         l.told = true
         app.log("level: ${l.path} cannot be read")
     }
+    if l.owed && !fresh { if l.editor is .Some(e) { if l.fetch(k, e.doc) {
+        l.rebuild(mut k)
+        return false
+    } } }
     if l.text.is_empty() || !fresh { return l.wait(mut k) }
     l.waiting = true
     for t in l.lib_text { if t.is_empty() { return l.wait(mut k) } }
     let d = scene.parse(l.text, l.schemas)
     for t in l.lib_text { d.link(scene.parse(t, l.schemas)) }
-    if !l.fetch(k, d) { return l.wait(mut k) }
-    l.waiting = false
-    for p in d.problems { app.log("${l.path}: ${p.text()}") }
-    let old = l.editor.take()
-    if !reload && old is .Some(e0) && !(std.os.target() is .Wasm) {
-        // The file moved on: take over what changed as one step of its author.
-        let e = e0.clone()
-        let o = e.apply("file", e.rev, scene.diff(e.doc, d))
-        if !o.ok { app.log(o.text) }
-        l.editor = .Some(e)
-    } else {
-        let e = scene.Editor.new(d, l.schemas.clone())
+    // The file moved on: take over what changed as one step of its author. Else the scene begins anew, with the edits that it is opened with: they may name files too.
+    let (anew, said): (Option<scene.Editor>, str) = (.None, "")
+    if reload || std.os.target() is .Wasm {
+        let e = scene.Editor.new(d.clone(), l.schemas.clone())
         if !l.first.is_empty() {
             let o = e.apply_text("first", e.rev, l.first)
-            if !o.ok { app.log("level: ${o.text}") }
+            if !o.ok { said = "level: the edits of `Level.open_with` do not fit ${l.path}: ${o.text}" }
         }
+        anew = .Some(e)
+    }
+    let all = if anew is .Some(e) { l.fetch(k, e.doc) } else { l.fetch(k, d) }
+    if !all { return l.wait(mut k) }
+    l.waiting = false
+    for p in d.problems { app.log("${l.path}: ${p.text()}") }
+    if !said.is_empty() { app.log(said) }
+    if anew.is_some() { l.editor = anew } else if l.editor.take() is .Some(e0) {
+        let e = e0.clone()
+        let o = e.apply("file", e.rev, scene.diff(e.doc, d))
+        if !o.ok { app.log("level: ${l.path}: ${o.text}") }
         l.editor = .Some(e)
     }
     let first = !l.ready
@@ -232,6 +241,8 @@ pub fn Level.edit(mut l: Level, mut k: Kit, who: str, ops: str) -> str needs { r
     let o = e.apply_text(who, e.rev, ops)
     let done = l.fetch(k, e.doc)
     l.editor = .Some(e)
+    // What is still on its way is built by `follow` when it has come.
+    if o.ok { l.owed = !done }
     if o.ok && done { l.rebuild(mut k) }
     o.text
 }
@@ -438,6 +449,7 @@ fn Level.shape_ground(mut l: Level, mut k: Kit, f: scene.Flat) -> bool needs { r
     let laid: Vec<(Paver, math.Vec3, Vec<Trail>)> = []
     let basins: Vec<Basin> = []
     let (a, b) = (math.Vec3.ONE, math.Vec3.ONE)
+    l.owed = false
     let key = ""
     let worn: Option<u64> = .None
     let grown = false
