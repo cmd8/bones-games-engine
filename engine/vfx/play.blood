@@ -206,7 +206,7 @@ fn Layer.record(l: Layer) -> Vec<f32> {
     put(mut o, 32, [l.swirl.lo, l.swirl.hi, l.bounce, l.ride, l.angle.lo, l.angle.hi, l.spin.lo, l.spin.hi])
     put(mut o, 40, [code_of(LOOKS, l.look).to_f32(), code_of(FACINGS, l.facing).to_f32(), l.aspect, l.stretch, l.ramp, l.lit, l.soft, l.detail])
     put(mut o, 48, [collide, code_of(EVENTS, l.on).to_f32(), std.num.max(l.count, 1).to_f32(), trail_step, 0.0, 0.0, l.flicker, 1.0])
-    put(mut o, 56, [l.front, 0.0, l.vary, 0.0, l.surface.to_f32(), 0.0, 0.0, 0.0])
+    put(mut o, 56, [l.front, if l.kind is .Sprites && l.adds() { 1.0f32 } else { 0.0 }, l.vary, 0.0, l.surface.to_f32(), 0.0, 0.0, 0.0])
     for i in 0..32u64 {
         let t = i.to_f32() / 31.0
         let (c, g) = (l.color.at(t), l.glow.at(t))
