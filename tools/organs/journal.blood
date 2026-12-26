@@ -35,10 +35,10 @@ fn Journal.settle(j: Journal, s: Shop) needs { std.sys.Fs } fails { std.sys.IoEr
         if l.len() == 3 && l[0] == "file" { let _ = std.sys.Fs.copy_file(s.path(l[1]), "${j.dir}/${l[2]}.after")? }
     }
 }
-/// Moves a folder out of the workspace.
+/// Moves a folder out of the workspace. It is noted first: a folder that lies here and stands in no log would be lost.
 fn Journal.take(mut j: Journal, s: Shop, path: str) needs { std.sys.Fs } fails { std.sys.IoError } {
-    std.sys.Fs.rename(s.path(path), "${j.dir}/${j.n}")?
     j.note("gone\t$path\t${j.n}")?
+    std.sys.Fs.rename(s.path(path), "${j.dir}/${j.n}")?
     j.n += 1
 }
 fn Journal.made(mut j: Journal, path: str, mark: str) needs { std.sys.Fs } fails { std.sys.IoError } { j.note("made\t$path\t$mark")? }
@@ -52,6 +52,8 @@ fn Shop.undo(s: Shop) -> str needs { std.sys.Fs } fails { No, std.sys.IoError } 
     // First look whether everything is as we left it.
     for l in log { if l.len() == 3 && l[0] == "made" && s.has(l[1])? && mark(s.path(l[1]))? != l[2] { fail no("${l[1]} was changed since it was added, and undoing would lose that", "move your changes away first") } }
     for l in log { if l.len() == 3 && l[0] == "file" && std.sys.Fs.exists("$dir/${l[2]}.after")? && std.sys.Fs.read("$dir/${l[2]}.after")? != std.sys.Fs.read(s.path(l[1]))? { fail no("${l[1]} was edited since, and undoing would lose that", "take the lines out by hand: bones organ remove") } }
+    // A folder without a note is the only copy of an organ that Bones up to 0.6.0 took away and was then cut short.
+    for e in std.sys.Fs.list(dir)? { if e.kind == .Dir && !log.any({ l => l.len() == 3 && l[0] == "gone" && l[2] == e.name }) { fail no("$dir/${e.name} is an organ that was being taken out when bones organ was cut short", "move that folder back to organs/ under its name, then bones organ undo") } }
     let o = ""
     let i = log.len()
     while i > 0 {
@@ -66,13 +68,17 @@ fn Shop.undo(s: Shop) -> str needs { std.sys.Fs } fails { No, std.sys.IoError } 
                 std.sys.Fs.remove_tree(s.path(l[1]))?
                 o.push("${l[1]} is gone\n")
             }
-            "gone" => {
+            // Not here: the command was cut short before it moved the folder.
+            "gone" => if std.sys.Fs.exists("$dir/${l[2]}")? {
                 std.sys.Fs.rename("$dir/${l[2]}", s.path(l[1]))?
+                settled(s.path(l[1]))?
                 o.push("${l[1]} is back\n")
             }
             _ => {}
         }
     }
     std.sys.Fs.remove_tree(dir)?
-    "${o.trim_end()}"
+    if o.is_empty() { "the last command had changed nothing" } else { "${o.trim_end()}" }
 }
+/// Waits until a new name is on the disk, so that what it was made from can go.
+fn settled(path: str) needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(parent(path)))? }

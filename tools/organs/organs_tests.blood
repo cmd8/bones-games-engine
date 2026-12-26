@@ -162,3 +162,48 @@ test "a field goes into every shape of struct, and out again" {
     assert two == "@derive(organ.Set) struct O { a: x.X = x.X { n: 1 }, b: y.Y = y.Y {} }\n" && remove_field(two, "b") == .Some(flat)
     assert insert_field("struct O { a: x.X }\n// @derive(organ.Set) struct P {}\n", "b: y.Y").is_none()
 }
+
+/// A checkout on a simulated disk with the organ sea, added from elsewhere and changed here since.
+fn small_shop() -> Shop needs { std.sys.Fs } fails { std.sys.IoError } {
+    put("/w/organs/sea/package.blood", "Package {\n    name: \"sea\"\n    caps: [.Scheduler]\n}\n")?
+    put("/w/organs/sea/origin.toml", "from = \"x\"\n")?
+    put("/w/organs/sea/mine.txt", "my own change")?
+    put("/w/games/g/package.blood", "with sea")?
+    put("/w/games/g/g.blood", "sea: sea.Sea")?
+    Shop { root: "/w" }
+}
+/// The disk refuses its `at`th write or its `at`th change of a name; at 0 it is well.
+fn ail(at: u64, names: bool) needs { std.sim.Disk } { std.sim.Disk.faults(std.sim.SimFsFaults { eio_at: if names { 0 } else { at }, space: 0, meta_eio_at: if names { at } else { 0 } }) }
+fn undone(s: Shop) -> str needs { std.sys.Fs } {
+    try { s.undo()? } catch {
+        No { why, .. } => "NO $why"
+        std.sys.IoError { path, .. } => "BROKEN $path"
+    }
+}
+test "wherever remove is cut short, undo brings the organ back" {
+    let (cuts, lost): (u64, Vec<str>) = (0, [])
+    for at in 1..60u64 { for names in [false, true] { for power in [false, true] {
+        provide { std.sys.Host } { provide { std.sim.SimDisk, std.sys.SimFs } {
+            let s = small_shop()?
+            ail(at, names)
+            let went: Option<str> = try s.remove("sea", "")
+            ail(0, false)
+            if went is .None { cuts += 1 }
+            let said = undone(s)
+            if power { std.sim.Disk.crash(at) }
+            if read("/w/organs/sea/mine.txt") != "my own change" { lost.push("$at $names $power: $said") }
+        } }
+    } } }
+    for x in lost { dbg(x.clone()) }
+    assert lost.is_empty() && cuts > 4
+}
+test "an organ that an older version moved away without a note is not deleted" {
+    provide { std.sim.SimDisk, std.sys.SimFs } {
+        let s = small_shop()?
+        let j = s.journal("sea is gone")?
+        std.sys.Fs.rename("/w/organs/sea", "${j.dir}/0")?
+        assert undone(s).starts_with("NO /w/build/organs/undo/000001/0 is an organ")
+        std.sys.Fs.rename("${j.dir}/0", "/w/organs/sea")?
+        assert undone(s) == "the last command had changed nothing" && undone(s).contains("nothing to undo") && read("/w/organs/sea/mine.txt") == "my own change"
+    }
+}
