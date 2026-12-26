@@ -403,6 +403,8 @@ struct Chain {
     bloom_read: Vec<rhi.Group> = []
     /// With compute shaders: the first step for each picture in `read`, then the steps down, then those up.
     bloom_first: Vec<rhi.Group> = []
+    /// The levels of the glow are computed, not drawn. Asked of the card and not of the pipelines: without a card nothing has an id.
+    computes: bool = false
     bloom_steps: Vec<rhi.Group> = []
     haze_read: Vec<rhi.Group> = []
     ao_read: rhi.Group = rhi.Group {}
@@ -558,6 +560,7 @@ fn Chain.resize(mut p: Chain, s: Post, whole: bool, mirrors: bool, ao_step: u32,
     let levels: u32 = if p.lit { 1 } else { 0 }
     while p.lit && levels < BLOOM_MIPS.to_u32() && (std.num.min(w, h) / 2) >> levels >= 2 { levels += 1 }
     let computes = rhi.caps().compute
+    p.computes = computes
     let bloom = if p.lit { p.levels(w, h, levels, computes) } else { p.blank }
     p.bloom = []
     p.bloom_read = []
@@ -627,6 +630,8 @@ fn Chain.read_all(mut p: Chain) needs { rhi.Host } {
 }
 /// Makes the second picture of a pair, for the first pass that reads the picture and writes it anew, and the first one that is shown, unless what shows it is drawn into at once.
 fn Chain.pair(mut p: Chain, s: Post, whole: bool) needs { rhi.Host } {
+    // Without a card nothing gets an id, and what is missing would be made anew for every picture.
+    if p.blank.id == 0 { return }
     let light = s.lens > 0.0 || s.aperture > 0.0 || s.motion_blur > 0.0
     let shown = s.fxaa && !p.taa.on
     for e in p.effects { if e.on { if e.hdr { light = true } else { shown = true } } }
@@ -656,6 +661,7 @@ fn draw_to(mut c: rhi.Cmd, to: rhi.View, keep: bool, p: rhi.Pipeline, g: rhi.Gro
 /// Makes the pipelines that this look wants and that are not there yet. `depth`: the next frame looks at this one's depth, occlusion or not. `whole`: the picture is as large as what
 /// shows it.
 fn Chain.prepare(mut p: Chain, s: Post, depth: bool, whole: bool) needs { rhi.Host } {
+    if p.blank.id == 0 { return }
     let computes = rhi.caps().compute
     let way = p.way(s, whole)
     let (smooth, stops) = (s.fxaa && !p.taa.on, way.tone || way.edges)
@@ -746,7 +752,7 @@ fn Chain.finish(p: Chain, mut c: rhi.Cmd, s: Post, depth: bool, whole: bool, res
     let m = Metering { count: s.auto_exposure > 0.0, expose: !p.told, local: s.local() && (!p.soft || p.shown % 4 == 1) }
     let glows = p.lit && s.bloom > 0.0
     let n = if glows { p.bloom.len() } else if p.lit && (m.count || m.local) { std.num.min(p.bloom.len(), 2) } else { 0 }
-    let computes = p.made[NARROW].id != 0
+    let computes = p.computes
     if n == 0 {} else if computes {
         c.compute(TIMER_BLOOM)
         p.spill(mut c, p.made[FIRST], p.bloom_first[from], 0)
