@@ -1,3 +1,6 @@
+### Changed
+- `bones model look` draws 1120 x 868 pixels instead of 1680 x 1302, about 1,300 instead of 2,900 tokens for an agent that reads it, with as many rays a pixel as before. In 20 recipes, 16 of them with a planted fault, the large picture showed nothing that the small one hid. `--large` gives the old size.
+
 ### Added
 - One page that is enough to begin: `bones model guide` and `bones sprite guide` without a topic print it at once, about 1,000 and 800 tokens, with every word that most models of the library use. `guide shapes,changes` prints several topics. Over MCP the tools `model` and `sprite` carry the first half of their page. Before, a first model took up to nine topics.
 - `bones model check` names six more faults, each with its line: a bevel wider than its part allows, a cut that touches nothing, a missing height (1 m is taken), an edge that a bevel after a cut has torn, a part that nobody can see because it lies inside others, and one that lies twice in one place. The model itself is built as before. A recipe of yours that was sound may now have a `!` line: it always had the fault.

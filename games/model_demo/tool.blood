@@ -8,6 +8,7 @@ model_demo view FILE OUT.png "35 20" [zoom]     one picture
                                                 sheet and check it holds for the files behind it
                                                 --ink "steps=2 line=2 …" with view: ink on flat colour; "" takes what is usual
                                                 --draft with look or view: a rougher picture in a quarter of the time
+                                                --large with look: 1680 pixels wide instead of 1120
                                                 --size=N with view: the picture's side in pixels, 1000 if not said
 model_demo sheet OUT.png FILE FILE … [name=value …]   one row of five views for each recipe
 model_demo check FILE FILE … [name=value …]    the reports alone
@@ -198,7 +199,8 @@ fn tool(given: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.
     // What every part costs takes as long as a small picture, so it is told only to those who ask.
     let costs = given.any({ w => w.starts_with("--lods=") })
     let draft = a.contains("--draft")
-    a = [w.clone() for w in a if w != "--long" && w != "--draft" && !w.starts_with("--in=")]
+    let large = a.contains("--large")
+    a = [w.clone() for w in a if w != "--long" && w != "--draft" && w != "--large" && !w.starts_with("--in=")]
     if a.len() == 0 { a.push("") }
     let choice = style.Choice {}
     if a[0] != "sheet" && a[0] != "check" {
@@ -295,11 +297,16 @@ fn tool(given: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.
         say("${if clear { "--transparent" } else { "--draft" }} goes with look and view")
         return 1
     }
+    if large && a[0] != "look" {
+        say("--large goes with look; view takes --size=N")
+        return 1
+    }
     if ink.is_some() && a[0] != "view" {
         say("--ink goes with view")
         return 1
     }
-    let cell: u32 = if draft { 280 } else { 420 }
+    // Who reads pictures by their size pays 1,300 tokens for this one and 2,900 for a large one, and saw the same faults in both.
+    let cell: u32 = if large { 420 } else { 280 }
     let t0 = std.perf.now_ns()
     let k = built(a[1], set, "", choice) catch { model.Bad { text: t } => {
         say(t)

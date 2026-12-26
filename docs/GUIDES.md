@@ -140,7 +140,7 @@ packages: model
 about: shapes from text recipes
 A recipe is a short text that becomes a mesh with materials. `bones model guide` prints the one page to begin with, `bones model guide shapes,changes` single topics in full.
 ```
-bones model look games/NAME/assets/chair.txt    turntable and report: open seams, floating parts, triangles; --draft is quicker
+bones model look games/NAME/assets/chair.txt    turntable and report: open seams, floating parts, triangles; --draft is quicker, --large shows small detail
 bones model view FILE --view "35 20" --zoom 2   one closer picture
 bones model compare FILE --ref photo.png        what differs, in words
 bones model check A.txt,B.txt               one line when all are sound, else each fault with its line and the way out; --long: every place
