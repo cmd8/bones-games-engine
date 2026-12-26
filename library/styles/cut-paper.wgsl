@@ -3,7 +3,7 @@
 //@with strokes.wgsl
 @diagnostic(off, derivative_uniformity) fn look_light(q: Ink) -> vec3f {
   let e = cross(dpdy(q.w), dpdx(q.w)); var flat_n = e * inverseSqrt(max(dot(e, e), 1e-24)); flat_n *= select(-1.0, 1.0, dot(flat_n, q.v) > 0.0); let soft = mark_body(q) || q.what == BONES_HAIR; let n = normalize(mix(q.n, flat_n, LOOK_FOLD * select(1.0, 0.3, soft) * step(0.5, 1.0 - f32(mark_small(q)))));
-  let p = q.at * q.unit; let near = saturate(1.6 - q.foot / 0.004); let fibre = (ink_noise3(p * vec3f(160.0, 24.0, 90.0)) - 0.5) * 0.22 * near + (ink_noise3(p * 7.0) - 0.5) * 0.08; let c0 = mark_own(q); let g = mark_grey(c0); var c = ink_linear(saturate(mix(vec3f(g), c0, 1.12) * 0.86 + 0.12) * (1.0 + fibre * LOOK_FIBRE));
+  let p = q.at * q.unit; let near = saturate(1.6 - q.foot / 0.004); let fibre = (ink_noise3(p * vec3f(160.0, 24.0, 90.0)) - 0.5) * 0.22 * near + (ink_noise3(p * 7.0) - 0.5) * 0.08; var c0 = mark_own(q); if (mark_small(q) || q.what == BONES_GROUND) { c0 = (floor(c0 * 5.0) + 0.5) / 5.0; } let g = mark_grey(c0); var c = ink_linear(saturate(mix(vec3f(g), c0, 1.18) * 0.78 + 0.20) * (1.0 + fibre * LOOK_FIBRE));
   let f = dot(n, bones.sun_dir.xyz); let lit = smoothstep(-0.15, 1.0, select(f, 0.6 + 0.3 * f, mark_small(q))) * smoothstep(0.3, 0.7, q.shadow) * mix(0.7, 1.0, q.cloud); let up = 0.88 + 0.12 * n.y; return c * (mix(q.cool * up, q.warm * 1.08, (floor(lit * 4.0) + smoothstep(0.35, 0.65, fract(lit * 4.0))) / 4.0) * mix(0.55, 1.0, q.ao) + mark_lamps(q) * 0.9) + q.glow;
 }
 fn look_sky(c: vec3f, d: vec3f) -> vec3f {
@@ -17,5 +17,5 @@ fn look_page(q: Page) -> vec3f {
   // Each sheet throws a soft shade on the one behind it, as if they lay a little apart; and its cut edge is bright.
   let s = q.px / (look.size.y / 1080.0); let e = look.size.y / 1080.0 / look.size.xy; let m = 1.0 / max(q.far, 1e-3); var shade = 0.0;
   for (var i = 1; i <= 4; i++) { let k = page_near(q.uv - vec2f(3.5, 4.5) * f32(i) * e); shade += smoothstep(1.03, 1.10, k / max(m, 1e-5)) * page_lined(q.uv - vec2f(3.5, 4.5) * f32(i) * e) * 0.25; }
-  let c = mix(q.c, min(q.c * 1.4 + 0.07, vec3f(1)), max(q.inner * 0.8, q.line * 0.5)); return c * (1.0 - LOOK_LAYER * shade) * (0.97 + 0.06 * ink_noise(s * 0.8));
+  let c = mix(q.c, min(q.c * 1.4 + 0.07, vec3f(1)), max(q.inner * 0.55, q.line * 0.6)); return c * (1.0 - LOOK_LAYER * shade) * (0.97 + 0.06 * ink_noise(s * 0.8));
 }

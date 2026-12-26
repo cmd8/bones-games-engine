@@ -130,17 +130,22 @@ fn page_normal(uv: vec2f) -> vec3f {
   let a = select(r, l, abs(l.z) < abs(r.z)); let b = select(d, u, abs(u.z) < abs(d.z)); let n = cross(b, a); return n * inverseSqrt(max(dot(n, n), 1e-20));
 }
 /// Lines `wide` pixels wide: x round things, y where a surface bends. `wide` counts pixels of a picture 1080 high.
-fn page_lines(uv: vec2f, wide: vec2f) -> vec2f {
-  let scale = look.size.y / 1080.0; let m = page_near(uv); let far = 1.0 / max(m, 1e-5); let fade = 1.0 - smoothstep(LOOK_REACH * 0.5, LOOK_REACH, far); var o = vec2f(0);
+fn page_lines(at: vec2f, wide: vec2f) -> vec2f {
+  // At the border of the picture the taps stay inside it.
+  let scale = look.size.y / 1080.0; let rim = (max(max(wide.x, wide.y) * scale * 0.8, 1.2) + 1.0) * look.size.zw; let uv = (floor(clamp(at, rim, 1.0 - rim) * look.size.xy) + 0.5) * look.size.zw; let m = page_near(uv); let far = 1.0 / max(m, 1e-5); let fade = 1.0 - smoothstep(LOOK_REACH * 0.5, LOOK_REACH, far); var o = vec2f(0);
   if (wide.x > 0.0) { let e = max(wide.x * scale * 0.5, 0.75) * look.size.zw; var most = 0.0;
     for (var i = 0; i < 4; i++) { let d = array<vec2f, 4>(vec2f(1, 0), vec2f(0, 1), vec2f(0.7, 0.7), vec2f(0.7, -0.7))[i] * e; if (any(uv + abs(d) > vec2f(1)) || any(uv < abs(d))) { continue; } let a = page_near(uv + d); let b = page_near(uv - d); let near = max(max(a, b), max(m, 1e-5)); var k = smoothstep(0.035, 0.07, abs(a + b - 2.0 * m) / near); if (k <= most) { continue; }
       // What is hardly wider than its line would be all ink: a stalk, a petal, a wire. The line of such a thing is faint.
-      let into = select(-d, d, a >= b); let least = near * 0.93; k *= LOOK_THIN + (1.0 - LOOK_THIN) * (0.5 * step(least, page_near(uv + into * 2.5)) + 0.5 * step(least, page_near(uv + into * 5.0)));
+      let into = select(-d, d, a >= b); let least = near * 0.93; k *= LOOK_THIN + (1.0 - LOOK_THIN) * (0.25 * step(least, page_near(uv + into * 2.5)) + 0.75 * step(least, page_near(uv + into * 5.0)));
       // The line belongs to what is nearest, and that may have none.
       if (k > most) { most = min(k, max(most, min(page_lined(uv + into * select(1.0, 0.0, m >= near)), page_lined(uv + into * 1.6)))); } }
     o.x = most * select(1.0, fade, far < 9e4); }
   if (wide.y > 0.0 && fade > 0.0 && page_lined(uv) > 0.5) { let e = max(wide.y * scale * 0.5, 0.75) * look.size.zw; let a = page_normal(uv + vec2f(e.x, 0)); let b = page_normal(uv - vec2f(e.x, 0)); let c = page_normal(uv + vec2f(0, e.y)); let d = page_normal(uv - vec2f(0, e.y));
-    o.y = smoothstep(0.25, 0.5, max(1.0 - dot(a, b), 1.0 - dot(c, d))) * fade * (1.0 - smoothstep(20.0, 60.0, far));
+    o.y = smoothstep(0.25, 0.5, max(1.0 - dot(a, b), 1.0 - dot(c, d)));
+    // A side narrower than a pixel shows in some pixels only, and its line would be beads: a fold counts when the faces beyond it differ too, and a small step by its height in metres.
+    if (o.y > 0.0) { let g = e * 3.0; o.y *= smoothstep(0.10, 0.25, max(1.0 - dot(page_normal(uv + vec2f(g.x, 0)), page_normal(uv - vec2f(g.x, 0))), 1.0 - dot(page_normal(uv + vec2f(0, g.y)), page_normal(uv - vec2f(0, g.y))))); }
+    let rise = max(abs(page_near(uv + vec2f(e.x, 0)) + page_near(uv - vec2f(e.x, 0)) - 2.0 * m), abs(page_near(uv + vec2f(0, e.y)) + page_near(uv - vec2f(0, e.y)) - 2.0 * m)) * far * far;
+    o.y = max(o.y, smoothstep(0.4, 1.0, rise / (0.012 + 0.8 * far * look.lens.w * 2.0 * look.size.w))) * fade * (1.0 - smoothstep(20.0, 60.0, far));
     // A blade in front of a wall bends nothing.
     if (o.y > 0.0) { o.y *= min(min(page_lined(uv + vec2f(e.x, 0) * 1.6), page_lined(uv - vec2f(e.x, 0) * 1.6)), min(page_lined(uv + vec2f(0, e.y) * 1.6), page_lined(uv - vec2f(0, e.y) * 1.6))); } }
   return o;
@@ -150,8 +155,8 @@ fn effect(uv: vec2f, color: vec3f) -> vec3f {
   let b = q.beat * 7.0; let stray = (vec2f(ink_noise(q.px / (38.0 * scale) + b), ink_noise(q.px / (38.0 * scale) + 40.0 + b)) - 0.5) * 2.0 * LOOK_BREATH * scale;
   let press = mix(1.0, clamp(6.0 / max(q.far, 1.0), 0.35, 1.5) * (0.6 + 0.8 * ink_noise(q.px / (90.0 * scale) + b)), LOOK_SWELL); let at = uv + stray / look.size.xy;
   if (LOOK_LINE + LOOK_INNER > 0.0) { 
-    // A line is never thicker than 2 cm of the world: far things get finer ones and at last none, instead of drowning in ink.
-    let most = 0.02 / max(q.foot * scale, 1e-6); let wide = min(vec2f(LOOK_LINE, LOOK_INNER) * press, vec2f(select(most, 1e3, q.far > 9e4))); let l = page_lines(at, wide) * saturate(wide * scale); q.line = l.x; q.inner = l.y; } q.c = page_c(uv); return look_page(q);
+    // A line is never thicker than 2 cm of the world: far things get finer ones, folds sooner, and at last none, instead of drowning in ink.
+    let most = 0.02 / max(q.foot * scale, 1e-6); let wide = min(vec2f(LOOK_LINE, LOOK_INNER) * press, vec2f(1.0, 0.55) * select(most, 1e3, q.far > 9e4)); let l = page_lines(at, wide) * saturate(wide * scale); q.line = l.x; q.inner = l.y; } q.c = page_c(uv); return look_page(q);
 }
 """
 const INK_PAGE_PLAIN: str = """

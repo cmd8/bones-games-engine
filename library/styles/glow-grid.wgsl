@@ -7,7 +7,7 @@
 fn look_light(q: Ink) -> vec3f {
   let small = mark_small(q); let c0 = mark_own(q); let g = mark_grey(c0); let own = ink_linear(saturate(mix(vec3f(g), c0, 1.5))); let sky = 0.5 + 0.5 * q.n.y; let violet = vec3f(0.09, 0.03, 0.22); let f = mix(0.35, 1.0, saturate(q.facing) * q.shadow);
   var c = own * (violet + LOOK_BODY * f * vec3f(0.75, 0.55, 1.0)) * (0.5 + 0.5 * sky) + vec3f(0.006, 0.002, 0.022); if (mark_body(q)) { c = own * (0.30 + 0.45 * f) * vec3f(0.95, 0.75, 1.0); } if (small) { c = vec3f(0.010, 0.030, 0.055) + LOOK_EDGE * 0.05 * g * f; }
-  c += LOOK_EDGE * pow(1.0 - saturate(dot(q.n, q.v)), 3.0) * LOOK_RIM * select(0.45, 0.0, small || q.n.y > 0.9); if (q.n.y > 0.80 && !small && !q.living || q.what == BONES_GROUND) { c += LOOK_GRID * grid_on(q.w.xz / LOOK_FIELD) * 0.9; } return c + own * mark_lamps(q) * 0.7 + q.glow * 1.3;
+  c += LOOK_EDGE * pow(1.0 - saturate(dot(q.n, q.v)), 3.0) * LOOK_RIM * select(0.45, 0.0, small || q.n.y > 0.9); if (q.n.y > 0.80 && !small && !q.living || q.what == BONES_GROUND) { c += LOOK_LINES * grid_on(q.w.xz / LOOK_FIELD) * 0.9; } return c + own * mark_lamps(q) * 0.7 + q.glow * 1.3;
 }
 @diagnostic(off, derivative_uniformity) fn look_sky(c: vec3f, d: vec3f) -> vec3f {
   let t = saturate(d.y); var o = mix(vec3f(0.42, 0.04, 0.36), vec3f(0.045, 0.012, 0.13), smoothstep(0.0, 0.28, t)); o = mix(o, vec3f(0.008, 0.004, 0.035), smoothstep(0.28, 0.8, t)); let k = floor(d * 150.0); o += vec3f(step(0.9976, ink_hash3(k + 200.0))) * smoothstep(0.08, 0.4, d.y) * 0.8;
