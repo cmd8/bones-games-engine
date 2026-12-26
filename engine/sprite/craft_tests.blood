@@ -90,6 +90,11 @@ test "flames stand on their foot, keep to their ramp and never stop" {
         assert(moved > 20 && moved < 260)
     }
 }
+test "a dark stuff stays dark in the light, one of middling brightness reaches up" {
+    let (night, leaf) = (ramp(0x1e2840, 5), ramp(0x58a048, 5))
+    assert(Eye.of(night[4]).l < 0.72 && Eye.of(night[4]).l > Eye.of(0x1e2840).l + 0.3)
+    assert(Eye.of(leaf[4]).l > 0.9)
+}
 test "a painter leaves the dither behind it alone" {
     let sky = Art.new(80, 60)
     sky.bands(60, [0x4c94d0, 0x70c4f0, 0xb8f8e8], 0.8)

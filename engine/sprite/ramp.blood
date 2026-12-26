@@ -63,7 +63,7 @@ fn Eye.turned(e: Eye, x: f32, y: f32, by: f32, l: f32, strength: f32) -> Eye {
 
 /// How a ramp moves away from its middle colour.
 @derive(Copy) pub struct Shift {
-    /// How dark the first colour gets and how light the last, 0..1.
+    /// How dark the first colour gets and how light the last, 0..1; the last stays within 0.4 of the middle one.
     pub dark: f32 = 0.24
     pub light: f32 = 0.93
     /// How far the hue goes over, 0..1: 0 keeps it, as in plain shades of one colour.
@@ -79,7 +79,8 @@ pub fn ramp_with(c: u32, n: u32, s: Shift) -> Vec<u32> {
     let (cold, warm) = (Eye.of(s.shade), Eye.of(s.glow))
     let (cs, ws) = (cold.strength().max(0.0001), warm.strength().max(0.0001))
     // The colour keeps its place by its own lightness, so a dark stuff has more steps up than down.
-    let (lo, hi) = (s.dark.min(e.l * 0.72), s.light.max(e.l + (1.0 - e.l) * 0.35))
+    // Its light end is not white: a black coat in the sun is grey.
+    let (lo, hi) = (s.dark.min(e.l * 0.72), s.light.min(e.l + 0.40).max(e.l + (1.0 - e.l) * 0.35))
     let out: Vec<u32> = []
     let last = std.num.max(n, 2) - 1
     let mid = std.num.clamp(((e.l - lo) / (hi - lo) * last.to_f32()).round().to_i32(), 0, last.to_i32()).to_u32()
