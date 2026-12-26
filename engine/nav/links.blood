@@ -22,15 +22,15 @@ struct Draft { poly: u64, l: Link }
 fn join_tile(m: Mesh, w: World, t: u64) -> Joins {
     let tile = m.tiles[t]
     let out: Vec<Draft> = []
-    let (tx, tz) = (t.to_i32() % m.nx, t.to_i32() / m.nx)
+    let (tx, tz) = m.home(t)
     let (x0, z0) = (m.ox + tx.to_f32() * m.side, m.oz + tz.to_f32() * m.side)
     let eps = m.bake.cell * 0.05
     let across: Vec<Vec<Border>> = []
     for s in 0..4u64 {
         let list: Vec<Border> = []
         let (ax, az) = (tx + side_x(s), tz + side_z(s))
-        if tile.poly.len() > 0 && ax >= 0 && az >= 0 && ax < m.nx && az < m.nz {
-            let o = m.tiles[(az * m.nx + ax).to_u64()]
+        if tile.poly.len() > 0 && in_span((ax, az), m.window()) {
+            let o = m.tiles[m.slot(ax, az)]
             for p in 0..o.poly.len() {
                 let q = o.poly[p]
                 for k in 0..q.n.to_u64() {
@@ -57,7 +57,7 @@ fn join_tile(m: Mesh, w: World, t: u64) -> Joins {
             let met = false
             if s < 4 {
                 let (u, v) = if s % 2 == 0 { (a.z, b.z) } else { (a.x, b.x) }
-                let o = ((tz + side_z(s)) * m.nx + tx + side_x(s)).to_u64()
+                let o = m.slot(tx + side_x(s), tz + side_z(s))
                 for e in across[s] {
                     let (lo, hi) = (e.lo.max(u.min(v)), e.hi.min(u.max(v)))
                     if hi - lo < m.bake.cell * 0.5 { continue }

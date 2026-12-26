@@ -48,6 +48,11 @@ fn Mesh.holds(m: Mesh, s: Spot) -> bool { s.found() && tile_of(s.poly) < m.tiles
     side: f32
     nx: i32
     nz: i32
+    /// The first tile of the window, counted from `ox, oz`: 0 unless the mesh goes along with somebody (roam.blood).
+    wx: i32 = 0
+    wz: i32 = 0
+    /// Tiles that wait to be built, for `Mesh.update_some`.
+    waits: Vec<(i32, i32)> = []
     tiles: Vec<Tile>
     joins: Vec<Joins>
     /// The epoch each tile last changed in. A path is stale when one of its tiles is younger than it.
@@ -112,7 +117,7 @@ pub fn Mesh.update(mut m: Mesh, w: World) -> u32 needs { std.tasks.Tasks } {
     while m.shut.len() <= w.doors.to_u64() { m.shut.push(false) }
     let end = w.forgotten + w.changes.len()
     if m.seen == end || m.tiles.len() == 0 { return 0 }
-    let all = Span2 { x0: 0, z0: 0, x1: m.nx, z1: m.nz }
+    let all = m.window()
     let g = m.grid()
     let dirty: Vec<Span2> = []
     if m.seen < w.forgotten { dirty.push(all) } else {
@@ -148,28 +153,30 @@ fn Mesh.rebuild(mut m: Mesh, w: World, r: Span2) needs { std.tasks.Tasks } {
     m.epoch += 1
     m.changes += 1
     let soup = Soup.gather(w, m.grid(), r)
-    let (nx, d, ox, oz, side) = (m.nx, m.bake, m.ox, m.oz, m.side)
+    let (d, ox, oz, side) = (m.bake, m.ox, m.oz, m.side)
     let jobs: Vec<Job> = [Job { at: k } for k in 0..((r.x1 - r.x0) * (r.z1 - r.z0)).to_u64()]
     let across = (r.x1 - r.x0).to_u64()
-    par.chunks(mut jobs, 1) { k, mut c => c[0].tile = build_tile(w, soup, k, ox + (r.x0.to_u64() + k % across).to_f32() * side, oz + (r.z0.to_u64() + k / across).to_f32() * side, d) }
+    par.chunks(mut jobs, 1) { k, mut c => c[0].tile = build_tile(w, soup, k, ox + (r.x0 + (k % across).to_i32()).to_f32() * side, oz + (r.z0 + (k / across).to_i32()).to_f32() * side, d) }
     for j in mut jobs {
-        let at = (r.z0.to_u64() + j.at / across) * nx.to_u64() + r.x0.to_u64() + j.at % across
+        let at = m.slot(r.x0 + (j.at % across).to_i32(), r.z0 + (j.at / across).to_i32())
         std.mem.swap(mut m.tiles[at], mut j.tile)
         m.stamp[at] = m.epoch
     }
     // Everything whose links may lead into a rebuilt tile is joined again.
     let far = ((d.walker.jump_far + d.walker.radius * 2.0) / side).ceil().to_i32()
-    let q = Span2 { x0: std.num.max(r.x0 - far, 0), z0: std.num.max(r.z0 - far, 0), x1: std.num.min(r.x1 + far, m.nx), z1: std.num.min(r.z1 + far, m.nz) }
+    let all = m.window()
+    let q = Span2 { x0: std.num.max(r.x0 - far, all.x0), z0: std.num.max(r.z0 - far, all.z0), x1: std.num.min(r.x1 + far, all.x1), z1: std.num.min(r.z1 + far, all.z1) }
     let links: Vec<Job> = []
-    for z in q.z0..q.z1 { for x in q.x0..q.x1 { links.push(Job { at: (z * nx + x).to_u64() }) } }
+    for z in q.z0..q.z1 { for x in q.x0..q.x1 { links.push(Job { at: m.slot(x, z) }) } }
     for a in w.authors {
         for (p, o) in [(a.from, a.to), (a.to, a.from)] {
             let (tp, to) = (m.tile_at(p.x, p.z), m.tile_at(o.x, o.z))
-            if tp < 0 || to < 0 || !in_span(to, r, nx) || in_span(tp, q, nx) { continue }
+            if tp < 0 || to < 0 || !in_span(m.home(to.to_u64()), r) || in_span(m.home(tp.to_u64()), q) { continue }
+            let (hx, hz) = m.home(tp.to_u64())
             for z in -1i32..2 { for x in -1i32..2 {
-                let (tx, tz) = (tp % nx + x, tp / nx + z)
-                if tx < 0 || tz < 0 || tx >= m.nx || tz >= m.nz { continue }
-                let t = (tz * nx + tx).to_u64()
+                let (tx, tz) = (hx + x, hz + z)
+                if !in_span((tx, tz), all) { continue }
+                let t = m.slot(tx, tz)
                 let known = false
                 for l in links { if l.at == t { known = true } }
                 if !known { links.push(Job { at: t }) }
@@ -183,7 +190,7 @@ fn Mesh.rebuild(mut m: Mesh, w: World, r: Span2) needs { std.tasks.Tasks } {
     }
     m.count()
 }
-fn in_span(t: i32, r: Span2, nx: i32) -> bool { t % nx >= r.x0 && t % nx < r.x1 && t / nx >= r.z0 && t / nx < r.z1 }
+fn in_span(t: (i32, i32), r: Span2) -> bool { t.0 >= r.x0 && t.0 < r.x1 && t.1 >= r.z0 && t.1 < r.z1 }
 fn Mesh.count(mut m: Mesh) {
     m.arrivals.clear()
     for t in 0..m.tiles.len() {
@@ -211,7 +218,8 @@ fn Mesh.links(m: Mesh) -> u32 { m.link_base[m.tiles.len()] }
 
 fn Mesh.tile_at(m: Mesh, x: f32, z: f32) -> i32 {
     let (i, j) = (((x - m.ox) / m.side).floor(), ((z - m.oz) / m.side).floor())
-    if i < 0.0 || j < 0.0 || i >= m.nx.to_f32() || j >= m.nz.to_f32() { -1 } else { j.to_i32() * m.nx + i.to_i32() }
+    let (a, b) = (i - m.wx.to_f32(), j - m.wz.to_f32())
+    if a < 0.0 || b < 0.0 || a >= m.nx.to_f32() || b >= m.nz.to_f32() { -1 } else { m.slot(i.to_i32(), j.to_i32()).to_i32() }
 }
 fn Mesh.node(m: Mesh, r: u32) -> u64 { m.base[tile_of(r)].to_u64() + poly_of(r) }
 
@@ -221,8 +229,9 @@ fn Mesh.column(m: Mesh, x: f32, z: f32) -> (u64, u64, u64) {
     if t < 0 || m.tiles[t.to_u64()].col.len() == 0 { return (0, 0, 0) }
     let k = t.to_u64()
     let last = m.bake.tile.to_i32() - 1
-    let u = std.num.min(((x - m.ox - (t % m.nx).to_f32() * m.side) / m.bake.cell).to_i32(), last)
-    let v = std.num.min(((z - m.oz - (t / m.nx).to_f32() * m.side) / m.bake.cell).to_i32(), last)
+    let (hx, hz) = m.home(k)
+    let u = std.num.min(((x - m.ox - hx.to_f32() * m.side) / m.bake.cell).to_i32(), last)
+    let v = std.num.min(((z - m.oz - hz.to_f32() * m.side) / m.bake.cell).to_i32(), last)
     let c = (std.num.max(v, 0) * (last + 1) + std.num.max(u, 0)).to_u64()
     (k, m.tiles[k].col[c].to_u64(), m.tiles[k].col[c + 1].to_u64())
 }
@@ -253,9 +262,9 @@ pub fn Mesh.height(m: Mesh, x: f32, z: f32, y: f32) -> f32 {
     let n = m.bake.tile.to_f32()
     let (ti, tj) = ((i / n).floor(), (j / n).floor())
     let (ci, cj) = (i - ti * n, j - tj * n)
-    if ci < n - 1.0 && cj < n - 1.0 && ti >= 0.0 && tj >= 0.0 && ti < m.nx.to_f32() && tj < m.nz.to_f32() {
+    if ci < n - 1.0 && cj < n - 1.0 && in_span((ti.to_i32(), tj.to_i32()), m.window()) {
         // All four columns lie in one tile, as they nearly always do.
-        let t = m.tiles[(tj * m.nx.to_f32() + ti).to_u64()]
+        let t = m.tiles[m.slot(ti.to_i32(), tj.to_i32())]
         let w = m.bake.tile.to_u64()
         let k = cj.to_u64() * w + ci.to_u64()
         if t.col.len() <= k + w + 2 { return y }
@@ -308,9 +317,9 @@ pub fn Mesh.nearest(m: Mesh, p: math.Vec3, reach: f32) -> Spot { m.nearest_where
 pub fn Mesh.nearest_where(m: Mesh, p: math.Vec3, reach: f32, allow: u32) -> Spot {
     let best = Spot {}
     let best_d = reach * reach * 5.0001
-    let r = Grid { ox: m.ox, oz: m.oz, side: m.side, pad: 0.0 }.cover(p.x - reach, p.z - reach, p.x + reach, p.z + reach, Span2 { x0: 0, z0: 0, x1: m.nx, z1: m.nz })
+    let r = Grid { ox: m.ox, oz: m.oz, side: m.side, pad: 0.0 }.cover(p.x - reach, p.z - reach, p.x + reach, p.z + reach, m.window())
     for z in r.z0..r.z1 { for x in r.x0..r.x1 {
-        let k = (z * m.nx + x).to_u64()
+        let k = m.slot(x, z)
         let t = m.tiles[k]
         for i in 0..t.poly.len() {
             let q = t.poly[i]
