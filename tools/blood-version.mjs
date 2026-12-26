@@ -20,7 +20,7 @@ const PLACES = {
 }
 /// In README.md: the last version of Bones that needs another Blood, and which. Known from the tags.
 const FORMER = /A checkout of (\S+) needs Blood (\S+): `BLOOD_TOOLCHAIN=(\S+) tools\/blood check`/
-const news = v => `### Fixed\n- This version is made for Blood ${v}. In your checkout: \`git pull\`, then \`blood pkg fetch\`; the compiler comes by itself. A project in a folder of its own: \`blood toolchain use ${v}\`, then \`blood pkg lock\`.\n`
+const news = v => `### Fixed\n- This version is made for Blood ${v}. In your checkout: \`git pull\`, \`blood toolchain install ${v}\`, then \`tools/blood pkg fetch\`. A project in a folder of its own: \`blood toolchain use ${v}\`, then \`blood pkg lock\`.\n`
 
 const fail = (...t) => { console.error(t.join('\n')); process.exit(1) }, path = f => join(ROOT, f), read = f => readFileSync(path(f), 'utf8')
 const run = (what, args, more) => execFileSync(what, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'], ...more })
@@ -36,7 +36,7 @@ function next() {
   return [{ file: 'CHANGELOG.md', before: log.slice(0, from), text: log.slice(from, to), after: log.slice(to) },
     ...(existsSync(dir) ? readdirSync(dir) : []).filter(f => f.endsWith('.md') && f !== 'README.md').map(f => ({ file: `changes/${f}`, before: '', text: read(`changes/${f}`), after: '' }))]
 }
-const MADE = /^- This version is made for Blood .*$/gm, version = /(made for Blood |blood toolchain use )(\d+\.\d+\.\d+)/g
+const MADE = /^- This version is made for Blood .*$/gm, version = /(made for Blood |blood toolchain (?:use|install) )(\d+\.\d+\.\d+)/g
 
 function sums(v) {
   const file = process.argv.find(a => a.startsWith('--sums='))?.slice(7), url = `${URL}/v${v}/SHA256SUMS.txt`
