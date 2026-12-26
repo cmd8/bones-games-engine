@@ -7,7 +7,7 @@ pub struct Bad { pub text: str }
 const LINES: [(str, str, str, str); 23] = [
     ("", "level", "", "view size tries"), ("", "kind", "solid top slow hurts door", ""), ("", "pick", "", ""), ("", "plan", "", ""), ("", "room", "", "size shape kind if")
     ("", "piece", "once turns", "for weight tension ? a b c d if"), ("", "join", "", "width doors kind wobble"), ("", "fill", "", ""), ("", "place", "", "in on apart flat near away from chance if"), ("", "keep", "", "at size if"), ("", "prove", "", "")
-    ("plan", "start", "", "side"), ("plan", "goal", "", "side"), ("plan", "way", "", "rooms pieces tension"), ("plan", "loop", "oneway", "rooms if chance"), ("plan", "branch", "", "rooms ends chance side if")
+    ("plan", "start", "", "side"), ("plan", "goal", "", "side"), ("plan", "way", "", "rooms pieces tension if"), ("plan", "loop", "oneway", "rooms if chance"), ("plan", "branch", "", "rooms ends chance side if")
     ("plan", "lock", "spent", "key behind oneway if"), ("fill", "blobs", "", "share on count size side near away from if"), ("fill", "scatter", "", "share on clumps near away from if"), ("fill", "edge", "", "depth except if"), ("fill", "stream", "", "from to width if")
     ("fill", "area", "clear", "size kind count near away from if"), ("fill", "ground", "", "depth size if")
 ]
@@ -229,6 +229,10 @@ pub fn parse(text: str) -> Rules fails { Bad } {
         }
         let keys = LINES[k].3.split(" ")
         for q in t.keys { if !keys.contains(q.0) && !(w == "prove") { r.say(r.n, "$w has no '${brief(q.0)}='${closest(q.0, keys)}") } }
+        // A word too many is mostly a key without its name: `ground # 9`. Kinds, places and proofs look at their words themselves.
+        let (most, flags) = (if w == "way" || w == "loop" { 4 } else if w == "room" || w == "piece" { 3 } else if w == "kind" || w == "place" || w == "prove" { 99 } else { 2u64 }, LINES[k].2.split(" "))
+        let loose = [x.clone() for x in t.words if !flags.contains(x)]
+        if loose.len() > most { r.say(r.n, "'${brief(loose[most])}' has no meaning in a line `$w`; ${if keys.is_empty() || keys[0] == "" { "nothing comes there" } else { "it can have ${std.text.join(["$q=" for q in keys], " ")}" }}") }
         if !inner { block = w.clone() }
         if first && w != "level" { r.say(r.n, "a level begins with a line such as `level crypt view=top size=64x40`") }
         first = false

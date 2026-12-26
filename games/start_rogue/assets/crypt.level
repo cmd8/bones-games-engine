@@ -19,7 +19,9 @@ pick mood                                     // one choice for the whole floor
 plan
   start stairs_up
   goal stairs_down
-  way start -> goal rooms=3..5
+  way start -> goal rooms=3 if=upper
+  way start -> goal rooms=4..5 if=deep
+  way start -> goal rooms=3..4 if=last
   loop start -> goal rooms=2..3 oneway        // its last door opens from the goal's side: a short cut back
   branch 2 rooms=1..2 ends=treasure
   branch 1 ends=shrine chance=0.4             // rare: it heals

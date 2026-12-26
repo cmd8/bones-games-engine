@@ -50,6 +50,8 @@ fn fresh(from: u64) -> u64 { seed.Seed.new(from).of("crypt", 1).small().to_u64()
 /// A new run through a crypt.
 fn anew(seed: u64) -> Kept needs { plat.Plat } { Kept { seed, floor: std.num.clamp((number(app.env("FLOOR")) ?? 1).to_u32(), 1, FLOORS) } }
 
+/// Where Play begins: where an earlier visit stopped, or at the top.
+fn Game.first(g: Game) -> Kept needs { plat.Plat } { if g.kept.floor > 0 { g.kept.clone() } else { anew(g.seed) } }
 /// Begins a crypt at its first floor, or where `me` was.
 fn Game.begin(mut g: Game, move me: Kept) needs { rhi.Host, plat.Plat } {
     g.seed = me.seed
@@ -86,11 +88,14 @@ fn Game.keep(mut g: Game, me: Kept) needs { plat.Plat } {
 }
 
 fn Game.step(mut g: Game) needs { rhi.Host, plat.Plat } {
-    if g.k.starting() {
+    if g.rules.kinds.is_empty() { return }
+    if g.k.ticks == 1 {
         // Play goes on with a saved crypt; after an end another one begins; Restart in a menu takes the same from the top.
-        if g.kept.floor > 0 { g.begin(g.kept.clone()); g.kept.floor = 0 } else { g.begin(anew(if g.run.end == .Won || g.run.end == .Lost { fresh(g.seed) } else { g.seed })) }
+        if g.run.end == .Won || g.run.end == .Lost { g.seed = fresh(g.seed) }
+        g.begin(g.first())
         g.k.hear("begin")
     }
+    g.kept.floor = 0
     let r = g.run
     g.was = [(r.me.x, r.me.y), (g.camera.x, g.camera.y)]
     for f in r.foes { g.was.push((f.x, f.y)) }
@@ -166,7 +171,7 @@ pub fn frame(mut g: Game) needs { rhi.Host, plat.Plat } {
     g.k.pads_page()  // the settings' page for gamepads, in browsers too
     if g.text.poll() is .Some(t) {
         let first = g.rules.kinds.is_empty()
-        match try gen.parse(t) { .Ok(r) => { g.rules = r; g.begin(if first { anew(g.seed) } else { Kept { seed: g.seed, floor: g.run.me.floor } }) }, .Err(e) => app.log("crypt.level: ${e.text}") }
+        match try gen.parse(t) { .Ok(r) => { g.rules = r; g.begin(if first { g.first() } else { Kept { seed: g.seed, floor: g.run.me.floor } }) }, .Err(e) => app.log("crypt.level: ${e.text}") }
     }
     if !g.look.follow(mut g.batch.sheet) || g.rules.kinds.is_empty() { g.k.loading() }
     if g.k.agent.variant() is .Some(v) { g.begin(anew(v)) }

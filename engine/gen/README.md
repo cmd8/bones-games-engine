@@ -13,7 +13,7 @@ l.left_out                                             // "line 19, branch ends=
 l.at(x, y)  l.open(x, y)  l.rooms  l.doors  l.start  l.goal  l.picked("mood")
 for s in l.spots { s.id; s.role; s.name; s.x; s.y; s.seed }      // "treasure/1/bone_key": the same for as long as the text is, for saves
 l.print(true)                                          // letters, for logs and agents
-l.proof.steps  l.proof.presses                         // the way to win it: keys and gates in order, or what to press in each tick
+l.proof.steps  l.proof.presses                         // the way to win it: keys and gates in order, or what to press in each tick once the hero stands at the start
 
 let d = gen.Level.drawn(kinds, rows)                   // drawn by hand, or changed: set start, goal, doors and spots
 d.prove()                                              // from above; from the side: d.play(mut hero, true)

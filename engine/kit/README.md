@@ -28,7 +28,7 @@ g.k.show()
 
 | | By itself | Otherwise |
 | --- | --- | --- |
-| **The course of a game** | title → Enter or Play → round → `k.over` or `k.ended` → Enter → next round. Escape pauses. Every screen shows its key | `k.start()` begins a round at once, without the title too. `k.ticks == 1` or `k.starting()`: put your things back to the start |
+| **The course of a game** | title → Enter or Play → round → `k.over` or `k.ended` → Enter → next round. Escape pauses. Every screen shows its key | `k.start()` begins a round at once, without the title too. Put your things back to the start at `k.ticks == 1` inside a tick, or at `k.starting()` before the ticks: inside one it is false already |
 | **The last screen** | `k.over(title, stars, rows)` gives stars; `k.ended(title, sentence, won, rows)` says what happened, without stars. Both say how to go on | Do not draw your own over a round: ask `k.playing()` before `hud` |
 | **The hero** | walks 2 m/s, runs 5.4 (`hero.walk`, `hero.run`), is solid, turns to where it goes | another figure: `Hero.cast(…, "ranger", …)`, or `k.actor(name, looks)` moved by you; `hero.hidden = true` and `k.batch.push(model, hero.stand(k.alpha()))` puts any model in its place |
 | **Things of your own** | `let m = k.batch.add(model)` once (or `add_mesh`), `k.batch.push(m, place)` each picture before `k.show()`; shadows, fog and lamps come with it. `k.light(gfx.Light { … })` is a lamp for this picture | passes of your own: below |

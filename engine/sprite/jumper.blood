@@ -4,7 +4,7 @@ namespace sprite
 /// `cw`, `ch` is the size of a cell in world units; `body` has the size of the hero, as in the game.
 pub struct Jumper { feel: Feel, body: Walker, tiles: Tiles, now: Walker, kept: Vec<Walker> = [] }
 pub fn Jumper.new(cw: f32, ch: f32, feel: Feel, body: Walker) -> Jumper { Jumper { feel, body, tiles: Tiles.new(1, 1, .Square, cw, ch), now: body } }
-/// What a press of `gen` means here: play `made.proof.presses` with it, a byte a tick.
+/// What a press of `gen` means here: play `made.proof.presses` with it, a byte a tick, once the hero stands on the ground at the start (give it empty wishes until `ground`): one tick more in the air, and a jump comes too late somewhere.
 pub fn Wish.of_press(p: u8) -> Wish {
     Wish { move_x: if p & gen.RIGHT != 0 { 1.0 } else if p & gen.LEFT != 0 { -1.0 } else { 0.0 }, jump: p & gen.JUMP != 0, hold: p & gen.HOLD != 0, down: p & gen.DOWN != 0 }
 }
