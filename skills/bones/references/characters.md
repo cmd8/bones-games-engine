@@ -33,4 +33,11 @@ Build a recipe in your game with `cast.from_text(name, text, options)`. Step by 
 
 Ask of each picture: does the outline say who this is? Do the eyes look somewhere? Is something of the body outside its clothes? Do the feet stand on the ground? Judge walking with `film` or `tools/bones sheet`, never on one picture.
 
+**Joints.** Standing shows none of them: `tools/bones character sheet hero --view front:0:cheer:0.4,back:0:cheer:0.4,front:0:crouch:1,back:0:crouch:1,hands:0:punch:0.3`.
+- Look at raised arms, a deep crouch and a fist, from the front and from behind.
+- Judge first as far away as the game shows them. A fault that nobody sees there is none.
+- Is it the move or the skin? If a joint is in the wrong place, change the move, not the figure.
+- Compare the same moment from the same side, with one thing changed, and keep one pose that you did not mend for.
+- Look at the other side of the body too, and tell your user what stays wrong.
+
 Limits: realistic faces are good at the distance of a conversation, not in a close-up. No figure looks like a certain living person. An animal that walks on four legs is in `anim`. The rest: "What it cannot do" in `docs/CHARACTERS.md`.

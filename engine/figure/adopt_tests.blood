@@ -343,3 +343,31 @@ test "a file without moves or without a body is told so" {
     } catch { Bad { why } => why }
     assert why == ""
 }
+
+/// How much the flank of one of our people widens under raised arms after a way through a file, percent.
+fn flare_after_a_file(name: str, k: Mask) -> f32 fails { Bad } {
+    let file = disguised(whole_cast(name)?, k)
+    // A file says nothing of what is firm and what is loose.
+    for g in mut file.meshes {
+        g.firm = false
+        g.loose = []
+    }
+    let c = adopt(file, name, Adopt {})?.cast
+    let (flank, a, most) = (flank_of(c), Actor.on(c, []), 0.0f32)
+    for up in ["90", "130", "165"] {
+        let clip = anim.describe(c.rig, "loop; 0 idle arms up ${up}; 1 hold") catch { anim.Bad { why } => { fail Bad { why } } }
+        clip.sample(0.5, mut a.pose)
+        a.finish(Act {}, 1.0 / 60.0)
+        most = std.f32.max(most, flank.flare(a, [corners(m, a.skin) for m in c.models[0].meshes]))
+    }
+    most
+}
+test "an adopted figure gets no hood under raised arms" { provide { std.sys.Host } {
+    let told: Vec<str> = []
+    for q in [("bare", Mask {}, 41.0f32), ("bare", Mask { fewer: true }, 42.0), ("ranger", Mask {}, 38.0), ("giant", Mask {}, 41.0)] {
+        let w = flare_after_a_file(q.0, q.1)?
+        say("FLARE ${q.0}${if q.1.fewer { ", few joints" } else { "" }}: ${w} % wider, allowed ${q.2}")
+        if !(w <= q.2) { told.push("${q.0}: ${w}") }
+    }
+    assert std.text.join(told, "; ") == ""
+} }
