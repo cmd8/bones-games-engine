@@ -40,7 +40,7 @@ Each frame: `paint.clear(); paint.push(mesh, stone, matrix); paint.upload()`, `f
   `shader_file(path)` with `reload()` follows edits natively. A refused shader draws a magenta checker, a refused edit keeps
   the last good version.
 - **Effects**: `mat.effect_names()` film grain, chromatic aberration, crt, toon outline, pixelate, underwater, heat haze,
-  colour blind (simulate or correct), vignette.
+  colour blind (simulate or correct), glass tube, dither, vignette.
 
 ## The ready materials
 

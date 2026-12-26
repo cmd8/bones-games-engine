@@ -469,6 +469,33 @@ pub fn Art.wheel(mut a: Art, x: f32, y: f32, r: f32, ramp: [u32], turn: f32, tee
         a.dot(i, j, if d > 1.0 - 1.0 / r && teeth == 0 { ramp[0] } else { lit(ramp, t) })
     } }
 }
+/// Fire `w` wide and `h` high in `n` pictures that follow each other for ever; six to eight, ten a second. It stands on the middle of its lower edge. `ramp` from the dark rim to the white heart.
+pub fn flames(w: i32, h: i32, ramp: [u32], n: u32, seed: u32) -> Vec<Art> {
+    let out: Vec<Art> = []
+    // Tongues are what rising noise leaves of a drop. The noise comes round again after four cells, so the last picture leads to the first.
+    let (fw, fh, cell, count) = (w.to_f32(), h.to_f32(), (w.to_f32() * 0.22).max(2.0), std.num.max(n, 1))
+    for k in 0..count {
+        let a = Art.new(w, h)
+        let turn = k.to_f32() / count.to_f32()
+        for y in 0..h { for x in 0..w {
+            let up = (fh - y.to_f32() - 0.5) / fh
+            let (i, j) = (x.to_f32() / cell, y.to_f32() / cell * 0.6 + turn * 4.0)
+            let (fi, fj) = (i - i.floor(), j - j.floor())
+            let (i0, j0) = (i.floor().to_i32(), j.floor().to_i32())
+            let (top, low) = (std.f32.lerp(noise(i0, j0 % 4, seed), noise(i0 + 1, j0 % 4, seed), fi), std.f32.lerp(noise(i0, (j0 + 1) % 4, seed), noise(i0 + 1, (j0 + 1) % 4, seed), fi))
+            let lick = std.f32.lerp(top, low, fj) - 0.5
+            // The higher, the more it sways and the more of it is torn away.
+            let sway = ((up * 1.1 - turn) * std.f32.TAU).sin() * 0.22 * up
+            let u = ((x.to_f32() + 0.5) / fw * 2.0 - 1.0 - sway).abs()
+            let half = (1.0 - up) * (0.62 + up * 1.5).min(1.0)
+            let heat = half - u + lick * (0.12 + up * 0.95) - up * up * 0.12
+            if heat > 0.04 { a.dot(x, y, lit(ramp, 0.06 + heat * 1.15)) }
+        } }
+        let _ = a.settle()
+        out.push(a)
+    }
+    out
+}
 /// Water over a width of `w`, `h` deep, in `n` pictures that follow each other: crests at the surface, then streaks that grow fewer with depth. The width repeats when it is a multiple of 16.
 /// `ramp` from deep to foam; three colours are enough.
 pub fn water(w: i32, h: i32, ramp: [u32], n: u32, seed: u32) -> Vec<Art> {

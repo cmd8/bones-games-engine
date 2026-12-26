@@ -403,7 +403,9 @@ fn Doll.head_on(d: Doll, mut a: Art, x: f32, y: f32, r: f32, side: u32, s: f32, 
         let front = u * s + z * c
         let base = 0.56 - (u * 0.26 + v * 0.18) * round
         let capped = v < -0.12
-        if !d.hat.is_empty() && (d.hood && (front < 0.66 || v < -0.55) || !d.hood && capped) { a.dot(i, j, lit(d.hat, base)) } else if !d.hair.is_empty() && (v < -0.42 || front < 0.22 && v < 0.62) { a.dot(i, j, lit(d.hair, base)) } else if d.beard && v > 0.30 && front > 0.2 { a.dot(i, j, lit(d.hair, base)) } else { a.dot(i, j, lit(d.skin, base + if small { 0.15 } else { 0.12 })) }
+        // A hood lets the face look out in front, behind an edge of its own shade; from the side too there must be enough of it to know a person by.
+        let open = 0.62 * c.abs() + 0.12 * s.abs()
+        if !d.hat.is_empty() && (d.hood && (front < open || v < -0.50 || v > 0.72) || !d.hood && capped) { a.dot(i, j, lit(d.hat, if d.hood && front > open - 0.24 && v > -0.62 && c > -0.5 { 0.05 } else { base })) } else if !d.hair.is_empty() && (v < -0.42 || front < 0.22 && v < 0.62) { a.dot(i, j, lit(d.hair, base)) } else if d.beard && v > 0.30 && front > 0.2 { a.dot(i, j, lit(d.hair, base)) } else { a.dot(i, j, lit(d.skin, base + if small { 0.15 } else { 0.12 })) }
     } }
     // Two eyes, each where the ball turns it to; and a nose where the face is seen from the side.
     if side < 3 || side > 5 {

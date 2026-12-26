@@ -227,8 +227,9 @@ fn row_at(p: vec2f, y: f32, size: vec2f) -> vec3f {
 fn effect(in: ScreenIn) -> vec3f {
   let q = in.uv * 2.0 - 1.0; let uv = (q * (1.0 + q.yx * q.yx * bend * 0.10)) * 0.5 + 0.5; let p = (uv * in.size - first) / point; let y = floor(p.y); let near = y + select(-1.0, 1.0, fract(p.y) > 0.5);
   var c = row_at(p, y, in.size) + row_at(p, near, in.size) * lines; var spill = vec3f(0.0);
-  for (var i = 0; i < 24; i++) { let a = f32(i) * 2.39996; let r = (f32(i) + 0.5) / 24.0; let s = scene(uv + vec2f(cos(a), sin(a)) * sqrt(r) * 7.0 * point / in.size); spill += s * s * s * (1.9 - 1.8 * r); }
-  c = c * (1.0 + 0.35 * lines) + spill / 24.0 * glow * 0.5; let s = u32(in.pixel.x) % 3u; let m = select(select(vec3f(0.4, 0.4, 1.0), vec3f(0.4, 1.0, 0.4), s == 1u), vec3f(1.0, 0.4, 0.4), s == 0u) * 1.55; c *= mix(vec3f(1.0), m, mask_);
+  // One look at each corner where four points meet gives all four: nothing falls between, so the light has no grain.
+  for (var i = 0; i < 25; i++) { let at = (floor(p * 0.5) + vec2f(f32(i % 5), f32(i / 5)) - 2.0) * 2.0 + 1.0; let d = at - p; let k = max(1.0 - dot(d, d) * 0.04, 0.0); let s = scene((at * point + first) / in.size); spill += s * s * s * k * k; }
+  c = c * (1.0 + 0.35 * lines) + spill / 6.5 * glow * 0.5; let s = u32(in.pixel.x) % 3u; let m = select(select(vec3f(0.4, 0.4, 1.0), vec3f(0.4, 1.0, 0.4), s == 1u), vec3f(1.0, 0.4, 0.4), s == 0u) * 1.55; c *= mix(vec3f(1.0), m, mask_);
   let e = abs(uv - 0.5) * in.size - in.size * 0.5 + 14.0; let edge = 1.0 - smoothstep(12.0, 14.0, length(max(e, vec2f(0.0))) + min(max(e.x, e.y), 0.0)); return sqrt(max(c, vec3f(0.0))) * edge * (1.0 - dot(q, q) * 0.10);
 }
 == dither

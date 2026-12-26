@@ -57,7 +57,7 @@ let cell = b.sheet.add(a)
 
 - **Colours**: `ramp(colour, n)` makes 4 to 7 steps from shadow to light around a colour; shadows lean to violet and lights to gold (`ramp_with` changes that). Give every painter a ramp, not a colour. `tone(ramp, 0.7)` picks one.
 - **Palettes**: `handheld` (four tones), `handheld grey`, `8-bit`, `home computer`, `16-bit`, `dusk`, `meadow`, `ember`, `frost`, `candy`. `p.ramp(colour, n)` is a ramp within one; `to_palette(p, 0.6)` mixes two colours in a pattern where one is missing.
-- **Painters**, all on `Art`: `trunk crown leaves pine tufts` · `rock` · `cloud hills pines bands` (a sky in steps) · `bricks planks crate barrel` · `plate rivet tube dome wheel` for machines. `sprite.water(w, h, ramp, 4, seed)` gives pictures that follow each other. What none of them does: `rect`, `disc`, `line`, or `Art.from_text`.
+- **Painters**, all on `Art`: `trunk crown leaves pine tufts` · `rock` · `cloud hills pines bands` (a sky in steps) · `bricks planks crate barrel` · `plate rivet tube dome wheel` for machines. `sprite.water(w, h, ramp, 4, seed)` and `sprite.flames(w, h, ramp, 8, seed)` give pictures that follow each other for ever. What none of them does: `rect`, `disc`, `line`, or `Art.from_text`.
 - **Order**: paint things first, then `rim` over all of them, then the ground, which wants no outline. `settle()` takes away lonely points after painting of your own with `noise`.
 - **Ground**: `map.add(sprite.Kind { cells: b.sheet.add_all(sprite.ground_tiles(16, earth, grass, 1)), auto: true, solid: .Full })`: grass along every free edge, right corners inside and out, three sets mixed. An empty ramp for the grass gives bare rock.
 - **To `ui`**: `u.canvas.add_image(w, h, a.times(3).px)` for a picture in the interface that stays sharp.
