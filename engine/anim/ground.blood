@@ -227,7 +227,7 @@ fn Take.watch(mut t: Take, seen: [[math.Vec3; 4]], root: [Motion], own: [Sole; 2
     }
     let floor: f32 = 0.0
     if lows.len() >= 6 {
-        lows.sort_by { x, y => if x < y { .Less } else if x > y { .Greater } else { .Equal } }
+        sorting.by(mut lows) { x, y => if x < y { .Less } else if x > y { .Greater } else { .Equal } }
         floor = lows[lows.len() / 4]
     }
     for s in 0..2u64 {

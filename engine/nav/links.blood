@@ -222,7 +222,7 @@ fn sort_out(m: Mesh, t: u64, drafts: [Draft]) -> Joins {
         }
         if !known { gates.push(Gate { from, to, to_tile, off: l.kind != WALK_LINK, at, land, cost: l.cost }) }
     } }
-    gates.sort_by { a, b => a.from.cmp(b.from) }
+    sorting.by(mut gates) { a, b => a.from.cmp(b.from) }
     for g in gates { j.gate_first[g.from.to_u64() + 1] += 1 }
     for c in 0..tile.clusters.to_u64() { j.gate_first[c + 1] += j.gate_first[c] }
     j.gate = gates

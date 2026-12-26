@@ -22,7 +22,7 @@ fn turn2(p: vec2f, a: f32) -> vec2f { let c = cos(a); let s = sin(a); return vec
 /// Available to `surface`, `displace` and `cutout`.
 const COMMON: str = """
 struct MatU { a: vec4f, b: vec4f, c: vec4f, weather: vec4f, wear: vec4f, dirt_color: vec4f, wear_color: vec4f, moss_color: vec4f, user: array<vec4f, 16> };
-struct MatItem { m: mat4x4f, tint: vec4f, uv: vec4f, k: vec4f };
+struct MatItem { x: vec4f, y: vec4f, z: vec4f, tint: vec4f, k: vec4f };  // three rows of the placement; k: tiles along u and v, seed
 @group(1) @binding(0) var<uniform> mat_u: MatU;  // a: 1/size, depth, coat, sheen; b: translucency, transmission, ior, emission; c: aniso, box mapping, size, holes
 @group(1) @binding(1) var tex_albedo: texture_2d<f32>;
 @group(1) @binding(2) var tex_normal: texture_2d<f32>;
@@ -30,6 +30,7 @@ struct MatItem { m: mat4x4f, tint: vec4f, uv: vec4f, k: vec4f };
 @group(1) @binding(4) var tex_relief: texture_2d<f32>;
 @group(1) @binding(5) var tex_sampler: sampler;
 @group(2) @binding(0) var<storage, read> mat_items: array<MatItem>;
+fn mat_m(t: MatItem) -> mat4x4f { return transpose(mat4x4f(t.x, t.y, t.z, vec4f(0, 0, 0, 1))); }
 struct VertexIn { local: vec3f, normal: vec3f, uv: vec2f, time: f32, wind: vec3f, seed: f32 };
 struct CutIn { local: vec3f, uv: vec2f, time: f32, seed: f32 };
 struct MatVert { @location(0) p: vec3f, @location(1) n: vec3f, @location(2) uv: vec2f, @builtin(instance_index) i: u32 };
@@ -123,11 +124,11 @@ fn mat_shade(s: Look, in: SurfaceIn) -> vec3f {
 const VERTEX: str = """
 struct MatOut { @builtin(position) p: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) uv: vec2f, @location(3) local: vec3f, @location(4) tint: vec4f, @location(5) @interpolate(flat) i: u32 };
 @vertex fn mat_vs(v: MatVert) -> MatOut {
-  let t = mat_items[v.i]; MAT_INIT var p = v.p; var n = v.n; MAT_DISPLACE
-  let w = t.m * vec4f(p, 1); let g = mat3x3f(cross(t.m[1].xyz, t.m[2].xyz), cross(t.m[2].xyz, t.m[0].xyz), cross(t.m[0].xyz, t.m[1].xyz)) * n; return MatOut(bones.vp * w, w.xyz, g, v.uv * t.uv.xy + t.uv.zw, p * vec3f(length(t.m[0].xyz), length(t.m[1].xyz), length(t.m[2].xyz)), t.tint, v.i);
+  let t = mat_items[v.i]; let m = mat_m(t); MAT_INIT var p = v.p; var n = v.n; MAT_DISPLACE
+  let w = m * vec4f(p, 1); let g = mat3x3f(cross(m[1].xyz, m[2].xyz), cross(m[2].xyz, m[0].xyz), cross(m[0].xyz, m[1].xyz)) * n; return MatOut(bones.vp * w, w.xyz, g, v.uv * t.k.xy, p * vec3f(length(m[0].xyz), length(m[1].xyz), length(m[2].xyz)), t.tint, v.i);
 }
 fn mat_in(i: MatOut, front: bool) -> SurfaceIn {
-  let n = normalize(select(-i.n, i.n, front)); mat_begin(i.world, i.local, i.uv, n, mat_items[i.i].m); return SurfaceIn(i.world, n, i.uv, i.local, normalize(bones.eye.xyz - i.world), i.p.xy, bones.eye.w, mat_items[i.i].k.x, i.tint.rgb, front);
+  let n = normalize(select(-i.n, i.n, front)); mat_begin(i.world, i.local, i.uv, n, mat_m(mat_items[i.i])); return SurfaceIn(i.world, n, i.uv, i.local, normalize(bones.eye.xyz - i.world), i.p.xy, bones.eye.w, mat_items[i.i].k.z, i.tint.rgb, front);
 }
 @fragment fn mat_opaque(i: MatOut, @builtin(front_facing) front: bool) -> @location(0) vec4f { MAT_INIT let in = mat_in(i, front); let s = surface(in); if (s.alpha < 0.5) { discard; } return bones_weigh(bones_fog_solid(mat_shade(s, in), i.world)); }
 """
@@ -146,8 +147,8 @@ const LATE: str = """
 const CAST: str = """
 struct MatOut { @builtin(position) p: vec4f, @location(0) uv: vec2f, @location(1) local: vec3f, @location(2) seed: f32, @location(3) time: f32 };
 @vertex fn mat_vs(v: MatVert) -> MatOut {
-  let t = mat_items[v.i]; MAT_INIT var p = v.p; var n = v.n; MAT_DISPLACE
-  return MatOut(bones_cast.vp * (t.m * vec4f(p, 1)), v.uv * t.uv.xy + t.uv.zw, p * vec3f(length(t.m[0].xyz), length(t.m[1].xyz), length(t.m[2].xyz)), t.k.x, bones_cast.eye_time.w);
+  let t = mat_items[v.i]; let m = mat_m(t); MAT_INIT var p = v.p; var n = v.n; MAT_DISPLACE
+  return MatOut(bones_cast.vp * (m * vec4f(p, 1)), v.uv * t.k.xy, p * vec3f(length(m[0].xyz), length(m[1].xyz), length(m[2].xyz)), t.k.z, bones_cast.eye_time.w);
 }
 """
 const CAST_CUT: str = """
@@ -156,7 +157,7 @@ const CAST_CUT: str = """
 /// Moves the vertex, then finds the new normal from two neighbours moved the same way. Only `local` differs between them,
 /// so shapes should follow `local`, not `uv`.
 const MOVE: str = """
-  let q = VertexIn(p, n, v.uv, MAT_TIME, MAT_WIND, t.k.x); let e = 0.004; let ta = normalize(cross(n, select(vec3f(0, 1, 0), vec3f(1, 0, 0), abs(n.y) > 0.9))); let tb = cross(n, ta); var qa = q; qa.local += ta * e; var qb = q; qb.local += tb * e;
+  let q = VertexIn(p, n, v.uv, MAT_TIME, MAT_WIND, t.k.z); let e = 0.004; let ta = normalize(cross(n, select(vec3f(0, 1, 0), vec3f(1, 0, 0), abs(n.y) > 0.9))); let tb = cross(n, ta); var qa = q; qa.local += ta * e; var qb = q; qb.local += tb * e;
   p = displace(q); n = normalize(cross(displace(qa) - p, displace(qb) - p));
 """
 

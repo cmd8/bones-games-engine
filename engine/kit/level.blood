@@ -199,7 +199,7 @@ pub fn Level.follow(mut l: Level, mut k: Kit) -> bool needs { rhi.Host, plat.Pla
         l.told = true
         app.log("level: ${l.path} cannot be read")
     }
-    if l.owed && !fresh { if l.editor is .Some(e) { if l.fetch(k, e.doc) {
+    if l.owed && !fresh { if l.editor is .Some(e) { if l.fetch(mut k, e.doc) {
         l.rebuild(mut k)
         return false
     } } }
@@ -218,7 +218,7 @@ pub fn Level.follow(mut l: Level, mut k: Kit) -> bool needs { rhi.Host, plat.Pla
         }
         anew = .Some(e)
     }
-    let all = if anew is .Some(e) { l.fetch(k, e.doc) } else { l.fetch(k, d) }
+    let all = if anew is .Some(e) { l.fetch(mut k, e.doc) } else { l.fetch(mut k, d) }
     if !all { return l.wait(mut k) }
     l.waiting = false
     for p in d.problems { app.log("${l.path}: ${p.text()}") }
@@ -239,7 +239,7 @@ pub fn Level.edit(mut l: Level, mut k: Kit, who: str, ops: str) -> str needs { r
     let old = l.editor.take() ?? { return "the scene is still loading" }
     let e = old.clone()
     let o = e.apply_text(who, e.rev, ops)
-    let done = l.fetch(k, e.doc)
+    let done = l.fetch(mut k, e.doc)
     l.editor = .Some(e)
     // What is still on its way is built by `follow` when it has come.
     if o.ok { l.owed = !done }
@@ -250,9 +250,11 @@ pub fn Level.edit(mut l: Level, mut k: Kit, who: str, ops: str) -> str needs { r
 pub fn Level.save(l: Level) -> str { if l.editor is .Some(e) { e.doc.text() } else { l.text.clone() } }
 
 /// True when every file the scene names is here, or known to be missing.
-fn Level.fetch(mut l: Level, k: Kit, d: scene.Doc) -> bool needs { plat.Plat } {
+fn Level.fetch(mut l: Level, mut k: Kit, d: scene.Doc) -> bool needs { rhi.Host, plat.Plat } {
     let want: Vec<str> = []
     let flat = d.flatten(l.schemas)
+    // The card needs long for the shader of the plants. Asked for now, it is made while the files come and the world is built, and not after both.
+    if held.greens() && k.cover.is_empty() && sown(flat, l.schemas) { k.cover.push(Cover.new(k.frame)) }
     for i in flat.items { for b in i.blocks {
         if b.word == "model" && b.raw("file").ends_with(".txt") { want.push(baked_file(l.path)) }
         if b.word == "model" || b.word == "sound" || b.word == "material" || b.word == "decal" || b.word == "effect" {
@@ -544,6 +546,10 @@ fn Level.shape_ground(mut l: Level, mut k: Kit, f: scene.Flat) -> bool needs { r
     }
     l.ground = .Some(g)
     true
+}
+/// Whether plants will grow on the ground of a scene.
+fn sown(f: scene.Flat, s: scene.Schemas) -> bool {
+    f.items.any { i => if i.block("cover") is .Some(c) { i.block("terrain").is_some() && s.value(c, "kind") != "none" } else { false } }
 }
 /// Covers the ground with what the scene's `cover` block says, where nothing stands.
 fn Level.sow(mut l: Level, mut k: Kit, f: scene.Flat, moved: bool) needs { rhi.Host } {
@@ -1039,7 +1045,7 @@ fn walls_of(h: town.House, open: bool) -> Vec<(math.Vec3, math.Vec3)> {
         let long = w.from.distance(w.to)
         let way = w.to.sub(w.from).scale(1.0 / long)
         let doors: Vec<(f32, f32)> = [(o.at - o.w * 0.5, o.at + o.w * 0.5) for o in w.openings if !(o.fit is .Window)]
-        doors.sort_by { a, b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } }
+        sorting.by(mut doors) { a, b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } }
         let spans: Vec<(f32, f32)> = []
         let at: f32 = 0.0
         for d in doors {

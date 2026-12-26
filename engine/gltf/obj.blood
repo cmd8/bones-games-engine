@@ -193,7 +193,7 @@ fn Reader.loose_texture(mut r: Reader, files: [File], name: str, srgb: bool, mut
         return -1
     }
     r.charge(head.w.to_u64() * head.h.to_u64() * 4)?
-    let .Some(pic) = (try image.decode(files[f].bytes, image.Caps {})).ok() else {
+    let .Some(pic) = (try held.picture(files[f].bytes, image.Caps {})).ok() else {
         r.warn("texture \"$name\" is damaged and was left out")
         return -1
     }

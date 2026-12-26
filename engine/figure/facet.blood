@@ -434,7 +434,7 @@ pub fn Sculpt.taut(mut s: Sculpt, mat: u32, f: Form, way: [(f32, f32)], wide: f3
         let cuts: Vec<f32> = [0.0]
         for t in f.rows { if (t - p.1) * (t - q.1) < 0.0 { cuts.push((t - p.1) / (q.1 - p.1)) } }
         for turn in [-std.f32.TAU, 0.0f32, std.f32.TAU] { for a in f.angles { if (a + turn - p.0) * (a + turn - q.0) < 0.0 { cuts.push((a + turn - p.0) / (q.0 - p.0)) } } }
-        cuts.sort()
+        sorting.few(mut cuts)
         if i + 2 == way.len() { cuts.push(1.0) }
         for x in cuts {
             let (a, t) = (anim.lerp(p.0, q.0, x), anim.lerp(p.1, q.1, x))
