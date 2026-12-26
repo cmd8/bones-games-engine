@@ -31,6 +31,12 @@ fn Maker.set(mut m: Maker, mut t: Trail, rows: [Vec<u8>], maybe: u8, role: str, 
     t.x += w
     if b >= 0 { t.y = y + b }
 }
+/// The place of the least number; one past the end when all are done, which are marked with the largest there is.
+fn soonest(list: [i32]) -> u64 {
+    let best = list.len()
+    for i in 0..list.len() { if list[i] != std.i32.MAX && (best == list.len() || list[i] < list[best]) { best = i } }
+    best
+}
 /// One column of level ground.
 fn Maker.pave(mut m: Maker, mut t: Trail) {
     m.lv.put(t.x, t.y + 1, t.ground)
@@ -62,7 +68,6 @@ fn Maker.trail(mut m: Maker, reach: Reach) -> str {
             _ => {}
         }
     }
-    ends.sort_by { a, b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } }
 
     // The first and the last piece are chosen before the rest, so that there is room for them.
     let (first, last) = (m.choose(t, reach, ["start", start.of.clone()], way.pull(0), m.lv.w, mut d), m.choose(t, reach, ["goal", goal.of.clone()], way.pull(100), m.lv.w, mut d))
@@ -74,27 +79,28 @@ fn Maker.trail(mut m: Maker, reach: Reach) -> str {
     m.plan.nodes.push(Node { role: "start", name: start.of.clone(), at: m.lv.start })
 
     let end = m.lv.w - tail[0].len().to_i32() - 1
-    let (count, off, kept, aside, keeps): (i32, i32, u64, u64, Vec<Keep>) = (0, 0, 0, 0, [k.clone() for k in m.r.keeps if !k.rows.is_empty() && m.lv.when(k.when)])
-    keeps.sort_by { a, b => if a.x < b.x { .Less } else if a.x > b.x { .Greater } else { .Equal } }
+    let (count, off, keeps): (i32, i32, Vec<Keep>) = (0, 0, [k.clone() for k in m.r.keeps if !k.rows.is_empty() && m.lv.when(k.when)])
+    let (part_at, end_at) = ([k.x for k in keeps], [e.0 for e in ends])
     let most = way.rooms.draw(mut d)
     // As many pieces as the line allows and the width holds: the width decides, the count is a limit.
     if way.rooms.lo < way.rooms.hi { most = way.rooms.hi }
     while t.x < end {
         // A part drawn by hand: the ground goes there in steps that anybody can take.
+        let (kept, aside) = (soonest(part_at), soonest(end_at))
         let (until, to) = if kept == keeps.len() { (end, t.y) } else { (keeps[kept].x, keeps[kept].y + doorstep(keeps[kept].rows).0) }
         if kept < keeps.len() && t.x >= until {
             if t.x > until || t.y != to { return "no way up to '${keeps[kept].name}' at ${cell(keeps[kept].x, keeps[kept].y)}: it lies too close behind another part" }
             let k = keeps[kept].clone()
-            kept += 1
+            part_at[kept] = std.i32.MAX
             m.set(mut t, k.rows, 0, k.name, k.name, 50, mut d)
             continue
         }
         let part = t.x * 100 / m.lv.w
         if aside < ends.len() && t.x >= ends[aside].0 {
             let q = ends[aside].1.clone()
-            aside += 1
+            end_at[aside] = std.i32.MAX
             let bad = m.aside(mut t, reach, q, way.pull(part), until - (t.y - to).abs() * 2, mut d)
-            if !bad.is_empty() { m.missing.push((q.line, "branch ends=${q.ends}: $bad")) }
+            if !bad.is_empty() { m.lacks(q.line, "branch ends=${q.ends}: $bad") }
             continue
         }
         let pull = way.pull(part)
@@ -115,8 +121,8 @@ fn Maker.trail(mut m: Maker, reach: Reach) -> str {
         if (until - t.x) % 2 == 0 && t.y != to { t.y += if t.y < to { 1 } else { -1 } }
         m.pave(mut t)
     }
-    if count < way.rooms.lo { m.missing.push((way.line, "way of ${way.rooms.lo} pieces: only $count found room; make the level wider, such as size=${std.num.min(m.r.w * 5 / 4, SIDE_MOST)}x${m.r.h}, or ask for fewer")) }
-    if off > 30 && !m.missing.any({ x => x.0 == way.line }) { m.missing.push((way.line, "tension: at one place no piece came nearer than 0.${if off < 10 { "0" } else { "" }}$off to it; draw a piece for that, or give one a wider tension=")) }
+    if count < way.rooms.lo { m.lacks(way.line, "way of ${way.rooms.lo} pieces: only $count found room; make the level wider, such as size=${std.num.min(m.r.w * 5 / 4, SIDE_MOST)}x${m.r.h}, or ask for fewer") }
+    if off > 30 && !m.missing.any({ x => x.0 == way.line }) { m.lacks(way.line, "tension: at one place no piece came nearer than 0.${if off < 10 { "0" } else { "" }}$off to it; draw a piece for that, or give one a wider tension=") }
     let g = m.lv.rooms.len()
     m.set(mut t, tail, m.maybe(last), "goal", goal.of, way.pull(100), mut d)
     m.lv.goal = m.landmark(g, doorstep(tail).0, false)

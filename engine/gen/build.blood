@@ -53,7 +53,6 @@ fn Builder.took<H: Hero>(mut b: Builder<H>) -> bool {
 }
 /// Whether this try has more of the wishes than the best one so far. The wish that stands last is given up first: the first line that one lacks and the other has decides.
 fn Builder.better<H: Hero>(mut b: Builder<H>) -> bool {
-    b.m.missing.sort_by { x, y => if x.0 < y.0 { .Less } else if x.0 > y.0 { .Greater } else { .Equal } }
     if b.best is .None { return true }
     let gone = [x.0 for x in b.m.missing]
     for i in 0..=std.num.min(gone.len(), b.gone.len()) {
@@ -143,7 +142,7 @@ fn Maker.top_on(mut m: Maker) -> Turn {
             if good && (m.plan.nodes.is_empty() || p.missing.len() < m.plan.missing.len()) { m.plan = p }
             if m.slice < 8 && (m.plan.nodes.is_empty() || !m.plan.missing.is_empty()) { return .On }
             if m.plan.nodes.is_empty() { return .Bad("the way from the start to the goal found no room; ${m.r.larger()}") }
-            for x in m.plan.missing { m.missing.push(x.clone()) }
+            for x in m.plan.missing { m.lacks(x.0, x.1) }
             m.next(0)
         }
         3 => {
@@ -192,7 +191,7 @@ fn Maker.raise(mut m: Maker, i: u64) -> bool {
         let (x0, y0, x1, y1) = (m.plan.xs[n.fx.to_u64()] + 1, m.plan.ys[n.fy.to_u64()] + 1, m.plan.xs[(n.fx + n.fw).to_u64()] - 1, m.plan.ys[(n.fy + n.fh).to_u64()] - 1)
         let (small, large) = n.sizes(m.r)
         let rows: Vec<Vec<u8>> = []
-        if n.piece >= 0 { let p = m.r.pieces[n.piece.to_u64()].clone(); rows = turned(p.stretch_out(Reach {}, 0, -1, mut d), n.turn) }
+        if n.piece >= 0 { let p: view Piece = m.r.pieces[n.piece.to_u64()]; rows = turned(p.stretch_out(Reach {}, 0, -1, mut d), n.turn) }
         let good = false
         for _ in 0..24u32 {
             n.w = if n.piece >= 0 { rows[0].len().to_i32() } else { std.num.min(d.between(small.w, large.w), std.num.max(x1 - x0, 2)) }

@@ -29,7 +29,7 @@ fn Level.game(l: Level) -> Game {
     for g in 0..gates.len() { own[(l.doors[gates[g]].y * l.w + l.doors[gates[g]].x).to_u64()] = (n + g).to_i32() + 1 }
     let next: Vec<Vec<(u64, u8)>> = [[] for _ in 0..n + gates.len()]
     for g in 0..gates.len() {
-        let d = l.doors[gates[g]].clone()
+        let d: view Door = l.doors[gates[g]]
         for s in 0..4u64 {
             let (x, y) = (d.x + SIDES[s].1, d.y + SIDES[s].2)
             if !l.has(x, y) { continue }
@@ -133,7 +133,7 @@ pub fn Level.prove(l: Level) -> Proof {
     }
     let told: Vec<str> = []
     for i in g.gates {
-        let d = l.doors[i].clone()
+        let d: view Door = l.doors[i]
         if d.key.is_empty() || told.contains(d.key) { continue }
         told.push(d.key.clone())
         if !l.spots.any({ s => s.name == d.key }) { p.faults.push("the door at ${cell(d.x, d.y)} wants ${d.key}, which lies nowhere"); continue }
@@ -159,7 +159,7 @@ fn Game.shut(g: Game, l: Level, list: [Moment], been: [bool]) -> str {
     for k in 0..g.gates.len() {
         if been[g.areas + k] { continue }
         for m in list { for n in g.next[m.at] { if n.0 == g.areas + k {
-            let d = l.doors[g.gates[k]].clone()
+            let d: view Door = l.doors[g.gates[k]]
             return ": the door at ${cell(d.x, d.y)} stays shut, and ${d.key} is ${if l.spots.any({ s => s.name == d.key }) { "out of reach or used up" } else { "nowhere" }}"
         } } }
     }
@@ -175,7 +175,7 @@ fn Game.steps(g: Game, l: Level, list: [Moment], back: [u32], to: u64) -> Vec<St
     let taken: u32 = 0
     for i in line {
         let m = list[i]
-        if m.at >= g.areas { let d = l.doors[g.gates[m.at - g.areas]].clone(); out.push(Step { what: "open", name: d.key, x: d.x, y: d.y }) }
+        if m.at >= g.areas { let d: view Door = l.doors[g.gates[m.at - g.areas]]; out.push(Step { what: "open", name: d.key.clone(), x: d.x, y: d.y }) }
         for q in 0..g.keys.len() { if (m.taken & ~taken) >> q.to_u32() & 1 != 0 {
             let n = g.keys[q].0.clone()
             for s in l.spots { if s.name == n && g.own[(s.y * l.w + s.x).to_u64()].to_u64() == g.keys[q].1 + 1 { out.push(Step { what: "take", name: n, x: s.x, y: s.y }); break } }
