@@ -67,6 +67,47 @@ fn Trail.off(t: Trail, p: math.Vec3) -> f32 {
     let (dx, dz) = (p.x - t.a.x - run.x * s, p.z - t.a.z - run.z * s)
     (dx * dx + dz * dz).sqrt()
 }
+/// The ground `m` in two, cut along the middle of the paths' soft edges: what grows over, and what is trodden. Both keep colours and normals, and meet without a gap.
+fn part_paths(m: geo.Mesh, trails: [Trail]) -> (geo.Mesh, geo.Mesh) {
+    let off: Vec<f32> = Vec.filled(m.vertex_count(), 1.0e9)
+    for i in 0..off.len() {
+        let p = m.at(i)
+        for t in trails { off[i] = off[i].min(t.off(p) + (noise(p.x * 1.3, p.z * 1.3, 79) - 0.5) * 0.7 - t.width * 0.425 - 0.175) }
+    }
+    (one_side(m, off, 1.0), one_side(m, off, -1.0))
+}
+/// The part of `m` where `off` times `side` is not below 0.
+fn one_side(m: geo.Mesh, off: [f32], side: f32) -> geo.Mesh {
+    let o = geo.Mesh { name: m.name.clone(), material: m.material }
+    let kept: Vec<u32> = Vec.filled(off.len(), NONE)
+    for t in 0..m.idx.len() / 3 {
+        let ring: Vec<u32> = []
+        for k in 0..3u64 {
+            let (i, j) = (m.idx[t * 3 + k].to_u64(), m.idx[t * 3 + (k + 1) % 3].to_u64())
+            if off[i] * side >= 0.0 {
+                if kept[i] == NONE { kept[i] = cut_at(mut o, m, i, i, 0.0) }
+                ring.push(kept[i])
+            }
+            // From the lower number to the higher, so that both parts and both neighbours cut an edge at the very same point.
+            if (off[i] >= 0.0) != (off[j] >= 0.0) {
+                let (a, b) = (std.num.min(i, j), std.num.max(i, j))
+                ring.push(cut_at(mut o, m, a, b, off[a] / (off[a] - off[b])))
+            }
+        }
+        for k in 2..ring.len() { for v in [ring[0], ring[k - 1], ring[k]] { o.idx.push(v) } }
+    }
+    o
+}
+/// Adds to `o` the vertex of `m` that lies `s` of the way from `a` to `b`.
+fn cut_at(mut o: geo.Mesh, m: geo.Mesh, a: u64, b: u64, s: f32) -> u32 {
+    for k in 0..3u64 {
+        o.pos.push(m.pos[a * 3 + k] + (m.pos[b * 3 + k] - m.pos[a * 3 + k]) * s)
+        o.nrm.push(m.nrm[a * 3 + k] + (m.nrm[b * 3 + k] - m.nrm[a * 3 + k]) * s)
+    }
+    for k in 0..2u64 { o.uv.push(m.uv[a * 2 + k] + (m.uv[b * 2 + k] - m.uv[a * 2 + k]) * s) }
+    for k in 0..4u64 { o.color.push(m.color[a * 4 + k] + (m.color[b * 4 + k] - m.color[a * 4 + k]) * s) }
+    (o.pos.len() / 3 - 1).to_u32()
+}
 /// What `Cover` has to know of each sample of the ground: the colour of `m`, and how much may grow, 0..1: nothing on a path, under water or where it is steep.
 fn soil_of(g: geo.Heights, m: geo.Mesh, trails: [Trail], basins: [Basin]) -> Vec<f32> {
     let out = m.color.clone()

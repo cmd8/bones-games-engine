@@ -18,7 +18,7 @@ pub struct Arg { pub key: str = "", pub value: Expr }
 pub struct Line {
     pub no: u32
     /// Keyword that starts the line: part, cut, join, common, edit, repeat, ring, mirror, along, scatter, group, stack, blocks, blob,
-    /// shape, if, else, model, param, let, material, style, bone, anim.
+    /// shape, if, else, model, param, let, material, style, bone, anim, must.
     pub verb: str
     /// What the line names: the part, the loop variable, the clip.
     pub name: str = ""
@@ -33,7 +33,7 @@ pub struct Recipe { pub name: str = "", pub lines: Vec<Line> = [], pub files: Ve
 /// The words of a language that shares this grammar. The defaults are those of models; `draw` has its own for pictures.
 pub struct Words {
     /// What may start a line, besides the name of a part.
-    pub verbs: str = "model param let material style shape group stack blocks blob repeat ring mirror along scatter if else cut join common edit bone anim use"
+    pub verbs: str = "model param let material style shape group stack blocks blob repeat ring mirror along scatter if else cut join common edit bone anim use must"
     /// Those of them with a name behind them, as in `group lid`.
     pub named: str = "repeat along scatter group stack blocks blob shape model material bone anim let"
     /// Those that take indented lines.
@@ -283,7 +283,8 @@ fn read_line(text: str, no: u32, words: Words) -> Line fails { Bad } {
     let r = scan(text, no)?
     let first = r.name("a part name or a keyword at the start of the line")?
     let next = r.peek()
-    let keyword = among(words.verbs, first)
+    // `must on body: box 1` is a part called must.
+    let keyword = among(words.verbs, first) && !(first == "must" && r.is("on"))
     if first == "for" {
         first = "repeat"
         keyword = true
@@ -318,6 +319,11 @@ fn read_line(text: str, no: u32, words: Words) -> Line fails { Bad } {
         l.name = r.name("a loop variable")?
     }
     for a in move r.args()? { l.args.push(move a) }
+    if l.verb == "must" {
+        if l.args.is_empty() { fail fault(no, "`must` needs what has to be so, such as `must seat.top < 0.5`") }
+        // One `=` can only mean that two things are the same.
+        for a in mut l.args { if !a.key.is_empty() { a = Arg { value: .Bin { op: "==", sides: [Expr.Name { v: a.key.clone() }, a.value.clone()] } } } }
+    }
     if l.verb == "if" && l.args.len() == 0 { fail fault(no, "`if` needs a condition, such as `if i > 2`") }
     l
 }

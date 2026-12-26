@@ -100,7 +100,7 @@ fn Scene.zones(s: Scene) -> Zones {
 /// Everything that is the same for the whole picture.
 struct Desk {
     e: Eye
-    key: math.Vec3
+    key: Lamp
     v: View
     ink: Ink
     zones: Zones
@@ -238,18 +238,18 @@ fn Scene.flat(s: Scene, k: Desk, o: math.Vec3, d: math.Vec3, q: Seen, steps: u32
     }
     let level: u32 = 0
     let dusk: f32 = 0.0
-    let nl = n.dot(k.key)
+    let nl = n.dot(k.key.dir)
     if k.ink.soft > 0.0 {
         level = light_step(nl, steps)
         // Four rays to a wide lamp and four into the open air close by; those of one pixel share both evenly. The lamp gives the shadow
         // its place, the air a little shade along every edge that stands in front, wherever the light comes from.
-        if flat.dot(k.key) > 0.0 {
-            let (e1, e2, all) = (side(k.key), side(flat), (k.n * k.n * 4).to_f32())
+        if flat.dot(k.key.dir) > 0.0 {
+            let (e1, e2, all) = (k.key.across, side(flat), (k.n * k.n * 4).to_f32())
             for r in 0..4u32 {
                 let i = (jitter & 255).to_f32() * 4.0 + r.to_f32()
                 let (js, jc) = (i * 2.3999632 + (jitter >> 8).to_f32() * 0.0245).sin_cos()
                 let out = k.ink.soft * 0.4 * ((i + 0.5) / all).sqrt()
-                let lamp = k.key.add(e1.scale(js * out)).add(k.key.cross(e1).scale(jc * out)).normalize_or_zero()
+                let lamp = k.key.dir.add(e1.scale(js * out)).add(k.key.along.scale(jc * out)).normalize_or_zero()
                 if s.tree.ray(p.add(flat.scale(k.tiny * 4.0)), lamp, k.far, true).0 >= 0.0 { dusk += 0.17 }
                 let wide = ((i + 0.5) / all).sqrt()
                 let air = e2.scale(js * wide).add(flat.cross(e2).scale(jc * wide)).add(flat.scale(fmax(1.0 - wide * wide, 0.01).sqrt()))
@@ -259,7 +259,7 @@ fn Scene.flat(s: Scene, k: Desk, o: math.Vec3, d: math.Vec3, q: Seen, steps: u32
     } else if steps > 1 && nl > 0.3 {
         // Off the facets of a rounded body, which would shade their neighbours.
         let hop = if n.dot(flat) > 0.9995 { 0.0 } else { k.size * 0.004 }
-        if s.tree.ray(p.add(flat.scale(k.tiny * 4.0 + hop)), k.key, k.far, true).0 < 0.0 {
+        if s.tree.ray(p.add(flat.scale(k.tiny * 4.0 + hop)), k.key.dir, k.far, true).0 < 0.0 {
             level = light_step(nl, steps)
         }
     }
@@ -282,18 +282,19 @@ fn Desk.stroke(k: Desk, x: f32, y: f32, f: Flat, steps: u32) -> f32 {
 /// The colour of one sample without its lines, ready for the picture, and how much of it the model covers.
 fn Scene.colour_at(s: Scene, k: Desk, x: f32, y: f32, q0: Seen, jitter: u32) -> (math.Vec3, f32) {
     let (from, d) = k.ray(x, y)
+    let open = Waits {}
     let plain = View { fine: k.n, ink: .None, ..k.v }
     let studio = k.v.back is .Studio
     if q0.tri == NONE {
         if !studio { return (math.Vec3.ZERO, 0.0) }
-        let c = s.trace(k.e, from, d, k.key, plain, k.px, jitter, 0).0
+        let c = s.trace_one(mut open, k.e, from, d, k.key, plain, k.px, jitter).0
         return (v3(tone(c.x), tone(c.y), tone(c.z)), 0.0)
     }
     let n = k.n.to_f32()
     let steps = if k.ink.steps == 0 { 2 } else { k.ink.steps }
     let (mx, my) = (x / n - k.w.to_f32() * 0.5, y / n - k.h.to_f32() * 0.5)
     if k.ink.steps == 0 {
-        let c = s.trace(k.e, from, d, k.key, plain, k.px, jitter, 0)
+        let c = s.trace_one(mut open, k.e, from, d, k.key, plain, k.px, jitter)
         let l = if studio || c.1 <= 0.0 { c.0 } else { c.0.scale(1.0 / c.1) }
         let o = v3(tone(l.x), tone(l.y), tone(l.z))
         if k.ink.hatch > 0.0 { o = o.mix(k.ink.color, k.stroke(mx, my, s.flat(k, from, d, q0, steps, jitter), steps)) }
@@ -318,7 +319,7 @@ fn Scene.colour_at(s: Scene, k: Desk, x: f32, y: f32, q0: Seen, jitter: u32) -> 
     if through < 0.01 { return (light, 1.0) }
     if !studio { return (light.scale(1.0 / (1.0 - through)), 1.0 - through) }
     // Behind glass stands the studio.
-    let c = s.backdrop(k.e, from, d, k.key, plain, jitter)
+    let c = s.backdrop(mut open, k.e, [from; 8], [d; 8], 1, k.key, plain, [jitter; 8])[0]
     (light.add(v3(tone(c.x), tone(c.y), tone(c.z)).scale(through)), 1.0 - through)
 }
 
@@ -345,7 +346,7 @@ fn Scene.drawn(s: Scene, v: View, ink: Ink, w: u32, h: u32) -> geo.Image needs {
         box[z] = (box[z].0.min(p), box[z].1.max(p))
     }
     zones.reach = [fmax(b.1.x - b.0.x, b.1.y - b.0.y) for b in box]
-    let desk = Desk { e, key: e.lamp(), v, ink: k, zones: move zones, w, h, n, far: size * 20.0, tiny: size * 0.00005, px, size }
+    let desk = Desk { e, key: s.lamp(e), v, ink: k, zones: move zones, w, h, n, far: size * 20.0, tiny: size * 0.00005, px, size }
     par.chunks(mut img.pixels, w.to_u64() * 4 * STRIP) { i, mut part => s.strip(desk, (i * STRIP).to_i32(), mut part) }
     if v.back is .Clear { spread_edge(mut img) }
     img

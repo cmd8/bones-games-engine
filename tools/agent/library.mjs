@@ -109,7 +109,7 @@ const there = (p, what) => { const f = inside(p, ROOT, what); if (!existsSync(f)
 
 export const LIBRARY = {
   assets: {
-    about: 'The shared library of ready models, materials, decals (marks laid onto surfaces), effects and sounds: search it with plain words before you make something new, show one, use one in a game, sheet of a whole kind, index (after adding files). Also for model files: check, info, convert, texture (compress), pack.',
+    about: 'The shared library of ready models, materials, decals (marks laid onto surfaces), effects and sounds: search it with plain words before you make something new, show one, use one in a game, sheet of a whole kind, index (after adding files). Also for model files: check (file and shape: holes, inside out, flicker, size), info, convert, texture (compress), pack.',
     args: {
       do: { type: 'string', pos: 0, required: true, choices: ['search', 'show', 'use', 'sheet', 'index', 'check', 'info', 'convert', 'texture', 'pack'], about: 'what to do' },
       what: { type: 'string', pos: 1, rest: true, about: 'search: words such as "something to sit on" or "rain sound"; show: a name; use: a name and a game; sheet and index: models, materials, decals, effects or sounds; check, info, convert: a model file (.fbx, .glb, .gltf, .obj, .stl, .ply) or motion capture (.bvh); pack: a folder; texture: a model or picture, then bc (desktops), astc (phones, Apple) or etc2 (older phones), and for a picture that is no colour its kind: normal, data or mask' },
