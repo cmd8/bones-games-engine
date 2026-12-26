@@ -126,6 +126,9 @@ A new Blood compiler version is a `patch`, with a line under Fixed, when games n
 - Since 0.0.23 compiler stores and fetched libraries lie in `~/.cache/blood/v1`, and a `BLOOD_DB` inside the checkout is refused. Removing a worktree does not free its stores there: the file `origin` in each folder of `v1/ws` names its checkout. `tools/libs.mjs` finds the libraries.
 - Since 0.0.23 `lerp` of `math.Vec2`, `Vec3`, `Vec4` and `std.f32` is slow (a `Vec3` about 40 times as slow as before): write `a.mix(b, t)`, which `geo` has for all four.
 - Since 0.0.23 a `mut` argument must be a place: bind a call's result with `let` first.
+- Since 0.0.24 a struct cannot be made of a borrowed one with `T { ..xs[i] }` where that would keep text, lists or the like from it: write `xs[i].clone()`, or `..x.clone()`. And `for m in move std.mem.take(mut l.list)` where the loop moves parts of `m` away.
+- Since 0.0.24 a closure cannot hand a part of a captured `mut [T]` to a callback while `T` is open (`view_escapes`, also with `T: std.Storable`): make it a function that takes both, as `par.team`. With a type in place of `T` it is accepted.
+- Since 0.0.24 only Blood itself may write the operations of `std.tasks.Tasks`; a layer of one's own hands them on with `..`, or is a bundle, as `par.Web`.
 - Since 0.0.20 a `view Vec<T>`, such as `map.get_view(k)` gives, is refused where a generic function takes `[T]`: pass `v.view_of()`.
 - The next version of Blood: `node tools/blood-version.mjs X.Y.Z` changes every place that names it, the lock, the checksums and `engine/p256`, and says what is left to do, such as trying the claims of this section again. `node tools/blood-version.mjs check` finds a place that disagrees. A compiler takes only a lock that names its own version.
 - zsh does not split `$VAR` into words, and macOS has no `timeout`.

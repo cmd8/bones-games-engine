@@ -36,9 +36,9 @@ void *__wrap_calloc(u32 n, u32 size) { // zeroes outside the lock
 }
 
 // One job at a time. `gate`: bit 0 says that helpers may come in, the rest counts those inside. `turn` counts jobs; helpers
-// without work sleep on it. `job` holds the arguments of the page's own call of par.team, good until that call returns.
+// without work sleep on it. `job` says where the page's own call of par.team left its arguments, good until that call returns, and which par.team it was.
 static u32 gate, turn, helpers, broken, theirs, job[2]; // `theirs`: chunks done by helpers
-// threads.mjs puts Blood's par.team here: 2 did a chunk and there are more, 1 did the last, 0 found none. The empty assembly hides the result from the
+// threads.mjs puts the calls of Blood's par.team here, one for each type of items: 2 did a chunk and there are more, 1 did the last, 0 found none. The empty assembly hides the result from the
 // compiler: with a plain `return 0` it knows the answer in every caller, and only the first chunk of a job is done.
 OUT(bones_step) u32 bones_step(u32 a, u32 b) { u32 more; __asm__ volatile("local.get %1\n local.set %0" : "=r"(more) : "r"(a), "r"(b)); return more; }
 // Takes turns until nothing is left; how many chunks that were.
@@ -54,7 +54,7 @@ static void invite(u32 a, u32 b) {
 #define SMALL 0.03
 #define LONG 4.0
 static struct { unsigned char small, lost, alone; } sites[256];
-// Stands in for par.team. All chunks are done when it returns, so there is never a next turn.
+// Every par.team calls this. All chunks are done when it returns, so there is never a next turn.
 OUT(bones_team) u32 bones_team(u32 a, u32 b, u32 code) {
   if (helper || !__atomic_load_n(&helpers, NEW) || __atomic_load_n(&gate, NEW)) { take(a, b); return 0; }
   __typeof__(&sites[0]) s = &sites[(code ^ code >> 8) & 255]; double began = bones_now(), asked = -1, after = s->alone ? LONG : SMALL; u32 mine = 0, r;
