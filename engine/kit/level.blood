@@ -202,7 +202,7 @@ pub fn Level.follow(mut l: Level, mut k: Kit) -> bool needs { rhi.Host, plat.Pla
     for t in l.lib_text { if t.is_empty() { return l.wait(mut k) } }
     let d = scene.parse(l.text, l.schemas)
     for t in l.lib_text { d.link(scene.parse(t, l.schemas)) }
-    if !l.fetch(k, d) { return l.wait(mut k) }
+    if !l.fetch(mut k, d) { return l.wait(mut k) }
     l.waiting = false
     for p in d.problems { app.log("${l.path}: ${p.text()}") }
     let old = l.editor.take()
@@ -230,7 +230,7 @@ pub fn Level.edit(mut l: Level, mut k: Kit, who: str, ops: str) -> str needs { r
     let old = l.editor.take() ?? { return "the scene is still loading" }
     let e = old.clone()
     let o = e.apply_text(who, e.rev, ops)
-    let done = l.fetch(k, e.doc)
+    let done = l.fetch(mut k, e.doc)
     l.editor = .Some(e)
     if o.ok && done { l.rebuild(mut k) }
     o.text
@@ -239,9 +239,11 @@ pub fn Level.edit(mut l: Level, mut k: Kit, who: str, ops: str) -> str needs { r
 pub fn Level.save(l: Level) -> str { if l.editor is .Some(e) { e.doc.text() } else { l.text.clone() } }
 
 /// True when every file the scene names is here, or known to be missing.
-fn Level.fetch(mut l: Level, k: Kit, d: scene.Doc) -> bool needs { plat.Plat } {
+fn Level.fetch(mut l: Level, mut k: Kit, d: scene.Doc) -> bool needs { rhi.Host, plat.Plat } {
     let want: Vec<str> = []
     let flat = d.flatten(l.schemas)
+    // The card needs long for the shader of the plants. Asked for now, it is made while the files come and the world is built, and not after both.
+    if held.greens() && k.cover.is_empty() && sown(flat, l.schemas) { k.cover.push(Cover.new(k.frame)) }
     for i in flat.items { for b in i.blocks {
         if b.word == "model" && b.raw("file").ends_with(".txt") { want.push(baked_file(l.path)) }
         if b.word == "model" || b.word == "sound" || b.word == "material" || b.word == "decal" || b.word == "effect" {
@@ -517,6 +519,10 @@ fn Level.shape_ground(mut l: Level, mut k: Kit, f: scene.Flat) -> bool needs { r
     }
     l.ground = .Some(g)
     true
+}
+/// Whether plants will grow on the ground of a scene.
+fn sown(f: scene.Flat, s: scene.Schemas) -> bool {
+    f.items.any { i => if i.block("cover") is .Some(c) { i.block("terrain").is_some() && s.value(c, "kind") != "none" } else { false } }
 }
 /// Covers the ground with what the scene's `cover` block says, where nothing stands.
 fn Level.sow(mut l: Level, mut k: Kit, f: scene.Flat, moved: bool) needs { rhi.Host } {
