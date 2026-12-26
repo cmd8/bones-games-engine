@@ -19,6 +19,10 @@ fn Want.id(w: Want) -> i64 {
     let k: i64 = match w.kind { .Ground => w.size.to_i64(), .Tall => 8, .Small => 9, .Goods => 10 }
     (k << 56) | ((w.i.to_i64() & 0xfffffff) << 28) | (w.j.to_i64() & 0xfffffff)
 }
+fn Want.of(id: i64) -> Want {
+    let k = (id >> 56).to_i32()
+    Want { kind: if k == 8 { .Tall } else if k == 9 { .Small } else if k == 10 { .Goods } else { .Ground }, size: if k < 8 { k } else { 0 }, i: (id << 8 >> 36).to_i32(), j: (id << 36 >> 36).to_i32() }
+}
 fn Want.side(w: Want) -> f32 { match w.kind { .Ground => TILE * (1i32 << w.size).to_f32(), .Tall => GROVE, .Small => PATCH, .Goods => CELL } }
 fn Want.corner(w: Want) -> (f32, f32) { (w.i.to_f32() * w.side(), w.j.to_f32() * w.side()) }
 /// Metres from an eye to it, along the longer side.

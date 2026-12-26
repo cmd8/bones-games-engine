@@ -11,6 +11,11 @@ pub fn Share.begin(mut s: Share, ms: f64) { s = Share { most: ms } }
 pub const Share.ALL: f64 = 1.0e12
 /// One without an end, for what is made while nobody waits for a picture.
 pub fn Share.whole() -> Share { Share { most: Share.ALL } }
+/// Takes off what was done outside of `run`, for work that cannot be a closure, such as what needs `std.tasks`.
+pub fn Share.spend(mut s: Share, ms: f64) {
+    s.spent += ms.max(0.0)
+    s.begun = true
+}
 /// Whether there is time left in this frame.
 pub fn Share.open(s: Share) -> bool { s.spent < s.most }
 /// Whether everything is to be done at once, as `Share.ALL` says.

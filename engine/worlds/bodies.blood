@@ -169,9 +169,9 @@ pub fn Ways.follow(mut n: Ways, w: Endless, at: math.Vec3, mut s: par.Share) nee
         let more = n.mesh.update_some(n.world, at)
         let t = plat.Plat.now_ms()
         n.dear = (n.dear * 0.97).max(t - last)
+        s.spend(t - last)
         last = t
         first = false
-        let _ = s.run({ => plat.Plat.now_ms() }) { => false }
         if !more { break }
     }
 }

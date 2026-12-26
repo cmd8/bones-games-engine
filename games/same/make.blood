@@ -1,7 +1,7 @@
 /// Everything made from a seed or a few words: one piece per tick, all into one hash.
 namespace same
 
-@derive(Copy, Eq) pub enum Work { Land, Town, City, Plants, Models, Sounds, Drawings, Seeds }
+@derive(Copy, Eq) pub enum Work { Land, Town, City, Plants, Models, Sounds, Drawings, Seeds, Endless }
 pub struct Works { work: Work, sum: Sum = Sum {}, n: u64 = 0, kept: Vec<(Sum, u64)> = [] }
 pub fn Works.new(work: Work) -> Works { Works { work } }
 
@@ -179,6 +179,19 @@ fn Sum.seeds(mut s: Sum, n: u64) {
         s.us(list)
     }
 }
+/// Pieces of a land without an end, somewhere far out, with holes dug in it: ground, plants, places and the roads that lead there.
+fn Sum.endless(mut s: Sum, n: u64) {
+    let plank = worlds.Block { half: v3(0.5, 0.08, 1.6) }
+    let r = worlds.Rules {
+        things: [worlds.Thing { name: "oak" }, worlds.Thing { name: "fern" }, worlds.Thing { name: "hut", room: 4.0 }, worlds.Thing { name: "plank", solids: [plank] }], deck: "plank"
+        places: [worlds.PlaceRule { name: "village", radius: 30.0, seat: true, parts: [worlds.Part { thing: "hut", least: 4, most: 9, near: 14.0, far: 25.0, loose: 0.5, sway: 1.0, chance: 0.9 }] }, worlds.PlaceRule { name: "grove", radius: 12.0, parts: [worlds.Part { thing: "oak", least: 3, most: 3, near: 6.0, way: 1.0, arc: 2.0 }] }]
+        plants: [worlds.Plant { thing: "oak", tall: true }, worlds.Plant { thing: "fern", woods: 0.8 }]
+        regions: [worlds.Region { name: "hills" }, worlds.Region { name: "peaks", height: worlds.peaks() }, worlds.Region { name: "fens", height: worlds.fens(), woods: 0.4 }, worlds.Region { name: "moors", height: worlds.moors() }, worlds.Region { name: "mesas", height: worlds.mesas(), share: 1.5 }]
+    }
+    assert r.problem() == ""
+    s.u(r.mark())
+    s.u(worlds.land_hash(seed.Seed.new(n), r))
+}
 const MOODS: [mixer.Mood; 8] = [mixer.Mood.Calm, mixer.Mood.Happy, mixer.Mood.Sad, mixer.Mood.Tense, mixer.Mood.Epic, mixer.Mood.Mystery, mixer.Mood.Action, mixer.Mood.Playful]
 fn Sum.clip(mut s: Sum, c: mixer.Clip) {
     s.fs(c.l)
@@ -218,6 +231,7 @@ fn Works.tick(mut p: Works) needs { std.tasks.Tasks } {
         .Models => { p.sum.models(p.n) catch { model.Bad { text } => assert text == "" } }
         .Sounds => p.sum.sounds(p.n)
         .Seeds => p.sum.seeds(p.n)
+        .Endless => p.sum.endless(p.n)
         .Drawings => { p.sum.drawings(p.n) catch { model.Bad { text } => assert text == "" } }
     }
     p.n += 1

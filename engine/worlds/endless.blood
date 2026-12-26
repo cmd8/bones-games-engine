@@ -243,6 +243,8 @@ fn Endless.redo(mut w: Endless, areas: [[f32; 4]]) {
         return
     }
     w.change += 1
+    let changed = [k for k in w.seen.keys_view() if touches(Want.of(k), areas, TILE)]
+    for k in changed { let _ = w.seen.remove(k) }
     let ids: Vec<Want> = []
     for id in w.have.keys_view() { if w.have.get_view(id) is .Some(h) {
         if h.want.kind == .Goods { continue }
@@ -309,7 +311,8 @@ pub fn Endless.fell(mut w: Endless, x: f32, z: f32, reach: f32) -> Option<Stand>
     let _ = w.seen.remove(id)
     if !w.blind { w.placing.push((id, s.thing)) }
     // One that is just being made would bring it back.
-    for j in mut w.row { if j.want.id() == id && j.change == 0 { j = Job { want: j.want } } }
+    for j in mut w.row { if j.want.id() == id { j.stands.retain { q => q.cell != s.cell } } }
+    for j in mut w.held { if j.want.id() == id { j.stands.retain { q => q.cell != s.cell } } }
     .Some(s)
 }
 /// Takes up a saved log (`log.text()`). What is in sight is made anew.

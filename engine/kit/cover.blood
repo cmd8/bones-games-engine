@@ -167,7 +167,7 @@ fn Cover.plant(mut g: Cover, land: geo.Heights, look: [f32], grows: Growth) need
 }
 /// Lets grass, flowers and small stones grow on ground of your own, as the `cover` of a scene does: `kind` is one of its words, `look` holds four numbers for each corner
 /// of `land`, its colour and how much grows there, 0..1. They stand where they stand in the world, whatever `land` begins with, so a piece of a larger land can go along with the eye:
-/// call it again with the next piece. At most 60 m from the eye. A game that has no scenes needs `cover` in one of its assets, or it is left out of the download.
+/// call it again with the next piece. At most 60 m from the eye.
 pub fn Kit.grows(mut k: Kit, land: geo.Heights, look: [f32], kind: str) needs { rhi.Host } {
     if look.len() < land.h.len() * 4 { return }
     if k.cover.is_empty() { k.cover.push(Cover.new(k.frame)) }

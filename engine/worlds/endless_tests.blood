@@ -187,3 +187,26 @@ test "rules that cannot work are named, and every ground of the engine is one" {
     r.places[0].parts[0].near += 1.0
     assert r.mark() != n
 }
+
+test "a piece of land has one number, and comes back out of it" {
+    for k in [Kind.Ground, Kind.Tall, Kind.Small, Kind.Goods] { for (i, j) in [(0i32, 0i32), (-1, 5), (700000, -700000)] {
+        let w = Want { kind: k, size: if k == .Ground { 3 } else { 0 }, i, j }
+        assert Want.of(w.id()) == w
+    } }
+}
+
+/// When this number changes, the same seed gives another land than before. Then `MAKER` in `log.blood` goes up by one, so that old saves are read with care.
+test "the land is the one that MAKER stands for" { assert MAKER == 1 && land_hash(seed.Seed.new(7), sample_rules()) == 13168699451125482375 }
+test "a piece of the land is a chart with its places and roads, the same from wherever it is asked" {
+    let (w, v) = (Endless.new(seed.Seed.new(5), sample_rules()), Endless.new(seed.Seed.new(5), sample_rules()))
+    let c = w.chart(900.0, -600.0, 1200.0)
+    let _ = v.chart(-900.0, -600.0, 400.0)
+    let d = v.chart(900.0, -600.0, 1200.0)
+    assert c.h == d.h && c.who == d.who && c.roads.len() == d.roads.len()
+    assert c.claims.len() > 2 && c.roads.len() > 0
+    for p in c.claims { assert c.owner(p.x, p.z) == p.name && c.water(p.x, p.z) > 4.0 }
+    for r in c.roads { for p in r.points { if !r.over[0] { assert (c.ground(p.x, p.z) - w.spot(p.x, p.z).y).abs() < 9.0 } } }
+    // Room for something of one's own, away from all that is there.
+    let q = c.find(Wish { radius: 14.0, relief: 6.0, far: [(p.name.clone(), 20.0) for p in c.claims] }) catch { Refused { .. } => Place { pos: v3(0.0, -9.0, 0.0), level: 0.0, relief: 0.0 } }
+    assert q.pos.y > 0.0 && w.spot(q.pos.x, q.pos.z).place > 10.0
+}

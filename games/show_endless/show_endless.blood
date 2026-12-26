@@ -57,6 +57,7 @@ pub fn init() -> Game needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
     let t = now()
     let all = par.Share.whole()
     g.w.follow(mut g.k.batch, g.eye, mut all)
+    if g.w.meadow(g.eye) is .Some(m) { g.k.grows(m.land, m.look, "meadow") }
     let t2 = now()
     g.ways.follow(g.w, g.eye, mut all)
     g.foot.follow(mut g.w, mut g.body, [g.hero.pos])
@@ -71,7 +72,7 @@ fn Game.tick(mut g: Game, go: math.Vec3, jump: bool) needs { std.tasks.Tasks } {
     g.hero.step(mut g.body, phys.Walk { go, jump })
     g.body.step()
     // It begins where there is ground to walk on, near by.
-    if g.foe == nav.NOWHERE { for k in 0u32..8 { if g.foe == nav.NOWHERE { g.foe = g.crowd.add(g.ways.mesh, g.hero.pos.add(v3((k.to_f32() * 0.8).sin() * 7.0, 0.0, (k.to_f32() * 0.8).cos() * 7.0)), nav.Body { speed: 5.0 }) } } } else if g.ticks % 30 == 0 && g.chase { g.crowd.go(g.foe, g.hero.pos) }
+    if g.foe == nav.NOWHERE { for k in 0u32..8 { if g.foe == nav.NOWHERE { g.foe = g.crowd.add(g.ways.mesh, g.hero.pos.add(v3((k.to_f32() * 0.8).sin() * 7.0, 0.0, (k.to_f32() * 0.8).cos() * 7.0)), nav.Body { speed: 6.5 }) } } } else if g.ticks % 30 == 0 && g.chase { g.crowd.go(g.foe, g.hero.pos) }
     g.crowd.tick(g.ways.mesh)
     g.eye = v3(g.hero.pos.x, if g.ticks == 1 { g.hero.pos.y + 1.7 } else { g.eye.y + (g.hero.pos.y + 1.7 - g.eye.y) * 0.25 }, g.hero.pos.z)
 }
@@ -127,6 +128,8 @@ fn walk(seconds: u32) needs { rhi.Host, plat.Plat, std.tasks.Tasks, std.sys.Fs }
     let trail: Vec<math.Vec3> = [g.hero.pos]
     let (n, late, cuts, far, stuck, lost, near, fell): (u32, u32, u32, f32, u32, u32, u32, u32) = (seconds * 60, 0, 0, 0.0, 0, 0, 0, 0)
     let turn: f32 = 0.0
+    // As much of a frame as `kit` leaves for such work at 60 pictures a second.
+    let spare = par.Share.whole()
     let (settled, size, longest): (f32, u64, f64) = (0.0, 0, 0.0)
     let back: u64 = 0
     for f in 0..n * 2 {
@@ -134,6 +137,7 @@ fn walk(seconds: u32) needs { rhi.Host, plat.Plat, std.tasks.Tasks, std.sys.Fs }
         if g.k.app.quit { break }
         let t0 = now()
         if !g.k.begin() { continue }
+        spare.begin(16.67 * 0.125)
         while g.k.tick() {}
         if f == n {
             back = trail.len() - 1
@@ -163,21 +167,25 @@ fn walk(seconds: u32) needs { rhi.Host, plat.Plat, std.tasks.Tasks, std.sys.Fs }
         if out && f % 1800 == 900 {
             let t = now()
             if g.w.fell(g.eye.x, g.eye.z, 40.0) is .Some(_) { cuts += 1 }
-            g.w.dig(g.eye.x + 12.0, g.eye.z + 4.0, 4.0, if f % 3600 == 900 { -1.5 } else { 1.8 })
+            g.w.dig(g.eye.x + 3.0, g.eye.z + 11.0, 4.0, if f % 3600 == 900 { -1.5 } else { 1.8 })
             digs.push(now() - t)
         }
         g.yaw = std.f32.atan2(-go.x, -go.z)
         let t3 = now()
-        g.w.follow(mut g.k.batch, g.eye, mut g.k.spare)
+        g.w.follow(mut g.k.batch, g.eye, mut spare)
         let t4 = now()
-        g.ways.follow(g.w, g.hero.pos, mut g.k.spare)
+        g.ways.follow(g.w, g.hero.pos, mut spare)
         let t5 = now()
         land.push(t4 - t3)
         ways.push(t5 - t4)
         if g.w.meadow(g.eye) is .Some(m) { g.k.grows(m.land, m.look, "meadow") }
-        lawn.push(now() - t5)
-        g.draw()
-        whole.push(now() - t0)
+        let t6 = now()
+        lawn.push(t6 - t5)
+        // Without a window the card lets nobody go before it has drawn: less pictures, or it would be the card that is measured.
+        if f % 4 == 0 { g.draw() }
+        let t7 = now()
+        if f % 4 != 0 { whole.push(t7 - t0) }
+        if f % 4 != 0 && t7 - t0 > 5.0 { app.log("slow $f: begin ${t1 - t0} tick ${t2 - t1} land ${t4 - t3} ways ${t5 - t4} grass ${t6 - t5}; made ${g.w.made}, waiting ${g.w.waiting()}") }
         if f > 120 && g.w.late > 0 { late += 1 }
         size = std.num.max(size, g.w.waiting())
         if f % 3600 == 0 {
@@ -191,7 +199,7 @@ fn walk(seconds: u32) needs { rhi.Host, plat.Plat, std.tasks.Tasks, std.sys.Fs }
     row("ways", ways)
     row("grass", lawn)
     row("body, foe and their ground", foot)
-    row("whole frame", whole)
+    row("all of it but drawing", whole)
     row("felling and digging, the call", digs)
     app.log("longest step of the land ${g.w.worst} ms; $late frames with coarse land in place of fine, ground made in haste ${g.foot.late} times, $fell ticks below the ground, foe without ground $lost ticks, near the hero ${near * 100 / (n * 2)} %")
     app.log("$far m out, ${g.hero.pos.distance(trail[0])} m from the start at the end; again ${g.w.again}, other than before ${g.w.other}; $cuts trees felled, ${g.w.log.digs.len()} holes and heaps, ${g.w.log.text().len()} bytes to save; ${g.w.made} made in all")
