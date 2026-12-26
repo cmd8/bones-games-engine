@@ -31,13 +31,13 @@ What it costs:
 
 **Beside three.js** (r188, WebGPU, both drawing the same, three.js in its fastest way). The aim was 1.2 times as many pictures a second in every scene; **it is not reached everywhere**. three.js is ahead:
 
-* on an RTX 5090 under Linux with 4,000 things that each have a material of their own (0.41 times) and with panes that blend (0.74), both only in the first seconds; with 500 moving lamps also later (0.81); and with moving things sent in a plain loop in the first seconds;
-* on a Mac mini M4 with 200,000 sparks (0.66), with panes in the first seconds (0.68), in `show_players` in motion (0.89), and in seven of twelve of its own examples: `postprocessing_ao` smoothed over time (0.53), `meshlets_city` (0.67), `skinning_instancing` (0.67), `shadowmap_csm` (0.70), `loader_gltf` (0.77), `performance_renderbundle` with as many materials (0.89), `instance_mesh` (0.89);
-* on an Apple M5 Max with the sparks (0.63), with panes in the first seconds (0.65) and in `show_players` (0.92);
+* on an RTX 5090 under Linux with 4,000 things that each have a material of their own (0.41 times), only in the first seconds; with panes that blend, from some sides (0.74); with 500 moving lamps (0.81); and at times with moving things sent in a plain loop (0.66, later level);
+* on a Mac mini M4 with 200,000 sparks (0.66), with panes that blend (0.85 over a whole circle of the camera), in `show_players` in motion (0.89), and in seven of twelve of its own examples: `postprocessing_ao` smoothed over time (0.53), `meshlets_city` (0.67), `skinning_instancing` (0.67), `shadowmap_csm` (0.70), `loader_gltf` (0.77), `performance_renderbundle` with as many materials (0.89), `instance_mesh` (0.89);
+* on an Apple M5 Max with the sparks (0.63), with panes that blend, from some sides (0.65), and in `show_players` (0.92);
 * on an RTX 5080 under Windows with 4,000 things of their own in the first three seconds (0.40), in the example `mesh_batch` (0.84), and in the first picture of that and of `shadowmap_csm`, where Bones is ahead once it runs (1.39);
 * in the memory of the card in all four games compared on an RTX 5080, and in the longest gap of a first visit in three of the four on the M4.
 
-Bones is ahead, once a scene has settled, with 100,000 copies (1.32 times on the RTX 5090, 2.99 on the M4), 20,000 moving things with `Batch.push_all` (1.64, 2.15), 40,000 large things (1.94, 1.58), a crowd (1.44, 1.45), 50,000 2D pictures (2.32, 1.16), and in whole games in motion: in all five on the RTX 5090 (1.22 to 2.6), in four on the M4 (about 1.2 to 1.44) and in four on the M5 Max (1.12 to 1.97). We saw these scenes before we changed 0.7; the numbers of 0.6.0 are the untouched first try. [All of it, the losses first](docs/PERFORMANCE.md#beside-threejs).
+Bones is ahead, 20 s after a scene is ready, with 100,000 copies (1.32 times on the RTX 5090, 2.99 on the M4), 20,000 moving things with `Batch.push_all` (1.64, 2.15), 40,000 large things (1.94, 1.58, at that moment of a walk), a crowd (1.44, 1.45), 50,000 2D pictures (2.32, 1.16), and in whole games in motion: in all five on the RTX 5090 (1.22 to 2.6), in four on the M4 (about 1.2 to 1.44) and in four on the M5 Max (1.12 to 1.97). We saw these scenes before we changed 0.7; the numbers of 0.6.0 are the untouched first try. [All of it, the losses first](docs/PERFORMANCE.md#beside-threejs).
 
 [Before and after, with machine and browser](docs/PERFORMANCE.md#070-beside-060).
 

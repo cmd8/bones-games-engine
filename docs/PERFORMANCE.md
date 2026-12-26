@@ -178,7 +178,7 @@ The last two are dearer because the old way spoiled shapes: of 300 made-up parts
 
 ## Beside three.js
 Games and small scenes built twice, once with Bones and once with three.js r188 (`WebGPURenderer`), so that both draw the same: the same triangles, lights, pixels and passes, as far as three.js has them. Where three.js has a quicker way than its usual one (`BatchedMesh`, meshlets, bundles, a baked walk), it is told to take it, and the quickest one counts. The three.js side is not in this repository.
-The aim for 0.7 was 1.2 times as many pictures a second in every scene, and a start that is no more than 8 % slower. **It is not reached everywhere.** Of nine small scenes six are there on an RTX 5090 once they have settled, five at the start, five on an M5 Max and four on a Mac mini M4. Of five whole games in motion all are there on the RTX 5090, four on the M4, one of them only just, and three on the M5 Max. three.js is ahead with sparks (M4, M5 Max), with panes that blend and with thousands of materials at the start, with lamps (RTX 5090), in `show_players` in motion (M4, M5 Max), and in seven of twelve of its own examples (M4). A mean over the scenes would hide that, so there is none.
+The aim for 0.7 was 1.2 times as many pictures a second in every scene, and a start that is no more than 8 % slower. **It is not reached everywhere.** Of nine small scenes, at the moment 20 s after they are ready, six are there on an RTX 5090 (five at 1.2 s), five on an M5 Max and four on a Mac mini M4. Of five whole games in motion all are there on the RTX 5090, four on the M4, one of them only just, and three on the M5 Max. three.js is ahead with sparks (M4, M5 Max), with panes that blend, seen from their dear sides, with thousands of materials in the first seconds, with lamps (RTX 5090), in `show_players` in motion (M4, M5 Max), and in seven of twelve of its own examples (M4). A mean over the scenes would hide that, so there is none.
 
 **Which numbers are a first try.** The rows of 0.6.0 show Bones as it was before we had seen any of these scenes. We changed 0.7 after we had seen them, so its rows say what Bones can do there, and less about a scene that nobody has tried yet.
 
@@ -191,24 +191,24 @@ The aim for 0.7 was 1.2 times as many pictures a second in every scene, and a st
 ### Where Bones is behind
 **On an RTX 5090** (Linux, 1920x1080), with 0.7:
 - **Thousands of things that each have a mesh and a material of their own, in their first seconds**: 0.41 times as many pictures as three.js with one `BatchedMesh`. Bones looks at every mesh first. In an earlier state (d9ab3b73) that lasted 2.5 s without a limit and 13.75 s at 60 pictures a second, where it took 3 to 4 ms of the thread and made no picture late. After it Bones shows 1.67 times as many.
-- **400 panes that blend, in their first seconds**: 0.74 times. Settled they are level (0.96).
-- **500 lamps that move**: 0.84 times at the start and 0.81 settled.
-- **20,000 things that each move, sent in a plain loop**: 2.89 against 1.92 ms at the start, in rounds that lie far apart; settled level (0.94). With `Batch.push_all`, which shares the work among the threads, 1.7 times as many.
+- **400 panes that blend**: 0.74 times from one side, level from another (0.96). [The view decides](#small-scenes-that-load-one-thing), not the time.
+- **500 lamps that move**: 0.84 times at 1.2 s and 0.81 at 20 s.
+- **20,000 things that each move, sent in a plain loop**: 2.89 against 1.92 ms at 1.2 s, in rounds that lie far apart; level at 20 s (0.94). With `Batch.push_all`, which shares the work among the threads, 1.7 times as many.
 - **All six examples of three.js that were measured there**, in an earlier state (b74385f0): skinned figures 0.63 times (0.85 with a pass of their own), one helmet 0.76, 1,000 heads 0.77, a batch of 512 things 0.80, particles 0.85, 4,000 things with as many materials 0.89.
 - **At 3840x2160** the card decides. In that earlier state Bones was behind there with panes and with many kinds, level with copies that stand still and with the crowd, and ahead with 100,000 copies only.
 
 **On a Mac mini with an M4**, with 0.7. Of 49 comparisons there 14 are behind by more than 8 %, 14 more stay under 1.2 times, and 21 reach it:
-- **200,000 sparks**: 0.66 times, at the start and settled. All of it is the card: 3.4 against 2.4 ms.
-- **400 panes that blend, in their first seconds**: 0.68 times, 16.7 against 11.4 ms. Settled Bones is ahead by 11 %.
-- **Thousands of things of their own**: 0.88 times at the start, settled level.
+- **200,000 sparks**: 0.66 times, at 1.2 s and at 20 s. All of it is the card: 3.4 against 2.4 ms.
+- **400 panes that blend**: 0.85 times over a whole circle of the camera, 14.62 against 12.37 ms. From one side 0.68 (16.7 against 11.4), from another 1.11.
+- **Thousands of things of their own**: 0.88 times at 1.2 s, level at 20 s.
 - **`show_players` in motion**: 0.89 times. Standing still it is level.
 - **Seven of the twelve examples**: occlusion that is smoothed over time 0.53 times, a city of meshlets 0.67, skinned figures 0.67 (0.76 with a pass of their own), sun shadows in four maps 0.70, one helmet 0.77, 4,000 things with as many materials 0.89, 1,000 heads 0.89 (1.06 with a pass of their own).
 
 **On an M5 Max** (rented, without a screen), with 0.7:
-- **200,000 sparks**: 0.68 times at the start, 0.63 settled. Here too it is the card.
-- **400 panes that blend, in their first seconds**: 0.65 times. Settled they are level (0.94).
+- **200,000 sparks**: 0.68 times at 1.2 s, 0.63 at 20 s. Here too it is the card.
+- **400 panes that blend**: 0.65 times from one side, level from another (0.94).
 - **`show_players`** after some play: 0.92 times. The card alone is no reason here, 1.20 against 1.26 ms, and neither is the thread.
-- **A crowd** is level at the start and 1.14 times settled; 20,000 moving things in a plain loop are level once settled (1.06).
+- **A crowd** is level at 1.2 s and 1.14 times at 20 s; 20,000 moving things in a plain loop are level at 20 s (1.06).
 
 **On an RTX 5080** (Windows):
 - **4,000 things that each have a mesh and a material of their own, in their first three seconds**: 3.8 ms a picture against 1.5 with one `BatchedMesh`, 0.40 times. After that 0.83 against 1.47.
@@ -230,11 +230,17 @@ The aim for 0.7 was 1.2 times as many pictures a second in every scene, and a st
 **A crowd in which nobody does anything of their own** is another: three.js can bake one walk for all and showed 36,000 people at 60 pictures a second, Bones 7,700, each with a pace and a life of their own. With a mixer for each, as people of three.js need who shall do the same, 1,000 of them keep the page's thread busy for 76 ms, those of Bones for 2.6.
 
 ### Small scenes that load one thing
-Each scene has one load and hardly anything else. A plain picture (no occlusion, bloom or FXAA), 1920x1080, no limit, **in a window**, Bones a17a22cc. *Early* is 1.2 s after a scene is ready, *settled* 20 s, for both sides. Milliseconds from picture to picture, **Bones / three.js**; *times* says how many times as many pictures Bones shows. Losses are **bold**; less than 8 % is no difference. three.js counts with its fastest way and with the quicker of its two canvases.
+Each scene has one load and hardly anything else. A plain picture (no occlusion, bloom or FXAA), 1920x1080, no limit, **in a window**, Bones a17a22cc. Both sides are measured 1.2 s and 20 s after a scene is ready. Milliseconds from picture to picture, **Bones / three.js**; *times* says how many times as many pictures Bones shows. Losses are **bold**; less than 8 % is no difference. three.js counts with its fastest way and with the quicker of its two canvases.
+
+- **The two times are two views as well.** The camera goes round a scene once in 31.4 s, so at 20 s it stands nearly across from where it stood at 1.2 s, at the same place for both sides of the comparison. Each ratio is right for its view; none of them is a mean over all. What differs between the two columns is most likely the view with the copies, the moving things and the crowd, and in part with the things of their own. Lamps and sparks do not depend on it.
+- **Panes** are dear from some sides and cheap from others; that is no slow start. Over a whole circle Bones shows 0.85 times as many pictures of them on the M4, 14.62 against 12.37 ms (two rounds, in a later state, 063fded7, which is within 3 % of 0.7.0 at both times).
+- **The 40,000 large things** are seen by somebody who walks a round of 125.7 s and looks about. Their numbers hold at these two moments, on every machine: an earlier state of Bones took 2.20 ms at 20 s and 3.03 at 26 s on the M4, and three.js was not measured there. That Bones is 1.2 times ahead over the whole walk is not shown.
+- **Things of their own** do have a slow start: Bones looks at every mesh first, seen second by second on the RTX 5080 below.
+- **Sparks**: three.js moves its own 60 times a second, Bones moves them in every picture. Without the limit of a screen that helps three.js. The loss stands.
 
 **RTX 5090**, Core Ultra 9 285K, Linux, Chromium 148, the middle of three rounds in turns:
 
-| Scene | The way of three.js | Early | Times | Settled | Times |
+| Scene | The way of three.js | At 1.2 s | Times | At 20 s | Times |
 | --- | --- | --- | --- | --- | --- |
 | 4,000 things, each with mesh and material of its own | one `BatchedMesh` | 2.43 / 1.00 (1) | **0.41** | 0.59 / 0.98 | 1.67 |
 | 20,000 copies, each moving, sent in a plain loop | `InstancedMesh` | 2.89 / 1.92 (2) | **0.66** | 2.00 / 1.87 | 0.94 |
@@ -244,14 +250,14 @@ Each scene has one load and hardly anything else. A plain picture (no occlusion,
 | 100,000 copies of one mesh, standing still | meshlets | 1.53 / 1.88 | 1.23 | 1.45 / 1.91 | 1.32 |
 | 1,000 people who walk | one baked walk for all | 0.68 / 0.96 (3) | 1.42 | 0.64 / 0.92 (3) | 1.44 |
 | 20,000 copies, each moving, `Batch.push_all` | `InstancedMesh` | 1.13 / 1.92 | 1.70 | 1.14 / 1.87 | 1.64 |
-| 40,000 large things of 16 kinds, standing still | `InstancedMesh` | 0.57 / 1.17 | 2.04 | 0.57 / 1.11 | 1.94 |
+| 40,000 large things of 16 kinds, standing still, at these two moments | `InstancedMesh` | 0.57 / 1.17 | 2.04 | 0.57 / 1.11 | 1.94 |
 | 50,000 pictures in 2D, given anew in every picture | one array | 0.56 / 1.41 (3) | 2.54 | 0.57 / 1.31 | 2.32 |
 
 1. Bones still looks at its meshes: the three rounds lie between 1.45 and 2.94 ms.
-2. Not steady: 2.34 to 2.97 ms. The settled one is.
+2. Not steady: 2.34 to 2.97 ms. At 20 s it is.
 3. With an opaque canvas, which is the quicker one of three.js here.
 
-The work behind the settled times, ms a picture, **Bones / three.js**; what costs more is **bold**:
+The work behind the times at 20 s, ms a picture, **Bones / three.js**; what costs more is **bold**:
 
 | Scene | The thread that draws | The card's own clock |
 | --- | --- | --- |
@@ -268,9 +274,10 @@ The work behind the settled times, ms a picture, **Bones / three.js**; what cost
 
 **On an RTX 5080** (Windows, Chromium 148 without a window, the release) one of these scenes is measured so far, the 4,000 things of their own, second by second: Bones takes **3.8** ms a picture for three seconds and 0.7 from then on, three.js 1.5 all the time. Counted from 2.5 s after the start, in three rounds, it is 0.83 against 1.47. three.js has an opaque canvas there.
 
-**Mac mini M4**, macOS 26.2, Chrome 160. Three rounds a side where one could not decide (panes settled, things of their own, lamps, 2D), one for the rest:
+<!-- WAITS(judge-m4: one number over the whole circle for copies, moving, crowd, things of their own, and over the walk for the large things, Mac mini M4) -->
+**Mac mini M4**, macOS 26.2, Chrome 160. Three rounds a side where one could not decide (panes at 20 s, things of their own, lamps, 2D), one for the rest:
 
-| Scene | The way of three.js | Early | Times | Settled | Times |
+| Scene | The way of three.js | At 1.2 s | Times | At 20 s | Times |
 | --- | --- | --- | --- | --- | --- |
 | 200,000 sparks, moved by the card | on the card too | 3.46 / 2.28 | **0.66** | 3.46 / 2.27 | **0.66** |
 | 400 panes that blend | sorted, one by one | 16.70 / 11.38 | **0.68** | 9.30 / 10.31 | 1.11 |
@@ -279,7 +286,7 @@ The work behind the settled times, ms a picture, **Bones / three.js**; what cost
 | 50,000 pictures in 2D, given anew in every picture | one array | 2.50 / 2.92 | 1.17 | 2.50 / 2.91 | 1.16 |
 | 1,000 people who walk | one baked walk for all | 5.33 / 6.96 | 1.31 | 4.62 / 6.72 | 1.45 |
 | 20,000 copies, each moving, `Batch.push_all` | meshlets | 5.76 / 9.40 (3) | 1.63 | 4.35 / 9.37 | 2.15 |
-| 40,000 large things of 16 kinds, standing still | `InstancedMesh`; settled: meshlets | 2.50 / 4.70 | 1.88 | 2.21 / 3.48 | 1.58 |
+| 40,000 large things of 16 kinds, standing still, at these two moments | `InstancedMesh`; at 20 s meshlets | 2.50 / 4.70 | 1.88 | 2.21 / 3.48 | 1.58 |
 | 100,000 copies of one mesh, standing still | meshlets | 7.75 / 18.63 (3) | 2.40 | 6.27 / 18.73 | 2.99 |
 
 - **The canvas of three.js** is premultiplied when nobody says otherwise. An opaque one costs Chrome a pass more, which shows in most scenes: panes 0.91 instead of 0.84 ms on the RTX 5090, things of their own 1.10 instead of 1.00. In a few rows it is the quicker one all the same (3).
@@ -287,7 +294,7 @@ The work behind the settled times, ms a picture, **Bones / three.js**; what cost
 
 **Apple M5 Max**, 18 cores, macOS 27.2.1, Chromium 148, three rounds a side. A machine by itself in what it can say: it is rented, others work on it at the same time, and it has no screen, so pictures begin by a clock of our own. A round counts only when a fixed test picture took its usual time just before and just after, and of each round only the calmest quarter counts, for both sides alike. Do not compare its times with those of the tables above. three.js has its default canvas; an opaque one made no difference in the three scenes where we tried it.
 
-| Scene | The way of three.js | Early | Times | Settled | Times |
+| Scene | The way of three.js | At 1.2 s | Times | At 20 s | Times |
 | --- | --- | --- | --- | --- | --- |
 | 200,000 sparks, moved by the card | on the card too | 0.81 / 0.55 | **0.68** | 0.88 / 0.55 | **0.63** |
 | 400 panes that blend | sorted, one by one | 4.29 / 2.76 | **0.65** | 2.48 / 2.34 | 0.94 |
@@ -296,7 +303,7 @@ The work behind the settled times, ms a picture, **Bones / three.js**; what cost
 | 1,000 people who walk | one baked walk for all | 1.26 / 1.25 | 0.99 | 1.07 / 1.22 | 1.14 |
 | 4,000 things, each with mesh and material of its own | one `BatchedMesh` | 0.90 / 0.94 | 1.04 | 0.74 / 0.92 | 1.24 |
 | 50,000 pictures in 2D, given anew in every picture | one array | 0.65 / 1.02 | 1.58 | 0.64 / 0.97 | 1.51 |
-| 40,000 large things of 16 kinds, standing still | `InstancedMesh` | 0.75 / 1.35 | 1.80 | 0.72 / 1.22 | 1.68 |
+| 40,000 large things of 16 kinds, standing still, at these two moments | `InstancedMesh` | 0.75 / 1.35 | 1.80 | 0.72 / 1.22 | 1.68 |
 | 20,000 copies, each moving, `Batch.push_all` | `InstancedMesh` | 1.50 / 2.46 | 1.64 | 1.15 / 2.10 | 1.82 |
 | 100,000 copies of one mesh, standing still | meshlets | 2.03 / 3.77 | 1.86 | 1.64 / 3.77 | 2.30 |
 
