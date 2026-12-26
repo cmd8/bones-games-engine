@@ -29,7 +29,7 @@ tools/bones assets sheet models               # all of a kind in one picture
 ## Models
 
 ```sh
-build/model_demo guide recipes                # the language; topics: recipes shapes changes place materials prints blobs rig drawing quality example variants ink
+build/model_demo guide                        # the language on one page; topics, one or several with commas: recipes shapes changes place materials prints blobs rig drawing quality example variants ink
 build/model_demo look stool.txt               # checks it and writes build/look.png: four or more sides
 build/model_demo look stool.txt out.png size=2   # with a parameter changed
 build/model_demo compare stool.txt photo.png  # says where the picture differs, in words

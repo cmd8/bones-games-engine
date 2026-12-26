@@ -61,7 +61,7 @@ packages: draw
 about: transparent 2D pictures and sheets from text recipes: cards, badges, icons
 Write a recipe, draw it, look, read the notes, change one line, draw again. `bones sprite guide example` prints a pack of 52 cards to begin with.
 ```
-bones sprite guide recipes
+bones sprite guide
 bones sprite draw build/card.draw --with "rank=7 size=512"      --draft: a small preview
 bones sprite draw build/card.draw --save games/NAME/assets/card.png
 bones sprite draw build/card.draw --variants build/cards.txt --save games/NAME/assets/cards.png
@@ -137,7 +137,7 @@ For files from elsewhere: `bones assets check|info|convert FILE`, with .fbx, .gl
 ## models
 packages: model
 about: shapes from text recipes
-A recipe is a short text that becomes a mesh with materials. `bones model guide` teaches the language, `bones model guide TOPIC` one part of it.
+A recipe is a short text that becomes a mesh with materials. `bones model guide` prints the one page to begin with, `bones model guide shapes,changes` single topics in full.
 ```
 bones model look games/NAME/assets/chair.txt    turntable and report: open seams, floating parts, triangles; --draft is quicker
 bones model view FILE --view "35 20" --zoom 2   one closer picture

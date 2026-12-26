@@ -24,7 +24,7 @@ group face ruby
 ```sh
 tools/bones sprite draw seven.draw                                      # a preview to look at, and notes on what is surely not meant
 tools/bones sprite draw seven.draw --with "rank=8 ruby=#1040a0 size=1000" --save games/NAME/assets/card.png
-tools/bones sprite guide                                                # the language: recipes use shapes looks text place frames variants example
+tools/bones sprite guide                                                # the language on one page; topics in full, one or several: recipes use shapes looks text place frames variants example
 ```
 In another look: `--style comic-ink`, or `style art=comic-ink` as a line of the recipe. Then outline, shadow, facets, dots and grain come from the [style](../style/README.md), and `paper`, `ink`, `main` and the other roles are its colours. `art=none` on a shape or group keeps that part as it is.
 

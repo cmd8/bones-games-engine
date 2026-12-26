@@ -246,4 +246,13 @@ test "what stands outside of frames lies under the frames after it" {
     assert d.pictures.len() == 2 && d.pictures[0].at(0, 9)[3] == 255 && d.pictures[0].at(5, 5) != d.pictures[0].at(0, 0)
     assert d.pictures[0].pivot_y == 10.0 && d.pictures[1].w == 20 && d.pictures[1].pivot_x == 0.0 && d.pictures[1].at(10, 10) == d.pictures[0].at(0, 0)
 }
-test "the guide names its topics" { assert guide("").contains("Topics") && guide("shape").contains("did you mean `shapes`") && guide("looks").contains("stroke") }
+test "the guide names its topics" {
+    assert guide("shape").contains("Topics") && guide("shape").contains("did you mean `shapes`") && guide("shapes,looks").contains("stroke") && guide("shapes,looks").contains("polygon")
+    for t in TOPICS.split(" ") { assert !guide(t).contains("no topic") }
+}
+test "the page to begin with is enough for a picture" {
+    let page = guide("")
+    let begin = page[page.find("  picture badge") ?? 0..page.find("\n\n") ?? 0].clone()
+    let d = drawn(std.text.join([l[std.num.min(l.len(), 2)..l.len()].clone() for l in begin.lines()], "\n"), "")
+    assert d.name == "badge" && d.notes.is_empty() && d.pictures[0].w == 256 && covered(d.pictures[0]) > 0.5
+}

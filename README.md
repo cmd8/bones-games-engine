@@ -314,7 +314,7 @@ Each name links to a README with the API by example, and with measured costs and
 
 ```sh
 tools/blood build model_demo.main -o build/model_demo
-build/model_demo guide recipes      # teaches the language
+build/model_demo guide              # the language on one page
 ```
 
 ### Multiplayer
