@@ -247,3 +247,37 @@ test "an undo that was cut short is finished by the next one, and still refuses 
         assert undone(s).starts_with("NO games/g/g.blood was edited since") && read("/w/games/g/g.blood") == "mine"
     }
 }
+test "new and demo that were cut short can be repeated" {
+    let (cuts, wrong): (u64, Vec<str>) = (0, [])
+    for at in 1..90u64 { for names in [false, true] {
+        provide { std.sim.SimDisk, std.sys.SimFs } {
+            checkout("/w")?
+            let s = Shop { root: "/w" }
+            ail(at, names)
+            let one: Option<str> = try s.begin("bell")
+            ail(0, false)
+            if one is .None {
+                cuts += 1
+                let _ = s.begin("bell")?
+            }
+            ail(at, names)
+            let two: Option<str> = try s.demo("bell", Words {})
+            ail(0, false)
+            if two is .None {
+                cuts += 1
+                let _ = s.demo("bell", Words {})?
+            }
+            put("/w/games/bell_demo/more.blood", "namespace bell_demo\n")?
+            ail(at, names)
+            let three: Option<str> = try s.demo("bell", Words { keep: true })
+            ail(0, false)
+            if three is .None {
+                cuts += 1
+                let _ = s.demo("bell", Words { keep: true })?
+            }
+            if !read("/w/organs/bell/demo/more.blood").starts_with("namespace") || read("/w/organs/bell/demo/package.blood").is_empty() { wrong.push("$at $names") }
+        }
+    } }
+    for x in wrong { dbg(x.clone()) }
+    assert wrong.is_empty() && cuts > 30
+}

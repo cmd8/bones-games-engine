@@ -494,18 +494,26 @@ fn Shop.list(s: Shop) -> str needs { std.sys.Fs } fails { No, std.sys.IoError } 
 fn Shop.demo(s: Shop, name: str, w: Words) -> str needs { std.sys.Fs } fails { No, std.sys.IoError } {
     let from = "organs/$name/demo"
     let to = "games/${name}_demo"
-    if !good_name(name) || !s.has("$from/package.blood")? { fail no("the organ \"$name\" has no demo", "an organ keeps a small game in its folder demo/") }
     let there = s.has(to)?
-    let same = there && mark(s.path(to))? == mark(s.path(from))?
+    // With --keep the copy in games/ is enough: an earlier one may have been cut short.
+    if !good_name(name) || !s.has("$from/package.blood")? && !(w.keep && there && s.has("organs/$name/package.blood")?) { fail no("the organ \"$name\" has no demo", "an organ keeps a small game in its folder demo/") }
+    let same = there && s.has(from)? && mark(s.path(to))? == mark(s.path(from))?
     if same { return "$to is the demo of $name: bones screenshot ${name}_demo" }
     if w.keep {
         if !there { fail no("there is no $to to take back", "bones organ demo $name makes it") }
-        std.sys.Fs.remove_tree(s.path(from))?
-        let _ = copy_tree(s.path(to), s.path(from))?
+        s.replace_with(to, from)?
         return "$from is now what $to was edited to"
     }
     if there && !w.fresh { fail no("$to differs from $from", "--keep takes the changes back into the organ, --fresh throws them away") }
-    std.sys.Fs.remove_tree(s.path(to))?
-    let _ = copy_tree(s.path(from), s.path(to))?
+    s.replace_with(from, to)?
     "copied $from to $to: a game like any other. Edit it there, then: bones organ demo $name --keep\nnext: bones screenshot ${name}_demo"
+}
+/// Puts a copy of the folder `from` in the place of `to`, once all of it is copied.
+fn Shop.replace_with(s: Shop, from: str, to: str) needs { std.sys.Fs } fails { No, std.sys.IoError } {
+    let aside = s.path("build/organs/making/demo")
+    std.sys.Fs.remove_tree(aside)?
+    std.sys.Fs.make_dir_all(aside)?
+    let _ = copy_tree(s.path(from), aside)?
+    std.sys.Fs.remove_tree(s.path(to))?
+    std.sys.Fs.rename(aside, s.path(to))?
 }
