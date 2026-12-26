@@ -20,7 +20,7 @@ fn colour_words() -> Vec<str> {
 /// page without building anything, and puts that block into the description of the MCP tool.
 const GUIDE_CARD: str = """
 A recipe is text, one statement a line; metres and degrees; +Y up, front -Z, right +X. `# ` starts a comment.
-  model NAME ground=yes              stands it on y=0
+  model NAME ground=yes materials=2  stands it on y=0; materials=2: walls and metals with the newer grain, for every new recipe
   style mat=oak soft=1 detail=1      for all parts: material, softness of edges (0 is sharp), roundness of circles
   style art=used                     not a toy: dark worn wood, dull metal, true curves; art=real for new things in quiet colours
   NAME: SHAPE sizes key=value …      a part, centred on its origin
@@ -154,6 +154,10 @@ mat=paint color=teal rough=0.2 wear=0.8 opacity=0.4 glow=5 tint=0.9 (brighter or
 mat=glow is for the paper, glass or bulb round a lamp: it shines and casts no shadow, so the light inside gets out.
 material trim = brass color=#ccaa33 wear=1        then mat=trim
 Reuse materials: each one is a draw call. Give planks and bricks tint=rand(0.85,1.1).
+`model NAME materials=2`: brushed steel, aluminium, gunmetal, brass and copper have fine lines instead of streaks as of wood, and plaster, concrete, stone,
+darkstone and sandstone are laid in patches as large as the part asks for, so that cracks stay the size of cracks on a whole wall and none stands beside
+its like. Without it a recipe looks as it always did. For those walls: cracks=0..1 how many patches have one (0 none), scale_tex=0.6 the metres of a patch.
+  material wall = plaster color=#d8c8a8 cracks=0.1
 """
 const GUIDE_PRINTS: str = """
 Your own picture on a side of a part: cards, boards, signs, labels, screens, book covers.
@@ -298,7 +302,8 @@ Groups are nodes with their parts below them. So a door with its handle is one g
   group door at=(-0.5,1,0)                            the hinge: a group turns about its at=
     leaf: box (1,2,0.05) at=(0.5,0,0) mat=oak
 A single part turns about its pivot=, such as pivot=left; without one about its middle or the origin of its shape, a pipe about its first point.
-Materials are called as you name them: material trim brass gives trim, mat=paint color=red gives paint_red.
+Materials are called as you name them: material trim brass gives trim, mat=paint color=red gives paint_red. A name that no part
+uses is not in the file, and one that differs from another in nothing goes by the first of the two.
 Files face +Z and recipes -Z, so x and z change their sign in the file; --list shows the file.
   --joined    one mesh for each material instead, names only of what a clip moves: fewer meshes to draw, for a model nobody takes apart
   --light     the same with few bytes, for a file that a game ships     --lods 1,0.4,0.1     --atlas

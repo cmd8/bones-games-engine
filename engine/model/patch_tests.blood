@@ -1,0 +1,71 @@
+namespace model
+
+test "no patch lies beside its like, and the four fit each other at every edge" {
+    for i in -9i32..9 { for j in -9i32..9 { for (a, b) in [(1i32, 0i32), (0, 1), (1, 1), (-1, 1)] {
+        let (k, n) = (patch_at(i, j, 2, 1.0, 5), patch_at(i + a, j + b, 2, 1.0, 5))
+        assert k != n && k >= 0 && k < 4
+        assert patch_at(i, j, 2, 0.0, 5) % 2 == 0
+    } } }
+    for p in [Pattern.Render, .Cast, .Hewn] { for q in 0..40u32 {
+        let v = q.to_f32() / 80.0
+        // The left edge of one patch and the right edge of each, high and low.
+        for (a, b) in [(0.0f32, 0.49999f32), (0.5, 0.49999), (0.5, 0.99999)] {
+            for k in [0.0f32, 0.5] {
+                let (x, y) = (p.patch(a, v + k), p.patch(b, v))
+                assert (x.0 - y.0).abs() < 0.02 && (x.1 - y.1).abs() < 0.0004
+                let (z, w) = (p.patch(v + k, a), p.patch(v, b))
+                assert (z.0 - w.0).abs() < 0.02 && (z.1 - w.1).abs() < 0.0004
+            }
+        }
+    } }
+}
+test "a face cut into patches is the same face" {
+    let at = [v3(0.0, 0.0, 0.0), v3(2.3, 0.0, 0.0), v3(0.4, 1.7, 0.0)]
+    let tri = [Corner { p, n: v3(0.0, 0.0, 1.0), t: v2(p.x / 0.45 + 0.3, p.y / 0.45 - 7.6), tint: math.Vec3.ONE, point: NONE } for p in at]
+    let sum: f32 = 0.0
+    let all = in_patches(tri, 1, 0.5, 3)
+    assert all.len() > 8
+    for f in all {
+        for i in 1..f.len() - 1 {
+            let s = f[i].p.sub(f[0].p).cross(f[i + 1].p.sub(f[0].p)).z * 0.5
+            assert s > -0.00001
+            sum += s
+        }
+        // One patch of the texture holds all of it.
+        let (lo, hi) = (v2(9.0, 9.0), v2(-9.0, -9.0))
+        for c in f {
+            lo = lo.min(c.t)
+            hi = hi.max(c.t)
+        }
+        assert lo.x > -0.0001 && lo.y > -0.0001 && hi.x < 1.0001 && hi.y < 1.0001
+        assert (lo.x * 2.0 + 0.001).floor() >= (hi.x * 2.0 - 0.001).floor() && (lo.y * 2.0 + 0.001).floor() >= (hi.y * 2.0 - 0.001).floor()
+    }
+    assert (sum - 2.3 * 1.7 * 0.5).abs() < 0.0005
+}
+test "walls have patches of a size that suits them, and a recipe has to ask for them" { provide { std.tasks.PoolTasks } {
+    assert patch_side(v3(3.0, 2.8, 0.2)) == 1.2 && patch_side(v3(0.6, 0.3, 0.4)) == 0.15 && patch_side(v3(200.0, 100.0, 1.0)) > 8.0
+    let wall = "wall: box (3, 2.8, 0.2) at=(0, 1.4, 0) mat=concrete\nrod: cylinder 0.1 1 at=(3, 0.5, 0) mat=brass"
+    let b = Bake { texture: 32, ao_rays: 0 }
+    let (old, new) = (build_text("model a\n$wall", "")?.finish(b), build_text("model a materials=2\n$wall", "")?.finish(b))
+    assert old.meshes[0].vertex_count() < new.meshes[0].vertex_count()
+    for m in new.meshes { assert m.problem() == "" }
+    // A game that says nothing gets what it always got, and so does one that says 1.
+    let one = build_text("model a materials=1\n$wall", "")?.finish(b)
+    assert one.meshes[0].pos == old.meshes[0].pos && one.meshes[0].uv == old.meshes[0].uv && one.textures[0].pixels == old.textures[0].pixels
+    let (none, all) = (build_text("model a materials=2\nw: box (3, 3, 0.2) mat=plaster cracks=0", "")?.finish(b), build_text("model a materials=2\nw: box (3, 3, 0.2) mat=plaster cracks=1", "")?.finish(b))
+    assert none.meshes[0].uv != all.meshes[0].uv
+} }
+fn wrong_with(text: str) -> str needs { std.tasks.Tasks } {
+    let _ = build_text(text, "") catch { Bad { text: t } => { return t } }
+    ""
+}
+test "what is wrong with a material is said with the line that makes it, and its name is kept" { provide { std.tasks.PoolTasks } {
+    assert wrong_with("model a materials=3\nb: box 1").contains("`materials` is 1 or 2")
+    assert wrong_with("model a\nb: box 1 mat=plaster cracks=0.5").contains("materials=2")
+    assert wrong_with("model a\nb: box 1 mat=trim\nmaterial trim = brass").contains("only on line 3")
+    assert wrong_with("model a\nb: box 1 mat=trimm\nmaterial trim = brass").contains("no material `trimm`")
+    // `wall` was called `plaster_wall` when a finish of the kit that no face has had taken its look.
+    let k = build_text("model a\nmaterial wall = plaster color=#c8b8a0\nb: box 1 mat=wall", "")?
+    let names = k.finish(Bake { texture: 16, ao_rays: 0 }).material_names
+    assert names == ["wall"]
+} }
