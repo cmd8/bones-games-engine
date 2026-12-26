@@ -157,7 +157,7 @@ tools/bones preflight my_game          # everything at once before others play i
 tools/pack.sh my_game                  # an app, and a zip for any static web host
 ```
 
-14 kinds are there to copy, each a small complete game: `first` and `third` person, `side`, `top`, `boat`, `flight`, `race`, `tiles` (2D), `blocks` (voxels to dig and blow up), `click` (mouse), `split` (two to four at one screen), `coop` (two players over the network), `party` (up to sixteen who come by one link) and `world` (many, on a server).
+16 kinds are there to copy, each a small complete game: `first` and `third` person, `side`, `top`, `boat`, `flight`, `race`, `tiles` (2D), `rogue` and `platform` (2D, with levels made anew from a text and a seed), `blocks` (voxels to dig and blow up), `click` (mouse), `split` (two to four at one screen), `coop` (two players over the network), `party` (up to sixteen who come by one link) and `world` (many, on a server).
 Without `--kind` you get the starter, below. With `--empty` you get the same kind with nothing of its game in it, for an idea of your own: `tools/bones new my_idea --kind top --empty`. `tools/bones guide "your idea in your own words"` says which kind to take and what comes next.
 
 <a id="updating-from-020"></a>
