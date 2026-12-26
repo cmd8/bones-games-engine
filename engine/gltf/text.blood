@@ -46,7 +46,7 @@ pub fn other_places(model: str, file: str) -> Vec<str> {
     out
 }
 
-/// Reads any model file by the ending of `name`: glb, gltf, fbx, obj, stl or ply. Names in it, and what is said about it, are one line each.
+/// Reads any model file by the ending of `name`: glb, gltf, fbx, obj, stl, ply, or bvh for moves alone. Names in it, and what is said about it, are one line each.
 pub fn read_any(name: str, bytes: [u8], o: Options) -> Import fails { Error } {
     let r = read_kind(name, bytes, o) catch { e => fail Error { message: one_line(e.message) } }
     r.model.name = one_line(r.model.name)
@@ -85,7 +85,8 @@ fn read_kind(name: str, bytes: [u8], o: Options) -> Import fails { Error } {
     if n.ends_with(".stl") { return read_stl(bytes, o)? }
     if n.ends_with(".ply") { return read_ply(bytes, o)? }
     if n.ends_with(".fbx") { return fbx.read(bytes, o)? }
-    fail Error { message: "\"$name\" is not a model Bones can read; use .glb, .gltf, .fbx, .obj, .stl or .ply" }
+    if n.ends_with(".bvh") { return if held.takes() { read_bvh(bytes, o)? } else { fail Error { message: held.missing("motion capture") } } }
+    fail Error { message: "\"$name\" is not a model Bones can read; use .glb, .gltf, .fbx, .obj, .stl or .ply, or .bvh for motion capture" }
 }
 /// Files that never came whole: empty ones, and the notes that Git LFS leaves in place of large files.
 fn arrived(name: str, bytes: [u8]) fails { Error } {

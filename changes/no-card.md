@@ -5,7 +5,7 @@
 
 ### Changed
 - `water` in a scene that is wide on both sides is a sea: swell, breaking crests and surf along the shore from about 100 m, on to the horizon from 300 m. Smaller water looks as before.
-- Ground with `cover` and no `material` looks grown over between the blades and beyond them. A `material` of yours counts as before.
+- Ground with `cover` and no `material` looks grown over between the blades and beyond them. A path stays bare earth, without that grain. A `material` of yours counts as before.
 - What a game in a worker writes appears once on the console of its page, also for tools that listen over the browser's debugging protocol.
 
 ### Fixed

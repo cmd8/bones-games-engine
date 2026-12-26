@@ -52,6 +52,7 @@ jump 8-10 11 11 10 fps once next=run
 - **Without a window**: `art.read(name, bytes, Options {})` and `read_map`; `depends` names the files they need. `Set.place` and `Map.place` put them into a sheet, `lift` takes them out again.
 - **Layers of a map** are put once and then drawn from the graphics card, as [sprite](../sprite/README.md) says, until their tint, place or a turning tile changes.
 - **Layers as variants**: `shelf.look_with(name, art.Options { without: ["hat"] })`; `split: true` gives each layer as a picture of its own.
+- **One PNG as it is**: `let flag = art.Png.ask(k.path("flag.png"))`, and every frame `if flag.take() is .Some(a) { … }`: once, uncut and in no sheet, for what is made of a picture, such as `puppet.bent(a, PINS)`. It reads PNG alone and so adds little to a browser game; a `Shelf` carries every format.
 - **Clean edges**: pictures are cut to what can be seen, kept one pixel apart with their edges repeated, and multiplied by alpha once. `premultiplied: true` for files that already are.
 - **Writing**: `AseOut` writes `.aseprite` files, `pack` sheets, `png` pictures. `games/show_sprites_art` paints everything in `games/show_sprites` with them.
 
