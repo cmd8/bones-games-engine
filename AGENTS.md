@@ -9,19 +9,21 @@ A game engine in the language Blood, made for agents: no editor, you write code 
 ## You want, you use
 | You want | Use |
 | --- | --- |
-| a game | `tools/bones guide "your idea in your own words"` gives a plan. Then `tools/bones new my_game --kind third --empty`: it runs, with a player, a camera and screens, and nothing of another game. Without `--empty` a small finished game to change |
-| a model, also for other programs | `tools/bones assets search "garden chair"` first. Your own: `tools/bones model guide` is one page and all you need to read; write a recipe into `build/chair.txt`, then `tools/bones model look build/chair.txt` and `model export build/chair.txt --save build/chair.glb`: every part keeps its name and pivot, `--light` for a file that a game loads |
-| a picture, card or icon | `tools/bones sprite guide` is one page and all you need to read; then `tools/bones sprite draw build/icon.draw --save build/icon.png` |
+| a game | `tools/bones guide "your idea in your own words"` gives a plan. Then `tools/bones new my_game --kind third --empty`: it runs, with player, camera and screens, and nothing of another game. Without `--empty` a small finished game to change |
+| a model, also for other programs | `tools/bones assets search "garden chair"` first. Your own: `tools/bones model guide` is one page, all you need; write a recipe into `build/chair.txt`, then `tools/bones model look build/chair.txt` and `model export build/chair.txt --save build/chair.glb`: every part keeps its name and pivot, `--light` for a file that a game loads |
+| a picture, card or icon | `tools/bones sprite guide` is one page, all you need; then `tools/bones sprite draw build/icon.draw --save build/icon.png` |
 | a sound | `tools/bones sound render "heavy wooden door slams" --save build/door.wav` |
 | a material | `tools/bones mat show "old mossy brick, wet"` |
 | a person or an animal | `tools/bones character describe "tired old wizard, blue robe"` |
 | a land | `tools/bones terrain look "alpine valley with a lake"` |
+| places, claims and roads on one map | package `worlds` |
 | a town from fitting pieces | `tools/bones pieces guide` |
 | a particle effect | `tools/bones vfx describe --say "blue magic burst with sparks"` |
+| levels from a text (roguelike, platformer, farm, cave, island) | `tools/bones guide levels` |
 | to play together, few or many | [rooms and servers](skills/bones/references/shared-worlds.md) |
 | mods · training data · all other uses | [mods](skills/bones/references/mods.md) · [data](skills/bones/references/world-data.md) · [every use](skills/bones/references/start.md#which-use-is-this) |
 
-`--kind` is one of `first third side top boat flight race tiles blocks click split coop party world`. `tools/bones guide` lists short guides by topic, `tools/bones help COMMAND` every option.
+`--kind` is one of `first third side top boat flight race tiles rogue platform blocks click split coop party world`. `tools/bones guide` lists short guides by topic, `tools/bones help COMMAND` every option.
 
 **What can I call?** `tools/bones api kit` lists what a package offers, `tools/bones api kit.KitDesc Ui.title_screen` some names in full, `tools/bones api --find "shake the camera"` finds one by what it does. Never search the engine's source for a signature. Most games need only `kit`; [which package for what](skills/bones/references/packages.md).
 

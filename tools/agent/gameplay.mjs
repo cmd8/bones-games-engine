@@ -18,6 +18,7 @@ export function techniques() {
 const genres = [
   ['split', 'split screen', 'couch co op'], ['coop', 'online co op', 'online coop'], ['party', 'party game', 'friends by a link', 'game for sixteen'],
   ['first', 'first person'], ['third', 'third person'], ['tiles', 'isometric', 'tile based', 'pixel adventure'],
+  ['rogue', 'roguelike', 'roguelite', 'rogue like', 'dungeon crawler'], ['platform', 'pixel platformer', '2d platformer', 'pixel art platformer', 'platformer with random levels'],
   ['side', 'side scroller', 'side scrolling', 'platformer', 'platform game'], ['top', 'top down'], ['flight', 'flight simulator'],
   ['blocks', 'voxel', 'voxels', 'block world', 'blocky world', 'digging game', 'sandbox building'], ['race', 'racing game', 'kart racer'], ['boat', 'sailing game'], ['click', 'point and click']
 ]

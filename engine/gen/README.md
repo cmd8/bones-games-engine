@@ -13,7 +13,7 @@ l.left_out                                             // "line 19, branch ends=
 l.at(x, y)  l.open(x, y)  l.rooms  l.doors  l.start  l.goal  l.picked("mood")
 for s in l.spots { s.id; s.role; s.name; s.x; s.y; s.seed }      // "treasure/1/bone_key": the same for as long as the text is, for saves
 l.print(true)                                          // letters, for logs and agents
-l.proof.steps  l.proof.presses                         // the way to win it: keys and gates in order, or what to press in each tick
+l.proof.steps  l.proof.presses                         // the way to win it: keys and gates in order, or what to press in each tick once the hero stands at the start
 
 let d = gen.Level.drawn(kinds, rows)                   // drawn by hand, or changed: set start, goal, doors and spots
 d.prove()                                              // from above; from the side: d.play(mut hero, true)
@@ -27,7 +27,7 @@ kind # wall solid                     // a letter, a name, and solid, top, slow,
 kind . floor
 kind ~ water slow
 kind + door door
-pick mood                             // one choice for the whole level; any line may say if=flooded
+pick mood                             // one choice for the whole level; what may say if=flooded: see below
   3 dry
   1 flooded
 plan
@@ -51,6 +51,7 @@ prove all rooms
 ```
 | Line | |
 | --- | --- |
+| `if=WORD` | the line holds when a `pick` chose this word. For `way` `loop` `branch` `lock` `room` `piece` `place` `keep` and what stands in `fill`; give every word a `way` of its own, or one `way` without `if=` |
 | `room` | `shape=plain,cut,round,pillars,cave` |
 | `piece` | `?` in it is there or not: `?=~`. A row that begins with `%` marks columns that repeat: `a=2..6`, from the side also `a=2..reach*0.7` of what the hero can jump. `tension=0.3..0.6` |
 | `fill` | `blobs` `scatter` `edge` `stream` `area`, from the side `ground`. Before `plan`: the land first, then places on it |
@@ -60,6 +61,8 @@ prove all rooms
 | `prove` | `goal` `all rooms` `every coin` `reach field all` `open field>=350` `loops>=1` `way>=20` `no traps` |
 
 A level drawn by hand uses the same words: `start @`, `goal X`, `lock R key=red`, `lock > oneway=east` with letters of the drawing. `gen.CRYPT`, `FARM`, `CAVE`, `ISLE`, `DRAWN` and `RIDGE` are texts to start from.
+**The game chooses.** `rules.choose("mood", "flooded")` before `make` decides a `pick` for good, by the floor for instance; `bones level show FILE --pick mood:flooded` shows the same. A text for levels from the side says its hero in a comment, `// hero: speed=176 jump=82 w=16 h=20 cell=24`: `bones level` reads it, the game does not, so let a test of yours compare the two. Two small games to copy: `games/start_rogue`, `games/start_platform` (`bones guide levels`).
+
 All of it is also there without a text: fill in `gen.Rules`, ask `rules.fault()`, then `make`. `steps`, `across`, `areas`, `narrows`, `cheapest`, `noise` and `hills` are the tools below, for makers of your own; whatever they make, `prove` and `play` take it.
 
 ## How

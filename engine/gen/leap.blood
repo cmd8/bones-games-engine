@@ -201,7 +201,7 @@ fn Climb.touch(mut c: Climb, l: Level, p: Pose) {
     for y in (p.y - p.h * 0.8).floor().to_i32()..=(p.y - 0.1).floor().to_i32() { if l.has(x, y) { c.touched[(y * l.w + x).to_u64()] = true } }
 }
 pub fn Climb.won(c: Climb) -> bool { c.found >= 0 }
-/// The presses that lead to the goal, one byte a tick. Playing them from the start gets there, to the bit.
+/// The presses that lead to the goal, one byte a tick. Playing them from the start, once the hero stands on the ground there, gets to the goal to the bit.
 pub fn Climb.presses<H: Hero>(c: Climb, l: Level, mut h: H) -> Vec<u8> {
     let (line, n): (Vec<i32>, i32) = ([], c.found)
     while n > 0 { line.push(n); n = c.stands[n.to_u64()].from }

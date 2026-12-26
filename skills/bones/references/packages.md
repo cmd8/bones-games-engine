@@ -38,6 +38,7 @@ package's own `engine/NAME/README.md` has the rest, with measured costs and limi
 | Menus, bars, text, touch controls | `ui` |
 | Text in 34 scripts, from Arabic to Thai: only the call `k.speak()` before `k.show()`. Several languages with a choice in the settings: `k.texts(TABLE)`, `tools/bones words NAME --lang ar`, steps in `tools/bones guide interface` | `ui` (over `letters` and `lines`) |
 | A 2D game | `sprite` |
+| Levels of a 2D game from a text and a seed: roguelike, platformer, cave, farm, island; `tools/bones guide levels` | `gen`, `seed`; from the side with `sprite.Jumper` |
 | Cameras, cutscenes, films | `seq` |
 | Playing a film's sounds, voices, clips and effects | `theatre` |
 | A level as text | `scene` |
