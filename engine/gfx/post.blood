@@ -320,6 +320,7 @@ struct Chain {
     meter_io: rhi.Layout
     bloom_io: rhi.Layout
     resolve_io: rhi.Layout
+    depth_io: rhi.Layout
     fx_io: rhi.Layout
     lin: rhi.Sampler
     blank: rhi.Texture
@@ -374,6 +375,8 @@ struct Chain {
     bloom: Vec<rhi.View> = []
     haze: Vec<rhi.View> = []
     resolve_group: rhi.Group = rhi.Group {}
+    /// Only the depth of the samples. Whoever binds their colour too makes the browser keep memory for it, see `firm` in `host.js`.
+    depth_group: rhi.Group = rhi.Group {}
     w: u32 = 0
     h: u32 = 0
     /// Reading hdr 0, hdr 1, ldr 0, ldr 1; then hdr 0, hdr 1 with bloom and the exposure grid. With `taa` two such sets, one for each
@@ -408,6 +411,7 @@ fn Chain.new() -> Chain needs { rhi.Host } {
     let fs = rhi.FRAGMENT
     let io = rhi.layout([rhi.Slot.uniform(0, fs), rhi.Slot.sampler(1, fs), rhi.Slot.texture(2, fs, .D2), rhi.Slot.texture_raw(3, fs, .D2), rhi.Slot.read(4, fs), rhi.Slot.texture(5, fs, .D2), rhi.Slot.texture(6, fs, .D3)])
     let resolve_io = rhi.layout([rhi.Slot.texture_raw(0, fs, .D2).multisampled(), rhi.Slot.read(1, fs), rhi.Slot.depth(2, fs, .D2).multisampled()])
+    let depth_io = rhi.layout([rhi.Slot.depth(2, fs, .D2).multisampled()])
     let cs = rhi.COMPUTE
     let meter_io = rhi.layout([rhi.Slot.uniform(0, cs), rhi.Slot.texture(1, cs, .D2), rhi.Slot.storage(2, cs), rhi.Slot.storage(3, cs), rhi.Slot.storage(4, cs), rhi.Slot.image_write(5, cs, .D3, HDR)])
     let bloom_io = rhi.layout([rhi.Slot.uniform(0, cs), rhi.Slot.sampler(1, cs), rhi.Slot.texture(2, cs, .D2), rhi.Slot.read(4, cs), rhi.Slot.texture(5, cs, .D2), rhi.Slot.image_write(7, cs, .D2, HDR)])
@@ -419,6 +423,7 @@ fn Chain.new() -> Chain needs { rhi.Host } {
         meter_io
         bloom_io
         resolve_io
+        depth_io
         fx_io: rhi.layout([rhi.Slot.uniform(0, fs)])
         lin: rhi.sampler(rhi.SamplerDesc {})
         blank: rhi.texture(rhi.TextureDesc { w: 1, h: 1, format: HDR, usage: rhi.TEX_BIND })
@@ -435,7 +440,7 @@ fn Chain.equip(mut p: Chain) needs { rhi.Host } {
     let r = rhi.shader(RESOLVE_WGSL)
     let m = rhi.shader(METER_WGSL)
     p.resolve = post_pipe(r, "resolve", p.resolve_io, HDR, .None)
-    p.depth = post_pipe(r, "depth", p.resolve_io, rhi.Format.R32F, .None)
+    p.depth = post_pipe(r, "depth", p.depth_io, rhi.Format.R32F, .None)
     p.first = if computes { rhi.compute(b, "first", [p.bloom_io]) } else { post_pipe(p.code, "first", p.io, HDR, .None) }
     p.shrink = post_pipe(p.code, "shrink", p.io, HDR, .None)
     p.narrow = if computes { rhi.compute(b, "shrink", [p.bloom_io]) } else { rhi.Pipeline {} }
@@ -593,9 +598,11 @@ fn Chain.resize(mut p: Chain, mirrors: bool, ao_step: u32, w: u32, h: u32, sw: u
     p.ao_read = p.reader(raw, depth, none, flat)
     p.ao_first = p.reader(none.view(), depth, none, flat)
     p.resolve_group = rhi.group(p.resolve_io, [rhi.Bind.texture(0, ms), rhi.Bind.buffer(1, p.meter), rhi.Bind.texture(2, ms_depth)])
+    p.depth_group = rhi.group(p.depth_io, [rhi.Bind.texture(2, ms_depth)])
     let from = if levels > 1 { p.bloom[1] } else { p.bloom[0] }
     p.meter_group = rhi.group(p.meter_io, [rhi.Bind.buffer(0, p.uni), rhi.Bind.view(1, from), rhi.Bind.buffer(2, p.bins), rhi.Bind.buffer(3, p.meter), rhi.Bind.buffer(4, p.cells), rhi.Bind.texture(5, grid)])
     p.groups.push(p.resolve_group)
+    p.groups.push(p.depth_group)
     p.groups.push(p.meter_group)
     if p.twin is .Some(t) {
         p.twin_groups = t.groups(p.uni, from, p.meter, grid)
@@ -645,7 +652,7 @@ fn Chain.prepare(mut p: Chain, s: Post) needs { rhi.Host } {
 }
 /// Depth copy, and blurred mips of the opaque picture for rough glass.
 fn Chain.before_late(p: Chain, mut c: rhi.Cmd, depth: rhi.Texture) {
-    draw_to(mut c, depth.view(), false, p.depth, p.resolve_group, TIMER_COPY)
+    draw_to(mut c, depth.view(), false, p.depth, p.depth_group, TIMER_COPY)
     for i in 1..p.haze.len() { draw_to(mut c, p.haze[i], false, p.shrink, p.haze_read[i - 1], 0) }
 }
 /// From here on the passes read the look of this frame.
