@@ -77,7 +77,7 @@ SpaceSpark (Linux arm64), one core, a shared machine; 1000 seeds of each text, a
 | crypt | 64x40 | 0.5 ms | 96 % | 0.1 ms |
 | cave | 72x44 | 0.4 ms | 99 % | 0.2 ms |
 | farm | 80x65 | 2.0 ms | 95 % | 1.0 ms |
-| island | 88x60 | 1.9 ms | 88 % | 0.7 ms |
+| island | 88x60 | 1.9 ms | 84 % | 0.7 ms |
 | platformer, with all coins | 240x28 | 70 ms | 50 % | 1.0 ms |
 | crypt, 100 rooms | 256x256 | 7 ms | 82 % | 0.7 ms |
 
