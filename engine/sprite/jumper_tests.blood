@@ -1,0 +1,41 @@
+namespace sprite
+
+fn hero() -> Jumper { Jumper.new(16.0, 16.0, Feel {}, Walker { x: 0.0, y: 0.0 }) }
+fn side(rows: [str]) -> gen.Level {
+    let l = gen.Level.drawn([gen.Kind { letter: '.', name: "air" }, gen.Kind { letter: '#', name: "ground", flags: gen.SOLID }, gen.Kind { letter: '=', name: "plank", flags: gen.TOP }, gen.Kind { letter: '^', name: "thorns", flags: gen.HURTS }], rows)
+    l.side = true
+    for y in 0..l.h { for x in 0..l.w {
+        let c = l.at(x, y)
+        if c == '@' { l.start = (x, y) } else if c == '>' { l.goal = (x, y) } else if c == '*' || c == 'g' { l.spots.push(gen.Spot { id: "x", role: if c == 'g' { "foe" } else { "coin" }, name: if c == 'g' { "crab" } else { "coin" }, x, y, seed: seed.Seed.new(1) }) } else { continue }
+        l.put(x, y, '.')
+    } }
+    l
+}
+test "the reach of a hero is measured by letting it jump" {
+    let r = gen.Reach.measure(mut hero())
+    assert r.high == 3 && r.gap(0) >= 4 && r.gap(0) <= 6 && r.gap(3) < r.gap(0) && r.gap(-4) > r.gap(0) && r.gap(4) == 0 && !r.double
+    let twice = Jumper.new(16.0, 16.0, Feel { air_jumps: 1 }, Walker { x: 0.0, y: 0.0 })
+    assert gen.Reach.measure(mut twice).double
+}
+test "a level from the side is proved by playing it" {
+    let l = side(["....................", "....*...............", ".........==.........", "@......=....*...g..>", "#####..#######^^####", "#####..#######..####"])
+    let h = hero()
+    let p = l.play(mut h, true)
+    assert p.ok && p.presses.len() > 100
+    let again = hero()
+    assert l.replay(mut again, p.presses)
+    assert p.stuck.is_empty()
+    // Too wide for this hero, not for one that jumps farther.
+    let far = side(["..............", "..............", "@............>", "###........###"])
+    let q = far.play(mut hero(), false)
+    assert !q.ok && q.faults[0].contains("no way found to the goal at 13,2: the hero gets as far as 3,2")
+    assert far.play(mut Jumper.new(16.0, 16.0, Feel { jump: 80.0, speed: 220.0 }, Walker { x: 0.0, y: 0.0 }), false).ok
+}
+test "a pit that nobody gets out of is found, and what lies out of reach" {
+    let l = side(["...........*..", "..............", "..............", "..............", "@............>", "#####..#######", "#####..#######", "#####..#######", "#####..#######", "#####..#######", "##############"])
+    let p = l.play(mut hero(), true)
+    assert p.ok && p.stuck.len() == 2 && p.notes.any { n => n.contains("never gets away") }
+    assert p.notes.any { n => n.contains("coin at 11,0 cannot be reached") }
+    let low = side(["########", "@..g...>", "########"]).play(mut hero(), false)
+    assert low.ok && low.notes[0].contains("crab at 3,1 stands in a passage 1 cells high")
+}

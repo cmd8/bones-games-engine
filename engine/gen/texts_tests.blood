@@ -128,7 +128,7 @@ piece flag for=goal
   <.....
   ######
 piece gap for=way tension=0.3..0.6 a=2..reach*0.7
-  %    aa
+  %   aa
   ..........
   <........>
   ####..####
