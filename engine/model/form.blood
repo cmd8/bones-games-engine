@@ -273,7 +273,6 @@ fn Joined.told(f: Joined, shells: [Shell], list: [u64], mut r: Report, bad: bool
 /// Holes that somebody sees, and what else is open.
 fn Joined.open(f: Joined, shells: [Shell], t: Bvh, whole: math.Aabb, mut r: Report) {
     let size = whole.max.sub(whole.min).length()
-    let high = whole.max.y - whole.min.y
     let sheets: Vec<u64> = []
     let under: Vec<u64> = []
     let bad: Vec<(f32, str, str)> = []

@@ -80,18 +80,39 @@ fn Scene.open_up(mut s: Scene, m: geo.Model) {
         s.cores.push(Core { volume: b.0.volume().abs(), color: b.1.scale(1.0 / fmax(b.2, 0.0000000001)), tree: b.0.tree() })
     }
 }
-/// A ray through what stays of the model.
-@inline fn Scene.shoot(s: Scene, h: Option<Half>, o: math.Vec3, d: math.Vec3, far: f32, any: bool) -> (f32, u32) { if h is .Some(q) { s.shoot_half(q, o, d, far, any) } else { s.tree.ray(o, d, far, any) } }
-fn Scene.shoot_half(s: Scene, q: Half, o: math.Vec3, d: math.Vec3, far: f32, any: bool) -> (f32, u32) {
+/// Where the ray from `o` runs through what stays of the model: from how far, and to how far.
+@inline fn Half.stretch(q: Half, o: math.Vec3, d: math.Vec3, far: f32) -> (f32, f32) {
     let (a, b) = ((axis_of(o, q.axis) - q.at) * q.side, axis_of(d, q.axis) * q.side)
-    let (from, to) = (0.0f32, far)
-    if a > 0.0 {
-        if b >= 0.0 { return (-1.0, 0) }
-        from = -a / b
-    } else if b > 0.0 { to = fmin(far, -a / b) }
-    if from >= to { return (-1.0, 0) }
-    let r = s.tree.ray(o.add(d.scale(from)), d, to - from, any)
-    if r.0 < 0.0 { r } else { (r.0 + from, r.1) }
+    if a > 0.0 { return if b >= 0.0 { (0.0, 0.0) } else { (-a / b, far) } }
+    (0.0, if b > 0.0 { fmin(far, -a / b) } else { far })
+}
+/// The nearest hit of up to eight rays, named by the bits of `on`: how far off, or -1, and which triangle.
+fn Scene.nearest(s: Scene, mut open: Waits, h: Option<Half>, o: [math.Vec3; 8], d: [math.Vec3; 8], far: f32, on: u32) -> ([f32; 8], [u32; 8]) {
+    let .Some(q) = h else { return s.tree.nearest_each(mut open, o, d, [far; 8], on) }
+    let (at, max, from, some) = (o, [far; 8], [0.0f32; 8], on)
+    for i in 0..8u64 { if has(on, i) {
+        let (a, b) = q.stretch(o[i], d[i], far)
+        at[i] = o[i].add(d[i].scale(a))
+        max[i] = b - a
+        from[i] = a
+        if a >= b { some &= ~bit(i) }
+    } }
+    let (best, who) = s.tree.nearest_each(mut open, at, d, max, some)
+    for i in 0..8u64 { if best[i] >= 0.0 { best[i] += from[i] } }
+    (best, who)
+}
+/// Which of the rays named by `on` meet the model within their `far`.
+fn Scene.blocked(s: Scene, mut open: Waits, h: Option<Half>, o: [math.Vec3; 8], d: [math.Vec3; 8], far: f32, on: u32) -> u32 {
+    if on == 0 { return 0 }
+    let .Some(q) = h else { return s.tree.blocked(mut open, Rays.of(o, d), [far; 8], on) }
+    let (at, max, some) = (o, [far; 8], on)
+    for i in 0..8u64 { if has(on, i) {
+        let (a, b) = q.stretch(o[i], d[i], far)
+        at[i] = o[i].add(d[i].scale(a))
+        max[i] = b - a
+        if a >= b { some &= ~bit(i) }
+    } }
+    s.tree.blocked(mut open, Rays.of(at, d), max, some)
 }
 /// The light of the cut face where a ray of the camera meets the plane; none where that is no part's inside.
 fn Scene.face_of_cut(s: Scene, q: Half, e: Eye, o: math.Vec3, d: math.Vec3) -> Option<math.Vec3> {

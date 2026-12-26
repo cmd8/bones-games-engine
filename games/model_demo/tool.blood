@@ -344,16 +344,23 @@ fn tool(given: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.
         if ink is .Some(_) { say("a model cut open is drawn in the light of the studio, not in ink") }
     }
     if a[0] == "look" {
-        say("${model.report(k).text(long)}${styled(k, .Picture)}")
+        let t3 = std.perf.now_ns()
+        // The report takes one core while the others draw.
+        let (told, pic) = scope {
+            let r = fork { model.report(k).text(long) }
+            let p = model.turntable_seen(m, cell, clear, ink, if draft { 1 } else { 2 }, sight)
+            (std.tasks.Task.join_ok(move r), move p)
+        }
+        let t4 = std.perf.now_ns()
+        say("$told${styled(k, .Picture)}")
         let heavy = model.heaviest(m)
         if costs { say(levels_of(m, at).1) } else if !heavy.is_empty() { say("most triangles: $heavy; every part with --lods=0.4,0.15") }
         let curve = model.finer(m)
         if !curve.is_empty() { say("small round parts take many of them: `style curve=$curve` gives every round shape the sides that its size needs") }
-        let t3 = std.perf.now_ns()
-        let pic = model.turntable_seen(m, cell, clear, ink, if draft { 1 } else { 2 }, sight)
+        let t5 = std.perf.now_ns()
         let out = if names.len() > 0 { names[0].clone() } else { "build/look.png" }
         save(out, if clear { model.png_clear(pic) } else { model.png(pic) })
-        say("${triangles(m)} triangles baked; build ${(t1 - t0) / 1000000} ms, bake ${(t2 - t1) / 1000000} ms, picture ${(std.perf.now_ns() - t3) / 1000000} ms; ${out}")
+        say("${triangles(m)} triangles baked; build ${(t1 - t0) / 1000000} ms, bake ${(t2 - t1) / 1000000} ms, picture ${(t4 - t3 + std.perf.now_ns() - t5) / 1000000} ms; ${out}")
         return 0
     }
     if a[0] == "view" && names.len() > 0 {
