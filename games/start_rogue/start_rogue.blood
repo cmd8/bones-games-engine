@@ -5,8 +5,8 @@ namespace start_rogue
 /// Gold for the third star.
 const RICH: u32 = 200
 const SOUNDS: [(str, str); 22] = [
-    ("swing", "sword whoosh, short"), ("hit", "punch"), ("slain", "bones crack and fall"), ("crack", "wood breaks"), ("hurt", "hurt"), ("lost", "gong"), ("win", "fanfare"), ("stairs", "stone door slides"), ("dash", "whoosh"), ("step", "soft footstep on stone"), ("wade", "footstep in water")
-    ("wake", "growl"), ("warn", "short sharp click"), ("leap", "whoosh"), ("throw", "bow shot"), ("key", "keys"), ("drink", "bubbles"), ("bless", "sparkle"), ("chest", "powerup"), ("shut", "knock"), ("gate", "heavy iron gate"), ("begin", "door")
+    ("swing", "short sharp whoosh"), ("hit", "punch"), ("slain", "short high wooden knock"), ("crack", "wood breaks"), ("hurt", "hurt"), ("lost", "gong"), ("win", "fanfare"), ("stairs", "stone door slides"), ("dash", "whoosh"), ("step", "soft footstep on stone"), ("wade", "footstep in water")
+    ("wake", "growl"), ("warn", "short sharp click"), ("leap", "whoosh"), ("throw", "short high whoosh"), ("key", "keys"), ("drink", "bubbles"), ("bless", "sparkle"), ("chest", "powerup"), ("shut", "knock"), ("gate", "heavy iron gate"), ("begin", "door")
 ]
 /// The light of a place without lamps: on the upper, the deeper and the last floor.
 fn gloom(floor: u32) -> sprite.Sky {

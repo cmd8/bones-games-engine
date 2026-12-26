@@ -687,7 +687,11 @@ fn Server.heard(mut s: Server, i: u64, mut events: Vec<Event>, now: u64) needs {
 }
 
 /// The work of one thread: connections that are read or written, and the one buffer they all read into.
-struct Lane { work: Vec<Conn> = [], out: Vec<Event> = [], gulp: std.bytes.Bytes }
+/// `apart` holds nothing, see `Copies.apart` of `gfx`: lanes lie side by side, and each thread writes into its own with every message.
+struct Lane { work: Vec<Conn> = [], out: Vec<Event> = [], gulp: std.bytes.Bytes, apart: [u64; 16] = [0u64; 16] }
+test "no two threads that serve sockets write to one line of memory" {
+    assert std.mem.size_of<Lane>() >= 24 * 2 + std.mem.size_of<std.bytes.Bytes>() + 128
+}
 fn Lane.run(mut l: Lane, write: bool, now: u64, texts: bool, waiting: u64, rate: u64, pages: [Page]) needs { std.sys.Net } {
     for k in 0..l.work.len() { if write {
         if hears_first() { l.work[k].hear_out(mut l.gulp, mut l.out, now, texts, waiting, rate) }

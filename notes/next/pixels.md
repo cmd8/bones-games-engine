@@ -40,7 +40,7 @@ An icy cliff at dusk, a keeper who lights three fires with a wave of their own, 
 
 ## Numbers
 
-SpaceSpark, busy with other agents' builds (22 to 39 % of the processor in use by them), 1920x1080, three runs a side by turns, the least of 600 pictures.
+A desktop with an arm64 chip, busy with other agents' builds (22 to 39 % of the processor in use by them), 1920x1080, three runs a side by turns, the least of 600 pictures.
 
 | | before (cd439324) | now |
 |---|---|---|

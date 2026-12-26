@@ -28,6 +28,8 @@ namespace rhi
     pub id: u32 = 0
     /// Draws into the scene of a `gfx.Frame` and hides what is behind it: it writes every channel and its depth, blends nothing, and is drawn only where it is nearer. See `Cmd.at_last`.
     pub solid: bool = false
+    /// Draws into the scene of a `gfx.Frame` and leaves its depth there.
+    pub deepens: bool = false
 }
 
 /// The frame target: BGRA8 non-srgb, window sized, recreated on resize. Write display-encoded colour.
@@ -425,7 +427,7 @@ pub fn pipeline(d: PipelineDesc) -> Pipeline needs { Host } {
     if d.until.id != 0 { w.push(d.until.id) }
     let names = if d.fs.id == 0 { d.vs_entry.clone() } else { "${d.vs_entry} ${d.fs_entry}" }
     let solid = scene && d.depth_write && d.depth_cmp is .Greater && d.targets[0].mask == 15 && d.targets[0].blend is .None
-    Pipeline { id: Host.render_pipeline(w, names), solid }
+    Pipeline { id: Host.render_pipeline(w, names), solid, deepens: scene && d.depth_write }
 }
 /// Creates a compute pipeline from the function `entry`. No layouts: WebGPU derives them, see `auto_layout`.
 pub fn compute(s: Shader, entry: str, layouts: [Layout]) -> Pipeline needs { Host } {

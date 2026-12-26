@@ -75,7 +75,7 @@ All of it is also there without a text: fill in `gen.Rules`, ask `rules.fault()`
 **From the side.** The hero of the game is measured first by letting it jump. Pieces follow each other, `<` to `>`, each chosen and stretched after the line `tension`. Side ways lie in a cellar under the way or on planks above it. The proof plays the level with the hero's own movement, tick by tick. It runs towards the goal while that gets on, and jumps from the last place where it does: so it goes as a player would, and what lies `on=jump_arc` lies over gaps, thorns and steps, not above level ground; `no traps`, `all rooms` and `every` look at everything it can get to, pits without a way out included.
 
 ## Numbers
-SpaceSpark (Linux arm64), one core, a shared machine; 1000 seeds of each text, all proved, none given up:
+A desktop with an arm64 chip (Linux), one core, shared with other work; 1000 seeds of each text, all proved, none given up:
 
 | | size | mean | at the first try | longest slice |
 | --- | --- | --- | --- | --- |

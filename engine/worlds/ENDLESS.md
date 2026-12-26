@@ -33,7 +33,7 @@ Rules are plain data: a game in a browser can keep them, and `Rules.mark` is one
 
 ## Numbers
 
-`games/show_endless`, three walks of ten minutes at 6 m/s with seeds 1, 2 and 3: 1.8 km out and the same way back, four to ten trees felled and ten holes and heaps on the way, somebody walking behind. SpaceSpark (20 arm64 cores, Linux, 90 to 100 % busy with other work), one thread. "Own" leaves out the time that Linux let the thread stand in line for a processor.
+`games/show_endless`, three walks of ten minutes at 6 m/s with seeds 1, 2 and 3: 1.8 km out and the same way back, four to ten trees felled and ten holes and heaps on the way, somebody walking behind. A desktop with an arm64 chip (20 cores, Linux, 90 to 100 % busy with other work), one thread. "Own" leaves out the time that Linux let the thread stand in line for a processor.
 
 | ms a frame, 36,000 frames each | 1 in 100 | 1 in 1,000 | worst |
 |---|---|---|---|
