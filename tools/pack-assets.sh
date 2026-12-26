@@ -9,6 +9,7 @@ if [ -d "$src" ]; then
     tools/assets.sh pack "$src" "$out/assets/game.pack" "$out/manifest.json" 'fonts/*' > "$out/assets.txt"
     [ ! -d "$src/fonts" ] || cp -R "$src/fonts" "$out/assets/"
   else cp -R "$src/." "$out/assets/"; fi
+  node tools/library-files.mjs "$src" "$out/assets" >&2
   node tools/font-licences.mjs "$src" "$out/licences" >&2
 fi
 node tools/web-fonts.mjs "$1" "$out/assets" >&2 # the packs its texts need, for `speak`
