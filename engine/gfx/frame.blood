@@ -892,7 +892,9 @@ fn Frame.send_lights(f: Frame, lights: [Light], n: u64, lit: [u64]) -> Vec<f32> 
 fn spot_kind(g: Light) -> f32 {
     if g.inner <= 0.0 { return 1.0 }
     let cone = g.angle.cos()
-    1.0 + 0.5 * std.f32.clamp((std.f32.min(g.inner, g.angle).cos() - cone) / std.f32.max(1.0 - cone, 1.0e-6), 0.0005, 0.999)
+    // Never sharper than in `push_shaped`.
+    let full = std.f32.max(std.f32.min(g.inner, g.angle).cos(), cone + 0.0005)
+    1.0 + 0.5 * std.f32.clamp((full - cone) / std.f32.max(1.0 - cone, 1.0e-6), 1.0e-5, 0.999)
 }
 fn push_light(mut l: Vec<f32>, g: Light) {
     push4(mut l, g.pos, std.f32.max(g.range, 0.01))
