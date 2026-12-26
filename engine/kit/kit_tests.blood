@@ -583,3 +583,27 @@ test "ground that something grows on has a grain without a material" {
     }
     assert sward("meadow").images[0].pixels == sward("meadow").images[0].pixels
 }
+test "a path is cut out of the ground that grows over, without a gap" {
+    let g = Land { on: true, at: math.Vec3.ZERO, size: 40.0, relief: 2.0, scale: 12.0, flat: 0.0, seed: 3 }.map()
+    let trails = [Trail { a: math.Vec3.new(0.0, 0.0, 20.0), b: math.Vec3.new(3.0, 0.0, -20.0), width: 4.0 }]
+    let m = ground_mesh(g, math.Vec3.ONE, math.Vec3.ZERO, trails)
+    let (over, bare) = part_paths(m, trails)
+    let (whole, a, b) = (area_from_above(m), area_from_above(over), area_from_above(bare))
+    assert (whole - a - b).abs() < whole * 0.0001
+    // As wide as the path, give or take its soft edge.
+    assert b > 40.0 * 3.0 && b < 40.0 * 5.0
+    for i in 0..bare.vertex_count() { assert trails[0].off(bare.at(i)) < 2.6 }
+    let (none, all) = (part_paths(m, []).1, part_paths(m, []).0)
+    assert none.idx.is_empty() && all.idx.len() == m.idx.len()
+}
+/// How much ground a mesh covers seen from above; no triangle of it may face down.
+fn area_from_above(m: geo.Mesh) -> f32 {
+    let sum: f32 = 0.0
+    for t in 0..m.idx.len() / 3 {
+        let (a, b, c) = (m.at(m.idx[t * 3].to_u64()), m.at(m.idx[t * 3 + 1].to_u64()), m.at(m.idx[t * 3 + 2].to_u64()))
+        let up = b.sub(a).cross(c.sub(a))
+        assert up.y >= -0.0001
+        sum += up.y * 0.5
+    }
+    sum
+}

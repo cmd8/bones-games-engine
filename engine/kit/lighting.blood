@@ -58,7 +58,7 @@ pub fn Level.take_static(mut l: Level) -> StaticScene {
     if l.bad_placement { return scene }
     for p in b.flat.problems { if p.severity is .Error { return scene } }
     if l.editor is .Some(e) { for p in e.doc.problems { if p.severity is .Error { return scene } } }
-    if l.ground_model != NONE { scene.instances.push((l.ground_model, math.Mat4.IDENTITY, math.Vec3.ONE)) }
+    for m in [l.ground_model, l.trodden] { if m != NONE { scene.instances.push((m, math.Mat4.IDENTITY, math.Vec3.ONE)) } }
     for n in 0..l.things.len() {
         let t = l.things[n]
         if t.gone || t.loose != NONE || t.mover >= 0 || b.flat.tagged(n.to_u32(), "no_bake") { continue }
