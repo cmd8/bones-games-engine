@@ -6,7 +6,7 @@ namespace art
 /// let flag = art.Png.ask(k.path("flag.png"))              // once, at the start
 /// if g.flag.take() is .Some(a) { g.wake(a) }              // every frame; it comes once
 /// ```
-pub struct Png { name: str, ticket: u32, done: bool = false }
+pub struct Png { name: str, ticket: u32, pub done: bool = false }
 pub fn Png.ask(name: str) -> Png needs { plat.Plat } { Png { name: name.clone(), ticket: plat.Plat.file_start(name) } }
 /// The picture, once, when it is there. What is wrong with the file stands in the log.
 pub fn Png.take(mut p: Png) -> Option<sprite.Art> needs { plat.Plat } {
