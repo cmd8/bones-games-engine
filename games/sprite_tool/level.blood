@@ -175,22 +175,24 @@ fn numbered(l: gen.Level) -> str {
     if gone > 0 { out.push("     and $gone rows with nothing but ${l.kinds[0].name}\n") }
     out
 }
-fn level_show(path: str, hero: str, seed: str, to: str) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { Failed } {
-    let t = level_of(path, hero)?
+/// What `show` is asked for.
+struct Wanted { path: str, hero: str, seed: str, to: str }
+fn level_show(w: Wanted) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { Failed } {
+    let t = level_of(w.path, w.hero)?
     say(about(t))
-    let l = make(t, seed_of(seed))
-    say("seed $seed: ${if l.ok { "can be played" } else { l.why }}; try ${l.tries} of ${t.rules.tries}")
+    let l = make(t, seed_of(w.seed))
+    say("seed ${w.seed}: ${if l.ok { "can be played" } else { l.why }}; try ${l.tries} of ${t.rules.tries}")
     for p in l.picks { say("pick ${p.0}: ${p.1}") }
     say("\n${numbered(l)}\n@ start ${l.start.0},${l.start.1}  > goal ${l.goal.0},${l.goal.1}; large letters are things: the first letter of the name")
     say("letters: ${std.text.join(["${std.text.from_utf8([k.letter]) ?? ""} ${k.name}" for k in l.kinds], "  ")}")
     say("rooms, x,y and size: ${std.text.join(["${q.role}${if q.name.is_empty() || q.name == q.role { "" } else { "(${q.name})" }} ${q.x},${q.y} ${q.w}x${q.h}" for q in l.rooms], "; ")}")
     let (names, things): (Vec<str>, Vec<str>) = ([], [])
-    for s in l.spots { let w = "${s.role} ${s.name}"; if !names.contains(w) { names.push(w) } }
+    for s in l.spots { let one = "${s.role} ${s.name}"; if !names.contains(one) { names.push(one) } }
     for n in names { things.push("$n at ${std.text.join(["${s.x},${s.y}" for s in l.spots if "${s.role} ${s.name}" == n], " ")}") }
     if !things.is_empty() { say("things: ${std.text.join(things, "; ")}") }
     let locks = ["${d.x},${d.y} ${if !d.key.is_empty() { "wants ${d.key}" } else { "only towards the ${gen.SIDES[(d.way - 1).to_u64()].0}" }}" for d in l.doors if !d.key.is_empty() || d.way != 0]
     if !locks.is_empty() { say("locked doors: ${std.text.join(locks, "; ")}") }
-    for w in l.left_out { say("left out, $w") }
+    for x in l.left_out { say("left out, $x") }
     if l.proof.ok {
         if l.side { say("to win, ${two(l.proof.presses.len().to_f32() / 60.0)} s: ${presses(l.proof.presses)}   (each with its ticks of 1/60 s)") } else {
             let steps = l.steps([l.start])[(l.goal.1 * l.w + l.goal.0).to_u64()]
@@ -198,7 +200,7 @@ fn level_show(path: str, hero: str, seed: str, to: str) -> bool needs { std.sys.
         }
     } else { for f in l.proof.faults { say("fault: $f") } }
     for n in l.proof.notes { say("note: $n") }
-    save(to, png(level_picture(t, l))?)?
+    save(w.to, png(level_picture(t, l))?)?
     l.ok
 }
 
@@ -301,7 +303,7 @@ fn level_run(a: [str]) -> bool needs { std.sys.Fs, std.sys.Stdio, std.tasks.Task
     let hero = word_of(a[3..a.len()], "hero", "")
     match a[1] {
         "check" => level_check(a[2], hero)?
-        "show" => level_show(a[2], hero, word_of(a, "seed", "1"), word_of(a, "out", "level.png"))?
+        "show" => level_show(Wanted { path: a[2].clone(), hero, seed: word_of(a, "seed", "1"), to: word_of(a, "out", "level.png") })?
         "many" => level_many(a[2], hero, std.num.clamp(std.num.parse_u64(word_of(a, "seeds", "200")) ?? 200, 1, 100000))?
         "text" => {
             for r in READY { if r.0 == a[2] || r.1.split(" ").contains(a[2]) { say(r.2.trim()); return true } }
