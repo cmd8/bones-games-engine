@@ -57,6 +57,7 @@ pub fn init() -> Game needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
     k.bind("jump", "Jump", app.KEY_SPACE, kit.PAD_A)
     k.bind("run", "Run", app.KEY_LSHIFT, kit.PAD_X)
     k.ready()
+    k.sound("win", "fanfare")
     let t1 = now()
     let n: u64 = 0
     let isle = loop {

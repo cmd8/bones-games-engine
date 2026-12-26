@@ -104,7 +104,11 @@ pub struct Crowd {
 /// An agent's number: its place in the list, and above that how often the place was used before.
 const PLACE_BITS: u32 = 20
 @inline fn place_of(id: u32) -> u64 { (id & ((1u32 << PLACE_BITS) - 1)).to_u64() }
-struct Planner { search: Search, jobs: Vec<u32> = [], paths: Vec<Path> = [] }
+/// `apart` holds nothing, see `Copies.apart` of `gfx`: planners lie side by side, and a search counts in its own with every node.
+struct Planner { search: Search, jobs: Vec<u32> = [], paths: Vec<Path> = [], apart: [u64; 16] = [0u64; 16] }
+test "no two threads that find paths write to one line of memory" {
+    assert std.mem.size_of<Planner>() >= std.mem.size_of<Search>() + 24 * 2 + 128
+}
 const PLANNERS: u64 = 8
 
 pub fn Crowd.new() -> Crowd { Crowd { filters: [Filter {}], planners: [Planner { search: Search.new() } for _i in 0..PLANNERS] } }

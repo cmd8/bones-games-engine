@@ -52,7 +52,7 @@ test "sides: a surface that shows front sides only is not seen from behind, howe
         assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
         let red = geo.Material { albedo: math.Vec3.new(0.9, 0.0, 0.0), emissive: math.Vec3.new(1.0, 0.0, 0.0) }
         for way in [Way.Push, Way.Place, Way.Skin, Way.Bend] {
-            for k in [red, geo.Material { clearcoat: 0.8, ..red }, geo.Material { paint: .Plain, ..red }] {
+            for k in [red, geo.Material { clearcoat: 0.8, ..red }, geo.Material { paint: .Plain, ..red }, geo.Material { paint: .Written, ..red }] {
                 assert shows(way, k, math.Mat4.IDENTITY) && shows(way, k, turned())
                 let one = geo.Material { sides: .Front, ..k }
                 assert shows(way, one, math.Mat4.IDENTITY) && !shows(way, one, turned())
@@ -95,8 +95,8 @@ test "sides: a posed card keeps to its front when the batch gets another prelude
         assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
         let green = glowing(math.Vec3.new(0.0, 1.0, 0.0))
         let white = geo.Image { w: 4, h: 4, pixels: Vec.filled(64, 255u8) }
-        // Each of the shaders that draw what is solid: without textures, by the one for textures and by its own; with them, with a coat, with skin, and as if by hand.
-        for way in 0..6u32 { for sides in [geo.Sides.Any, geo.Sides.Front] {
+        // Each of the shaders that draw what is solid: without textures, by the one for textures and by its own; with them, with a coat, with skin, as if by hand, and as it is written.
+        for way in 0..7u32 { for sides in [geo.Sides.Any, geo.Sides.Front] {
             let f = plain()
             let b = gfx.Batch.new(f)
             b.apart = way == 5
@@ -105,6 +105,7 @@ test "sides: a posed card keeps to its front when the batch gets another prelude
                 2 => geo.Material { clearcoat: 0.8, ..green }
                 3 => geo.Material { skin: 1.0, ..green }
                 4 => geo.Material { paint: .Plain, ..green }
+                6 => geo.Material { paint: .Written, ..green }
                 _ => green
             } }
             let m = facing_card(0.4)

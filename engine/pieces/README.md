@@ -61,7 +61,7 @@ let bytes = t.save(s)                                             // s.load(byte
 `games/pieces_tool` is all of this in one window: click builds, right click takes away, G a garden, R a way.
 
 ## Numbers
-SpaceSpark (arm64), three rounds of 100 towns and 800 changes each, others at work beside it:
+A desktop with an arm64 chip, three rounds of 100 towns and 800 changes each, others at work beside it:
 
 | | harbour, 5 rings, 320 columns | station, 132 columns |
 | --- | --- | --- |

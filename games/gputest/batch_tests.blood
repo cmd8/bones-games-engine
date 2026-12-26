@@ -411,3 +411,50 @@ fn hung(m: geo.Mesh, joint: u32) -> geo.Mesh {
     }
     g
 }
+/// Whether a picture shows the red crate in its middle.
+fn crate_shown(px: [u8]) -> bool { middle(px).r > middle(px).g + 60 }
+/// The wall left of the middle, where the shadow of the crate falls, for the sun comes from the right.
+fn wall_beside(px: [u8]) -> i32 { pixel(px, SIDE / 2 - 23, SIDE / 2).g }
+test "what is hidden is not drawn, still casts its shadow, and comes back whole" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let f = plain()
+        let b = gfx.Batch.new(f)
+        let red = geo.Material { albedo: math.Vec3.new(1.0, 0.0, 0.0), rough: 0.9 }
+        let cube = geo.box(math.Vec3.ONE)
+        let one = b.add_mesh(cube.clone(), red)
+        let other = b.add_mesh(geo.sphere(0.2, 8), red)
+        let pictured = b.add_levels([gfx.Level { model: geo.Model { meshes: [cube], materials: [red] } }], gfx.Far { tile: 128, upper: false })
+        let wall = b.add_mesh(geo.box(math.Vec3.new(9.0, 9.0, 0.1)), geo.Material { albedo: math.Vec3.ONE, rough: 0.9 })
+        b.detail = 1000.0
+        let day = gfx.Environment { sun_dir: math.Vec3.new(1.0, 0.0, 1.0), fog_density: 0.0 }
+        let behind = math.Mat4.from_translation(math.Vec3.new(0.0, 0.0, -1.5))
+        let aside = math.Mat4.from_translation(math.Vec3.new(0.0, 30.0, 0.0))
+        b.push(wall, behind)
+        let bare = shoot(mut f, mut b, day, [])
+        assert !crate_shown(bare)
+        // Pushed; with levels, so small an error allowed that its pictures show; and placed, then gathered with another mesh and with copies of itself.
+        for way in 0..4u32 {
+            let model = if way == 1 { pictured } else { one }
+            b.clear()
+            b.push(wall, behind)
+            let lots: Vec<u32> = []
+            if way < 2 { b.push(model, math.Mat4.IDENTITY) } else {
+                lots.push(b.place(model, [math.Mat4.IDENTITY], []))
+                lots.push(b.place(if way == 2 { other } else { model }, [aside], []))
+                for _ in 0..40u32 { b.upload() }
+                assert b.gathered() >= 2
+            }
+            let shown = shoot(mut f, mut b, day, [])
+            assert crate_shown(shown) && wall_beside(shown) < wall_beside(bare) - 40
+            b.hide(model, true)
+            let hidden = shoot(mut f, mut b, day, [])
+            assert !crate_shown(hidden) && (wall_beside(hidden) - wall_beside(shown)).abs() < 25
+            b.hide(model, false)
+            assert shoot(mut f, mut b, day, []) == shown
+            for h in lots { b.unplace(h) }
+        }
+        gfx.Batch.free(move b)
+        assert rhi.take_error() == ""
+    }
+}
