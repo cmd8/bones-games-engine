@@ -19,14 +19,14 @@ pub struct Options {
 pub struct Import {
     pub model: geo.Model
     pub warnings: Vec<str>
-    /// The lights and cameras of an FBX. Other files have none here.
+    /// The lights of a glTF or an FBX, and the cameras of an FBX. Other files have none here.
     pub lights: Vec<Light> = []
     pub cameras: Vec<Camera> = []
 }
 @derive(Copy, Eq) pub enum LightKind { Point, Sun, Spot, Area }
 /// A light of the file. `pos` and `dir` are in the space of the model at rest; `node` is where it hangs. `power` is 1 at the 100 % of the
-/// program it comes from; `cone` is half the opening of a spot, in radians.
-pub struct Light { pub name: str, pub node: u32, pub kind: LightKind, pub pos: math.Vec3, pub dir: math.Vec3, pub color: math.Vec3, pub power: f32, pub cone: f32 }
+/// program it comes from, in a glTF the number of candela, or of lux for a sun; `cone` is half the opening of a spot, in radians, and `range` how many metres it reaches, 0 for no end.
+pub struct Light { pub name: str, pub node: u32, pub kind: LightKind, pub pos: math.Vec3, pub dir: math.Vec3, pub color: math.Vec3, pub power: f32, pub cone: f32, pub range: f32 = 0.0 }
 /// A camera of the file. `fov` is from top to bottom, in radians; `near` and `far` in metres.
 pub struct Camera { pub name: str, pub node: u32, pub pos: math.Vec3, pub dir: math.Vec3, pub up: math.Vec3, pub fov: f32, pub near: f32, pub far: f32 }
 
@@ -63,7 +63,8 @@ pub fn read(bytes: [u8], o: Options) -> Import fails { Error } {
         let why = g.problem()
         if !why.is_empty() { fail Error { message: "mesh \"${g.name}\": $why" } }
     }
-    Import { model: move m, warnings: move r.warnings }
+    let lights = r.lights(m, map)?
+    Import { model: move m, warnings: move r.warnings, lights }
 }
 priv fn scene_name(root: std.json.Value) -> str {
     let i = if root.get_view("scene") is .Some(s) { s.as_u64() ?? 0 } else { 0 }
