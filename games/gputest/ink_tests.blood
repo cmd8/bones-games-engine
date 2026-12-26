@@ -8,7 +8,6 @@ fn still(mut k: kit.Kit) needs { rhi.Host, plat.Plat } {
 }
 /// One picture of a slab, in the look that the kit wears.
 fn inked(mut k: kit.Kit) -> Vec<u8> needs { rhi.Host, plat.Plat } {
-    let px: Vec<u8> = []
     for _i in 0..4u32 {
         assert k.begin()
         while k.tick() {}
