@@ -3,7 +3,7 @@ namespace worlds
 fn sample_rules() -> Rules {
     Rules {
         things: [Thing { name: "oak", solids: [trunk(0.35, 5.0)] }, Thing { name: "pine", solids: [trunk(0.3, 6.0)] }, Thing { name: "fern" }, Thing { name: "stone" }, Thing { name: "hut", room: 5.0, solids: [Block { at: v3(0.0, 2.0, 0.0), half: v3(3.0, 2.0, 2.5) }] }, Thing { name: "plank" }]
-        places: [Place { name: "village", parts: [Part { thing: "hut", least: 6, most: 6, near: 15.0, yaw: 3.1415927 }, Part { thing: "oak", near: 9.0, loose: 1.0 }], radius: 26.0, rough: 6.0, seat: true }, Place { name: "ring", parts: [Part { thing: "stone", least: 9, most: 9, near: 8.0 }], radius: 12.0 }]
+        places: [PlaceRule { name: "village", parts: [Part { thing: "hut", least: 6, most: 6, near: 15.0, yaw: 3.1415927 }, Part { thing: "oak", near: 9.0, loose: 1.0 }], radius: 26.0, rough: 6.0, seat: true }, PlaceRule { name: "ring", parts: [Part { thing: "stone", least: 9, most: 9, near: 8.0 }], radius: 12.0 }]
         plants: [Plant { thing: "oak", tall: true, high: 70.0 }, Plant { thing: "pine", tall: true, low: 40.0 }, Plant { thing: "fern", woods: 0.8 }, Plant { thing: "stone", share: 0.05, steep: 3.0 }]
         regions: [Region { name: "hills" }, Region { name: "peaks", height: peaks(), places: ["ring", "village"] }, Region { name: "fen", height: fens(), woods: 0.3 }]
         deck: "plank"
@@ -177,7 +177,7 @@ test "rules that cannot work are named, and every ground of the engine is one" {
         }
         assert low > -60.0 && high > 3.0 && high < 450.0
     }
-    for bad in [Rules { deck: "plank" }, Rules { plants: [Plant { thing: "oak" }] }, Rules { height: [Wave { high: 0.0 / 0.0 }] }, Rules { height: [Wave { high: 1.0, across: 0.0 }] }, Rules { places: [Place { name: "a", parts: [Part { thing: "b" }] }] }, Rules { sight: 1.0e9 }] { assert bad.problem() != "" }
+    for bad in [Rules { deck: "plank" }, Rules { plants: [Plant { thing: "oak" }] }, Rules { height: [Wave { high: 0.0 / 0.0 }] }, Rules { height: [Wave { high: 1.0, across: 0.0 }] }, Rules { places: [PlaceRule { name: "a", parts: [Part { thing: "b" }] }] }, Rules { sight: 1.0e9 }] { assert bad.problem() != "" }
     // What says how it looks does not make it another land.
     let r = sample_rules()
     let n = r.mark()

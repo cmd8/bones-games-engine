@@ -386,7 +386,7 @@ fn walkable(land: geo.Heights, crate: geo.Mesh, at: math.Mat4) -> nav.Mesh needs
     let w = nav.World.new()
     w.ground(land)
     let _ = w.add(crate, at)
-    nav.Mesh.bake(w, nav.Bake {})
+    nav.Mesh.bake(w, nav.Bake { walker: nav.Walker.of(phys.CharacterDesc {}.stride(), 5.0) })    // what this body climbs, and leaps at 5 m/s
 }
 fn way(m: nav.Mesh, a: math.Vec3, b: math.Vec3) -> nav.Path {
     let s = nav.Search.new()

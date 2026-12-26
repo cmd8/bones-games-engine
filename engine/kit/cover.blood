@@ -149,17 +149,29 @@ fn Cover.new(f: gfx.Frame) -> Cover needs { rhi.Host } {
 }
 /// Sows it anew. `look` holds four numbers a sample of `land`: colour, and how much grows there.
 fn Cover.plant(mut g: Cover, land: geo.Heights, look: [f32], grows: Growth) needs { rhi.Host } {
-    g.clear()
     let (n, use_) = (land.n, rhi.TEX_BIND | rhi.TEX_COPY_DST)
-    g.high = rhi.texture(rhi.TextureDesc { w: n, h: n, format: rhi.Format.R32F, usage: use_ })
-    g.look = rhi.texture(rhi.TextureDesc { w: n, h: n, format: rhi.Format.RGBA8, usage: use_ })
+    // Ground that goes along with somebody is as large each time.
+    let same = g.group.id != 0 && g.land.n == n
+    if !same {
+        g.clear()
+        g.high = rhi.texture(rhi.TextureDesc { w: n, h: n, format: rhi.Format.R32F, usage: use_ })
+        g.look = rhi.texture(rhi.TextureDesc { w: n, h: n, format: rhi.Format.RGBA8, usage: use_ })
+    }
     rhi.write_texture_f32(g.high, rhi.Region { w: n, h: n }, n * 4, land.h)
     let px: Vec<u8> = Vec.with_capacity(look.len())
     for i in 0..look.len() { px.push(((if i % 4 == 3 { look[i] } else { look[i].max(0.0).sqrt() }) * 255.0 + 0.5).clamp(0.0, 255.0).to_u8()) }
     rhi.write_texture(g.look, rhi.Region { w: n, h: n }, n * 4, px)
-    g.group = rhi.group(g.layout, [rhi.Bind.buffer(0, g.made), rhi.Bind.buffer(1, g.tiles), rhi.Bind.texture(2, g.high), rhi.Bind.texture(3, g.look)])
+    if !same { g.group = rhi.group(g.layout, [rhi.Bind.buffer(0, g.made), rhi.Bind.buffer(1, g.tiles), rhi.Bind.texture(2, g.high), rhi.Bind.texture(3, g.look)]) }
     g.land = land.clone()
     g.grows = grows
+}
+/// Lets grass, flowers and small stones grow on ground of your own, as the `cover` of a scene does: `kind` is one of its words, `look` holds four numbers for each corner
+/// of `land`, its colour and how much grows there, 0..1. They stand where they stand in the world, whatever `land` begins with, so a piece of a larger land can go along with the eye:
+/// call it again with the next piece. At most 60 m from the eye. A game that has no scenes needs `cover` in one of its assets, or it is left out of the download.
+pub fn Kit.grows(mut k: Kit, land: geo.Heights, look: [f32], kind: str) needs { rhi.Host } {
+    if look.len() < land.h.len() * 4 { return }
+    if k.cover.is_empty() { k.cover.push(Cover.new(k.frame)) }
+    k.cover[0].plant(land, look, growth(kind))
 }
 /// Nothing grows until the next `plant`.
 fn Cover.clear(mut g: Cover) needs { rhi.Host } {

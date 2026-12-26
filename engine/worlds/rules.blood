@@ -54,7 +54,7 @@ pub struct Part {
     pub large: f32 = 1.0
 }
 /// A kind of place: a village, a ruin, a ring of stones. Leave its middle free, for roads end there; what stands in the way of a road is left out.
-pub struct Place {
+pub struct PlaceRule {
     pub name: str
     pub parts: Vec<Part> = []
     pub share: f32 = 1.0
@@ -110,6 +110,8 @@ pub struct Place {
     pub earth: math.Vec3 = math.Vec3 { x: 0.34, y: 0.27, z: 0.18 }
     /// Metres above the water where snow begins to lie.
     pub snowline: f32 = 128.0
+    /// How thick grass grows near the eye, 0..1: see `Endless.meadow`.
+    pub blades: f32 = 1.0
 }
 /// A kind of country, one or two kilometres across, with a border that nobody could draw. What it leaves empty it takes from the rules.
 pub struct Region {
@@ -128,7 +130,7 @@ pub struct Region {
 pub struct Rules {
     /// The shape of the ground in metres above the water: `hills()`, `peaks()`, `fens()`, `moors()`, `mesas()`, or waves of your own. Empty: hills. Rivers are cut into it afterwards; they and all lakes lie at 0.
     pub height: Vec<Wave> = []
-    pub places: Vec<Place> = []
+    pub places: Vec<PlaceRule> = []
     pub plants: Vec<Plant> = []
     pub things: Vec<Thing> = []
     pub regions: Vec<Region> = []

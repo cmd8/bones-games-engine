@@ -15,6 +15,7 @@ struct Have {
     lots: Vec<(u32, u32)> = []
     stands: Vec<Stand> = []
     heights: Option<geo.Heights> = .None
+    lawn: Vec<f32> = []
     /// Goes up when it is made anew: who built something on it looks here.
     age: u32 = 0
 }
@@ -55,6 +56,8 @@ pub struct Endless {
     pub again: u32 = 0
     pub other: u32 = 0
     seen: Map<i64, u64>
+    /// The ages of the tiles that the last `meadow` was made from.
+    lawns: Vec<u32> = []
 }
 /// A land for a seed. Nothing is made yet: the first `follow` with a `par.Share.whole()` makes all that is in sight. Look at `rules.problem()` first; with
 /// rules that cannot work the land is bare.
@@ -191,6 +194,7 @@ fn Endless.keep(mut w: Endless, mut j: Job) {
     h.age = w.age
     h.stands = std.mem.take(mut j.stands)
     h.heights = std.mem.replace(mut j.heights, .None)
+    h.lawn = std.mem.take(mut j.lawn)
     if !w.blind && h.want.kind == .Ground { w.fresh.push((id, std.mem.replace(mut j.mesh, geo.Mesh {}))) } else if !w.blind {
         let (seen, most): (Vec<bool>, u64) = (Vec.filled(w.rules.things.len(), false), w.rules.things.len())
         for s in h.stands { seen[s.thing.to_u64()] = true }
@@ -335,6 +339,31 @@ pub fn Endless.height(mut w: Endless, x: f32, z: f32) -> f32 {
     let t = Want { kind: .Ground, size: 0, i: (x / TILE).floor().to_i32(), j: (z / TILE).floor().to_i32() }
     if w.have.get_view(t.id()) is .Some(h) { if h.heights is .Some(g) { return g.height(x, z) } }
     w.spot(x, z).y
+}
+/// The ground round the eye for grass: `land` with four numbers for each of its corners, colour and how much grows there, 0..1. `kit` takes it as it is:
+/// `if w.meadow(eye) is .Some(m) { k.grows(m.land, m.look, "meadow") }`. None while nothing is new.
+pub fn Endless.meadow(mut w: Endless, eye: math.Vec3) -> Option<Meadow> {
+    // 192 m, moved by half a tile at a time: at least 80 m on every side.
+    let half: i32 = 16
+    let (ci, cj) = ((eye.x / 32.0 + 0.5).floor().to_i32() * half - 48, (eye.z / 32.0 + 0.5).floor().to_i32() * half - 48)
+    let (i0, j0, i1, j1) = (ci >> 5, cj >> 5, ci + 96 >> 5, cj + 96 >> 5)
+    let ages: Vec<u32> = [ci.to_u32(), cj.to_u32()]
+    for j in j0..=j1 { for i in i0..=i1 { ages.push(if w.have.get_view(Want { kind: .Ground, size: 0, i, j }.id()) is .Some(h) { h.age } else { 0 }) } }
+    if ages == w.lawns { return .None }
+    w.lawns = ages
+    let m = Meadow { land: geo.Heights { n: 97, cell: 2.0, origin_x: ci.to_f32() * 2.0, origin_z: cj.to_f32() * 2.0, h: Vec.filled(9409, -10.0f32) }, look: Vec.filled(37636, 0.0f32) }
+    for j in j0..=j1 { for i in i0..=i1 { if w.have.get_view(Want { kind: .Ground, size: 0, i, j }.id()) is .Some(h) { if h.lawn.len() > 0 { m.take(h.heights ?? geo.Heights.flat(2, 1.0), h.lawn, i * N - ci, j * N - cj) } } } }
+    .Some(m)
+}
+/// See `Endless.meadow`.
+pub struct Meadow { pub land: geo.Heights, pub look: Vec<f32> }
+/// Copies one tile whose first corner lies at (x, z) of the window.
+fn Meadow.take(mut m: Meadow, g: geo.Heights, lawn: [f32], x: i32, z: i32) {
+    for b in std.num.max(0, -z)..=std.num.min(N, 96 - z) { for a in std.num.max(0, -x)..=std.num.min(N, 96 - x) {
+        let (from, to) = ((b * (N + 1) + a).to_u64(), ((z + b) * 97 + x + a).to_u64())
+        m.land.h[to] = g.h[from]
+        for q in 0..4u64 { m.look[to * 4 + q] = lawn[from * 4 + q] }
+    } }
 }
 /// The name of the region that has most to say at a point; "" where there are none.
 pub fn Endless.country(w: Endless, x: f32, z: f32) -> str {

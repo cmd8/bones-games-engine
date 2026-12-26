@@ -122,10 +122,10 @@ pub fn rules(move stock: Vec<worlds.Thing>) -> worlds.Rules {
         height: worlds.hills()
         deck: "plank"
         places: [
-            worlds.Place { name: "a village", parts: village(), radius: 40.0, rough: 9.0, high: 90.0, share: 0.0, seat: true }, worlds.Place { name: "a hamlet", parts: hamlet(), radius: 30.0, rough: 5.0, high: 80.0, share: 1.0 }
-            worlds.Place { name: "a farm", parts: farm(), radius: 26.0, rough: 5.0, high: 70.0, share: 0.7 }, worlds.Place { name: "a watchtower", parts: tower(), radius: 14.0, low: 14.0, share: 0.5, rough: 22.0, seat: true }
-            worlds.Place { name: "a ring of stones", parts: ring(), radius: 12.0, share: 0.5 }, worlds.Place { name: "a ruined chapel", parts: chapel(), radius: 19.0, share: 0.5, high: 90.0 }
-            worlds.Place { name: "the old tree", parts: tree(), radius: 12.0, share: 0.3, high: 110.0 }, worlds.Place { name: "a camp", parts: camp(), radius: 12.0, share: 0.4 }
+            worlds.PlaceRule { name: "a village", parts: village(), radius: 40.0, rough: 9.0, high: 90.0, share: 0.0, seat: true }, worlds.PlaceRule { name: "a hamlet", parts: hamlet(), radius: 30.0, rough: 5.0, high: 80.0, share: 1.0 }
+            worlds.PlaceRule { name: "a farm", parts: farm(), radius: 26.0, rough: 5.0, high: 70.0, share: 0.7 }, worlds.PlaceRule { name: "a watchtower", parts: tower(), radius: 14.0, low: 14.0, share: 0.5, rough: 22.0, seat: true }
+            worlds.PlaceRule { name: "a ring of stones", parts: ring(), radius: 12.0, share: 0.5 }, worlds.PlaceRule { name: "a ruined chapel", parts: chapel(), radius: 19.0, share: 0.5, high: 90.0 }
+            worlds.PlaceRule { name: "the old tree", parts: tree(), radius: 12.0, share: 0.3, high: 110.0 }, worlds.PlaceRule { name: "a camp", parts: camp(), radius: 12.0, share: 0.4 }
         ]
         plants: plants(false)
         regions: [

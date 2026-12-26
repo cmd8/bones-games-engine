@@ -228,10 +228,11 @@ fn Mesh.column(m: Mesh, x: f32, z: f32) -> (u64, u64, u64) {
     let t = m.tile_at(x, z)
     if t < 0 || m.tiles[t.to_u64()].col.len() == 0 { return (0, 0, 0) }
     let k = t.to_u64()
-    let last = m.bake.tile.to_i32() - 1
+    let last = (m.bake.tile * m.tiles[k].times).to_i32() - 1
+    let cell = m.bake.cell / m.tiles[k].times.to_f32()
     let (hx, hz) = m.home(k)
-    let u = std.num.min(((x - m.ox - hx.to_f32() * m.side) / m.bake.cell).to_i32(), last)
-    let v = std.num.min(((z - m.oz - hz.to_f32() * m.side) / m.bake.cell).to_i32(), last)
+    let u = std.num.min(((x - m.ox - hx.to_f32() * m.side) / cell).to_i32(), last)
+    let v = std.num.min(((z - m.oz - hz.to_f32() * m.side) / cell).to_i32(), last)
     let c = (std.num.max(v, 0) * (last + 1) + std.num.max(u, 0)).to_u64()
     (k, m.tiles[k].col[c].to_u64(), m.tiles[k].col[c + 1].to_u64())
 }
@@ -262,7 +263,7 @@ pub fn Mesh.height(m: Mesh, x: f32, z: f32, y: f32) -> f32 {
     let n = m.bake.tile.to_f32()
     let (ti, tj) = ((i / n).floor(), (j / n).floor())
     let (ci, cj) = (i - ti * n, j - tj * n)
-    if ci < n - 1.0 && cj < n - 1.0 && in_span((ti.to_i32(), tj.to_i32()), m.window()) {
+    if ci < n - 1.0 && cj < n - 1.0 && in_span((ti.to_i32(), tj.to_i32()), m.window()) && m.tiles[m.slot(ti.to_i32(), tj.to_i32())].times == 1 {
         // All four columns lie in one tile, as they nearly always do.
         let t = m.tiles[m.slot(ti.to_i32(), tj.to_i32())]
         let w = m.bake.tile.to_u64()
@@ -274,6 +275,14 @@ pub fn Mesh.height(m: Mesh, x: f32, z: f32, y: f32) -> f32 {
         let step = m.bake.walker.step
         return blend(t.top(a, b, mid), mid, step) * (1.0 - fu) * (1.0 - fv) + blend(t.top(b, d, mid), mid, step) * fu * (1.0 - fv) + blend(t.top(e, g, mid), mid, step) * (1.0 - fu) * fv + blend(t.top(g, o, mid), mid, step) * fu * fv
     }
+    let t = m.tile_at(x, z)
+    m.height_between(x, z, y, if t < 0 { c } else { c / m.tiles[t.to_u64()].times.to_f32() })
+}
+/// The same from four columns `c` metres apart, whichever tiles they lie in.
+fn Mesh.height_between(m: Mesh, x: f32, z: f32, y: f32, c: f32) -> f32 {
+    let (u, v) = ((x - m.ox) / c - 0.5, (z - m.oz) / c - 0.5)
+    let (i, j) = (u.floor(), v.floor())
+    let (fu, fv) = (u - i, v - j)
     let mid = m.top(x, z, y)
     let h: f32 = 0.0
     for (du, dv, k) in [(0.5f32, 0.5f32, (1.0 - fu) * (1.0 - fv)), (1.5f32, 0.5f32, fu * (1.0 - fv)), (0.5f32, 1.5f32, (1.0 - fu) * fv), (1.5f32, 1.5f32, fu * fv)] {

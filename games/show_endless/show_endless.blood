@@ -92,6 +92,7 @@ fn Game.play(mut g: Game) needs { std.tasks.Tasks } {
 fn Game.work(mut g: Game) needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
     g.w.follow(mut g.k.batch, g.eye, mut g.k.spare)
     g.ways.follow(g.w, g.hero.pos, mut g.k.spare)
+    if g.w.meadow(g.eye) is .Some(m) { g.k.grows(m.land, m.look, "meadow") }
 }
 fn Game.draw(mut g: Game) needs { rhi.Host, plat.Plat } {
     g.k.view.eye = g.eye
@@ -122,7 +123,7 @@ fn walk(seconds: u32) needs { rhi.Host, plat.Plat, std.tasks.Tasks, std.sys.Fs }
     let g = init()
     g.w.watch = true
     let pace = count(app.env("PACE"), 6).to_f32()
-    let (land, ways, foot, whole, digs, nav_ms): (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) = ([], [], [], [], [], [])
+    let (land, ways, foot, whole, digs, lawn): (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) = ([], [], [], [], [], [])
     let trail: Vec<math.Vec3> = [g.hero.pos]
     let (n, late, cuts, far, stuck, lost, near, fell): (u32, u32, u32, f32, u32, u32, u32, u32) = (seconds * 60, 0, 0, 0.0, 0, 0, 0, 0)
     let turn: f32 = 0.0
@@ -173,6 +174,8 @@ fn walk(seconds: u32) needs { rhi.Host, plat.Plat, std.tasks.Tasks, std.sys.Fs }
         let t5 = now()
         land.push(t4 - t3)
         ways.push(t5 - t4)
+        if g.w.meadow(g.eye) is .Some(m) { g.k.grows(m.land, m.look, "meadow") }
+        lawn.push(now() - t5)
         g.draw()
         whole.push(now() - t0)
         if f > 120 && g.w.late > 0 { late += 1 }
@@ -186,6 +189,7 @@ fn walk(seconds: u32) needs { rhi.Host, plat.Plat, std.tasks.Tasks, std.sys.Fs }
     }
     row("land", land)
     row("ways", ways)
+    row("grass", lawn)
     row("body, foe and their ground", foot)
     row("whole frame", whole)
     row("felling and digging, the call", digs)

@@ -36,6 +36,8 @@ struct Job {
     mesh: geo.Mesh = geo.Mesh {}
     /// The finest ground as `phys` and `nav` take it.
     heights: Option<geo.Heights> = .None
+    /// Colour of the finest ground and how much grass grows there, four numbers a corner.
+    lawn: Vec<f32> = []
     stands: Vec<Stand> = []
     /// Made anew after a change: those of one change take their places together.
     change: u32 = 0
@@ -97,6 +99,7 @@ fn Job.ground(mut b: Job, r: Rules, s: Seeds, x0: f32, z0: f32, cell: f32) -> bo
             let _ = b.mesh.add(v3(x, p.y, z), nrm, x * 0.25, z * 0.25)
             let k = colour(r, s, p, nrm, x0 + x, z0 + z, b.want.size)
             for v in [k.x, k.y, k.z, 1.0] { b.mesh.color.push(v) }
+            if b.want.size == 0 { for v in [k.x, k.y, k.z, blades(r, s, p, nrm, x0 + x, z0 + z)] { b.lawn.push(v) } }
         }
         b.row += 1
         if b.row > N { b.stage = 3 }
@@ -141,7 +144,7 @@ fn look_of(r: Rules, m: Mixed) -> Look {
         let o = r.regions[m.who[k].to_u64()].look ?? r.look
         sum += m.share[k]
         let t = m.share[k] / sum
-        one = Look { grass: one.grass.mix(o.grass, t), dry: one.dry.mix(o.dry, t), floor: one.floor.mix(o.floor, t), crown: one.crown.mix(o.crown, t), rock: one.rock.mix(o.rock, t), shore: one.shore.mix(o.shore, t), snow: one.snow.mix(o.snow, t), earth: one.earth.mix(o.earth, t), snowline: blend(one.snowline, o.snowline, t) }
+        one = Look { grass: one.grass.mix(o.grass, t), dry: one.dry.mix(o.dry, t), floor: one.floor.mix(o.floor, t), crown: one.crown.mix(o.crown, t), rock: one.rock.mix(o.rock, t), shore: one.shore.mix(o.shore, t), snow: one.snow.mix(o.snow, t), earth: one.earth.mix(o.earth, t), snowline: blend(one.snowline, o.snowline, t), blades: blend(one.blades, o.blades, t) }
     }
     one
 }
@@ -160,6 +163,11 @@ fn colour(r: Rules, s: Seeds, p: Spot, nrm: math.Vec3, x: f32, z: f32, size: i32
     let trod = (1.0 - ease(-0.5, 1.2, p.road + tone - 0.5)).max((1.0 - ease(-9.0, 1.0, p.place + tone * 6.0)) * 0.55)
     c.mix(q.earth.scale(0.85 + 0.3 * tone), trod)
 }
+/// How much grass grows at a place: none on roads, rock, sand and snow, and less under trees.
+fn blades(r: Rules, s: Seeds, p: Spot, nrm: math.Vec3, x: f32, z: f32) -> f32 {
+    let q = look_of(r, p.mix)
+    q.blades * ease(0.7, 2.0, p.y) * ease(q.snowline + 6.0, q.snowline - 14.0, p.y) * ease(0.74, 0.88, nrm.y) * ease(0.1, 1.3, p.road) * (0.35 + 0.65 * ease(-9.0, 1.5, p.place)) * (1.0 - 0.45 * wood(r, x, z, s, p.mix))
+}
 /// One row of cells of a planting.
 fn Job.plants(mut b: Job, r: Rules, s: Seeds, log: Log, x0: f32, z0: f32, side: f32, grid: f32, tall: bool) -> bool {
     let (i0, j) = ((x0 / grid).ceil().to_i32(), (z0 / grid).ceil().to_i32() + b.row)
@@ -168,7 +176,9 @@ fn Job.plants(mut b: Job, r: Rules, s: Seeds, log: Log, x0: f32, z0: f32, side: 
     while i.to_f32() * grid < x0 + side {
         let (cell, at) = (key(i, j), i)
         i += 1
-        let (x, z) = ((at.to_f32() + 0.75 * chance(at, j, t)) * grid, (j.to_f32() + 0.75 * chance(at, j, t + 1)) * grid)
+        // Trees keep a little apart; the small ones may stand close, so that nobody sees the grid.
+        let loose: f32 = if tall { 0.75 } else { 1.0 }
+        let (x, z) = ((at.to_f32() + loose * chance(at, j, t)) * grid, (j.to_f32() + loose * chance(at, j, t + 1)) * grid)
         let dice = chance(at, j, t + 2)
         let m = mixed(r, x, z, s)
         let trees = wood(r, x, z, s, m)
