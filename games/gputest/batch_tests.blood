@@ -422,7 +422,7 @@ test "what is hidden is not drawn, still casts its shadow, and comes back whole"
         let b = gfx.Batch.new(f)
         let red = geo.Material { albedo: math.Vec3.new(1.0, 0.0, 0.0), rough: 0.9 }
         let cube = geo.box(math.Vec3.ONE)
-        let one = b.add_mesh(cube.clone(), red)
+        let one = b.add_mesh(cube, red)
         let other = b.add_mesh(geo.sphere(0.2, 8), red)
         let pictured = b.add_levels([gfx.Level { model: geo.Model { meshes: [cube], materials: [red] } }], gfx.Far { tile: 128, upper: false })
         let wall = b.add_mesh(geo.box(math.Vec3.new(9.0, 9.0, 0.1)), geo.Material { albedo: math.Vec3.ONE, rough: 0.9 })
