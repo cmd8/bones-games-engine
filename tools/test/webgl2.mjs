@@ -31,10 +31,13 @@ const wrong = (code, entry) => { const s = enc.encode(entry + '\n' + code), at =
   const h = G.wgsl_run(at, s.length), n = Number(G.wgsl_len(h)), to = G.blood_alloc(n, 16) >>> 0; G.wgsl_take(h, to, n); const t = dec.decode(new Uint8Array(G.memory.buffer, to, n)); G.blood_free(at, s.length, 16); G.blood_free(to, n, 16)
   if (t.startsWith('ok')) return ''; const [, line, why] = /^no (\d+) ([^]*)$/.exec(t); return `${why}: ${code.split('\n')[line - 1]?.trim().slice(0, 160) ?? ''}` }
 
+// A page keeps one translator for as long as it is open, and every level, look and window size asks it for more.
+const bad = []; try { for (let i = 0; i < 5000; i++) wrong('@fragment fn fs() -> @location(0) vec4f { return vec4f(1.0); }', 'fs') } catch (e) { console.error(`the translator ends when it is asked again and again: ${e.message}`); process.exit(1) }
+
 /// What stands in a file the lab asks for.
 const SCENE = 'scene lab min=-90,-40,-90 max=90,40,90\n\nentity ground\n  terrain size=130 relief=6 scale=30 flat=30 seed=11\n  cover meadow\n', FILES = { open: (p, n) => 1, start: () => 1, size: () => SCENE.length }
 /// Opens every part of the lab, on a card with compute shaders or without. What was made: `[text, entry]`.
-const bad = [], mod = new WebAssembly.Module(readFileSync(join(DIR, 'game.wasm')))
+const mod = new WebAssembly.Module(readFileSync(join(DIR, 'game.wasm')))
 async function open(computes, software = 0) {
   const texts = new Map(), made = new Map(); let next = 1, X
   const str = (p, n) => dec.decode(new Uint8Array(X.memory.buffer, p >>> 0, Number(n))), u32 = (p, n) => new Uint32Array(X.memory.buffer, p >>> 0, Number(n))
