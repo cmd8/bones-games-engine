@@ -214,7 +214,10 @@ const face = canvas => {
     kept: k => localStorage.getItem(own(k)), keep: (k, t) => localStorage.setItem(own(k), t), fetch: (url, how) => fetch(url, how), compile }
 }
 // `stopped` is told, in a sentence for the player, when the game cannot go on: it trapped, or the GPU was reset.
-export async function boot(wasmUrl, canvas, stopped = m => console.error(m)) { const page = face(canvas); page.compile(helpers(page.params) ? many(wasmUrl) : wasmUrl); return await hire(wasmUrl, canvas, stopped, page) ?? play(wasmUrl, canvas, stopped, page) }
+// Before the first picture stood nobody loses anything: then a page whose GPU went away loads itself anew, once for each tab and address, and never where a tool counts frames.
+const anew = () => { const k = 'bones~anew ' + location.pathname, q = new URLSearchParams(location.search); try { if (['BONES_HEADLESS', 'BONES_FRAMES', 'BONES_LINK', 'BONES_SCRIPT'].some(k => q.has(k)) || sessionStorage[k]) return false; sessionStorage[k] = 1; if (!sessionStorage[k]) return false } catch { return false }
+  console.warn('[bones] the GPU went away before the first picture: the page loads itself once more'); location.reload(); return true }
+export async function boot(wasmUrl, canvas, told = m => console.error(m)) { const stopped = (m, blank) => { if (!blank || !anew()) told(m) }, page = face(canvas); page.compile(helpers(page.params) ? many(wasmUrl) : wasmUrl); return await hire(wasmUrl, canvas, stopped, page) ?? play(wasmUrl, canvas, stopped, page) }
 // The worker way. The page's thread keeps `face`; the game, its memory and the graphics card go to a worker of their own, which draws to the canvas through an
 // OffscreenCanvas. What holds up the page then holds up no picture, and a heavy frame does not hold up the page. All between the two are messages, [name, …];
 // what a game asks for and must have at once is sent before it asks. A canvas can be given away only once, so that comes last, when the worker has its graphics
@@ -302,7 +305,7 @@ export const serve = () => {
       does.leave = async () => { const at = o.last && new Uint8Array(o.last, 8); let i = 0; words = (id, k, b) => { if (!at || i + 16 + b.length > at.length) return; at.set(new Uint8Array(new Uint32Array([b.length, id, k]).buffer), i); at.set(b, i + 12); i += 12 + b.length + 3 & ~3 }
         const talked = on.leave?.(); for (const [k, t] of owed.values()) words(0, k.length, new TextEncoder().encode(k + t)); words = null; const s = at && new Int32Array(o.last, 0, 2), tell = v => { if (s) Atomics.store(s, 0, v + (talked ? 2 : 0)) }; if (s) s[1] = i; tell(1)
         await Promise.all((talked || []).map(w => new Promise(r => { w.addEventListener('close', r); w.close() }))); tell(5) }
-      try { state = globalThis.bones = await play(o.url, null, m => post(['stopped', m]), page); if (state.link) state.link.send = t => { state.link.fast = false; post(['link', t]) }; post(['begun']) } catch (e) { post([staged ? 'failed' : 'cannot', String(e?.message ?? e), page.tried]) } } }
+      try { state = globalThis.bones = await play(o.url, null, (m, blank) => post(['stopped', m, blank]), page); if (state.link) state.link.send = t => { state.link.fast = false; post(['link', t]) }; post(['begun']) } catch (e) { post([staged ? 'failed' : 'cannot', String(e?.message ?? e), page.tried]) } } }
   onmessage = ({ data: [name, ...a] }) => does[name](...a); post(['here'])
 }
 // What a pipeline's entry points can reach of a shader, and no more. A text is mostly the prelude of gfx, 64 KB of which a pipeline needs a few, and a browser reads all of it for every
@@ -397,7 +400,7 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   let errs = '', errCount = 0, mem, X, quit = false; const noted = new Set()
   const fail = m => { errCount++; if (errs.length < 4000) errs += m + '\n'; console.error('[bones gpu]', m); page.news?.() }
   card(() => { D.addEventListener('uncapturederror', e => fail(e.error.message))
-  D.lost.then(e => { quit = true; fail('the GPU went away: ' + e.message); stopped('The GPU was reset. Reload the page to go on.') })
+  D.lost.then(e => { quit = true; fail('the GPU went away: ' + e.message); stopped('The GPU was reset. Reload the page to go on.', !shown) })
   D.lacks = () => { if (quit) return; quit = true; stopped('This game needs WebGPU, which this browser does not have. A newer browser shows it.') } })
   // Chrome on Linux and Android wants RGBA for the canvas, and copies every picture of another order once more. There BGRA8 is RGBA8 on the card, for all textures alike:
   // shaders see no difference, and what goes between such a texture and a buffer or the game's memory is turned round on the way.
