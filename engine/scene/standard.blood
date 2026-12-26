@@ -42,11 +42,11 @@ block sun role=sun doc="The sun or moon."
   field azimuth number unit=deg range=-360..360 default=40 doc="Where it stands, clockwise from north (-z)."
   field height number unit=deg range=-20..90 default=45
   field width number unit=deg range=0..10 default=1.2 doc="Apparent width of the sun. Larger values soften shadows."
-  field power number range=0..20 default=6
+  field power number range=0..20 default=6 doc="Like color only where the game draws no weather: KitDesc.sky off."
   field color color default=#fff0dc
   field contact number unit=m range=0..5 default=0 doc="Small shadows where things touch, up to this far."
 block sky doc="Air and exposure."
-  field zenith color default=#7aa3e6
+  field zenith color default=#7aa3e6 doc="Like horizon, ground, fog and exposure only where the game draws no weather: KitDesc.sky off. Else KitDesc.weather makes them."
   field horizon color default=#ccdbf2
   field ground color default=#69645d
   field fog number range=0..0.5 default=0.0015 doc="Density per metre."

@@ -112,7 +112,7 @@ pub struct Kit {
     pub batch: gfx.Batch
     /// The sky, or nothing when `KitDesc.sky` is off.
     pub air: Vec<sky.Sky>
-    /// Used instead of the sky's own when `KitDesc.sky` is off.
+    /// Used instead of the sky's own when `KitDesc.sky` is off; of these, `sun_width`, `contact`, `roofs` and `mirror` count always. A level writes its `sun` and `sky` blocks here when it is built: set yours after `Level.follow` said true.
     pub env: gfx.Environment = gfx.Environment {}
     volume: Option<gfx.Baked> = Option.None
     volume_path: str = ""
@@ -610,7 +610,7 @@ pub fn Kit.back(k: Kit) -> f32 { if k.reel is .Some(r) { r.back } else if k.app.
 pub fn Kit.playing(k: Kit) -> bool { k.menu == .Play }
 /// True until the first tick of a round: put everything back to the start then.
 pub fn Kit.starting(k: Kit) -> bool { k.fresh }
-/// Begins a new round. The game sees `starting()`.
+/// Begins a new round, from wherever the player is: `k.start()` once after `ready` leaves out the title. The game sees `starting()`, and `ticks` counts from 1. The title and the last screen call it by themselves for Enter and their main button.
 pub fn Kit.start(mut k: Kit) {
     k.frame.cut()
     for r in mut k.rooms { r.whose = .None }
