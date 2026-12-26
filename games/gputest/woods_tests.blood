@@ -13,7 +13,7 @@ fn thicket() -> foliage.Woods {
 }
 fn plant(mut w: foliage.Woods, i: i32, j: i32) {
     let s = w.sow(foliage.Area.square(i.to_f32() * 16.0, j.to_f32() * 16.0, 16.0), [0, 1])
-    while !s.step(w, 1000, { x, z => foliage.Soil { y: hills(x, z) } }) {}
+    while !s.step(w, 1000, { x, z, _r => foliage.Soil { y: hills(x, z) } }) {}
     assert w.put(((i + 100) * 1000 + j + 100).to_u64(), s)
 }
 fn daylight() -> gfx.Environment { gfx.Environment { fog_density: 0.0 } }

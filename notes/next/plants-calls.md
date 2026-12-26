@@ -9,7 +9,7 @@ let w = foliage.Woods.new(plan, foliage.Changes {})            // plan: a foliag
 // A job for one tile, any rectangle, any order, any thread. The numbers name the rules that it plants; others are minded all the same.
 let s = w.sow(foliage.Area.square(x, z, 128.0), [0, 1])        // trees: large tiles, far
 let t = w.sow(foliage.Area.square(x, z, 64.0), [2, 3])         // ferns: small tiles, near
-while !s.step(w, 300, { x, z => foliage.Soil { y, up, kind: geo.GRASS, damp, room, share } }) {}   // one small step a call
+while !s.step(w, 300, { x, z, rule => foliage.Soil { y, up, kind: geo.GRASS, damp, room, share } }) {}   // one small step a call
 let _ = w.put(key, s)                                          // key: a u64 of yours. It stands
 let _ = w.drop(key)                                            // it goes; what was changed in it stays known
 
@@ -27,7 +27,7 @@ grass.upload_on(frame, turf, movers)                           // instead of upl
 
 What the ground function must keep to:
 - The same answer for a place whoever asks. It is asked up to `w.plan.reach(rules)` metres beyond the tile and never farther (for trees 5 m apart about 45 m), so gather roads and places that far out.
-- `room`: metres to the edge of the nearest road, house or place. `Rule.verge` keeps away from it. `share`: 0..1, how dense the world wants it. No water is known: give `room` below zero there, or `height_min` in the rule.
+- `room`: metres to the edge of the nearest road, house or place. `Rule.verge` keeps away from it. `share`: 0..1, how dense the world wants it. `rule` is the number of the rule that asks, so a wood can thin its trees and not its ferns. No water is known: give `room` below zero there, or `height_min` in the rule.
 - It is asked only for places that the plan and the neighbours have not ruled out already, about once for each plant.
 
 Small plants vanish from the picture at `plan.kinds[k].sight()` metres, trees never.

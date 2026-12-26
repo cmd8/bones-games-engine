@@ -15,7 +15,7 @@ namespace foliage
     pub damp: f32 = 0.0
     /// Metres to the edge of the nearest road, house or the like, negative on it. `Rule.verge` keeps away from it.
     pub room: f32 = 1000.0
-    /// Share of the plants that the world lets stand here, 0..1: how dense a wood is, or that a region has none.
+    /// Share of the rule's plants that the world lets stand here, 0..1: how dense a wood is, or that a region has none.
     pub share: f32 = 1.0
 }
 /// A rectangle of the world, metres. A plant on the edge belongs to the one that begins there.
@@ -144,7 +144,7 @@ pub struct Plot {
 }
 /// Planting of one area under way. Any thread may do the steps, so at the start, behind a loading picture, all cores can:
 ///   let jobs = [w.sow(a, rules) for a in areas]
-///   par.chunks(mut jobs, 1) { _i, mut c => while !c[0].step(w, 100000, { x, z => ground(x, z) }) {} }
+///   par.chunks(mut jobs, 1) { _i, mut c => while !c[0].step(w, 100000, { x, z, rule => ground(x, z) }) {} }
 pub struct Sowing {
     plot: Plot
     lots: Vec<Lot> = []
@@ -206,7 +206,7 @@ pub fn Woods.sow(w: Woods, area: Area, rules: [u64]) -> Sowing {
     s
 }
 /// Whether a plant of rule `e` stands within `d` metres.
-fn Sowing.any_near(mut s: Sowing, plan: Planting, e: u64, x: f32, z: f32, d: f32, ground: |f32, f32| -> Soil from {}) -> bool {
+fn Sowing.any_near(mut s: Sowing, plan: Planting, e: u64, x: f32, z: f32, d: f32, ground: |f32, f32, u64| -> Soil from {}) -> bool {
     let cell = s.lots[e].cell
     let ((i0, i1), (j0, j1)) = (cells(x - d, x + d, cell), cells(z - d, z + d, cell))
     for j in j0..=j1 { for i in i0..=i1 {
@@ -217,7 +217,7 @@ fn Sowing.any_near(mut s: Sowing, plan: Planting, e: u64, x: f32, z: f32, d: f32
     false
 }
 /// Whether rule `r` would have something at (x, z), as far as the plan alone can say.
-fn Sowing.wanted(mut s: Sowing, plan: Planting, r: u64, x: f32, z: f32, chance: f32, ground: |f32, f32| -> Soil from {}) -> bool {
+fn Sowing.wanted(mut s: Sowing, plan: Planting, r: u64, x: f32, z: f32, chance: f32, ground: |f32, f32, u64| -> Soil from {}) -> bool {
     let q = plan.rules[r]
     if chance >= q.density { return false }
     if q.only.len() > 0 && !q.only.any({ c => (x - c.x) * (x - c.x) + (z - c.z) * (z - c.z) < c.radius * c.radius }) { return false }
@@ -238,7 +238,7 @@ fn Rule.likes(q: Rule, g: Soil, chance: f32) -> bool {
     q.grounds.contains(g.kind)
 }
 /// What cell (i, j) of rule `r` is after `k` rounds. The answer depends on nothing but the plan, the ground and the four numbers.
-fn Sowing.ask(mut s: Sowing, plan: Planting, r: u64, i: i32, j: i32, k: u32, ground: |f32, f32| -> Soil from {}) -> u8 {
+fn Sowing.ask(mut s: Sowing, plan: Planting, r: u64, i: i32, j: i32, k: u32, ground: |f32, f32, u64| -> Soil from {}) -> u8 {
     let at = s.lots[r].at(i, j)
     let old = s.lots[r].known[at]
     if old != 0 {
@@ -267,7 +267,7 @@ fn Sowing.ask(mut s: Sowing, plan: Planting, r: u64, i: i32, j: i32, k: u32, gro
             if it & 3 == TAKEN { out = std.num.min(out, since + 1) } else if it & 3 == OPEN { open = true } else { last = std.num.max(last, since) }
         } }
         if out < 99 { is_ = EMPTY | (out << 2).to_u8() } else if open { is_ = OPEN | (k << 2).to_u8() } else {
-            let g = ground(x, z)
+            let g = ground(x, z, r)
             s.asked += 1
             s.work += 4
             is_ = (if plan.rules[r].likes(g, chance) { TAKEN } else { EMPTY }) | (last + 1 << 2).to_u8()
@@ -292,8 +292,9 @@ fn crown_of(k: Kind, p: Stem) -> Canopy {
     Canopy { id: p.id, x: p.pos.x, z: p.pos.z, much: if k.height < 3.0 { 0 } else { (a * a * 2.4 / (COVER_CELL * COVER_CELL) * CROWN).to_u32() } }
 }
 /// Goes on by about `most` places: 1000 are some 0.2 ms and what `ground` takes. True when all is done. `w` are the woods it came from; between
-/// two steps they may change. `ground` must give the same answer for a place whoever asks, up to `Planting.reach` beyond the area.
-pub fn Sowing.step(mut s: Sowing, w: Woods, most: u32, ground: |f32, f32| -> Soil from {}) -> bool {
+/// two steps they may change. `ground` is told the rule that asks as well, for `Soil.share` or `room` of its own; it must give the same answer for a place
+/// whichever area is planted, up to `Planting.reach` beyond it.
+pub fn Sowing.step(mut s: Sowing, w: Woods, most: u32, ground: |f32, f32, u64| -> Soil from {}) -> bool {
     s.work = 0
     let n = w.plan.rules.len()
     if s.stage == 0 {

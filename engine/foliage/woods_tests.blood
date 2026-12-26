@@ -21,7 +21,7 @@ fn four(order: [u64], most: u32, rules: [u64]) -> Woods {
     let w = Woods.new(wild_plan(), Changes {})
     for k in order {
         let s = w.sow(Area.square(-64.0 + (k % 2).to_f32() * 64.0, -64.0 + (k / 2).to_f32() * 64.0, 64.0), rules)
-        while !s.step(w, most, { x, z => wild_ground(x, z) }) {}
+        while !s.step(w, most, { x, z, _r => wild_ground(x, z) }) {}
         assert w.put(k, s)
     }
     w
@@ -47,13 +47,13 @@ test "squares of an endless land made in any order fit together" {
     // One square as large as the four has the same plants, and so have trees and ferns planted apart.
     let c = Woods.new(wild_plan(), Changes {})
     let s = c.sow(Area.square(-64.0, -64.0, 128.0), [0, 1, 2])
-    while !s.step(c, 5000, { x, z => wild_ground(x, z) }) {}
+    while !s.step(c, 5000, { x, z, _r => wild_ground(x, z) }) {}
     assert c.put(9, s)
     assert alike(alive(a), alive(c)) && on_card(a) == on_card(c)
     let d = four([2, 3, 0, 1], 500, [0])
     for k in 0..4u64 {
         let s = d.sow(Area.square(-64.0 + (k % 2).to_f32() * 64.0, -64.0 + (k / 2).to_f32() * 64.0, 64.0), [2, 1])
-        while !s.step(d, 500, { x, z => wild_ground(x, z) }) {}
+        while !s.step(d, 500, { x, z, _r => wild_ground(x, z) }) {}
         assert d.put(10 + k, s)
     }
     assert alike(alive(a), alive(d)) && on_card(a) == on_card(d)
@@ -88,7 +88,7 @@ test "ground is never asked beyond its reach" {
         assert far < 80.0
         let a = Area.square(1024.0, -4096.0, 64.0)
         let s = w.sow(a, rules)
-        while !s.step(w, 1000, { x, z =>
+        while !s.step(w, 1000, { x, z, _r =>
             assert a.away(x, z) <= far
             wild_ground(x, z)
         }) {}
@@ -100,7 +100,7 @@ test "what was felled, cleared and planted lasts when its square goes and comes"
     let whole = alive(w).len()
     // One under way while the changes are made.
     let late = w.sow(Area.square(-64.0, -64.0, 64.0), [0, 1, 2])
-    while late.stage < 3 { let _ = late.step(w, 1000) { x, z => wild_ground(x, z) } }
+    while late.stage < 3 { let _ = late.step(w, 1000) { x, z, _r => wild_ground(x, z) } }
     let trees = [p for p in w.near(-5.0, -5.0, 40.0) if p.rule() == 0]
     assert trees.len() > 20
     for i in 0..trees.len() { if i % 3 == 0 { assert w.fell(trees[i].id).is_some() && w.fell(trees[i].id).is_none() } }
@@ -112,14 +112,14 @@ test "what was felled, cleared and planted lasts when its square goes and comes"
     assert w.trunks(21.0, 1.0, 1.0).len() == 1 && w.near(20.0, 0.0, 8.9).len() == 1
     let (now, card) = (alive(w), on_card(w))
     assert now.len() < whole
-    while !late.step(w, 1000, { x, z => wild_ground(x, z) }) {}
+    while !late.step(w, 1000, { x, z, _r => wild_ground(x, z) }) {}
     assert w.put(0, late)
     assert alike(alive(w), now) && on_card(w) == card
     // The same from nothing but what is saved.
     let v = Woods.new(wild_plan(), Changes { felled: w.log.felled.clone(), planted: w.log.planted.clone(), cleared: w.log.cleared.clone() })
     for k in [1u64, 3, 2, 0] {
         let s = v.sow(Area.square(-64.0 + (k % 2).to_f32() * 64.0, -64.0 + (k / 2).to_f32() * 64.0, 64.0), [0, 1, 2])
-        while !s.step(v, 700, { x, z => wild_ground(x, z) }) {}
+        while !s.step(v, 700, { x, z, _r => wild_ground(x, z) }) {}
         assert v.put(k, s)
     }
     assert alike(alive(v), now) && on_card(v) == card
@@ -131,7 +131,7 @@ test "many squares at once are the same as one after the other" {
     provide { std.tasks.PoolTasks } {
         let w = Woods.new(wild_plan(), Changes {})
         let jobs = [w.sow(Area.square(-64.0 + (k % 2).to_f32() * 64.0, -64.0 + (k / 2).to_f32() * 64.0, 64.0), [0, 1, 2]) for k in 0..4u64]
-        par.chunks(mut jobs, 1) { _i, mut c => while !c[0].step(w, 100000, { x, z => wild_ground(x, z) }) {} }
+        par.chunks(mut jobs, 1) { _i, mut c => while !c[0].step(w, 100000, { x, z, _r => wild_ground(x, z) }) {} }
         let k: u64 = 0
         for j in move jobs {
             assert w.put(k, j)
