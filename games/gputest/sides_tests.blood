@@ -78,6 +78,53 @@ test "sides: a mirrored part of a model is seen from both sides" {
         assert rhi.take_error() == ""
     }
 }
+/// Two cards on a bone each, one that shows its front at the left and one that shows its back at the right. `far`: whether the right one is seen as well.
+fn pair_of_cards(mut f: gfx.Frame, mut b: gfx.Batch, far: bool) needs { rhi.Host } {
+    let px = shoot(mut f, mut b, dim(), [])
+    let (l, r, none) = (pixel(px, SIDE / 2 - 20, SIDE / 2), pixel(px, SIDE / 2 + 20, SIDE / 2), pixel(px, SIDE / 2, 4))
+    assert l.g > none.g + 60 && (r.g > none.g + 60) == far
+}
+test "sides: a posed card keeps to its front when the batch gets another prelude, another mesh or other colours" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let green = glowing(math.Vec3.new(0.0, 1.0, 0.0))
+        let white = geo.Image { w: 4, h: 4, pixels: Vec.filled(64, 255u8) }
+        // Each of the shaders that draw what is solid: without textures, with them, with a coat, with skin, and as if by hand.
+        for way in 0..5u32 { for sides in [geo.Sides.Any, geo.Sides.Front] {
+            let f = plain()
+            let b = gfx.Batch.new(f)
+            let k = geo.Material { sides, ..match way {
+                1 => geo.Material { albedo_tex: 0, ..green }
+                2 => geo.Material { clearcoat: 0.8, ..green }
+                3 => geo.Material { skin: 1.0, ..green }
+                4 => geo.Material { paint: .Plain, ..green }
+                _ => green
+            } }
+            let m = facing_card(0.4)
+            for _ in 0..m.vertex_count() {
+                for j in [0u32, 0u32, 0u32, 0u32] { m.joints.push(j) }
+                for w in [1.0f32, 0.0f32, 0.0f32, 0.0f32] { m.weights.push(w) }
+            }
+            let id = if way == 1 { b.add_textured(m, k, [white.clone()]) } else { b.add_mesh(m, k) }
+            let (left, right) = (math.Mat4.from_translation(math.Vec3.new(-0.83, 0.0, 0.0)), math.Mat4.from_translation(math.Vec3.new(0.83, 0.0, 0.0)))
+            b.push_skinned(id, left, [math.Mat4.IDENTITY])
+            b.push_skinned(id, right, [turned()])
+            let far = sides is .Any
+            pair_of_cards(mut f, mut b, far)
+            b.extend("", .None)
+            pair_of_cards(mut f, mut b, far)
+            let layout = rhi.layout([rhi.Slot.uniform(0, rhi.FRAGMENT)])
+            b.extend("${gfx.PRELUDE}\n@group(3) @binding(0) var<uniform> mine: vec4f;\n", .Some(gfx.BatchGroup { layout, group: rhi.group(layout, [rhi.Bind.buffer(0, rhi.buffer(16, rhi.BUF_UNIFORM))]) }))
+            pair_of_cards(mut f, mut b, far)
+            b.repaint(id, geo.Model { meshes: [m.clone()] })
+            pair_of_cards(mut f, mut b, far)
+            b.remesh(id, 0, m, 0, 0)
+            pair_of_cards(mut f, mut b, far)
+            gfx.Batch.free(move b)
+        } }
+        assert rhi.take_error() == ""
+    }
+}
 /// Cards in rows, each a mesh of its own placed by itself. Every second one shows its back, and every third shows front sides only.
 fn rows_of_cards(mut b: gfx.Batch) needs { rhi.Host } {
     for i in 0..ODD {
