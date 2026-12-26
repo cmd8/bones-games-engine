@@ -66,7 +66,7 @@ export function causes(blocks, game) {
 export const TROUBLE = new RegExp([/\[bones gpu\]/, /^\[bones\] shader refused/, /^blood (trap|failure)/, /page error/, /^bones: cannot/, /^film: /,
   /^level: .*(cannot be|is missing|is not an IES file|needs a relative|do not fit|this build holds no)/, /^level: (material |no )/, /^\S+\.scene: (line \d+: )?error: /,
   /^(cast|hero|organs|terrain|woods|recipe|camera|effect|decal [^:]+|gesture [^:]+|move [^:]+|letters `[^`]*`): /, /^camera \d+ cannot draw/, /^kit: no /,
-  /^asset: .*\.(fbx|glb|gltf|obj|stl|ply): (?!warning: )/, /^asset: .*: warning: texture .*(was not found|save it as)/i].map(r => r.source).join('|'), 'i')
+  /^asset: .*\.(fbx|glb|gltf|obj|stl|ply|bvh): (?!warning: )/, /^asset: .*: warning: texture .*(was not found|save it as)/i].map(r => r.source).join('|'), 'i')
 /// A shader that does not compile says so in several lines: they stay together, as the first names only the kind of the error.
 /// Causes come first, and errors that only follow from one are counted, not listed.
 export function troubles(log, game) {

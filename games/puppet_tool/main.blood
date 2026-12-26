@@ -16,7 +16,15 @@ fn bytes_of(path: str) -> Vec<u8> needs { std.sys.Fs } fails { Stop } { std.sys.
 /// What `figure=` and `detail=` say: which of the figures of a DragonBones file, and how fine its pictures are.
 struct Pick { name: str = "", detail: f32 = 1.0 }
 fn number(a: str, v: str) -> f32 fails { Stop } { (std.num.parse_f64(v) catch { _ => fail Stop { why: "$a needs a number" } }).to_f32() }
-/// A name of a ready figure, a file with a recipe, or a DragonBones figure (`…_ske.json` with `…_tex.json` and its picture beside it).
+fn beside(name: str, file: str) -> str {
+    let dir = std.path.parent(name) ?? ""
+    if dir.is_empty() { file.clone() } else { "$dir/$file" }
+}
+fn picture(page: str) -> sprite.Art needs { std.sys.Fs } fails { Stop } {
+    let m = image.decode(bytes_of(page)?, image.Caps {}) catch { _ => fail Stop { why: "$page is not a picture that can be read; it must be PNG, JPEG, WebP, BMP or QOI" } }
+    sprite.Art { w: m.w.to_i32(), h: m.h.to_i32(), px: m.pixels }
+}
+/// A name of a ready figure, a file with a recipe, one of a picture bent by pins (`picture flag`, with `flag.png` beside it), or a DragonBones figure (`…_ske.json` with `…_tex.json` and its picture beside it).
 fn load(name: str, pick: Pick) -> puppet.Puppet needs { std.sys.Fs } fails { Stop } {
     if !(std.sys.Fs.exists(name) ?? false) {
         // What looks like a file is meant as one.
@@ -24,7 +32,16 @@ fn load(name: str, pick: Pick) -> puppet.Puppet needs { std.sys.Fs } fails { Sto
         return puppet.figure(name) catch { _ => fail Stop { why: "there is no file and no ready figure \"$name\"; ready ones are ${std.text.join(puppet.names(), ", ")}" } }
     }
     let b = bytes_of(name)?
-    if !name.ends_with(".json") { return puppet.figure(std.text.from_utf8_lossy(b)) catch { e => fail Stop { why: "$name: ${e.why}" } } }
+    if !name.ends_with(".json") {
+        let text = std.text.from_utf8_lossy(b)
+        let lines = [l.trim() for l in text.split("\n") if !l.trim().is_empty() && !l.trim().starts_with("#")]
+        let first = if lines.len() > 0 { [w.trim() for w in lines[0].split(" ") if !w.trim().is_empty()] } else { [] }
+        if first.len() < 2 || first[0] != "picture" { return puppet.figure(text) catch { e => fail Stop { why: "$name: ${e.why}" } } }
+        let page = beside(name, "${first[1]}.png")
+        if !(std.sys.Fs.exists(page) ?? false) { fail Stop { why: "$name bends the picture ${first[1]}, so it needs $page beside it" } }
+        let art = picture(page)?
+        return puppet.bent(move art, text) catch { e => fail Stop { why: "$name: ${e.why}" } }
+    }
     let stem = if name.ends_with("_ske.json") { name[0..name.len() - 9] } else { name[0..name.len() - 5] }
     let sheet = "${stem}_tex.json"
     if !(std.sys.Fs.exists(sheet) ?? false) { fail Stop { why: "$name needs its atlas beside it, as $sheet; export it with a texture atlas, not with single pictures" } }
@@ -33,10 +50,7 @@ fn load(name: str, pick: Pick) -> puppet.Puppet needs { std.sys.Fs } fails { Sto
     // Only a file of that name beside the atlas, wherever the path in it points.
     let said = puppet.dragonbones_page(atlas) ?? ""
     let file = said.split("/")[said.split("/").len() - 1].clone()
-    let dir = std.path.parent(name) ?? ""
-    let page = if dir.is_empty() { file } else { "$dir/$file" }
-    let m = image.decode(bytes_of(page)?, image.Caps {}) catch { _ => fail Stop { why: "$page is not a picture that can be read; it must be PNG, JPEG, WebP, BMP or QOI" } }
-    let art = sprite.Art { w: m.w.to_i32(), h: m.h.to_i32(), px: m.pixels }
+    let art = picture(beside(name, file))?
     puppet.read_dragonbones(b, pick.name, regions, [art], pick.detail) catch { e => fail Stop { why: "$name: ${e.why}" } }
 }
 /// Refuses a name that is not there, with those that are.

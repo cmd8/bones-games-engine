@@ -234,7 +234,11 @@ pub fn sampler(d: SamplerDesc) -> Sampler needs { Host } {
 pub fn shader(wgsl: str) -> Shader needs { Host } { Shader { id: Host.shader(wanted(wgsl)), weighs: weighing(wgsl), reads: reads_scene(wgsl) } }
 /// Parts of a shader between a line `//#more` and a line `//#end` are left out until somebody calls this, once and for all. A large branch slows a
 /// shader even where it is never taken. Pipelines made before are made again when they are next used, which can cost a hitch: call it early if you can.
-pub fn more() needs { Host } { Host.more() }
+pub fn more() needs { Host } {
+    Host.more()
+    // Parts of `gfx.PRELUDE` that were one with `//#more` once: whoever asks for that early, to have a shaped light or a decal at once, still gets them.
+    for n in ["shaped", "contact", "mirror", "decals"] { Host.part(n) }
+}
 /// The same for parts between `//#NAME` and `//#end`, a name of up to 15 small letters. Each stands alone on its line. Only pipelines whose shaders have that part are made again.
 pub fn part(name: str) needs { Host } { Host.part(name) }
 /// The same for a part that may come a moment late: in a browser a running game goes on with the pipelines it has until those with the part are made, and no

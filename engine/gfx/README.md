@@ -100,7 +100,7 @@ env.contact = 0.4    env.mirror = 1.0
 - **Contact shadows** (`Light.contact`, `Environment.contact` for the sun, in metres) walk through the depth of the last picture, 12 steps. **`Environment.mirror`** lets surfaces below a roughness of 0.45 mirror the last picture; where it holds nothing they show the sky or the GI volume as before.
 - **Groups**: `Light.groups` lights only things whose `geo.Material.groups` share a bit. Things have group 1 unless told otherwise.
 
-Off by default, and then every picture is the same to the bit and the shaders are the old ones: the parts for all this are left out until a frame first uses it (`rhi.more`). In one program that drew `render_demo` with both in turn, the opaque pass took 4.4 to 4.7 ms with the old shader, 4.3 with this one, and 5.1 with the parts in it but unused (1280x720, the best tenth of 370 frames each on a busy NVIDIA GPU). So the first such light builds every pipeline again: have one in the first frame, or call `rhi.more()` while loading. In scene files all of this is in the `light`, `sun`, `sky` and `mesh` blocks; `games/scene_view/assets/lamps.scene` has one of each, and `games/gputest/shapes_tests.blood` measures them against a reference.
+Off by default, and then every picture is the same to the bit and the shaders are the old ones: the parts for all this are left out until a frame first uses them. In one program that drew `render_demo` with both in turn, the opaque pass took 4.4 to 4.7 ms with the old shader, 4.3 with this one, and 5.1 with the parts in it but unused (1280x720, the best tenth of 370 frames each on a busy NVIDIA GPU). **Each part joins alone**: `shaped` (lamps with a form, a profile or a picture, and spots with `inner` that throw a shadow), `contact`, `mirror` and `decals`. Together they take a driver longer than all the light of a plain surface: a room with one soft spot compiled in 312 ms with all four and in 123 with none (Chromium, one NVIDIA GPU, nothing kept). A spot with `inner` that throws no shadow is a plain lamp and needs none of them. In a browser a running game goes on without the part until its shaders are made, so what is new shows a moment later; natively the picture waits, once. Whoever wants it at once has one in the first frame or says `rhi.part("shaped")` while loading; `rhi.more()` joins all four. In scene files all of this is in the `light`, `sun`, `sky` and `mesh` blocks; `games/scene_view/assets/lamps.scene` has one of each, and `games/gputest/shapes_tests.blood` measures them against a reference.
 
 How far the light is from the truth, against 16384 small lamps in its place, mean difference in % by roughness (`games/gputest/shapes_tests.blood`):
 
@@ -136,7 +136,7 @@ A decal is a box, `size` wide and tall and `deep` to both sides of `at`, whose p
 - **How it lies**: `turn`, `order` (higher on top, then the later), `steep` (gone at that angle, so nothing stretches down a side), `strength`, `tint`, `stain` (1 only darkens, as oil does), `level` (1 is flat over the bumps below, as a puddle is), `relief`, `rough`, `metal`, `glow`. `life` and `fade` in seconds. A negative width mirrors it. `part` with `size.y` lets a track grow without stretching.
 - **What it touches**: `on`, the first 8 groups of `geo.Material.groups`. Models with a skeleton count as `ON_ACTORS` in place of `ON_WORLD`, so marks on the ground do not climb up legs; `on: gfx.ON_ALL` is for a splash that hits everybody. A shader of your own sets `bones_decal_groups`, 0 for none.
 - **Pictures** share one texture that grows as needed. Each has mips of its own, so no neighbour shows at an edge or far away. Its size on the ground is worked out from the camera, so outlines of things show no lines.
-- **Load the first picture before the first frame.** Until then all shaders are the old ones (`rhi.more`); after it, each pipeline that exists is made again.
+- **Load the first picture before the first frame.** Until then no shader has the part `decals`; after it, each pipeline that exists is made again, in a browser while the game runs on.
 
 Without decals `render_demo` (6 views) and `mat_demo` are the same as before to the bit, natively; one view of each in Chromium too. What decals add, with and without in turn in one program (`TURNS=1` in [`decal_demo`](https://github.com/spacemandev-git/bones-games-engine/tree/v0.4.0/games/decal_demo)), 1280x720 on a busy NVIDIA GPU, the quickest fiftieth of 1000 frames, two runs:
 
@@ -162,6 +162,16 @@ A system that remembers pictures asks `f.eye()` whose turn it is (0 is the frame
 ## Numbers
 
 Games named here that are not in `games/` are in [v0.4.0](https://github.com/spacemandev-git/bones-games-engine/tree/v0.4.0/games).
+
+**Coarser meshes by themselves**, in Chrome on a rented RTX 5090 at 1920x1080, scenes of the project's comparison with three.js, by turns, middle of three. ms for a frame, in brackets the page's thread and the card; 0.7.0 holds other work too:
+
+| | 0.6.0 | 0.7.0 | three.js 0.188 |
+|---|---|---|---|
+| `copies`: 100,000 copies of 384 triangles | 3.06 (0.47, 2.88) | 2.06 (0.67, 1.07) | 6.64 |
+| `still`: 40,000 copies of 768 triangles, from the ground | 1.97 (0.44, 1.13) | 2.10 (0.69, 0.66) | 2.63 |
+| `moving`: 20,000 copies of 384 triangles, each pushed anew | 5.52 (5.31, 1.05) | 4.96 (4.68, 0.69) | 3.31 |
+
+So the card gains and the thread loses a little. In `copies` 6.2 million triangles were drawn in a frame in place of 22.7. Two native scenes with 33 models of the library, on an RTX 5090: 1.55 ms of the card to 1.12, and 1.81 to 1.37. **Ordinary games gain next to nothing**: `start_first` draws 11 % fewer triangles and `start_third` 9 %, nearly all of them in shadow maps. To make the levels takes 1.7 to 2 microseconds for each triangle of the full mesh, once, natively on a Core Ultra 9 285K.
 
 Whole frames on an **Apple M4 Max** at 1920x1080 with `BONES_TIMES=1`; before and now in turn, 2 or 3 runs each, other programs running. That GPU changes its clock by up to 6 times with the load, so each run is scaled by its exposure pass (slot 29), whose work never changes: 0.15 ms at full clock. The middle of the scaled runs:
 
