@@ -87,7 +87,27 @@ TODO(number: all nine scenes on the frozen commit, on a machine of our own; `v07
 ### Bytes of 0.7.0
 The solid shapes of models can do more, and that is most of what comes on top: `start_third` got 171 kB (2.2 %) larger with it, 18 kB with the quicker blobs and 6.5 kB with the new words of recipes, each measured on its own branch and before compression. Moves from recordings and pictures bent by pins cost nearly nothing where a game does not use them: an untouched `start_tiles` is 0.4 KB larger, packed. With pins it is 63 KB larger, packed; a game that reads a `.bvh` gets 90 KB larger, packed, and the file on top.
 
-TODO(number: `game.wasm` of all starters and shows, as it is and with `gzip -9`, 0.6.0 → 0.7.0, frozen commit, Linux x86-64)
+| `game.wasm`, MB | As it is | With `gzip -9` | Packed |
+| --- | --- | --- | --- |
+| `starter` | 5.33 → 5.48 | 2.08 → 2.16 | +4 % |
+| `start_first` | 6.80 → 6.95 | 2.68 → 2.76 | +3 % |
+| `start_third` | 7.62 → 7.74 | 2.99 → 3.08 | +3 % |
+| `start_side` | 6.78 → 6.92 | 2.67 → 2.76 | +3 % |
+| `start_top` | 10.77 → 11.09 | 4.22 → 4.40 | +4 % |
+| `start_boat` | 3.61 → 3.69 | 1.35 → 1.40 | +3 % |
+| `start_flight` | 3.62 → 3.69 | 1.36 → 1.40 | +3 % |
+| `start_race` | 3.69 → 3.76 | 1.38 → 1.43 | +3 % |
+| `start_tiles` | 1.95 → 1.96 | 0.75 → 0.76 | +2 % |
+| `start_blocks` | 4.72 → 4.89 | 1.84 → 1.93 | +5 % |
+| `start_coop` | 11.55 → 11.87 | 4.49 → 4.67 | +4 % |
+| `start_world` | 10.48 → 10.80 | 4.12 → 4.30 | +4 % |
+| `show_isle` | 2.86 → 2.78 | 1.05 → 1.03 | −2 % |
+| `show_players` | 7.11 → 7.25 | 2.78 → 2.87 | +3 % |
+| `show_worlds` | 2.95 → 3.04 | 1.12 → 1.17 | +4 % |
+| `show_sprites` | 3.18 → 2.75 | 1.23 → 1.08 | −13 % |
+| `dogfight` | 4.80 → 4.86 | 1.89 → 1.93 | +2 % |
+
+0.6.0 → 0.7.0, built by `tools/build-web.sh` on Linux arm64 from 59d8065c; the small mends that came after it are not in these numbers.
 
 ### Models from recipes
 Times of single steps. The machine is an Intel Core Ultra 9 285K with other work beside it; before is 0.6.0.

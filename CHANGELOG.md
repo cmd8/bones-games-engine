@@ -21,7 +21,7 @@ New to work with: a whole scene as one file for Blender or three.js (`bones scen
 
 What it costs:
 
-* `game.wasm` grows, for the solid shapes of models can do more: `start_third` by some 0.2 MB of 7.6. TODO(number: `game.wasm` of all starters and shows, as it is and with gzip, 0.6.0 → 0.7.0, Linux x86-64). A game that reads a `.bvh` gets 90 KB larger over the line, one with a bent picture 63 KB; one that uses neither 0.4 KB.
+* `game.wasm` grows, for the solid shapes of models can do more: packed 2 to 5 % in the starters (`start_third` 2.99 → 3.08 MB). `show_sprites` gets 13 % smaller, `show_isle` 2 %. A game that reads a `.bvh` gets 90 KB larger over the line, one with a bent picture 63 KB; one that uses neither 0.4 KB.
 * Rounding an edge after a cut takes about 3.4 ms a part instead of 0.9, and hollowing a part with cuts about 21 instead of 0.8. Both used to spoil shapes: of 300 made-up parts with cuts, 15 had holes after rounding and 263 passed through themselves after hollowing; now none does.
 * `bones model check` takes about a fifth longer, for it looks for more.
 * What the levels of detail take off the card they ask in part of the thread that draws: with 40,000 large things that stand still it needs 0.69 instead of 0.44 ms a picture, the card 0.66 instead of 1.13.
