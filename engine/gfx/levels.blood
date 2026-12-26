@@ -1,0 +1,166 @@
+namespace gfx
+
+// Levels of detail that nobody asked for. A mesh of which many triangles are drawn, because it is fine or because there are many copies of it, is read back from the
+// card, thinned out a little in each frame, and shown coarser wherever the difference is smaller than a pixel. A game notices nothing of it, but for the time it saves.
+
+/// Triangles that all copies of a mesh have together before it gets levels: about what ten more draw calls cost. Less is not worth the work.
+const LEVELS_WORTH: u64 = 30000
+/// Meshes with fewer have little to give. More than `LEVELS_MOST` are grounds and whole levels, which stand around the eye and are drawn in heaps; and thinning them out
+/// takes much memory for a while.
+const LEVELS_LEAST: u64 = 128
+const LEVELS_MOST: u64 = 60000
+/// Uploads before the first mesh is looked for: the start of a game has enough to do. Then one in so many looks again.
+const LEVELS_WAIT: u64 = 60
+const LEVELS_LOOK: u64 = 16
+/// Uploads between asking for a mesh and looking at it.
+const LEVELS_READ: u32 = 5
+/// What is done in one upload, in triangles read: about a millisecond in a browser.
+const LEVELS_WORK: u64 = 16000
+/// A level is shown where its error is under this share of a pixel.
+const LEVELS_SHARE: f32 = 1.0
+
+/// A mesh on its way to its levels. `stamp` tells whether the part is still the same.
+struct Thinning { part: u32, stamp: u32, vertices: u32, corners: Vec<u8> = [], order: Vec<u8> = [], read: (u32, u32), waited: u32 = 0, chain: Vec<fewer.Chain> = [] }
+
+/// Whether a mesh may ever get levels: solid things with a fixed shape. Holes and what grows hair keep every triangle, and so does paint, whose contour would show it.
+fn levels_suit(triangles: u64, vertices: u64, k: geo.Material, look: u32) -> bool { look == 0 && triangles >= LEVELS_LEAST && triangles <= LEVELS_MOST && vertices < 65536 && k.paint is .Off && k.skin == 0.0 && k.strands == 0.0 }
+fn Thin.free(t: Thin) needs { rhi.Host } { for x in [t.vb, t.ib] { if x.id != 0 { rhi.destroy_buffer(x) } } }
+/// The corners that a step draws with.
+fn Part.corner_buffer(p: Part, step: u64) -> rhi.Buffer { if step > 0 && p.thin[step - 1].vb.id != 0 { p.thin[step - 1].vb } else { p.vb } }
+
+/// How many coarser meshes a model has got by itself so far, all its parts together; see `Batch.thins`.
+pub fn Batch.coarser(b: Batch, model: u32) -> u64 {
+    let n: u64 = 0
+    if model.to_u64() < b.models.len() { for p in b.models[model.to_u64()] { n += b.parts[p.to_u64()].thin.len() } }
+    n
+}
+
+/// Goes on with the mesh in work, or looks for the next.
+fn Batch.make_levels(mut b: Batch) needs { rhi.Host } {
+    b.turns += 1
+    if !b.thins || b.turns < LEVELS_WAIT { return }
+    if b.thinning.len() == 0 {
+        if b.turns % LEVELS_LOOK == 0 && b.neediest() is .Some(p) {
+            let q = b.parts[p.to_u64()]
+            let size = if q.short { (q.count + 1) / 2 * 4 } else { q.count * 4 }
+            b.thinning.push(Thinning { part: p, stamp: q.stamp, vertices: q.vertices, read: (rhi.read_start(q.vb, 0, q.words * 4), rhi.read_start(q.ib, 0, size.to_u64())), corners: Vec.filled(q.words * 4, 0u8), order: Vec.filled(size.to_u64(), 0u8) })
+            b.parts[p.to_u64()].asked = true
+        }
+        return
+    }
+    let t = b.thinning.pop() ?? { return }
+    if b.further(mut t) { b.thinning.push(t) }
+}
+/// The part with the most triangles in all its copies, among those that could have levels and have none.
+fn Batch.neediest(b: Batch) -> Option<u32> {
+    let load: Vec<u64> = Vec.filled(b.parts.len(), 0u64)
+    for l in b.lots { if l.live { for r in l.runs { load[r.part.to_u64()] += r.count.to_u64() } } }
+    let (best, most): (Option<u32>, u64) = (.None, LEVELS_WORTH - 1)
+    for p in 0..b.parts.len() {
+        let q = b.parts[p]
+        let all = load[p] * q.count.to_u64() / 3
+        if all > most && !q.asked && !q.hidden && q.stamp != 0 {
+            best = .Some(p.to_u32())
+            most = all
+        }
+    }
+    best
+}
+/// One step for a mesh. False when it has all its levels, or will never have any.
+fn Batch.further(mut b: Batch, mut t: Thinning) -> bool needs { rhi.Host } {
+    if t.chain.len() == 0 {
+        t.waited += 1
+        // After so many pictures the card is done with it, and natively always in the same one: a game played again looks the same.
+        if t.waited < LEVELS_READ { return true }
+        if t.read.0 != 0 && rhi.Host.read_poll(t.read.0, 1, mut t.corners) == 1 { t.read.0 = 0 }
+        if t.read.1 != 0 && rhi.Host.read_poll(t.read.1, 1, mut t.order) == 1 { t.read.1 = 0 }
+        if t.read.0 != 0 || t.read.1 != 0 { return t.waited < 600 }
+        if b.parts[t.part.to_u64()].stamp != t.stamp { return false }
+        let q = b.parts[t.part.to_u64()]
+        t.chain.push(fewer.Chain.of(soup_of(t.corners, t.order, q.count, q.radius), q.radius))
+        t.corners = []
+        t.order = []
+        return true
+    }
+    if b.parts[t.part.to_u64()].stamp != t.stamp { return false }
+    if t.chain[0].step(LEVELS_WORK) is .Some(l) {
+        let v = packed_soup(l.soup)
+        let thin = Thin { vb: rhi.buffer_u32(v, rhi.BUF_VERTEX), ib: index_buffer(l.soup.tri, true), count: l.soup.tri.len().to_u32(), short: true, pixel: l.error / LEVELS_SHARE }
+        b.parts[t.part.to_u64()].thin.push(thin)
+    }
+    !t.chain[0].over
+}
+fn word(b: [u8], i: u64) -> u32 { b[i * 4].to_u32() | b[i * 4 + 1].to_u32() << 8 | b[i * 4 + 2].to_u32() << 16 | b[i * 4 + 3].to_u32() << 24 }
+fn unpacked(w: u32) -> (f32, f32) { (std.f16.from_bits((w & 0xffff).to_u16()).to_f32(), std.f16.from_bits((w >> 16).to_u16()).to_f32()) }
+fn unsnorm(x: u32) -> f32 { (if x >= 0x8000 { 0.0 - (0x10000 - x).to_f32() } else { x.to_f32() }) / 32767.0 }
+/// The normal that `fold` packed.
+fn unfolded(w: u32) -> math.Vec3 {
+    let (x, y) = (unsnorm(w & 0xffff), unsnorm(w >> 16))
+    let z = 1.0 - x.abs() - y.abs()
+    if z >= 0.0 { math.Vec3.new(x, y, z).normalize_or_zero() } else { math.Vec3.new((1.0 - y.abs()) * std.f32.copysign(1.0, x), (1.0 - x.abs()) * std.f32.copysign(1.0, y), z).normalize_or_zero() }
+}
+/// A mesh as the card keeps it, ready to be thinned out. Corners closer than a millionth of its size are in one place.
+fn soup_of(corners: [u8], order: [u8], count: u32, radius: f32) -> fewer.Soup {
+    let n = corners.len() / 32
+    let grain = 500000.0 / std.f32.max(radius, 0.0000001)
+    let places: Vec<u32> = Vec.filled(n * 3, 0u32)
+    for i in 0..n { for k in 0..3u64 { places[i * 3 + k] = ((std.f32.from_bits(word(corners, i * 8 + k)) * grain).round() + 0.0).to_bits() } }
+    let (place, first) = fewer.weld(n, 3, places)
+    let keys: Vec<u32> = Vec.filled(n * 6, 0u32)
+    for i in 0..n {
+        keys[i * 6] = place[i]
+        for k in 0..5u64 { keys[i * 6 + 1 + k] = word(corners, i * 8 + 3 + k) }
+    }
+    let (wedge, from) = fewer.weld(n, 6, keys)
+    let s = fewer.Soup { locked: Vec.filled(first.len(), false), pos: Vec.with_capacity(first.len() * 3), attr: Vec.with_capacity(from.len() * fewer.ATTRS) }
+    for i in first { for k in 0..3u64 { s.pos.push(std.f32.from_bits(word(corners, i.to_u64() * 8 + k))) } }
+    for i in from {
+        let o = i.to_u64() * 8
+        s.wpos.push(place[i.to_u64()])
+        s.src.push(i)
+        let d = unfolded(word(corners, o + 3))
+        let (c, e) = (unpacked(word(corners, o + 6)), unpacked(word(corners, o + 7)))
+        for x in [d.x, d.y, d.z, c.0, c.1, e.0, e.1, std.f32.from_bits(word(corners, o + 4)), std.f32.from_bits(word(corners, o + 5))] { s.attr.push(x) }
+    }
+    for i in 0..count.to_u64() { s.tri.push(wedge[(order[i * 2].to_u32() | order[i * 2 + 1].to_u32() << 8).to_u64()]) }
+    s
+}
+/// The corners of a soup as the card keeps them.
+fn packed_soup(s: fewer.Soup) -> Vec<u32> {
+    let v: Vec<u32> = Vec.with_capacity(s.wpos.len() * 8)
+    for w in 0..s.wpos.len() {
+        let (p, a) = (s.wpos[w].to_u64() * 3, w * fewer.ATTRS)
+        for k in 0..3u64 { v.push(s.pos[p + k].to_bits()) }
+        v.push(fold(math.Vec3.new(s.attr[a], s.attr[a + 1], s.attr[a + 2])))
+        v.push(s.attr[a + 7].to_bits())
+        v.push(s.attr[a + 8].to_bits())
+        v.push(half2(s.attr[a + 3], s.attr[a + 4]))
+        v.push(half2(s.attr[a + 5], s.attr[a + 6]))
+    }
+    v
+}
+
+test "a mesh comes back from the card's own form as it was" {
+    let m = geo.sphere(2.0, 16)
+    for i in 0..m.vertex_count() { for x in [m.at(i).x.abs() * 0.4, 0.5, 0.25, 1.0] { m.color.push(x) } }
+    let words = vertex_words(m)
+    let corners: Vec<u8> = []
+    for w in words { for k in 0..4u32 { corners.push(((w >> (k * 8)) & 255).to_u8()) } }
+    let order: Vec<u8> = []
+    for i in m.idx { for k in 0..2u32 { order.push(((i >> (k * 8)) & 255).to_u8()) } }
+    let s = soup_of(corners, order, m.idx.len().to_u32(), 2.0)
+    let back = packed_soup(s)
+    // The seam is one line of places, each with two corners of its own.
+    assert s.locked.len() < m.vertex_count() && s.tri.len() == m.idx.len()
+    for i in 0..m.idx.len() {
+        let (a, b) = (m.idx[i].to_u64() * 8, s.tri[i].to_u64() * 8)
+        for k in 0..3u64 { assert (std.f32.from_bits(words[a + k]) - std.f32.from_bits(back[b + k])).abs() < 0.00001 }
+        assert unfolded(words[a + 3]).distance(unfolded(back[b + 3])) < 0.0002
+        for k in 4..8u64 { assert words[a + k] == back[b + k] }
+    }
+}
+test "small, open and painted things keep every triangle" {
+    let k = geo.Material {}
+    assert levels_suit(500, 300, k, 0) && !levels_suit(12, 24, k, 0) && !levels_suit(500, 300, k, 1) && !levels_suit(200000, 60000, k, 0)
+    assert !levels_suit(500, 300, geo.Material { skin: 1.0 }, 0)
+}
