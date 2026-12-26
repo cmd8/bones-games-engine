@@ -1,7 +1,7 @@
 /// Everything made from a seed or a few words: one piece per tick, all into one hash.
 namespace same
 
-@derive(Copy, Eq) pub enum Work { Land, Town, City, Plants, Models, Sounds, Drawings, Seeds, Dungeons }
+@derive(Copy, Eq) pub enum Work { Land, Town, City, Plants, Models, Sounds, Drawings, Seeds, Dungeons, Pieces }
 pub struct Works { work: Work, sum: Sum = Sum {}, n: u64 = 0, kept: Vec<(Sum, u64)> = [] }
 pub fn Works.new(work: Work) -> Works { Works { work } }
 
@@ -244,6 +244,29 @@ fn Sum.seeds(mut s: Sum, n: u64) {
         s.us(list)
     }
 }
+/// Towns of pieces, built, changed and saved, and their shapes.
+fn Sum.pieces(mut s: Sum, n: u64) needs { std.tasks.Tasks } fails { pieces.Bad, model.Bad } {
+    let set = pieces.Set.parse(if n % 2 == 0 { pieces.HARBOUR } else { pieces.STATION })?
+    let t = set.build(seed.Seed.new(n + 1))
+    s.bytes(t.save(set))
+    let d = seed.Seed.new(n).of("player", 0).dice()
+    for _i in 0..60u32 {
+        match t.change(set, d.index(t.columns.len()), [pieces.Wish.Up, pieces.Wish.Down, pieces.Wish.Way, pieces.Wish.Garden][d.pick([5, 4, 2, 1])]) {
+            .Ok(c) => { s.us(c.columns); s.u(c.parts.len()) }
+            .Err(e) => s.text(e)
+        }
+    }
+    let b = t.save(set)
+    s.bytes(b)
+    s.bytes(set.load(b)?.save(set))
+    // A few pieces are enough to see how they bend.
+    let k = pieces.Shapes.new(set)
+    for i in 0..set.pieces.len() { if i % 6 == n % 6 { k.take(set, i, model.build_text(set.recipe(i), "")?.finish(model.Bake { apart: true, ao_rays: 0, texture: 32 })) } }
+    for i in 0..t.parts() {
+        s.model(k.model(set, t, i))
+        s.mesh(k.solid(set, t, i))
+    }
+}
 const MOODS: [mixer.Mood; 8] = [mixer.Mood.Calm, mixer.Mood.Happy, mixer.Mood.Sad, mixer.Mood.Tense, mixer.Mood.Epic, mixer.Mood.Mystery, mixer.Mood.Action, mixer.Mood.Playful]
 fn Sum.clip(mut s: Sum, c: mixer.Clip) {
     s.fs(c.l)
@@ -284,6 +307,7 @@ fn Works.tick(mut p: Works) needs { std.tasks.Tasks } {
         .Sounds => p.sum.sounds(p.n)
         .Seeds => p.sum.seeds(p.n)
         .Dungeons => p.sum.dungeons(p.n)
+        .Pieces => { p.sum.pieces(p.n) catch { pieces.Bad { text } => assert text == "", model.Bad { text } => assert text == "" } }
         .Drawings => { p.sum.drawings(p.n) catch { model.Bad { text } => assert text == "" } }
     }
     p.n += 1

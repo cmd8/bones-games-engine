@@ -18,6 +18,7 @@ package's own `engine/NAME/README.md` has the rest, with measured costs and limi
 | Particle effects from words | `vfx` |
 | A finished valley to walk in, with a hero | `stage` |
 | Landscapes · forests and grass · villages · cities | `terrain` · `foliage` · `town` · `city` |
+| A town, castle or station from pieces that fit, for players to build on | `pieces` |
 | Dungeons, sewers, mines, bunkers, space stations with keys and doors | `dungeon` |
 | A house from a drawing of its floor plan | `floorplan`, `plans` |
 | A whole planet, from orbit to the ground | `globe` |
@@ -218,6 +219,24 @@ fn wood(f: gfx.Frame, land: geo.Heights) -> (foliage.Forest, foliage.Scatter) ne
     (forest, scatter)
 }
 ```
+
+### pieces: a town, castle or station from pieces that fit, that players build on
+```blood
+/// The town, its shapes for each district, and what stops who walks. A set is a text: `tools/bones pieces guide`.
+fn hill_town(n: u64) -> (pieces.Set, pieces.Shapes, pieces.Town) needs { std.tasks.Tasks } fails { pieces.Bad, model.Bad } {
+    let s = pieces.Set.parse(pieces.HARBOUR)?
+    let k = pieces.Shapes.new(s)
+    for i in 0..s.pieces.len() { k.take(s, i, model.build_text(s.recipe(i), "")?.finish(model.Bake { apart: true })) }
+    let t = s.build(seed.Seed.new(n))
+    (s, k, t)
+}
+/// One storey more where a player points; the districts to shape again with `Batch.remesh`, or why not.
+fn storey(s: pieces.Set, mut t: pieces.Town, x: f32, z: f32) -> Result<Vec<u64>, str> {
+    let .Some(q) = t.grid.cell_at(x, z) else { return .Err("nothing is there") }
+    match t.change(s, q, .Up) { .Ok(c) => .Ok(c.parts), .Err(why) => .Err(why) }
+}
+```
+`k.model(s, t, i)` draws district `i` of `t.parts()`, `k.solid(s, t, i)` is for `phys` and `nav`, `t.save(s)` and `s.load(bytes)` keep it.
 
 ### town: houses to walk into, villages, floating islands
 ```blood
