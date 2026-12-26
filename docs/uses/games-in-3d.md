@@ -55,7 +55,7 @@ The commands are few and exact: `make it night` is not one. `tools/bones scene g
 
 Models from other programs go in the same way: copy `hero.glb` with its pictures into `games/my_game/assets` and write `model file=hero.glb`.
 And out: `tools/bones scene export my_game --save build/level.glb` writes the whole scene for Blender, three.js or another engine, with names, pivots and lamps.
-**FBX:** versions 6000 to 7700, with skeletons and moves. `tools/bones assets info FILE` says what was left out. Ship .glb: it is smaller and loads faster.
+**FBX:** versions 6000 to 7700, with skeletons and moves. `tools/bones assets info FILE` says what was left out. Ship .glb: it is smaller and loads faster. **Motion capture** (`.bvh`) goes on any figure, with its feet held: [how](../CHARACTERS.md#a-model-from-elsewhere).
 
 **4. Change the rules.** They are in `games/my_game/my_game.blood`, 120 lines. `Game.step` runs 60 times a second and decides everything; `Game.hud` writes on the screen.
 `tools/bones check` says in seconds whether it still compiles, with file, line and reason.
