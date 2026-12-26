@@ -6,7 +6,7 @@ namespace sprite
 @derive(Copy, Eq) pub enum Solid { None, Full, Top }
 /// A sort of tile.
 pub struct Kind {
-    /// Pictures: any number of variants picked at random, or, with `auto`, 16 by joined edges or 47 by edges and corners.
+    /// Pictures: any number of variants picked at random, or, with `auto`, 16 by joined edges or 47 by edges and corners; several sets of 47 are mixed at random.
     pub cells: Vec<u32> = []
     /// Picks the picture by the neighbours of the same kind.
     pub auto: bool = false
@@ -175,7 +175,7 @@ fn Batch.lay_tiles(mut b: Batch, t: Tiles, layer: i32, sorted: bool) {
             if n == 0 { continue }
             let c = t.center(x, y)
             if c.0 + t.cw < v.left || c.0 - t.cw > v.left + v.w || c.1 + t.ch < v.top || c.1 - t.ch * 6.0 > v.top + v.h { continue }
-            let at: u64 = if !t.kinds[id].auto { (noise(x, y, 7) * n.to_f32()).to_u64() } else if n >= 47 { rank[t.blob(x, y).to_u64()].to_u64() } else { t.edges(x, y).to_u64() }
+            let at: u64 = if !t.kinds[id].auto { (noise(x, y, 7) * n.to_f32()).to_u64() } else if n >= 47 { rank[t.blob(x, y).to_u64()].to_u64() + (noise(x, y, 7) * (n / 47).to_f32()).to_u64() * 47 } else { t.edges(x, y).to_u64() }
             b.put(Sprite { cell: t.kinds[id].cells[std.num.min(at, n - 1)], x: c.0, y: c.1 + t.ch * 0.5, layer, order: if sorted { c.1 } else { 0.0 }, glow: t.kinds[id].glow, upright: sorted })
         }
     }
