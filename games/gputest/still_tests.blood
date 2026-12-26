@@ -1,0 +1,126 @@
+namespace gputest
+
+// `mat.Painter` sends only what differs from the picture before. Whatever a game does to its loop, the picture is that of a painter that has seen nothing before.
+
+@derive(Copy) struct Stood { ball: bool, blue: bool, at: math.Mat4, tint: math.Vec4, seed: f32 = 0.0 }
+struct Easel { f: gfx.Frame, p: mat.Painter, meshes: [u32; 2], skins: [u32; 2] }
+fn easel() -> Easel needs { rhi.Host } {
+    let f = gfx.Frame.new()
+    f.post = BARE
+    let p = mat.Painter.new(f)
+    let look = p.shader("look", "param blue: f32 = 0.0; // @range 0 1 how blue\nfn surface(in: SurfaceIn) -> Look { return look(vec3f(0.6, in.seed, blue) * in.tint, in.normal, 0.5, 0.0); }\n")
+    let (a, b) = (p.custom(look, .None), p.custom(look, .None))
+    assert p.set(b, "blue", [0.9]) == ""
+    // One of the two shows front sides only, so a mirror image among its things changes how all of them are drawn.
+    p.set_sides(b, .Front)
+    let meshes = [p.mesh(facing_card(0.3)), p.mesh(geo.sphere(0.2, 12))]
+    Easel { f, p, meshes, skins: [a, b] }
+}
+/// Pushes `all` anew and draws them, as picture `i`.
+fn Easel.show(mut e: Easel, all: [Stood], i: u32) -> Vec<u8> needs { rhi.Host } {
+    e.p.clear()
+    for s in all { e.p.push_with(e.meshes[if s.ball { 1u64 } else { 0 }], e.skins[if s.blue { 1u64 } else { 0 }], s.at, 1.0, 1.0, s.tint, s.seed) }
+    e.p.upload()
+    e.f.begin(SIDE, SIDE, i.to_f64() / 60.0, gfx.Camera { eye: math.Vec3.new(0.0, 0.3, 4.5), target: math.Vec3.ZERO }, gfx.Environment { sun_dir: math.Vec3.new(0.4, 0.8, 0.5) }, [])
+    let c = rhi.Cmd.new()
+    e.f.begin_opaque(mut c)
+    e.p.draw(mut c)
+    c.end()
+    e.f.skip_late(mut c)
+    e.f.finish(mut c)
+    assert c.submit()
+    assert rhi.take_error() == ""
+    rhi.read_pixels(rhi.SCREEN, SIDE, SIDE, true)
+}
+fn stood(i: u64) -> Stood {
+    let (x, y) = ((i % 6).to_f32() * 0.6 - 1.5, (i / 6 % 6).to_f32() * 0.5 - 1.2)
+    let at = math.Mat4.from_translation(math.Vec3.new(x, y, (i % 5).to_f32() * 0.1)).mul(math.Mat4.from_rotation_y(i.to_f32() * 0.05))
+    Stood { ball: i % 3 == 0, blue: i % 2 == 0, at, tint: math.Vec4.new(1.0, 1.0, 0.3 + (i % 7).to_f32() * 0.1, 1.0), seed: (i % 4).to_f32() * 0.2 }
+}
+const ITEM: u64 = 80
+
+test "still: what a painter keeps draws the same as a painter that has seen nothing before" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let kept = easel()
+        let all: Vec<Stood> = [stood(i) for i in 0..20u64]
+        let last: Vec<u8> = []
+        let (seen, moved) = (0u64, 0u64)
+        for step in 0..22u32 {
+            match step {
+                1 | 11 | 21 => {}
+                2 => all[7].at = all[7].at.mul(math.Mat4.from_scale(math.Vec3.splat(1.6)))
+                3 => all[4].tint = math.Vec4.new(0.1, 0.2, 1.0, 1.0)
+                4 => all[5].seed = 0.9
+                // In the middle of the loop one goes, one comes, two change places.
+                5 => { let _ = all.try_remove(3) }
+                6 => { for i in 20..26u64 { all.push(stood(i)) } }
+                7 => {
+                    let a = all[2]
+                    all[2] = all[9]
+                    all[9] = a
+                }
+                // Another material, another mesh.
+                8 => all[10].blue = !all[10].blue
+                9 => all[11].ball = !all[11].ball
+                10 => for s in mut all { s.at = s.at.mul(math.Mat4.from_rotation_y(0.1)) }
+                // Few, then as many as before, first with one that is new among them.
+                12 => all.truncate(5)
+                13 => { for i in 5..24u64 { all.push(stood(i)) } }
+                14 => all.clear()
+                15 => { for i in 0..36u64 { all.push(stood(i)) } }
+                // Mirror images: one comes, another comes, the first turns back, and the other goes with the end of the list.
+                16 => all[2].at = all[2].at.mul(mirrored())
+                17 => all[34].at = all[34].at.mul(mirrored())
+                18 => all[2].at = all[2].at.mul(mirrored())
+                19 => all.truncate(30)
+                // From behind, front sides only are not there at all.
+                20 => for s in mut all { s.at = s.at.mul(turned()) }
+                _ => {}
+            }
+            let new = easel()
+            // Both frames have come equally far, for a frame learns from the ones before it.
+            let px = kept.show(all, 0)
+            assert unchanged(px, new.show(all, 0))
+            if step > 0 && unchanged(px, last) { seen += 1 } else { moved += 1 }
+            last = px
+        }
+        assert moved > 14 && seen >= 3
+    }
+}
+test "still: only what changed is sent" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let e = easel()
+        let all: Vec<Stood> = [stood(i) for i in 0..6000u64]
+        let _ = e.show(all, 0)
+        assert e.p.sent_bytes() == 6000 * ITEM
+        let _ = e.show(all, 1)
+        assert e.p.sent_bytes() == 0
+        // Sent again without a `clear`, they stand as they are.
+        e.p.upload()
+        assert e.p.sent_bytes() == 0
+        all[4000].at = math.Mat4.IDENTITY
+        let _ = e.show(all, 2)
+        assert e.p.sent_bytes() == ITEM
+        // The first six are neighbours by twos and threes; the last is far from all of them.
+        for i in [0u64, 1, 2, 3, 4, 5, 5999] { all[i].seed = 0.7 }
+        let _ = e.show(all, 3)
+        assert e.p.sent_bytes() == 7 * ITEM
+        // One kind grows at the end of the loop: once everything is laid down anew, then only what came is sent.
+        for i in 0..10u64 {
+            all.push(Stood { ball: true, blue: false, ..stood(i) })
+            let _ = e.show(all, 4)
+            assert e.p.sent_bytes() == ITEM || i == 0
+        }
+        // Every thousandth moves: a piece for each.
+        for i in 0..6u64 { all[i * 1000].seed = 0.33 }
+        let _ = e.show(all, 4)
+        assert e.p.sent_bytes() == 6 * ITEM
+        // Pushed as something else and then once more before the `upload`: the card gets what stands there in the end.
+        e.p.clear()
+        for _ in all { e.p.push(e.meshes[0], e.skins[0], math.Mat4.IDENTITY) }
+        let new = easel()
+        assert unchanged(e.show(all, 5), new.show(all, 5))
+    }
+}
