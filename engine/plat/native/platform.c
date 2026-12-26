@@ -97,6 +97,7 @@ double bones_plat_frame_ms(void) { return bones_plat_now_ms(); }
 void bones_plat_mark(uint32_t kind, float a, float b, const uint8_t *p, size_t n) { (void)kind; (void)a; (void)b; (void)p; (void)n; }
 static int built;
 void bones_plat_making(void) { built = 1; }
+uint32_t bones_plat_loading(uint32_t first) { (void)first; return 0; } // pipelines are made at once here
 uint32_t bones_plat_built(void) { int b = built; built = 0; return (uint32_t)b; }
 // So many beats of the screen each picture stands: as many as fit in the ms a game asked for. The picture is shown again on each of them, for only the row of
 // waiting pictures keeps to the screen's own clock; one that came at the right time by ours would now and then be a beat early or late.
