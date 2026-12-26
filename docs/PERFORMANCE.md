@@ -378,6 +378,20 @@ A page without an engine writes 4.8 MB in every frame (Chromium 148, Linux, RTX 
 
 So it is the frames that pile up which make a write wait, and Bones [holds those back](../engine/rhi/README.md#what-a-browser-is-sent). It does not join writes by itself: that would cost every calm frame of such a game about 1 ms more. Another busy Linux machine did see 71 to 77 ms in 17 writes of 300 KB where one write took 1, and why is not proven, so write once where you can.
 
+### A picture with little in it
+A small scene used to pay for the whole look: glow, light meter and a last pass were made and drawn although nobody saw them. Since 0.7 a game pays only for what `f.post` shows. Linux, RTX 5090, Core Ultra 9 285K, Chromium 148.0.7778.96 without the
+limit of the screen, 1920x1080, the middle of three by turns, 7a6ddbff left of the arrow and 10d10eca right of it. `instance_mesh` is three.js's example with the same name: heads of 967 triangles, each placed anew in every picture by `mat.Painter`.
+
+| | Picture, ms | The thread that draws, ms | The graphics card, ms | three.js: picture, thread, card |
+| --- | --- | --- | --- | --- |
+| 1,000 heads | 1.11 → 0.99 | 0.26 → 0.17 | 0.21 → 0.18 | 0.87, 0.14, 0.12 |
+| 64,000 heads | 12.44 → 7.15 | 12.03 → 6.91 | 5.83 → 5.78 | 4.91, 4.59, 4.75 |
+| one head (f563ecf7 → df13a1d7) | 1.08 → 1.01 | 0.07 → 0.07 | 0.10 → 0.06 | 0.89, 0.05, 0.04 |
+
+- **Below one millisecond the browser counts, not the engine**: one head takes nearly as long as a thousand, on both sides. Compare thread and card there, not pictures a second.
+- **For a plain look** set it before `Frame.equip`: `f.post = gfx.Post { bloom: 0.0, fxaa: false, sharpen: 0.0, ..gfx.Post.STILL }` takes three passes and none that computes, where it had been four and two.
+- What is still dearer than in three.js at 64,000: `Painter` draws the back of every triangle, for it cannot know which meshes are closed.
+
 ## Quality
 **Quality** is `app.Quality` (`engine/app/quality.blood`): `tier` 0 low, 1 medium, 2 high, 3 ultra, and `scale`, the share of the pixels. It begins low
 in a browser and climbs. `BONES_QUALITY=0..3` holds a tier, `auto` lets it look for one. No game measures by itself.
