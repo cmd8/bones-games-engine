@@ -29,6 +29,21 @@ for g in out {
 `letters.sample(letters.ARABIC)` is a tiny font of a few letters without outlines, for tests. There are eight, and two with outlines
 (`OUTLINES`, `POSTSCRIPT`). A game that names none carries none.
 
+## Faces of points
+
+Two pixel faces drawn for Bones, as rows of bits: for letters in a sheet of sprites, on a map of cells or on a board of lamps. A game that names one carries it, 9 KB
+before packing. To write on the screen take `u.canvas.face("pixel5")` of [ui](../ui/README.md) instead.
+
+```blood
+let face = letters.dots(letters.PIXEL5)                 // once: letters of 5 x 7 points, 6 from one to the next; PIXEL8 has 7 x 7 and 8
+face.write("SCORE 120", 10) { x, y => sheet.set(x0 + x, y0 + y, WHITE) }
+let bits = face.row('A', 0)                             // the top row of the A, the left point in the highest of eight bits
+```
+
+Row 0 is the top of a capital and 6 its foot; accents lie above from -3, tails below to 9. Both have the letters of the European languages that write Latin, digits,
+arrows, a few signs, and all lines and blocks of U+2500 to U+259F, which join when lines are 8 rows apart. They are drawn in `drawn/*.txt`; `drawn/make.py` makes the code
+and the font files of `ui` from them.
+
 ## A font with only the letters a game needs
 
 ```
