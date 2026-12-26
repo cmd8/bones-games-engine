@@ -11,3 +11,4 @@
 
 ### Fixed
 - `mixer`: "fanfare", "victory", "click", "tick", "beep", "hover", "confirm", "error", "rumble" and "squish" gave a wooden knock. Five starters asked for a fanfare. "thud", "thump" and "bump" are understood as the knock that they are.
+- Without WebGPU every game with a wide land (`kit.Country`, `terrain.View`) ended with "This game needs WebGPU", since its ground is painted by nine shaders. They are shaders that WebGL2 has a way for again.
