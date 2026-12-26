@@ -107,6 +107,8 @@ pub struct Level {
     assets: Vec<Asset> = []
     /// Offline tools can opt into retaining model data before the first `follow`.
     pub baking: bool = false
+    /// Buildings with `breaks=yes` are built as models that stay whole, for `hand_over`.
+    pub whole: bool = false
     bad_placement: bool = false
     originals: Vec<(u32, geo.Model)> = []
     props: Vec<Prop> = []
@@ -922,7 +924,7 @@ fn Level.build_house(mut l: Level, mut k: Kit, mut t: Thing, i: scene.Item, g: s
     let bad = h.problem()
     if !bad.is_empty() { return app.log("level: ${i.name}: $bad") }
     let breaks = s.value(g, "breaks")
-    if breaks != "no" && !carried && held.wrecks() && l.build_wreck(mut k, mut t, i, h, breaks == "open") { return }
+    if breaks != "no" && !carried && !l.whole && held.wrecks() && l.build_wreck(mut k, mut t, i, h, breaks == "open") { return }
     let q = h.build()
     q.pack(48.0)
     let ids: Vec<u32> = []
