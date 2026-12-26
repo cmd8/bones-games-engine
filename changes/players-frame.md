@@ -2,3 +2,4 @@
 - `gfx`: solid models are drawn nearest first, so that a card which paints as it goes lights fewer things that are hidden a moment later. `start_third` takes an NVIDIA GB10 a sixth less.
 - `gfx`: models without a hole are drawn without the far sides of their triangles, by themselves and without a trace in the picture. In `show_players` the card's frame takes a fifth less. What is open, folded through itself or a mirror image is drawn as before, and so is what the camera stands in.
 - `rhi`: `PipelineDesc.until` names a pipeline that draws in the place of another while a browser still makes that one.
+- `rhi`: the samples of a picture take no memory on a card that paints in tiles, such as Apple's, while no pass goes on with them: 66 MB at 1920x1080, in every game in Chrome.
