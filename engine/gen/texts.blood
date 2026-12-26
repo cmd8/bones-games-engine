@@ -225,6 +225,7 @@ fill
 place foe wolf 3..6 on=grass near=T:3 apart=8 from=start:15
 place loot chest 3 in=camp,way apart=6
 prove goal
+prove way>=15
 prove all rooms
 """
 /// A level drawn by hand in the same words: letters mark places, a lock names the letter of its door.

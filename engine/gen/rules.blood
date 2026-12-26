@@ -56,8 +56,8 @@ pub struct Place {
 }
 /// What the designer decided: a drawing at its place, or an empty rectangle where nothing made may come in.
 pub struct Keep { pub line: u32 = 0, pub name: str = "", pub x: i32 = 0, pub y: i32 = 0, pub w: i32 = 0, pub h: i32 = 0, pub rows: Vec<Vec<u8>> = [], pub when: str = "" }
-@derive(Copy, Eq) pub enum Claim { Goal, Rooms, Every, Reach, Open, Loops, Traps }
-/// What must be true in the end. It is never given up.
+@derive(Copy, Eq) pub enum Claim { Goal, Rooms, Every, Reach, Open, Loops, Way, Traps }
+/// What must be true in the end. It is never given up. `Way`: so many steps from the start to the goal, or seconds of play from the side.
 pub struct Prove { pub line: u32 = 0, pub what: Claim, pub of: str = "", pub least: i32 = 0 }
 
 /// Limits, for texts that strangers write.

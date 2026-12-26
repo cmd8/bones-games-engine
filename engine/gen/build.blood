@@ -269,6 +269,10 @@ fn Maker.judge(mut m: Maker) -> Turn {
                 for q in l.rooms { if q.role == p.of || q.name == p.of { for y in q.y..q.y + q.h { for x in q.x..q.x + q.w { if l.open(x, y) && l.got(x, y) { n += 1 } } } } }
                 if n >= p.least { "" } else { "${p.of} has $n open cells instead of ${p.least}" }
             }
+            .Way => {
+                let n = if l.side { l.proof.presses.len().to_i32() / 60 } else { l.steps([l.start])[(l.goal.1 * l.w + l.goal.0).to_u64()] }
+                if n >= p.least { "" } else { "the way to the goal has $n ${if l.side { "seconds" } else { "steps" }} instead of ${p.least}" }
+            }
             .Loops => {
                 let n = m.plan.links.len().to_i32() - m.plan.nodes.len().to_i32() + 1
                 if n >= p.least { "" } else { "it has $n loops instead of ${p.least}" }

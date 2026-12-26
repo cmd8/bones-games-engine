@@ -106,3 +106,13 @@ test "a made level may be changed and proved again" {
     for (x, y) in [(k.0 + 1, k.1), (k.0 - 1, k.1), (k.0, k.1 + 1), (k.0, k.1 - 1)] { l.put(x, y, '#') }
     assert !l.prove().ok
 }
+test "how different the levels of a text are" {
+    let (crypts, plain) = (Spread {}, Spread {})
+    let (r, one) = (parse(CRYPT)?, parse(DRAWN)?)
+    for n in 1..=60u64 { crypts.add(r.make(seed.Seed.new(n))); plain.add(one.make(seed.Seed.new(n))) }
+    let t = crypts.text()
+    assert t.starts_with("60 of 60 levels can be played") && t.contains("mood dry") && t.contains("vault 100 %") && !t.contains("much alike")
+    assert middle_of(crypts.other).1 > 500 && plain.text().contains("much alike")
+    crypts.add(parse(FARM.replace("open field>=350", "open field>=9000"))?.make(seed.Seed.new(3)))
+    assert crypts.text().contains("no level in 1: no level that can be played")
+}

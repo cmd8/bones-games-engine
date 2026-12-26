@@ -73,8 +73,8 @@ fn Plan.span(p: Plan, r: Rules, mut n: Node) {
     n.fw = std.num.max((s.w + 3 + r.w / p.gx - 1) / (r.w / p.gx), 1)
     n.fh = std.num.max((s.h + 3 + r.h / p.gy - 1) / (r.h / p.gy), 1)
 }
-/// Puts a node beside another on free fields; `to` is a node that has to stay in reach within `left` more rooms, or -1. False when there is no room.
-fn Plan.grow(mut p: Plan, r: Rules, from: u64, mut n: Node, to: i32, left: i32, side: u8, mut d: seed.Dice) -> bool {
+/// Puts a node beside another on free fields; `to` is a node that has to stay in reach within `left` more rooms, or -1; `away` is one that it should lie far from, or -1. False when there is no room.
+fn Plan.grow(mut p: Plan, r: Rules, from: u64, mut n: Node, to: i32, left: i32, side: u8, away: i32, mut d: seed.Dice) -> bool {
     p.span(r, mut n)
     let f = p.nodes[from].clone()
     if f.links >= f.doors { return false }
@@ -91,6 +91,11 @@ fn Plan.grow(mut p: Plan, r: Rules, from: u64, mut n: Node, to: i32, left: i32, 
     } }
     if spots.is_empty() { return false }
     let s = spots[d.index(spots.len())]
+    // The way leads away from where it began, most of the time: of three places the farthest one.
+    if away >= 0 {
+        let o = p.nodes[away.to_u64()].clone()
+        for _ in 0..2u32 { let c = spots[d.index(spots.len())]; if (c.0 - o.fx).abs() + (c.1 - o.fy).abs() > (s.0 - o.fx).abs() + (s.1 - o.fy).abs() { s = c } }
+    }
     n.fx = s.0
     n.fy = s.1
     true
@@ -193,7 +198,7 @@ fn Plan.draw(mut p: Plan, r: Rules, l: Level, blocked: (i32, i32, i32, i32) -> b
                         let n = if last { goal.clone() } else { Node { role: "way", line: q.line, at: (0, 0) } }
                         n.order = i
                         if last { p.dress(r, l, mut n, ["goal", goal.name.clone(), "way"], mut d); n.name = goal.name.clone() } else { p.dress(r, l, mut n, ["way"], mut d) }
-                        if !p.grow(r, at, mut n, -1, 0, 0, mut d) { return false }
+                        if !p.grow(r, at, mut n, -1, 0, 0, start.to_i32(), mut d) { return false }
                         let id = p.put(n)
                         p.join(Link { a: at, b: id, line: q.line, main: true })
                         at = id
@@ -238,7 +243,7 @@ fn Plan.ring(mut p: Plan, r: Rules, l: Level, q: Want, a: u64, b: u64, rooms: i3
         for i in 1..=n {
             let k = Node { role: if q.what is .Loop { "loop" } else { "way" }, line: q.line, at: (0, 0) }
             p.dress(r, l, mut k, [if q.what is .Loop { "loop" } else { "way" }, "way"], mut d)
-            if !p.grow(r, at, mut k, b.to_i32(), n - i, 0, mut d) { good = false; break }
+            if !p.grow(r, at, mut k, b.to_i32(), n - i, 0, -1, mut d) { good = false; break }
             let id = p.put(k)
             p.join(Link { a: at, b: id, line: q.line })
             at = id
@@ -265,7 +270,7 @@ fn Plan.branch(mut p: Plan, r: Rules, l: Level, q: Want, rooms: i32, mut d: seed
             let last = i == rooms
             let n = Node { role: if last && !q.ends.is_empty() { q.ends.clone() } else { "branch" }, line: q.line, side: if last { q.side } else { 0 }, at: (0, 0) }
             p.dress(r, l, mut n, if last { [q.ends.clone(), "branch", "way"] } else { ["", "branch", "way"] }, mut d)
-            let near = p.grow(r, at, mut n, -1, 0, if last { q.side } else { 0 }, mut d)
+            let near = p.grow(r, at, mut n, -1, 0, if last { q.side } else { 0 }, -1, mut d)
             // At a side of the map it may lie farther away than next door.
             if !near && !(last && q.side != 0 && p.drop(r, mut n, q.side, .None, mut d)) { good = false; break }
             if !near {

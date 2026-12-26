@@ -470,15 +470,15 @@ fn Reader.prove(mut r: Reader, mut rules: Rules, l: Row) {
         "no" if b == "traps" => p.what = .Traps
         "every" if !b.is_empty() => { p.what = .Every; p.of = b }
         "reach" if !b.is_empty() && c == "all" => { p.what = .Reach; p.of = b }
-        "open" | "" if l.keys.len() == 1 && (a == "open" || l.keys[0].0 == "loops") => {
-            p.what = if a == "open" { .Open } else { .Loops }
+        "open" | "" if l.keys.len() == 1 && (a == "open" || l.keys[0].0 == "loops" || l.keys[0].0 == "way") => {
+            p.what = if a == "open" { .Open } else if l.keys[0].0 == "way" { .Way } else { .Loops }
             p.of = l.keys[0].0.clone()
             p.least = whole(l.keys[0].1) ?? -1
             known = p.least >= 0
         }
         _ => known = false
     }
-    if !known { r.say(l.n, "one can prove `goal`, `all rooms`, `every coin`, `no traps`, `loops>=1`, `reach field all` or `open field>=350`") }
+    if !known { r.say(l.n, "one can prove `goal`, `all rooms`, `every coin`, `no traps`, `loops>=1`, `way>=20`, `reach field all` or `open field>=350`") }
     if rules.proves.len() < 32 { rules.proves.push(p) }
 }
 
