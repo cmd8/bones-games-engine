@@ -258,9 +258,16 @@ fn Chart.shape(c: Chart, name: str, way: [math.Vec3], end: Option<f32>, d: RoadD
         road.bridges.push(Bridge { a, b, width: d.width })
         i = k + 1
     }
+    // The legs of a bend that lie side by side come to one height, as in a real hairpin.
+    let bends: Vec<(u64, u64)> = []
+    for a in 0..n { for b in a + 3..std.num.min(a + 14, n) { if flat(out[a], out[b]) < d.width + 1.0 { bends.push((a, b)) } } }
     for _ in 0..60u32 {
         let y: Vec<f32> = [q.y for q in out]
         for k in 1..n - 1 { if !held[k] { out[k].y = y[k] * 0.5 + (y[k - 1] + y[k + 1]) * 0.25 } }
+        for e in bends {
+            let mid = (out[e.0].y + out[e.1].y) * 0.5
+            for k in [e.0, e.1] { if !held[k] { out[k].y = out[k].y * 0.6 + mid * 0.4 } }
+        }
     }
     // No steeper than it may be, seen from what cannot give way.
     let g = d.grade * 0.97

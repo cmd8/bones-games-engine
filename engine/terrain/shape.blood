@@ -7,6 +7,8 @@ struct Work {
     half: f32
     seed: u32
     sea: f32
+    /// The rows that `each` works on, all of them unless `Builder.part` takes a band.
+    rows: (u32, u32)
     h: Vec<f32>
     /// Beds cut by a `Rivers` step.
     rivers: Vec<Stream> = []
@@ -21,8 +23,9 @@ fn Work.keep_calm(mut w: Work, i: u64, k: f32) {
 trait Shape { fn at(k: Self, x: f32, z: f32, h: f32, seed: u32) -> f32; }
 fn Work.each<S: Shape + std.Shareable>(mut w: Work, k: S, seed: u32) needs { std.tasks.Tasks } {
     let (n, cell, half) = (w.n.to_u64(), w.cell, w.half)
-    par.chunks(mut w.h, n * 8) { c, mut rows =>
-        for q in 0..rows.len() { rows[q] = k.at((q % n).to_f32() * cell - half, (c * 8 + q / n).to_f32() * cell - half, rows[q], seed) }
+    let (first, last) = (w.rows.0.to_u64(), w.rows.1.to_u64())
+    par.chunks(mut w.h.items.slice_mut(first * n, last * n), n * 8) { c, mut rows =>
+        for q in 0..rows.len() { rows[q] = k.at((q % n).to_f32() * cell - half, (first + c * 8 + q / n).to_f32() * cell - half, rows[q], seed) }
     }
 }
 @derive(Copy) struct SlopeAt { rise: f32, along: (f32, f32), size: f32 }

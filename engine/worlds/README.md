@@ -1,0 +1,49 @@
+# worlds
+
+One plain map of a finite land that every maker reads and writes: height, slope, water, who has claimed what, and the roads. Instead of each part asking "what is already here?" with code of its own.
+
+```blood
+let m = terrain.build(recipe)?
+let c = worlds.Chart.of(m, 4.0)                    // cells of 4 m; Chart.over(heights, tide, 4.0) for heights from anywhere, then c.add_river(line, widths)
+
+let p = c.find(worlds.Wish { radius: 40.0, relief: 4.0, water: worlds.Span { hi: 60.0 }, far: [("village", 150.0)] })?
+c.claim("tower", p.pos.x, p.pos.z, 40.0)?          // others are kept out from now on
+c.owner(x, z)  c.from(x, z, "tower")               // who has it, metres to its edge
+
+let t = c.town(town.Recipe { name: "Ford", x, z, houses: 14, seed }, m.heights)?    // claims its houses, closes them to roads, bridges the river
+t.terrace(mut m.heights)
+c.look(m.heights)                                  // the land has changed
+
+let r = c.road("track", p.pos, "Ford", worlds.RoadDesc { grade: 0.25, bridge: 40.0 })?      // to the nearest street; road_to for a place
+for b in r.bridges { ... }                         // from b.a to b.b, b.width wide: the deck is yours to draw and to stand on
+c.pave(mut m, geo.DIRT)                            // cuts and fills the land for all roads, covers it anew, lays earth on them
+```
+
+- **Refusals are sentences.** `Refused.why` says who is in the way and how far to stay off, how many places each part of a wish cost and which to loosen first, or where a road fails and which field would help:
+  "a bridge at 27, -111 would be 14 m long, and 5 are allowed (`bridge`)". Show them, log them, or put them into a `left_out` of your own and go on without.
+- The lists of a `Chart` (`h`, `slope`, `sea`, `river`, `lake`, `who`, `shut`) are there to read: one number for each cell, row by row. `sea`, `river` and `lake` are metres to the nearest one.
+- `find_by` takes a taste of your own on top of the wish: points for a view, for sun, for being near a planned spot. `toward` is the simplest one.
+- `RoadDesc.through` names claims that a road may cross. Where it begins and where it ends it always may.
+- `closed` ground (`c.close(plot)`) lets nobody through, whoever has it: houses, pits.
+- `ground_for(name)` is the chart as `town.Recipe.build_on` reads it, if you want to build the settlement yourself.
+
+## Rooms under the ground
+`terrain` has one height for each place and so no holes. Dig a pit for the rooms (`town.Edit.Pad`), and lay `worlds.lid(land_before, box, holes, 0.4)` over it: the land as it was, as a mesh of its own, open where
+the stair comes up. Give the mesh to `phys` and `nav` too.
+
+## A whole island
+`games/isle_demo` is the example: beach, village, road and crypt from one seed, about 330 lines without pictures. The places are planned first, on paper, and the land is made to fit (`plan.blood`); then each maker asks
+the chart for its place near the planned one (`isle.blood`); then `nav` and a body in `phys` walk it there and back (`proof.blood`). When a plan fails, the next branch of the same seed is tried.
+
+NUMBERS
+
+## Limits
+- One height for each place, square cells, up to 65,000 claims. A chart is for a finite land; for land without end the same questions have to be asked cell by cell (see `notes/next/procgen-3d.md`).
+- Places are looked at from 49 points whatever their size: a pillar of rock between them goes unseen.
+- A road joins others only at its end. It does not cross them on a bridge, and has no tunnels or steps.
+- Bridges go straight, from bank to bank at one height. A river wider than `bridge` needs a ford or a ferry of your own.
+- Streets of a village may still end up with something of its own on them; `Town.check` says so.
+
+## Built on
+Cheapest ways over slope and water: Galin, Peytavie, Maréchal and Guérin 2010, *Procedural Generation of Roads*, on Dijkstra 1959. Distances over the grid: Borgefors 1986, *Distance transformations in digital
+images*. Rounded bends: Chaikin 1974. Places first and land to fit them: Smelik et al. 2011, *A declarative approach to procedural modeling of virtual worlds*. The code is our own.

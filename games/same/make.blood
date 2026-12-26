@@ -1,7 +1,7 @@
 /// Everything made from a seed or a few words: one piece per tick, all into one hash.
 namespace same
 
-@derive(Copy, Eq) pub enum Work { Land, Town, City, Plants, Models, Sounds, Drawings, Seeds }
+@derive(Copy, Eq) pub enum Work { Land, Town, City, Plants, Models, Sounds, Drawings, Seeds, Worlds }
 pub struct Works { work: Work, sum: Sum = Sum {}, n: u64 = 0, kept: Vec<(Sum, u64)> = [] }
 pub fn Works.new(work: Work) -> Works { Works { work } }
 
@@ -179,6 +179,32 @@ fn Sum.seeds(mut s: Sum, n: u64) {
         s.us(list)
     }
 }
+/// A chart over a small land: claims, places, a village, roads and the ground under them. A refusal is hashed by its words.
+fn Sum.worlds(mut s: Sum, n: u64) needs { std.tasks.Tasks } fails { terrain.Bad, worlds.Refused } {
+    let d = dice(107, n)
+    let b = terrain.Builder.new(terrain.Recipe.parse("terrain size=640 samples=161 seed=${n + 1} sea=0 rain=0.9 pond=9000\nlevel height=6\nnoise height=8 scale=240\nisland radius=290 height=9 depth=20 rough=0.5\nmountains height=90 scale=400 x=-130 z=40 reach=90 long=1.8 angle=${n * 37 % 180}\nerode amount=0.2\nriver path=-60,20,30,-30,330,-60 width=8 depth=1.8 meander=0.4\nflatten x=60 z=40 radius=44 blend=40 over=1.2\nshore width=70\nground kind=grass\nground kind=sand height=-9999..3~2\n")?, [])?
+    while !b.part(6000)? {}
+    let m = b.finish()?
+    s.map(m)
+    let c = worlds.Chart.of(m, 4.0)
+    for v in [c.slope.view_of(), c.sea.view_of(), c.river.view_of(), c.level.view_of()] { s.fs(v) }
+    let v = c.find(worlds.Wish { radius: 42.0, relief: 16.0, river: worlds.Span { lo: 3.0 }, toward: .Some((60.0, 40.0)) })?
+    c.claim("Ford", v.pos.x, v.pos.z, 52.0)?
+    let t = c.town(town.Recipe { name: "Ford", houses: 9, x: v.pos.x, z: v.pos.z, seed: n.to_u32() + 1 }, m.heights)?
+    for p in t.plots { for x in [p.x, p.z, p.hx, p.hz, p.yaw] { s.f(x) } }
+    t.terrace(mut m.heights)
+    c.look(m.heights)
+    let hill = c.find(worlds.Wish { radius: 16.0, relief: 8.0, water: worlds.Span { lo: 10.0 }, far: [("Ford", 60.0)] })?
+    c.claim("shrine", hill.pos.x, hill.pos.z, 16.0)?
+    for k in 0..4u32 { s.text(match (try c.claim("camp$k", d.span(-250.0, 250.0), d.span(-250.0, 250.0), 25.0)) { .Ok(_) => "", .Err(worlds.Refused { why }) => why }) }
+    let r = c.road("path", hill.pos, "Ford", worlds.RoadDesc { through: ["shrine"], bridge: 60.0, grade: 0.35 })?
+    s.vs(r.points)
+    c.pave(mut m, geo.DIRT)
+    for w in c.who { s.u(w.to_u64()) }
+    let box = town.Plot { x: hill.pos.x, z: hill.pos.z, hx: 12.0, hz: 9.0, yaw: d.span(0.0, 3.0) }
+    s.mesh(worlds.lid(m.heights, box, [town.Plot { hx: 1.5, hz: 4.0, ..box }], 0.4))
+    s.map(m)
+}
 const MOODS: [mixer.Mood; 8] = [mixer.Mood.Calm, mixer.Mood.Happy, mixer.Mood.Sad, mixer.Mood.Tense, mixer.Mood.Epic, mixer.Mood.Mystery, mixer.Mood.Action, mixer.Mood.Playful]
 fn Sum.clip(mut s: Sum, c: mixer.Clip) {
     s.fs(c.l)
@@ -218,6 +244,7 @@ fn Works.tick(mut p: Works) needs { std.tasks.Tasks } {
         .Models => { p.sum.models(p.n) catch { model.Bad { text } => assert text == "" } }
         .Sounds => p.sum.sounds(p.n)
         .Seeds => p.sum.seeds(p.n)
+        .Worlds => { p.sum.worlds(p.n) catch { terrain.Bad { why } => assert why == "", worlds.Refused { why } => p.sum.text(why) } }
         .Drawings => { p.sum.drawings(p.n) catch { model.Bad { text } => assert text == "" } }
     }
     p.n += 1
