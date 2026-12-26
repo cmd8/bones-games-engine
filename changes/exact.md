@@ -9,3 +9,6 @@
 - `bones_to_eye`, `bones_range`, `bones_deep` and `bones_eye_of` for shaders of your own that should work with both kinds of camera; `Camera.ray` and `View.ray` for picking.
 - `games/town_demo`: `ISO=40` and `NIGHT=1`.
 - Both work under a drawn look: a written colour stays as written, and looks draw their lines and marks for a camera without perspective too, as does fog of two colours.
+
+### Fixed
+- In browsers that start a game before the graphics card is there, a shader that a game compiles itself (`rhi.try_shader`, and so every `mat.Painter` shader of a game's own) no longer brings `bad handle: shader … is gone, or never was`.
