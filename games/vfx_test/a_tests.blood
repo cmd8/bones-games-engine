@@ -320,6 +320,33 @@ test "what has burnt out while nothing was drawn is not seen afterwards" {
         assert rhi.take_error() == ""
     }
 }
+test "what lives moves along when the particles need more room, and the picture does not show it" {
+    provide { rhi.Host, plat.Plat } {
+        let s = studio()
+        let few = vfx.parse("effect few\nlayer x sprites\n burst 3000\n shape sphere 0.8\n offset 0 1 0\n out 0.2..1\n life 3\n size 0.05\n color #40c0ff\n").effect
+        let many = vfx.parse("effect many\nlayer x sprites\n burst 20000\n shape sphere 0.5\n offset 0 1.5 0\n out 0.5..2\n life 3\n size 0.03\n color #ff8020\n").effect
+        // The first time the buffers grow under the few that are in the air; the second time the room is there from the start.
+        let shown: Vec<Vec<u8>> = []
+        let kept: Vec<Vec<f32>> = []
+        for _round in 0..2u32 {
+            s.fx.forget()
+            let (a, b) = (s.fx.define(few), s.fx.define(many))
+            let _ = s.fx.play(a, vfx.Place {})
+            let _ = run(mut s, 20, 1)
+            let _ = s.fx.play(b, vfx.Place {})
+            kept.push(run(mut s, 20, 1))
+            shown.push(rhi.read_pixels(rhi.SCREEN, W, H, true))
+        }
+        assert s.fx.dropped == 0 && kept[0].len() == kept[1].len() && shown[0] == shown[1]
+        let (off, full): (u32, u32) = (0, 0)
+        for i in 0..kept[0].len() {
+            if kept[0][i].to_bits() != kept[1][i].to_bits() { off += 1 }
+            if kept[0][i] != 0.0 { full += 1 }
+        }
+        assert off == 0 && full > 16384 * 4
+        assert rhi.take_error() == ""
+    }
+}
 test "fit finds its way back to an effect it has not seen" {
     provide { rhi.Host, plat.Plat } {
         let s = studio()
