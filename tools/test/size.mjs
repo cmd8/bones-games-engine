@@ -3,8 +3,8 @@
 // Then what keeps parts of the engine out of a game (tools/wasm/held.mjs) against small games of its own, and what takes the comments out of shaders (tools/wasm/lean.mjs).
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, statSync, rmSync } from 'node:fs'; import { spawn } from 'node:child_process'; import { tmpdir } from 'node:os'; import { join, dirname } from 'node:path'
 import { PARTS, named } from '../wasm/held.mjs'; import { shader, lean, seeks } from '../wasm/lean.mjs'
-/** Thousands of bytes of game.wasm. */
-const WAS = { start_race: 3691, start_third: 7368, start_first: 6554, start_side: 6558, start_top: 10511, start_party: 8153, starter: 5165, show_players: 6888, start_tiles: 1930, start_boat: 3575 }
+/** Thousands of bytes of game.wasm in 0.6.0, as it was released. */
+const WAS = { start_race: 3691, start_third: 7622, start_first: 6802, start_side: 6777, start_top: 10765, start_party: 8417, starter: 5331, show_players: 7106, start_tiles: 1949, start_boat: 3614 }
 const bad = [], fail = s => { bad.push(s); console.error(`size: ${s}`) }
 
 const home = mkdtempSync(join(tmpdir(), 'bones-size-'))
@@ -16,8 +16,8 @@ try {
   game('level', { 'assets/a.scene': 'entity a\n  building kind=house\n  npc who=smith-1\n', 'assets/bell.WAV': '' })
   expect('level', 'houses people sounds making dressing')
   game('code', { 'main.blood': 'let s = "entity b\\n  vehicle name=truck"; let m = "tower.glb"; let h = town.House { kind: "castle", ruined: 0.5 }' })
-  expect('code', 'castles ruined wheels models making')
-  game('parts', { 'main.blood': '' }, 'Dep { name: "code" }'); expect('parts', 'castles ruined wheels models making')
+  expect('code', 'castles ruined wheels models png jpeg webp making')
+  game('parts', { 'main.blood': '' }, 'Dep { name: "code" }'); expect('parts', 'castles ruined wheels models png jpeg webp making')
   game('folder', { 'package.blood': 'Package { name: "inside" }', 'main.blood': 'let s = "npc"' }); game('named', { 'main.blood': '' }, 'Dep { name: "inside" }'); expect('named', 'people dressing')
   game('sport', { 'contest.blood': 'let s = "vehicle name=truck"', 'tests.blood': 'let s = "npc"' }); expect('sport', 'wheels')
   // What draws scenes is compiled at the start unless no file opens one: each way to open one has to count.
@@ -30,6 +30,12 @@ try {
   for (const [i, [code, parts]] of [['font: ui.BOLD, size: 3.0', ''], ['font: 1', ''], ['font: ui.SERIF', 'serif'], ['let d = draw.pictures(text, "")?', 'serif heavy'], ['draw.paint_in(r, s, c)', 'serif heavy'], ['g.draw.paint(1)', ''], ['theme: "Parchment"', 'serif'], ['theme: "Redline"', 'heavy'], ['letters: "Parchment"', ''], ['font: 2', 'heavy'], ['font: pick(k)', 'serif heavy'], ['ui.themes()', 'serif heavy'],
     ['let c = style.Choice {}', 'styles'], ['style.gather(t)', 'styles'], ['model.build(r) // art=x', ''], ['let m = k.model(r, "")', 'making'], ['g.k.models.ask(mut b, mut s, m)', 'making'], ['let t = Track.build(mut k)\nfn Track.build(mut k: kit.Kit) {}\na.entity("rival", at)', ''], ['kit.Kit.model(mut k, R, "")', 'making'], ['k.actor(n, o)', 'dressing'], ['let f = "dance.BVH"', 'takes'], ['h.learn_file(mut k, "dance", f, kit.Take {})', 'takes'],
     ['k.standee("a", "tree", at)', 'pictures'], ['let s = "standee look=tree"', 'pictures'], ['k.doll("guard", sprite.Doll {})', 'pictures'], ['a.crown(1.0, 2.0)', '']].entries()) { game(`word${i}`, { 'main.blood': code }); expect(`word${i}`, parts) }
+  // What a picture is, its first bytes say; what a model holds, its contents. Written as latin1, for these are bytes.
+  { const raw = (g, f, s) => { const p = join(home, 'games', g, 'assets', f); mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, s, 'latin1') }
+    for (const [i, [files, code, parts]] of [[{ 'a.jpg': '\xff\xd8\xff\xe0' }, '', 'images jpeg'], [{ 'a.png': '\x89PNG\r\n' }, 'let a = "a.png"', 'images png'], [{ 'a.png': '\xff\xd8\xff\xe0' }, '', 'images png jpeg'], [{ 'photo.dat': 'RIFF\n\n\n\nWEBPVP8 ' }, '', 'webp'],
+      [{ 'a.glb': 'glTF{"meshes":[]}' }, 'let a = "a.glb"', 'models'], [{ 'a.glb': 'glTF{"mimeType":"image/webp"}' }, '', 'models webp'], [{ 'a.glb': 'glTF{"images":[{"bufferView":0}]}BIN\0\x89PNG\r\n' }, 'let a = "$n.glb"', 'models png'], [{ 'a.fbx': '' }, '', 'models png jpeg webp fbx'], [{ 'a.obj': 'mtllib a.mtl' }, '', 'models'],
+      [{}, 'let a = "a.obj"', 'models png jpeg webp'], [{ 'game.pack': '' }, '', 'png jpeg webp'], [{ 'pack.rules': 'jpeg 85 *\n' }, '', 'jpeg'], [{}, 'let q = art.read(n, b, o)?', 'png jpeg webp fbx'], [{}, 'let m = image.decode(b, c)?', 'png jpeg webp fbx'], [{}, 'g.image.put()\nlet n = art.reader', '']].entries()) {
+      game(`pictures${i}`, { 'main.blood': code }); for (const [f, s] of Object.entries(files)) raw(`pictures${i}`, f, s); expect(`pictures${i}`, parts) } }
   game('staged', { 'main.blood': 'let m = s.build(R, "")' }, 'Dep { name: "stage" }'); expect('staged', 'making')
   game('theme', { 'main.blood': '', 'assets/own.txt': 'theme Mine\nstrong 3\ndisplay 1\n' }); expect('theme', 'serif')
   game('folk', { 'main.blood': 'k.model(t, "")', 'assets/folk/smith.txt': 'body height=1.8\nlook painted\n' }); expect('folk', 'painted making')
@@ -42,6 +48,7 @@ try {
   same('marks that host.js reads', lean('//#later fs\n  //#more\nx // y\n  //#end\n'), `//#later fs\n  //#more\nx ${b(4)}\n  //#end\n`)
   same('a comment that ends the text, which may be another text too', lean('a; // b\n} // see below'), `a; ${b(4)}\n} // see below`)
   same('a block that never ends', lean('a; // b\n/* c'), `a; ${b(4)}\n/* c`)
+  same('what a parameter of a shader may be', lean('param a: f32 = 3.0; // @range 2 6 steps\nparam b: vec3f; //@color\nx // y@range.org\n'), `param a: f32 = 3.0; // @range 2 6 steps\nparam b: vec3f; //@color\nx ${b(14)}\n`)
   same('a comment that code looks for', lean('x // glow here\ny // other\n', ['// glow here']), `x // glow here\ny ${b(8)}\n`)
   same('what is looked for', seeks('let a = wgsl.replace("// my\\n", "x")\nlet b = "${t.split("  // cut").len()}"\nconst AT: str = "PUT_HERE"\nt.replace(AT, "y")\nt.find("hand")\n// t.replace("// no")\nlet u = "https://x.org"\n"""\n// nor this\n"""').sort(), ['  // cut', '// my', 'PUT_HERE'])
   for (const [t, is] of [['@fragment fn f() {}', true], ['fn half(x: f32) -> f32 { return x * 0.5; } // half', true], ['fn half(x: f32) -> f32 { x * 0.5 } // Blood, on a page about Blood', false], ['see https://bones.example // or not', false], ['entity a // a scene\n  at 1 2 3;', false]]) same(`a shader? ${t}`, shader(t), is) }

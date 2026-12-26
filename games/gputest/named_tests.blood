@@ -2,7 +2,7 @@ namespace gputest
 
 // Files that a scene names in other ways than by its own text.
 
-const BARE: str = "scene a min=-20,-2,-20 max=20,20,20\n\nentity one\n  model file=one.txt\n"
+const ONE_THING: str = "scene a min=-20,-2,-20 max=20,20,20\n\nentity one\n  model file=one.txt\n"
 const BOX: str = "model box\na: box 1 at=(0,0.5,0)\n"
 const TONES: str = "ground=#808080 paper=#ffffff ink=#101010 second=#3060d0 accent=#ffcc30 dark=#000040"
 fn put(dir: std.r#test.TempDir, file: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
@@ -27,7 +27,7 @@ test "the files that only the edits of open_with name are loaded" {
     provide { rhi.Host, plat.Plat, std.sys.Host, std.tasks.PoolTasks } {
         let dir = std.r#test.TempDir.with_prefix("named")?
         defer dir.close_quiet()
-        put(dir, "a.scene", BARE)?
+        put(dir, "a.scene", ONE_THING)?
         put(dir, "one.txt", BOX)?
         put(dir, "parts/leg.txt", BOX)?
         // Two steps: the recipe, and what it uses.
@@ -43,7 +43,7 @@ test "an edit of a running scene waits for files that are still on their way" {
     provide { rhi.Host, plat.Plat, std.sys.Host, std.tasks.PoolTasks } {
         let dir = std.r#test.TempDir.with_prefix("named")?
         defer dir.close_quiet()
-        put(dir, "a.scene", BARE)?
+        put(dir, "a.scene", ONE_THING)?
         put(dir, "one.txt", BOX)?
         put(dir, "parts/leg.txt", BOX)?
         put(dir, "two.txt", "model two\nuse parts/leg\nl: leg at=(1,0,0)\n")?
@@ -62,7 +62,7 @@ test "a scene builds a recipe in an art style, the game's own before that of the
     provide { rhi.Host, plat.Plat, std.sys.Host, std.tasks.PoolTasks } {
         let dir = std.r#test.TempDir.with_prefix("named")?
         defer dir.close_quiet()
-        put(dir, "a.scene", BARE)?
+        put(dir, "a.scene", ONE_THING)?
         put(dir, "one.txt", "model one\nstyle art=ours\na: box 1 at=(0,0.5,0) color=main\nb: box 1 at=(3,0.5,0) color=light\n")?
         put(dir, "library/styles/ours.style", "style ours version=1\nabout Of the library.\nfor 3d\n$TONES main=#0000ff light=#ffffff\n")?
         put(dir, "styles/ours.style", "style ours version=1\nabout Our own.\nfor 3d\n$TONES main=#ff0000 light=#00ff00\n")?

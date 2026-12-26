@@ -15,7 +15,7 @@ fn opaque_at(p: vec4f) -> f32 { return textureLoad(bones_scene_depth, vec2i(p.xy
 }
 @vertex fn vs(v: V) -> @builtin(position) vec4f { return bones.vp * vec4f(place(items[v.i], v.p), 1); }
 @vertex fn vs_skin(v: V, s: Skin) -> @builtin(position) vec4f { let t = items[v.i]; return bones.vp * vec4f(place(t, vec4f(v.p, 1) * skin_of(t, s)), 1); }
-@vertex fn vs_bent(v: V, s: Skin, @builtin(vertex_index) i: u32) -> @builtin(position) vec4f { let t = items[v.i]; let q = bent(t, i, v.p, vec3f(0)); return bones.vp * vec4f(place(t, vec4f(q.p, 1) * skin_at(q.joints, s)), 1); }
+@vertex fn vs_bent(v: V, s: Skin) -> @builtin(position) vec4f { let t = items[v.i]; let q = bent(t, v.at, v.p, vec3f(0)); return bones.vp * vec4f(place(t, vec4f(q.p, 1) * skin_at(q.joints, s)), 1); }
 @fragment fn near(@builtin(position) p: vec4f) -> @location(0) vec4f { return vec4f(0, p.z, 0, 1); }
 """
 

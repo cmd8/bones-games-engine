@@ -18,7 +18,11 @@ namespace rhi
     pub scene: bool = false
 }
 @derive(Copy, Eq) pub struct Group { pub id: u32 = 0 }
-@derive(Copy, Eq) pub struct Pipeline { pub id: u32 = 0 }
+@derive(Copy, Eq) pub struct Pipeline {
+    pub id: u32 = 0
+    /// Draws into the scene of a `gfx.Frame` and hides what is behind it: it writes every channel and its depth, blends nothing, and is drawn only where it is nearer. See `Cmd.at_last`.
+    pub solid: bool = false
+}
 
 /// The frame target: BGRA8 non-srgb, window sized, recreated on resize. Write display-encoded colour.
 /// Clear it with your first pass: a browser then draws into its canvas itself. A game that reads the last picture here, or draws over it, pays for a copy in every frame.
@@ -390,7 +394,8 @@ pub fn pipeline(d: PipelineDesc) -> Pipeline needs { Host } {
     }
     if d.until.id != 0 { w.push(d.until.id) }
     let names = if d.fs.id == 0 { d.vs_entry.clone() } else { "${d.vs_entry} ${d.fs_entry}" }
-    Pipeline { id: Host.render_pipeline(w, names) }
+    let solid = scene && d.depth_write && d.depth_cmp is .Greater && d.targets[0].mask == 15 && d.targets[0].blend is .None
+    Pipeline { id: Host.render_pipeline(w, names), solid }
 }
 /// Creates a compute pipeline from the function `entry`. No layouts: WebGPU derives them, see `auto_layout`.
 pub fn compute(s: Shader, entry: str, layouts: [Layout]) -> Pipeline needs { Host } {

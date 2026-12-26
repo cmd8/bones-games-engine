@@ -11,7 +11,7 @@ const here = dirname(fileURLToPath(import.meta.url)), root = join(here, '../..')
 /** The words that ask for a part. One anywhere in a scene or in the code of the game is enough, comments aside: too much costs only size. */
 export const PARTS = {
   houses: /\bbuildings?\b/, castles: /\b(castles?|palaces?|kinds_of_house)\b/i, ruined: /\bruined\b/, wrecks: /\bbreaks\b|\bwrecks?\b/i, wheels: /\bvehicles?\b/, people: /\bnpc\b/, painted: /\b(painted|courier|falconer|ferryman)\b|\bcast\.(names|described)\b/,
-  stuffs: /\b(materials?|decals?|worn)\b|\.mat\b/, models: /\.(glb|gltf|fbx|obj|stl|ply)\b/i, takes: /\.bvh\b|\.(learn_file|recorded)\s*\(/i, images: /\.(png|jpe?g|webp|bmp|gif)\b/i, sounds: /\.(wav|qoa|ogg)\b/i, greens: /\bcover\b/, pictures: /\bstandees?\b|\.doll\s*\(/i,
+  stuffs: /\b(materials?|decals?|worn)\b|\.mat\b/, models: /\.(glb|gltf|fbx|obj|stl|ply)\b/i, takes: /\.bvh\b|\.(learn_file|recorded)\s*\(/i, images: /\.(png|jpe?g|webp|bmp|gif)\b/i, png: /\.png\b/i, jpeg: /\.jpe?g\b/i, webp: /\.(webp|gif|bmp|qoi|ppm)\b/i, fbx: /\.fbx\b/i, sounds: /\.(wav|qoa|ogg)\b/i, greens: /\bcover\b/, pictures: /\bstandees?\b|\.doll\s*\(/i,
   // A game that is missed here still has its models and people, but all at once. `Track.build(` is a game's own; `s.build(` is the stage's only in a game that has one.
   making: /(?<!\b[A-Z]\w*)\.(model|build|ask)\s*\(|\b(Kit|Stage|Models)\.(model|build|ask)\s*\(|\.scene\b|(?<!\.)\bentity\b/, dressing: /\.(actor|cast)\s*\(|\bnpc\b/,
   // A model takes a style when the code hands it one, so the code names the package.
@@ -22,6 +22,16 @@ export const PARTS = {
   scenes: /\.show\s*\(|\bopen_(scene|view)\b|\bgfx\b|(?<!\bapp)\.frame\b/ }
 /** These come as files when they are drawn all the same, so what is added later brings none of them. */
 const LETTERS = ['serif', 'heavy']
+/** What picture readers an asset needs by what is in it, for names lie: a `.png` may be a JPEG, and most models hold no picture at all. */
+const PICTURES = ['png', 'jpeg', 'webp'], heads = [[/^\x89PNG/, 'png'], [/^\xff\xd8/, 'jpeg'], [/^(RIFF....WEBP|GIF|BM|qoif|P[36]\s)/s, 'webp']]
+const inside = [[/image\/png|\x89PNG/, 'png'], [/image\/jpe?g|\xff\xd8\xff/, 'jpeg'], [/image\/(webp|gif|bmp)|RIFF....WEBP/s, 'webp']]
+function pictures(f) {
+  if (/\.(fbx|pack)$/i.test(f)) return PICTURES // squeezed, so nothing can be seen from outside
+  const b = readFileSync(f).toString('latin1')
+  return (/\.(glb|gltf)$/i.test(f) ? inside : heads).filter(([is]) => is.test(b)).map(([, part]) => part)
+}
+/** Code that reads what it is handed, wherever that is from. */
+const READS = /\bart\.read\s*\(|\bheld\.picture\b|\.dropped\s*\(|(?<![.\w])(image|gltf)\.[a-z]\w*\s*\(/
 const files = dir => existsSync(dir) ? readdirSync(dir).flatMap(n => { const p = `${dir}/${n}`; return statSync(p).isDirectory() ? files(p) : [p] }) : []
 /** Every file of the game, of the games and organs it is built from, and of their assets, or null for a game that is not in this checkout. */
 export function sources(game, base = root) {
@@ -40,11 +50,17 @@ export function named(game, base = root) {
   const why = {}, all = sources(game, base)
   // Nothing is known about a game of another checkout, so it holds everything.
   if (!all) return Object.fromEntries(Object.keys(PARTS).map(p => [p, '?']))
+  const lies = end => all.some(f => /\/assets\//.test(f) && f.toLowerCase().endsWith(end))
   const staged = all.some(f => /package\.blood$/.test(f) && /"stage"/.test(readFileSync(f, 'utf8')))
   for (const f of all) {
     const text = /\.(blood|scene|add)$/.test(f) && !/[/_]tests?\.blood$/.test(f) ? readFileSync(f, 'utf8').replace(/(^|\s)\/\/.*$/gm, '') : '', name = f.slice(base.length + 1)
     // What players add later may name anything.
     const open = /\/assets\/grafts\//.test(f) || /\bgraft\.|\brealm\./.test(text)
+    const all_of = parts => { for (const p of parts) why[p] ??= name }
+    if (/\/assets\//.test(f)) all_of(pictures(f)); else if (READS.test(text)) all_of([...PICTURES, 'fbx'])
+    // A model that is named and does not lie here may hold anything. A list for tools/assets.sh may turn pictures into JPEG.
+    for (const [end] of text.matchAll(/\.(glb|gltf|fbx|obj)\b/gi)) if (!lies(end.toLowerCase())) all_of(PICTURES)
+    if (/\.(txt|list|rules|json)$/.test(f) && statSync(f).size < 1e6 && /^\s*jpeg\s+\d/m.test(readFileSync(f, 'utf8'))) all_of(['jpeg'])
     // The display face of a game may be called by the name of a theme (engine/ui/faces.blood), and is another file.
     const plain = text.replace(/(\bletters:\s*|\.wear\()"[^"]*"/g, '')
     // A theme and a recipe may lie in a text file, and a recipe may say `look painted` where no scene and no code does.
