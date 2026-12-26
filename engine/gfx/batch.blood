@@ -990,7 +990,29 @@ fn clear_pane(k: geo.Material, size: math.Vec3) -> bool {
 }
 /// Sends new places, normals and colours for a model already added, for example one repainted by its player. Every mesh
 /// must have as many vertices as before; one that does not is left alone. Materials and textures stay as they are.
-pub fn Batch.repaint(mut b: Batch, model: u32, m: geo.Model) needs { rhi.Host } { b.wear(b.painted(model, m)) }
+pub fn Batch.repaint(mut b: Batch, model: u32, m: geo.Model) needs { rhi.Host } {
+    let all = b.painted(model, m)
+    b.wear(all)
+    b.look_again(all, m)
+}
+/// Whether something is closed was asked of its old corners. Until it is asked again its far sides are drawn.
+fn Batch.look_again(mut b: Batch, all: [(u32, u32, Vec<u32>)], m: geo.Model) {
+    let order: Vec<u64> = if m.nodes.len() == 0 { [i for i in 0..m.meshes.len()] } else { [n.mesh.to_u64() for n in m.nodes if n.mesh >= 0] }
+    let asked = false
+    for i in 0..all.len() {
+        let p = all[i].1.to_u64()
+        // Of what did not take the new corners the old answer holds.
+        if !b.parts[p].seamless || b.parts[p].stamp != b.changed { continue }
+        asked = true
+        b.parts[p].shut = false
+        for t in 0..b.parts[p].thin.len() { b.parts[p].thin[t].shut = false }
+        let first = places_of(all[i].2, [])
+        let idx = m.meshes[order[i]].idx
+        b.parts[p].seamless = idx.len() == b.parts[p].count.to_u64() && seamless(idx, first)
+        if b.parts[p].seamless { b.sifts.push(Sift.of(p.to_u32(), b.parts[p].stamp, idx, all[i].2, first)) }
+    }
+    if asked { for s in 0..b.sheets.len() { b.shut_rows(s) } }
+}
 /// The parts of a model that change with it: whose, which, and their corners in words.
 fn Batch.painted(b: Batch, model: u32, m: geo.Model) -> Vec<(u32, u32, Vec<u32>)> {
     let parts = b.models[model.to_u64()].clone()

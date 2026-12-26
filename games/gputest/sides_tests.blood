@@ -202,3 +202,30 @@ test "sides: a painter's material shows front sides only when it is told so" {
         assert painted_card(.Front, [turned(), aside.mul(mirrored())]) && !painted_card(.Front, [turned(), aside])
     }
 }
+
+/// A box whose near wall is drawn together to a point: through the hole one sees the far sides of the wall behind.
+fn without_near_wall() -> geo.Mesh {
+    let m = geo.box(math.Vec3.splat(1.0))
+    for i in 0..m.vertex_count() { if m.nrm[i * 3 + 2] > 0.5 { for k in 0..3u64 { m.pos[i * 3 + k] = if k == 2 { 0.5 } else { -0.5 } } } }
+    m
+}
+test "sides: a closed thing that gets a hole by other corners or another mesh shows its far sides" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        for placed in [false, true] { for whole in [false, true] {
+            let f = plain()
+            let b = gfx.Batch.new(f)
+            let k = glowing(math.Vec3.new(0.0, 1.0, 0.0))
+            let id = b.add_mesh(geo.box(math.Vec3.splat(1.0)), k)
+            if placed { let _ = b.place(id, [math.Mat4.IDENTITY], []) } else { b.push(id, math.Mat4.IDENTITY) }
+            assert lit(shoot(mut f, mut b, dim(), []), 0, 0)
+            if whole { b.remesh(id, 0, without_near_wall(), 0, 0) } else { b.repaint(id, geo.Model { meshes: [without_near_wall()], materials: [k] }) }
+            assert lit(shoot(mut f, mut b, dim(), []), 0, 0)
+            // Closed again it is drawn as before, now and once it is known.
+            b.repaint(id, geo.Model { meshes: [geo.box(math.Vec3.splat(1.0))], materials: [k] })
+            for _ in 0..3 { assert lit(shoot(mut f, mut b, dim(), []), 0, 0) }
+            gfx.Batch.free(move b)
+        } }
+        assert rhi.take_error() == ""
+    }
+}
