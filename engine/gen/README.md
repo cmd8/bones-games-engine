@@ -3,7 +3,7 @@
 Levels for 2D games from a short text and a seed, seen from above or from the side: floors, caves, farms, islands, platform levels. Each one is proved: it is played before you get it. Plain data; how it looks is up to the game.
 
 ```blood
-let r = gen.parse(text)?                               // Bad.text names the line and the closest word: "line 8: a line does not begin with 'romo'; did you mean 'room'?"
+let r = gen.parse(text)?                               // Bad.text names lines and closest words, all faults at once: "line 8: a line does not begin with 'romo'; did you mean 'room'?"
 let l = r.make(root.of("floor", 3))                    // seen from above
 let l = r.make_for(s, sprite.Jumper.new(16.0, 16.0, feel, walker))     // from the side, for this hero
 let b = r.builder(s)                                   // or builder_for: the same in slices of at most 2 ms: while b.step() {}  then b.finish()
@@ -51,7 +51,7 @@ prove all rooms
 ```
 | Line | |
 | --- | --- |
-| `if=WORD` | the line holds when a `pick` chose this word. For `way` `loop` `branch` `lock` `room` `piece` `place` `keep` and what stands in `fill`; give every word a `way` of its own, or one `way` without `if=` |
+| `if=WORD` | the line holds when a `pick` chose this word. For `way` `loop` `branch` `lock` `room` `piece` `place` `keep` and what stands in `fill`; give every word a `way` of its own, or one `way` without `if=`; a word without one is a fault |
 | `room` | `shape=plain,cut,round,pillars,cave` |
 | `piece` | `?` in it is there or not: `?=~`. A row that begins with `%` marks columns that repeat: `a=2..6`, from the side also `a=2..reach*0.7` of what the hero can jump. `tension=0.3..0.6` |
 | `fill` | `blobs` `scatter` `edge` `stream` `area`, from the side `ground`. Before `plan`: the land first, then places on it |
@@ -68,9 +68,11 @@ All of it is also there without a text: fill in `gen.Rules`, ask `rules.fault()`
 ## How
 **Wishes and proofs.** What stands in `plan`, `fill` and `place` is a wish. A try that lacks one is kept while others are made; in the end the best one is taken, and `left_out` says what is missing and what would help. What stands behind `prove`, a way to the goal, and keys before their doors are never given up.
 
+**Faults.** Names that lead nowhere are looked for also when a line cannot be read, except where only that line could tell: a misspelled `kind` is one fault, not one more for each line that uses its letter.
+
 **From above.** The plan is laid on a coarse grid before a cell is dug: rooms with a purpose, ways, loops, side ways, locks. Then rooms, corridors (the cheapest way over the cells), fills, things. A fill that would cut a room off is opened again along the shortest way. The proof plays every order in which keys can be taken and doors opened, used-up keys and one-way doors as well, and asks of each moment whether the goal can still be reached. It also finds locks that one can walk around, and foes in passes one cell wide.
 
-**From the side.** The hero of the game is measured first by letting it jump. Pieces follow each other, `<` to `>`, each chosen and stretched after the line `tension`. Side ways lie in a cellar under the way or on planks above it. The proof plays the level with the hero's own movement, tick by tick; `no traps`, `all rooms` and `every` look at everything it can get to, pits without a way out included.
+**From the side.** The hero of the game is measured first by letting it jump. Pieces follow each other, `<` to `>`, each chosen and stretched after the line `tension`. Side ways lie in a cellar under the way or on planks above it. The proof plays the level with the hero's own movement, tick by tick. It runs towards the goal while that gets on, and jumps from the last place where it does: so it goes as a player would, and what lies `on=jump_arc` lies over gaps, thorns and steps, not above level ground; `no traps`, `all rooms` and `every` look at everything it can get to, pits without a way out included.
 
 ## Numbers
 SpaceSpark (Linux arm64), one core, a shared machine; 1000 seeds of each text, all proved, none given up:

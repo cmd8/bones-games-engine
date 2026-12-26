@@ -111,7 +111,7 @@ test "rules may come from code as well" {
     assert r.fault().contains("did you mean 'crystal'?")
 }
 test "each word of a pick may have a way of its own" {
-    let r = parse(CRYPT.replace("  way start -> goal rooms=5..7\n", "  way start -> goal rooms=2 if=dry\n  way start -> goal rooms=7 if=flooded\n"))?
+    let r = parse(CRYPT.replace("  way start -> goal rooms=5..7\n", "  way start -> goal rooms=2 if=dry\n  way start -> goal rooms=7 if=flooded\n  way start -> goal if=collapsed\n"))?
     let count = [0u64, 0]
     for i in 0..2u64 {
         assert r.choose("mood", ["dry", "flooded"][i])

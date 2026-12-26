@@ -34,14 +34,19 @@ fn slips(a: str, b: str) -> u64 {
     }
     last[b.len()]
 }
-/// "; did you mean 'vault'?" when one of the words is near, else what there is.
-pub fn closest(word: str, known: [str]) -> str {
+/// The word that is near, or "".
+fn nearest(word: str, known: [str]) -> str {
     let (best, low): (str, u64) = ("", 1 + std.num.clamp(word.len() / 3, 1, 2))
     if word.len() <= 24 { for k in known {
         if k.len() > word.len() + 3 || k.is_empty() { continue }
         let d = slips(word, k)
         if d < low { low = d; best = k.clone() }
     } }
+    best
+}
+/// "; did you mean 'vault'?" when one of the words is near, else what there is.
+pub fn closest(word: str, known: [str]) -> str {
+    let best = nearest(word, known)
     if !best.is_empty() { return "; did you mean '$best'?" }
     let all: str = ""
     for i in 0..std.num.min(known.len(), 24) { if !known[i].is_empty() { if !all.is_empty() { all.push(" ") }; all.push(known[i]) } }
@@ -50,8 +55,22 @@ pub fn closest(word: str, known: [str]) -> str {
 
 /// One line taken apart: words, `key=value`, and where it stood.
 struct Row { n: u32 = 0, words: Vec<str> = [], keys: Vec<(str, str)> = [] }
-struct Reader { bad: str = "", faults: u32 = 0, n: u32 = 0 }
+/// Kinds of line that give names to others, as bits; `ANY` is a line of which nobody knows the kind. `NAMING` name rooms.
+const NONE: u8 = 0
+const KIND: u8 = 1
+const PICK: u8 = 2
+const PLAN: u8 = 4
+const PIECE: u8 = 8
+const NAMING: u8 = 28
+const PLACE: u8 = 32
+const ANY: u8 = 255
+fn gives(w: str) -> u8 { match w { "kind" => KIND, "pick" => PICK, "plan" => PLAN, "piece" | "keep" => PIECE, "fill" => 16, "place" => PLACE, "level" | "" => ANY, _ => NONE } }
+/// `now` is what the line gives that is being read; `torn` what lines with a fault would have given, so nothing that depends on it is called a fault; `hurt` are those lines.
+struct Reader { bad: str = "", faults: u32 = 0, n: u32 = 0, now: u8 = 255, done: bool = false, torn: u8 = 0, hurt: Vec<u32> = [] }
+/// Whether all lines that give these were understood.
+fn Reader.sure(r: Reader, what: u8) -> bool { r.torn & what == 0 }
 fn Reader.say(mut r: Reader, n: u32, what: str) {
+    if r.done { if r.hurt.contains(n) { return } } else if r.faults < 8 { r.torn |= r.now; r.hurt.push(n) }
     if r.faults < 8 { r.bad.push("${if r.faults > 0 { "\n" } else { "" }}line $n: $what") }
     r.faults += 1
 }
@@ -163,6 +182,7 @@ fn Reader.letter(mut r: Reader, rules: Rules, n: u32, t: str) -> u8 {
     if t.len() == 1 { if rules.kind(t.byte(0)) is .Some(_) { return t.byte(0) } }
     // A name does as well as its letter.
     for k in rules.kinds { if k.name == t { return k.letter } }
+    if !r.sure(KIND) { return 0 }
     let known: str = ""
     for k in rules.kinds { known.push(" ${std.text.from_utf8([k.letter]) ?? ""} ${k.name}") }
     r.say(n, "'${brief(t)}' is no kind; there is:$known")
@@ -196,19 +216,25 @@ pub fn parse(text: str) -> Rules fails { Bad } {
     let lines = text.split("\n")
     for i in 0..=lines.len() {
         r.n = i.to_u32() + 1
+        r.now = ANY
         let raw: str = if i < lines.len() { lines[i].clone() } else { "" }
         let cut = if raw.starts_with("//") { 0 } else { raw.find(" //") ?? raw.len() }
         let l = raw[0..cut].trim_end()
         if l.contains("\t") { r.say(r.n, "a line holds a tab: use blanks, for drawings stand in columns"); continue }
         if i < lines.len() && l.trim().is_empty() { continue }
         let inner = l.starts_with(" ")
+        // What stands below a line that is not understood cannot be either: one fault is enough.
+        if inner && block == "?" { continue }
         if !inner && !rows.is_empty() {
             let got = std.mem.take(mut rows)
+            r.now = gives(block)
             if block == "piece" { r.drawing(mut rules.pieces[rules.pieces.len() - 1], got, ruler) } else { r.kept(mut rules, got) }
             ruler = ("", 0)
+            r.now = ANY
         }
         if i == lines.len() { break }
         if l.len() > 1200 { r.say(r.n, "a line is at most 1200 letters long"); continue }
+        if inner && !block.is_empty() { r.now = gives(block) }
         if inner && (block == "piece" || block == "keep") {
             if l.trim().starts_with("%") { ruler = (l, r.n) } else { rows.push((l, r.n)) }
             if rows.len() > PIECE_MOST { r.say(r.n, "a drawing has at most $PIECE_MOST rows"); rows = []; block = "" }
@@ -223,10 +249,11 @@ pub fn parse(text: str) -> Rules fails { Bad } {
         for k in 0..LINES.len() { if LINES[k].0 == at && LINES[k].1 == w { row = .Some(k) } }
         let .Some(k) = row else {
             let known = [q.1.clone() for q in LINES if q.0 == at]
+            if !inner { r.now = gives(nearest(w, known)); block = "?" }
             r.say(r.n, if at.is_empty() { "a line does not begin with '${brief(w)}'${closest(w, known)}" } else { "'${brief(w)}' is no line of a $at${closest(w, known)}" })
-            if !inner { block = "" }
             continue
         }
+        if !inner { r.now = gives(w) }
         let keys = LINES[k].3.split(" ")
         for q in t.keys { if !keys.contains(q.0) && !(w == "prove") { r.say(r.n, "$w has no '${brief(q.0)}='${closest(q.0, keys)}") } }
         // A word too many is mostly a key without its name: `ground # 9`. Kinds, places and proofs look at their words themselves.
@@ -234,7 +261,7 @@ pub fn parse(text: str) -> Rules fails { Bad } {
         let loose = [x.clone() for x in t.words if !flags.contains(x)]
         if loose.len() > most { r.say(r.n, "'${brief(loose[most])}' has no meaning in a line `$w`; ${if keys.is_empty() || keys[0] == "" { "nothing comes there" } else { "it can have ${std.text.join(["$q=" for q in keys], " ")}" }}") }
         if !inner { block = w.clone() }
-        if first && w != "level" { r.say(r.n, "a level begins with a line such as `level crypt view=top size=64x40`") }
+        if first && w != "level" { r.now = ANY; r.say(r.n, "a level begins with a line such as `level crypt view=top size=64x40`") }
         first = false
         match w {
             "level" => {
@@ -269,7 +296,7 @@ pub fn parse(text: str) -> Rules fails { Bad } {
                 j.doors = r.share(t, "doors", 0)
                 j.wobble = r.share(t, "wobble", if j.how is .Tunnel { ALL / 2 } else { 0 })
                 if t.key("kind") is .Some(c) { j.kind = r.letter(rules, r.n, c) }
-                if j.doors > 0 && rules.door() == 0 { r.say(r.n, "doors= wants a kind that is a door, such as `kind + door door`") }
+                if j.doors > 0 && rules.door() == 0 && r.sure(KIND) { r.say(r.n, "doors= wants a kind that is a door, such as `kind + door door`") }
                 rules.join = j
             }
             "place" => r.place(mut rules, t)
@@ -278,8 +305,9 @@ pub fn parse(text: str) -> Rules fails { Bad } {
             _ => if at == "plan" { r.want(mut rules, t) } else { r.fill(mut rules, t, !planned) }
         }
     }
-    if !named && r.bad.is_empty() { r.say(1, "a level begins with a line such as `level crypt view=top size=64x40`") }
-    if r.bad.is_empty() { r.links(rules) }
+    if !named && r.bad.is_empty() { r.now = ANY; r.say(1, "a level begins with a line such as `level crypt view=top size=64x40`") }
+    r.done = true
+    if r.faults < 8 { r.links(rules) }
     if !r.bad.is_empty() { fail Bad { text: r.bad } }
     rules
 }
@@ -537,16 +565,34 @@ fn Reader.ends(mut r: Reader, rules: Rules, line: u32, rows: [Vec<u8>], enter: b
     }
 }
 /// A word of `if=` that no pick has.
-fn Reader.when(mut r: Reader, n: u32, word: str, words: Vec<str>) { if !word.is_empty() && !words.contains(word) { r.lost(n, "no pick has the word *", word, words) } }
+fn Reader.when(mut r: Reader, n: u32, word: str, words: Vec<str>) { if r.sure(PICK) && !word.is_empty() && !words.contains(word) { r.lost(n, "no pick has the word *", word, words) } }
 /// A word that has to be a room, or a kind or a letter of a drawing as well.
-fn Reader.room(mut r: Reader, n: u32, what: str, word: str, roles: Vec<str>) { if !roles.contains(word) { r.lost(n, what, word, roles) } }
-/// Names that lead nowhere, and what does not go together.
+fn Reader.room(mut r: Reader, n: u32, what: str, word: str, roles: Vec<str>) { if r.sure(NAMING) && !roles.contains(word) { r.lost(n, what, word, roles) } }
+/// Ways that all wait for a word of a pick: whatever is picked, one of them has to hold.
+fn Reader.ways(mut r: Reader, rules: Rules) {
+    let ways = [q.clone() for q in rules.plan if q.what is .Way]
+    if ways.is_empty() || ways.any({ q => q.when.is_empty() }) { return }
+    let lost: Option<(str, str)> = .None
+    for p in rules.picks {
+        if !ways.any({ q => p.words.contains(q.when) }) { continue }
+        let whole = true
+        for i in 0..p.words.len() {
+            if p.weights[i] == 0 || ways.any({ q => q.when == p.words[i] }) { continue }
+            whole = false
+            if lost is .None { lost = .Some((p.name.clone(), p.words[i].clone())) }
+        }
+        if whole { return }
+    }
+    if lost is .Some(q) { r.say(ways[0].line, "no way leads to the goal when `pick ${brief(q.0)}` says '${brief(q.1)}': add one with if=${brief(q.1)}, or one without if=") }
+}
+/// Names that lead nowhere, and what does not go together. After faults in some lines: only what the others say for sure.
 fn Reader.links(mut r: Reader, rules: Rules) {
+    if r.torn == ANY { return }
     let roles = rules.roles()
     let words: Vec<str> = []
-    for p in rules.picks { if p.words.is_empty() { r.tell(p.line, "the pick * lists nothing: below it stand lines such as `3 flooded`", p.name) }; for w in p.words { words.push(w.clone()) } }
-    if rules.kinds.is_empty() { r.say(1, "a level has kinds, such as `kind # wall solid` and `kind . floor`"); return }
-    if !rules.kinds.any({ k => k.flags & (SOLID | HURTS | DOOR) == 0 }) { r.say(1, "no kind can be walked on: add one such as `kind . floor`") }
+    for p in rules.picks { if p.words.is_empty() && r.sure(PICK) { r.tell(p.line, "the pick * lists nothing: below it stand lines such as `3 flooded`", p.name) }; for w in p.words { words.push(w.clone()) } }
+    if rules.kinds.is_empty() { if r.sure(KIND) { r.say(1, "a level has kinds, such as `kind # wall solid` and `kind . floor`") }; return }
+    if r.sure(KIND) && !rules.kinds.any({ k => k.flags & (SOLID | HURTS | DOOR) == 0 }) { r.say(1, "no kind can be walked on: add one such as `kind . floor`") }
     for q in rules.plan { r.when(q.line, q.when, words) }
     for q in rules.rooms { r.when(q.line, q.when, words) }
     for q in rules.pieces { r.when(q.line, q.when, words) }
@@ -555,8 +601,9 @@ fn Reader.links(mut r: Reader, rules: Rules) {
     for q in rules.keeps { r.when(q.line, q.when, words) }
     let (start, goal) = (rules.plan.any({ q => q.what is .Start }), rules.plan.any({ q => q.what is .Goal }))
     let drawn = [q.clone() for q in rules.plan if (q.what is .Start) || (q.what is .Goal)].any({ q => q.of.len() == 1 })
-    if drawn && rules.plan.any({ q => !(q.what is .Lock) && q.of.len() != 1 }) { r.say(1, "where start and goal are letters of a drawing, the level is drawn by hand: both are letters then, and there is no way, loop or branch") }
-    if !start || !goal { r.say(1, "a plan wants a line `start` and a line `goal`") }
+    if drawn && r.sure(PLAN) && rules.plan.any({ q => !(q.what is .Lock) && q.of.len() != 1 }) { r.say(1, "where start and goal are letters of a drawing, the level is drawn by hand: both are letters then, and there is no way, loop or branch") }
+    if (!start || !goal) && r.sure(PLAN) { r.say(1, "a plan wants a line `start` and a line `goal`") }
+    if r.sure(PLAN | PICK) { r.ways(rules) }
     for k in rules.keeps { if k.x + std.num.max(k.w, if k.rows.is_empty() { 1 } else { k.rows[0].len().to_i32() }) > rules.w || k.y + std.num.max(k.h, k.rows.len().to_i32()) > rules.h { r.say(k.line, "keep '${brief(k.name)}' does not fit into the level of ${rules.w}x${rules.h}") } }
     for q in rules.plan {
         match q.what {
@@ -564,20 +611,20 @@ fn Reader.links(mut r: Reader, rules: Rules) {
                 r.room(q.line, "no room is called *", q.of, roles)
                 r.room(q.line, "no room is called *", q.to, roles)
             }
-            .Lock => {
+            .Lock => if r.sure(KIND | PLACE | NAMING) {
                 let letter = q.of.len() == 1 && rules.kind(q.of.byte(0)) is .Some(_)
                 if !letter { r.room(q.line, "no room is called *", q.of, roles) }
                 if !letter && rules.door() == 0 { r.say(q.line, "a lock wants a kind that is a door, such as `kind + door door`") }
                 if !q.behind.is_empty() { r.room(q.line, "no room is called *", q.behind, roles) }
                 if letter && q.behind.is_empty() && !q.key.is_empty() && !rules.places.any({ p => p.name == q.key }) { r.say(q.line, "nothing places '${brief(q.key)}': add a line such as `place item ${brief(q.key)} 1 on=k`") }
             }
-            .Start | .Goal => if q.of.len() == 1 && !rules.marks(q.of.byte(0)) { r.say(q.line, "no drawing has the letter '${q.of}'") }
+            .Start | .Goal => if q.of.len() == 1 && r.sure(KIND | PIECE) && !rules.marks(q.of.byte(0)) { r.say(q.line, "no drawing has the letter '${q.of}'") }
             .Branch => {}
         }
     }
     for h in rules.rooms { r.room(h.line, "nothing in the plan is called *", h.role, roles) }
     for p in rules.pieces {
-        if p.rows.is_empty() { r.tell(p.line, "the piece * has no drawing below it", p.name) }
+        if p.rows.is_empty() && r.sure(PIECE) { r.tell(p.line, "the piece * has no drawing below it", p.name) }
         for x in p.roles { r.room(p.line, "nothing in the plan is called *", x, roles) }
         if p.maybe == 0 && p.rows.any({ v => v.contains('?') }) { r.say(p.line, "a ? in the drawing wants its kind in the line, such as ?=${std.text.from_utf8([rules.kinds[0].letter]) ?? ""}") }
     }
@@ -587,27 +634,29 @@ fn Reader.links(mut r: Reader, rules: Rules) {
     for p in rules.places {
         for t in p.tests { tests.push((p.line, t.of.clone())) }
         for t in p.into { tests.push((p.line, t.clone())) }
-        if !p.on.is_empty() && !(p.on == "wall" || p.on == "ground" || p.on == "jump_arc") && !kinds.contains(p.on) && !(p.on.len() == 1 && (rules.marks(p.on.byte(0)) || rules.kind(p.on.byte(0)) is .Some(_))) { r.lost(p.line, "on=* is no kind and no letter of a drawing", p.on, kinds) }
+        if !p.on.is_empty() && r.sure(KIND | PIECE) && !(p.on == "wall" || p.on == "ground" || p.on == "jump_arc") && !kinds.contains(p.on) && !(p.on.len() == 1 && (rules.marks(p.on.byte(0)) || rules.kind(p.on.byte(0)) is .Some(_))) { r.lost(p.line, "on=* is no kind and no letter of a drawing", p.on, kinds) }
         if !rules.side && (p.on == "ground" || p.on == "jump_arc") && !kinds.contains(p.on) { r.say(p.line, "on=${p.on} is for levels seen from the side") }
     }
-    for t in tests {
+    if r.sure(KIND | NAMING) { for t in tests {
         let one = t.1.len() == 1 && (rules.kind(t.1.byte(0)) is .Some(_) || rules.marks(t.1.byte(0)))
         if !one && !roles.contains(t.1) && !kinds.contains(t.1) && t.1 != "door" && t.1 != "wall" { let known = roles.clone(); for k in kinds { known.push(k.clone()) }; r.lost(t.0, "* is no room, no kind and no letter", t.1, known) }
-    }
+    } }
     for p in rules.proves { match p.what {
-        .Every => if !rules.places.any({ x => x.name == p.of || x.role == p.of }) { r.lost(p.line, "nothing places *", p.of, [x.name.clone() for x in rules.places]) }
+        .Every => if r.sure(PLACE) && !rules.places.any({ x => x.name == p.of || x.role == p.of }) { r.lost(p.line, "nothing places *", p.of, [x.name.clone() for x in rules.places]) }
         .Reach | .Open => r.room(p.line, "no room is called *", p.of, roles)
         .Traps => if !rules.side { r.say(p.line, "`no traps` is for levels seen from the side: from above one can always turn round, and one-way doors are always proved") }
         _ => {}
     } }
     for f in rules.fills { if rules.side != (f.op is .Ground) { r.say(f.line, if rules.side { "seen from the side a fill has only the line `ground`" } else { "`ground` is for levels seen from the side" }) } }
     if rules.side {
-        if !rules.kinds.any({ k => k.flags & (SOLID | TOP) != 0 }) { r.say(1, "seen from the side there has to be ground: add a kind such as `kind # ground solid`") }
+        if r.sure(KIND) && !rules.kinds.any({ k => k.flags & (SOLID | TOP) != 0 }) { r.say(1, "seen from the side there has to be ground: add a kind such as `kind # ground solid`") }
         for q in rules.plan { if (q.what is .Loop) || (q.what is .Lock) { r.say(q.line, "`loop` and `lock` are for levels seen from above") } }
         let (first, last): (Vec<str>, Vec<str>) = (["start"], ["goal"])
         for q in rules.plan { if q.what is .Start { first.push(q.of.clone()) } else if q.what is .Goal { last.push(q.of.clone()) } }
+        if r.sure(KIND | PIECE) {
         for p in rules.pieces { r.ends(rules, p.line, p.rows, p.roles.any({ x => !first.contains(x) }), p.roles.any({ x => x == "way" || first.contains(x) })) }
         for k in rules.keeps { if k.rows.is_empty() { r.say(k.line, "seen from the side `keep` wants a drawing with a < and a >, for the way leads through it") } else { r.ends(rules, k.line, k.rows, true, true) } }
+        }
     }
     if rules.side && !(rules.join.how is .Touch) && rules.join.line > 0 { r.say(rules.join.line, "seen from the side pieces meet: `join touch`") }
 }
