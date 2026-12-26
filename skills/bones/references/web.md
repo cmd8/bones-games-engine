@@ -61,13 +61,13 @@ What a kind of game costs, in pictures a second (seconds to the first picture), 
 | voxels | `start_blocks` | 284 (1.5) | 77 (2.1) | 8.6 (12) |
 | rooms and lamps | `start_first` | 214 (0.7) | 80 (1.5) | 7.2 (14) |
 | from above, many figures | `start_top` | 279 (0.9) | 96 (1.1) | 9.6 (9.2) |
-| a village with people | `start_third` | 144 (1.1) | 50 (1.4) | 2.3 (11) |
+| a village with people | `start_third` | 144 (1.1) | 50 (1.4) | 2.7 (10) |
 | a wide land | `start_world` | 122 (1.0) | 72 (1.3) | 5.0 (10) |
 | the sea | `start_boat` | 94 (3.2) | 47 (2.8) | 5.8 (21) |
 | a forest | `start_race` | 167 (1.7) | 77 (2.0) | 5.6 (20) |
 | two cameras | `start_split` | 138 (1.2) | 44 (1.7) | 1.9 (16) |
 
-- The first two ways at High and free of the screen's 60 beats; the last with automatic quality, which draws a quarter of the width there. The middle of two or three runs; `start_tiles` and `start_blocks` ran once by the processor, which swings by a third from run to run.
+- The first two ways at High and free of the screen's 60 beats; the last with automatic quality, which draws a quarter of the width there. The middle of two or three runs, of five for `start_third` by the processor; `start_tiles` and `start_blocks` ran once by the processor, which swings by a third from run to run.
 - Measured on 26 December 2026, some hours before 0.7.0 was done. What the processor does with `start_boat` and `start_race` is older, from before their levels had `cover`. The grass of `foliage` is in the first column only. A game that takes under 60 through WebGL2 at High is given less by `app.Quality`.
 - If your players themselves have no graphics card: few models, few triangles, one camera, or 2D.
 - **Play it there without a script of your own**: `tools/bones playtest NAME --web` presses every control in the browser build, plays the best run and compares it with the native game; `tools/bones screenshot NAME --web --play "hold W 2s"` gives the picture and the errors.
