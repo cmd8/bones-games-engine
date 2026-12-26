@@ -115,7 +115,7 @@ The aim for 0.7 is 1.2 times as many pictures a second in every scene, and a sta
 - [Short frames without a window](#short-frames-without-a-window), which prove nothing on Linux, and [what else these numbers cannot say](#what-these-numbers-cannot-say).
 
 ### Where Bones is behind
-- **One thing on the screen.** There the browser's own work for a picture takes longer than that of either engine, so nobody can be 1.2 times as fast, whatever the engine does. With 1 head of `instance_mesh` neither the thread nor the card needs half of the time that a picture takes. Who is ahead by how little is not known yet: TODO(number: `instance_mesh` with 1 and with 1,000 heads, RTX 5080 on Windows and Mac M4)
+- **One thing on the screen.** There the browser's own work for a picture takes longer than that of either engine, so nobody can be 1.2 times as fast, whatever the engine does. Even with the 1,000 heads of `instance_mesh`, thread and card each need less than a third of the time that a picture takes. Who is ahead by how little is not known yet: TODO(number: `instance_mesh` with 1 and with 1,000 heads, RTX 5080 on Windows and Mac M4)
 - **Thousands of small things that each move**: 20,000 copies take three.js 2.49 ms from picture to picture and Bones 4.68, 3.82 with a branch that is not finished (`v07/many`; RTX 5080, Windows).
 - **Thousands of things that each have a mesh and a material of their own**: 5.8 ms against 1.45 to 1.69 with `BatchedMesh` (the same PC). The same branch brings 1.37.
 - **A crowd in which nobody does anything of their own**: three.js can bake one walk for all and shows 36,000 people at 60 pictures a second, Bones 7,700, each with a pace and a life of their own. With a mixer for each, as people of three.js need who shall do the same, 1,000 of them keep the page's thread busy for 76 ms, those of Bones for 2.6.
@@ -226,7 +226,7 @@ The first three on Linux (RTX 5090), the others on Windows (RTX 5080), Chromium 
 - Not measured: `compute_particles`, `skinning_instancing`, `loader_gltf`, `meshlets_city`, `generator_city`.
 
 ### Short frames without a window
-On Linux, Chrome without a window puts the page together on the processor (`chrome://gpu` says "Compositing: Software only"). That takes some 2.5 ms for a picture at 1920x1080, on slower processors 3, whatever the page shows: one person cost as much as 1,000. So a time from picture to picture below about 2.5 ms says nothing about an engine there, and neither does a comparison of two such times. What still holds: the time of the thread, the card's own clock, times well above it, and how many things fit into a sixtieth of a second. Take a Mac, or Windows, for what is quicker than that.
+On Linux, Chrome without a window puts the page together on the processor (`chrome://gpu` says "Compositing: Software only"). That work comes on top of every picture, whatever the page shows: one person cost as much as 1,000. So a time from picture to picture below about 2.5 ms says nothing about an engine there, and neither does a comparison of two such times. What still holds: the time of the thread, the card's own clock, times well above it, and how many things fit into a sixtieth of a second. Take a Mac, or Windows, for what is quicker than that.
 
 ### What these numbers cannot say
 - Times below about 1 ms are mostly the browser's on Windows and on a Mac too. That such a game shows 1,000 pictures a second and not 900 is nothing that a player sees.

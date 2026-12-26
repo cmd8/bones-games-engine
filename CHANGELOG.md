@@ -17,7 +17,7 @@ PATCH goes up when things are only repaired or made faster. Entries that ask som
 * the camera of `kit` no longer jumps to the player's back at a wall: 3 jumps instead of 53 in twelve minutes of random walking through `start_third`;
 * TODO(number: first picture at the first and second visit, thread and card of the twelve untouched starters, 0.6.0 → 0.7.0, the frozen commit on the DGX Spark).
 
-New to work with: a whole scene as one file for Blender or three.js (`bones scene export`), promises in model recipes that are measured (`must leg on ground`), models cut open and at any moment of a clip, a check of the shape of files from elsewhere, rock with flat faces, two looks for models that are no toys, and a playtester that watches the camera, motion capture from `.bvh` files on every figure, and flat pictures that bend where pins move them.
+New to work with: a whole scene as one file for Blender or three.js (`bones scene export`), promises in model recipes that are measured (`must leg on ground`), models cut open and at any moment of a clip, a check of the shape of files from elsewhere, rock with flat faces, two looks for models that are no toys, a playtester that watches the camera, motion capture from `.bvh` files on every figure, and flat pictures that bend where pins move them.
 
 What it costs:
 
@@ -27,7 +27,7 @@ What it costs:
 * What the levels of detail take off the card they ask in part of the thread that draws: with 40,000 large things that stand still it needs 0.69 instead of 0.44 ms a picture, the card 0.66 instead of 1.13.
 * In a browser the ground turns wet, and a new kind of effect shows, a moment later when this first happens in play.
 
-**Beside three.js** (r188, WebGPU, both drawing the same): `show_isle` shows 1.35 to 2.7 times as many pictures a second on three machines, `show_worlds` 1.37 times on one. Bones is behind where thousands of small things each move or each have a material of their own, in the memory of the card, and in the longest pause of a first visit. With hardly anything on the screen the browser's own work decides, and nobody can be much faster there. These are numbers of 0.6.0; TODO(number: the same with 0.7.0, five games and nine small scenes, Mac mini M4, RTX 5080 on Windows, RTX 5090 on Linux). [All of it, the losses too](docs/PERFORMANCE.md#beside-threejs).
+**Beside three.js** (r188, WebGPU, both drawing the same): `show_isle` shows 1.27 to 2.7 times as many pictures a second on three machines, `show_worlds` 1.37 times on one. Bones is behind where thousands of small things each move or each have a material of their own, in the memory of the card, and in the longest pause of a first visit. With hardly anything on the screen the browser's own work decides, and nobody can be much faster there. These are numbers of 0.6.0; TODO(number: the same with 0.7.0, five games and nine small scenes, Mac mini M4, RTX 5080 on Windows, RTX 5090 on Linux). [All of it, the losses too](docs/PERFORMANCE.md#beside-threejs).
 
 [Before and after, with machine and browser](docs/PERFORMANCE.md#070-beside-060).
 
