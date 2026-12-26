@@ -2,7 +2,7 @@
 /// films it, 1 to 3 the place.
 /// `BONES_STYLE="pencil line=3"` and `SHOW_PLACE=2` start with them, for pictures.
 /// What each look costs, in the yard and in the hall, against the light of the engine; `all`, or some with commas, `SHOW_TIMES="oil, clay thumb=0.5, cel + tape"`:
-/// `KIT_MENU=play BONES_HEADLESS=1 BONES_SYNC=1 BONES_SIZE=1920x1080 BONES_ASSETS=games/show_styles/assets SHOW_TIMES=all build/show_styles`
+/// `KIT_MENU=play BONES_HEADLESS=1 BONES_TIMES=1 BONES_SIZE=1920x1080 BONES_ASSETS=games/show_styles/assets SHOW_TIMES=all build/show_styles`
 namespace show_styles
 
 /// The looks, as `Kit.draw_as` takes them; the first is the light of the engine.

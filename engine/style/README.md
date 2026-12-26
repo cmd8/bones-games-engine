@@ -174,6 +174,19 @@ strength slip bleed                        # what `strength` multiplies; without
 
 **Light that wavers** stays under three flashes a second in all of them with every setting at its most (counted over ten seconds of `show_styles`: at most 1 over the whole picture and 2.5 in a sixteenth of it). In a camera of your own let brightness follow `shot_drift` with a pace of 5 or less, and name it in `still`.
 
+**What cameras cost** at 1920x1080, GPU milliseconds a frame more than without a style (3.1 in the yard and 2.2 to 2.5 in the hall of `show_styles`), on the NVIDIA GB10:
+
+| | yard | hall |
+| --- | --- | --- |
+| `fish-eye`, `security-camera` | 0.0 to 0.1 | 0.0 to 0.1 |
+| `old-phone`, `old-film` | 0.1 to 0.2 | 0.0 to 0.2 |
+| `tape`, `body-camera` | 0.2 | 0.2 |
+| `night-vision`, its lamp too | 0.6 | 0.5 |
+| `fish-eye + tape` | 0.2 to 0.3 | 0.3 |
+| `early-console`, whose light is simpler | 0.7 less | 0.7 to 0.8 less |
+
+The fastest of three turns in each of two runs, for other programs used the card too; middle values moved by up to 1.2 ms in the yard. `SHOW_TIMES` in `games/show_styles` measures it; without `BONES_TIMES=1` the cameras are left out of the sum. A slow camera is cheap because it films only now and then.
+
 **Limits of cameras**: several players at one screen see without them. A strong lens makes the middle of the picture softer, for it is filmed smaller and made larger again. `expose`, `follow`, `pace`, `most` and `glow` change nothing over a drawn look, which has no exposure.
 
 **What does not follow yet**: mirrors, the world seen from under water, held poses for what moves as whole parts (doors, wheels) and for `cloth.Drape`.
