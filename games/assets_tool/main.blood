@@ -2,10 +2,10 @@ namespace assets_tool
 
 struct Failed { why: str }
 const HELP: str = """
-tools/assets.sh check FILE...                       is a .glb or .gltf correct, can an .fbx be read? says what to fix
+tools/assets.sh check FILE...                       is a .glb or .gltf correct, can an .fbx or .bvh be read? says what to fix
 tools/assets.sh info FILE                           what a model holds
 tools/assets.sh time FILE                           how long reading, writing and packing it take
-tools/assets.sh convert IN OUT                      between glb, fbx, obj, stl and ply; reads gltf too
+tools/assets.sh convert IN OUT                      between glb, fbx, obj, stl and ply; reads gltf and bvh too
 tools/assets.sh texture IN OUT FAMILY [KIND]        compresses a picture into .ktx2, or all textures of a model into .glb;
                                                     FAMILY: bc desktops, astc phones and Apple, etc2 older phones;
                                                     KIND of a picture: colour (as is), normal, data or mask
@@ -79,8 +79,9 @@ fn check(paths: [str]) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { Faile
     let good = true
     for p in paths {
         let bytes = load(p)?
-        if std.text.ascii_lower_str(p).ends_with(".fbx") {
-            // No list of rules is public for FBX: it is good when it can be read, and what was left out is said.
+        let low = std.text.ascii_lower_str(p)
+        if low.ends_with(".fbx") || low.ends_with(".bvh") {
+            // No list of rules is public for these: such a file is good when it can be read, and what was left out is said.
             let r = try read_model(p, bytes, side_files(p, bytes)?)
             if r is .Ok(k) { say("$p: ${if gltf.unseen(k.model).is_empty() { "can be read" } else { "can be read but ${gltf.unseen(k.model)}" }}${if k.warnings.len() > 0 { ", ${k.warnings.len()} warnings" } else { "" }}\n${std.text.join(["  $w" for w in k.warnings], "\n")}") }
             if r is .Err(e) {

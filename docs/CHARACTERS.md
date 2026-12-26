@@ -388,6 +388,20 @@ fn taught(mut a: cast.Actor, bytes: [u8]) fails { cast.Bad, gltf.Error } {
 }
 ```
 
+**Motion capture** as `.bvh` goes the same way: put `dance.bvh` into the `assets` of your game, look with `bones character film ranger --move games/my_game/assets/dance.bvh`, and with `kit` two lines are all:
+
+```blood
+fn begin(mut h: kit.Hero, mut k: kit.Kit) needs { plat.Plat } {
+    h.learn_file(mut k, "dance", "dance.bvh", kit.Take { from: 2.0, to: 9.5, looped: true })    // where the game begins; seconds of the recording
+}
+fn party(mut h: kit.Hero, on: bool) { if on { h.act("dance") } else { h.stop() } }
+```
+
+It is a move like any other: it blends in and out, carries the hero along, and gives `step_l` and `step_r` for sounds. The skeletons of the CMU collection, of Mixamo and of Blender are known, others by their names or their shape; the unit, the way up
+and the front are found out, and what was guessed or is wrong stands in the log with its line. A foot that stood in the recording stands still here too, on level ground. `looped` looks for the two moments between `from` and `to` that fit together best, so give it more than you need:
+a few steps of a walk, a figure of a dance twice. Left out: fingers one by one, the face, two people who touch each other, and stairs. For somebody who is not a hero, `k.recorded(file, actor.rig, how)` gives a number and `k.take(number)` the `anim.Anim` once it is there;
+without `kit`, `gltf.read_any` and `learn` as above, then `clip.part(rig, 2.0, 9.5).looping(rig)?`. **Where to get some:** the [CMU collection](http://mocap.cs.cmu.edu) may be used in games, also in those that are sold; the recordings themselves may not be sold on. Read the terms of every other collection first.
+
 `cast.Actor.new(mut batch, g.cast)` makes it live. It has every [socket](CHARACTER_WORDS.md#names), measured on its own skin. Hair, tails, ears and capes swing if their joints are
 called so. It has one level of detail, its skirt swings but does not feel the legs, and recipes cannot dress it.
 

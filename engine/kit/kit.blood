@@ -203,6 +203,7 @@ pub struct Kit {
     swatches: cast.Swatches = cast.Swatches {}
     /// Those of them whose near model is still being made.
     dressing: par.Later<Dressing> = par.Later { row: [] }
+    wanted: Vec<Wanted> = []
     /// A picture has been shown that is no loading screen: from now on a stop is seen.
     showing: bool = false
     drawn: bool = true
@@ -393,6 +394,7 @@ pub fn Kit.begin(mut k: Kit) -> bool needs { rhi.Host, plat.Plat } {
     }
     if !k.agent.begin(mut k.app) { return false }
     k.began = std.perf.now_ns()
+    if held.takes() && k.wanted.len() > 0 { k.fetch_takes() }
     k.ui.wear(k.desc.letters)
     if k.reel.is_some() { k.quality.fix(2) }
     k.settings.steer(mut k.quality)
@@ -798,6 +800,7 @@ pub fn Kit.keep(mut k: Kit, move now: Kit) {
     k.casts = now.casts
     k.models = now.models
     k.dressing = now.dressing
+    k.wanted = now.wanted
     k.cameras = now.cameras
     k.rooms = now.rooms
     k.wall = now.wall

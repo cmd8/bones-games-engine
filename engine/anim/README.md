@@ -18,6 +18,7 @@ let img = anim.contact_sheet(c, walk, anim.SheetDesc { turn: 90.0 })   // geo.Im
 walk.sample(t, mut pose);  anim.to_world(c.rig, pose, mut world);  c.rig.palette(world, mut skin)
 batch.push_skinned(model, place, skin)
 walk.root_step(t0, t1)   walk.fired(t0, t1)   walk.mirrored(c.rig)   walk.retargeted(c.rig, other.rig)?
+take.grounded(theirs, c.rig)?   take.part(c.rig, 2.0, 9.5).looping(c.rig)?          // recordings: feet held where they stand, a stretch of it, and a loop out of that
 
 // Live, any speed, on real ground: no clips at all. `ground` may cast rays.
 walker.tick(c.rig, anim.Move { forward: 3.0 }, dt, mut pose, mut world) { x, z => heights.height(x, z) }

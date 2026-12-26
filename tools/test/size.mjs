@@ -28,7 +28,7 @@ try {
   game('mods', { 'assets/grafts/list.txt': '' }); expect('mods', Object.keys(PARTS).filter(p => p !== 'serif' && p !== 'heavy').join(' '))
   // Letters come as files when they are drawn after all; these are the ways to have them in the game from the start.
   for (const [i, [code, parts]] of [['font: ui.BOLD, size: 3.0', ''], ['font: 1', ''], ['font: ui.SERIF', 'serif'], ['let d = draw.pictures(text, "")?', 'serif heavy'], ['draw.paint_in(r, s, c)', 'serif heavy'], ['g.draw.paint(1)', ''], ['theme: "Parchment"', 'serif'], ['theme: "Redline"', 'heavy'], ['letters: "Parchment"', ''], ['font: 2', 'heavy'], ['font: pick(k)', 'serif heavy'], ['ui.themes()', 'serif heavy'],
-    ['let c = style.Choice {}', 'styles'], ['style.gather(t)', 'styles'], ['model.build(r) // art=x', ''], ['let m = k.model(r, "")', 'making'], ['g.k.models.ask(mut b, mut s, m)', 'making'], ['let t = Track.build(mut k)\nfn Track.build(mut k: kit.Kit) {}\na.entity("rival", at)', ''], ['kit.Kit.model(mut k, R, "")', 'making'], ['k.actor(n, o)', 'dressing']].entries()) { game(`word${i}`, { 'main.blood': code }); expect(`word${i}`, parts) }
+    ['let c = style.Choice {}', 'styles'], ['style.gather(t)', 'styles'], ['model.build(r) // art=x', ''], ['let m = k.model(r, "")', 'making'], ['g.k.models.ask(mut b, mut s, m)', 'making'], ['let t = Track.build(mut k)\nfn Track.build(mut k: kit.Kit) {}\na.entity("rival", at)', ''], ['kit.Kit.model(mut k, R, "")', 'making'], ['k.actor(n, o)', 'dressing'], ['let f = "dance.BVH"', 'takes'], ['h.learn_file(mut k, "dance", f, kit.Take {})', 'takes']].entries()) { game(`word${i}`, { 'main.blood': code }); expect(`word${i}`, parts) }
   game('staged', { 'main.blood': 'let m = s.build(R, "")' }, 'Dep { name: "stage" }'); expect('staged', 'making')
   game('theme', { 'main.blood': '', 'assets/own.txt': 'theme Mine\nstrong 3\ndisplay 1\n' }); expect('theme', 'serif')
 } finally { rmSync(home, { recursive: true }) }
@@ -62,7 +62,7 @@ await Promise.all([1, 2, 3].map(next))
 // A scene that names its first house changes no code, only the list of parts. The game must be linked again for it. The same shows whether a part is asked for in a way that
 // the linker can answer: Blood keeps a function that only one of its objects calls inside that object, where held/PART.o never comes in its place.
 if (!asked.length) { const env = { ...process.env, BONES_THREADS: '0', BONES_STORE: 'size-1' }, out = 'build/test/size/parts'
-  for (const [g, parts, what] of [['start_side', 'houses castles', 'houses'], ['start_tiles', 'scenes', 'scenes'], ['start_boat', 'making dressing', 'making'], ['start_boat', 'dressing', 'dressing']]) { const sizes = []
+  for (const [g, parts, what] of [['start_side', 'houses castles', 'houses'], ['start_side', 'takes', 'takes'], ['start_tiles', 'scenes', 'scenes'], ['start_boat', 'making dressing', 'making'], ['start_boat', 'dressing', 'dressing']]) { const sizes = []
     for (const without of [parts, '']) { const [code, said] = await build(g, out, { ...env, BONES_WITHOUT: without }); if (code) fail(`${g} does not build:\n${said}`); else sizes.push(statSync(`${out}/game.wasm`).size) }
     if (!(sizes[1] > sizes[0])) fail(`${g} with ${what} has ${sizes[1]} bytes, without them ${sizes[0]}: an old file came back, or only one object asks for held.${parts.split(' ')[0]}`) } }
 console.log(bad.length ? `size: ${bad.length} wrong` : 'size: ok'); process.exit(bad.length ? 1 : 0)

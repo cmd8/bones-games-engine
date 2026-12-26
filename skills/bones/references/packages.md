@@ -51,7 +51,7 @@ package's own `engine/NAME/README.md` has the rest, with measured costs and limi
 | Modules that a game takes in: weather, fishing, your own | `organ`, and the folder `organs/` |
 | Experimental, native only: shadows and reflections traced by the graphics card | `rays` |
 | Figures of bones for a 2D game, from text or from DragonBones files: [figures.md](figures.md) | `puppet` (over `sprite`) |
-| Figures, moves and models from other programs: `.glb`, `.obj`. **FBX:** versions 6000 to 7700, with skeletons and moves. `tools/bones assets info FILE` says what was left out. Ship .glb: it is smaller and loads faster. | `gltf`, `asset`; "A figure from an FBX file that moves and holds things" in `docs/RECIPES.md` |
+| Figures, moves and models from other programs: `.glb`, `.obj`. **FBX:** versions 6000 to 7700, with skeletons and moves. `tools/bones assets info FILE` says what was left out. Ship .glb: it is smaller and loads faster. Motion capture as `.bvh` for any figure: `Hero.learn_file` of `kit`. | `gltf`, `asset`; "A figure from an FBX file that moves and holds things" in `docs/RECIPES.md` |
 | Your own 2D art from files: `.png`, `.gif`, `.webp`, `.jpg`, `.aseprite`, packed sheets, Tiled maps; one picture at most 2046 x 2046; look at it with `tools/bones sprite show FILE` | `art` |
 | 2D pictures you make yourself from text, with a clear ground: cards, badges, icons, tiles, whole sheets of them: `tools/bones guide drawings` | `draw` |
 | One look for all drawings and models of a game, or for a part of them (comic, cut paper, low poly, your own): `tools/bones guide styles` | `style` (over `draw`, `model`) |
