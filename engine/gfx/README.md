@@ -171,6 +171,20 @@ Sorting them into cells takes 0.02 ms, 0.15 with 787. The CPU spends about 0.01 
 
 Limits of these: 4096 in view and 64 in a cell of the view (32 x 18 x 24), the ones on top are kept, and in such a heap the straight edge of a cell can show. Not on water, glass and other things of the late pass, grass, hair or `fluid`; not in reflections of what is off the screen, nor in bounced light. A decal has no thickness: moss does not stand out against the sky. Boxes can be turned and evenly scaled, not sheared. With `Environment.mirror` their pictures are read without filtering between mips, a little coarser far away. All pictures together fill at most 8192 x 8192: 128 of side 512, or 512 of 256. More than that show the first one.
 
+## A camera without perspective
+```
+let camera = gfx.parallel(target, math.Vec3.new(1.0, 0.816, 1.0), 18.0)   // 18 m from the bottom to the top of the picture, seen from the corner: tiles twice as wide as high
+camera.snap = true                                                         // the picture slides over the world by whole pixels: nothing swims while it pans
+```
+`Camera.wide` above 0 takes the vanishing point away; with `kit` and `seq` it is `iso wide 18`. Lamps, sun shadows, occlusion, contact shadows, fog, focus, mirrors, reflections, `taa`, decals, labels, culling and coarser meshes work as for a lens. A game that never uses it compiles none of it and draws what it drew, to the bit.
+
+- **It stands somewhere all the same**: `Camera.reach` metres away, where a lens of its `fov` would see as much. What goes by the distance to the eye (coarser meshes, how far grass grows, how thick fog is) goes by that. `parallel` puts the eye there; if you place it by hand, do the same.
+- **The sky** is the one a lens of `fov` sees, for with parallel lines it would be a single colour. It stands still while the camera slides.
+- **Oblique pictures**: `shift` leans the lines of sight, so `parallel(target, Z, 18.0)` with `shift.y` shows fronts undistorted and roofs too. Occlusion takes the lines for upright there.
+- **Picking**: `Camera.ray(x, y, aspect)` gives where a line of sight begins and where it goes, for both kinds. The line does not begin at `eye`.
+- **In shaders** ask `bones_to_eye(world)` (the way to the eye, length 1), `bones_range(world)` (metres), `bones_deep(z)` (metres of a depth), `bones_eye_of(world)` (where the line of sight through a point begins). `normalize(bones.eye.xyz - world)` and `near / z` hold for a lens only.
+- Depth is even from `near` to `Camera.far`, 4000 m in most views, so two surfaces need about a millimetre between them.
+
 ## Several cameras
 ```
 f.expect([main, other])                       // the cameras of this moment: the first draws lamp shadows and captures the sky for all

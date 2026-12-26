@@ -70,6 +70,7 @@ fn surface(in: SurfaceIn) -> Look {
 - Start with `standard(in)`, `base(uv)`, `base_box(in.local, in.normal)` (no texture coordinates needed), or `look(albedo, normal, rough, metal)` without textures. `written(color)` is no light at all: that colour (linear, 0 to 1) is on
   the screen to 1 in 255 whatever exposure, tone curve and fog do to the rest; for opaque materials ([how](../gfx/README.md#colours-as-they-are-written)).
 - A mesh of many colours is one draw: `geo.Mesh.color` reaches shaders in `in.tint`, and `standard` and the materials that come with the painter multiply by it.
+  `painter.meshes(model)` takes a whole model, a recipe's as well, with the colours of its materials.
 - Helpers: `hash21` `hash31` `noise2` `noise3` `fbm2` `fbm3` (0 to 1), `grain3(p, lumps_per_metre)` (does not sparkle far away), `turn2(p, angle)`,
   `bump(normal_in_texture_space)`, `base_height(uv)`, `parallax(in, uv, metres)`, `weather(look, in)`, `sun_at(in, normal)`; in the late pass also `behind(in, offset)` and `gap_behind(in)`.
 - Optional: `fn displace(in: VertexIn) -> vec3f` (`local`, `normal`, `uv`, `time`, `wind`, `seed`) gives the moved `local`; `fn cutout(in: CutIn) -> f32` (`local`, `uv`, `time`, `seed`) cuts below 0.5.
