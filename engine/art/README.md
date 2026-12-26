@@ -74,6 +74,7 @@ M4, least of 30, other builds running. Reading and placing in the sheet:
 - A file may unpack to 67 million pixels, all frames and their layers together: about 250 frames of 640 x 360, or 25 of 1920 x 1080. More needs a larger `Options.max_pixels`, and memory.
 - A sheet that `pack` writes is at most 8192 pixels wide and high (`SHEET_SIDE`), what every graphics card takes, and wider before it is higher than that. `check` tells of larger ones from elsewhere; they are read all the same.
 - One picture is at most 2046 x 2046; a sheet in memory has up to 8 pages of that size (`sheet.most`), 16 MB each.
+- In a browser a game carries the readers of the formats its `assets` have ([held](../held/README.md#pictures)). A picture of another format that comes from elsewhere is refused, and the log says so.
 - Animated WebP and PNG files give their first picture. Take `.gif` or `.aseprite`.
 - Files are watched natively only, not in browsers. Files inside an `asset` pack are not found: leave them loose in `assets`.
 - A file may name others beside it, below it and up to two folders above. Anything further away, or an address, is not read.

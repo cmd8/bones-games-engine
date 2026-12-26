@@ -183,6 +183,7 @@ fn World.rouse(mut w: World) -> bool {
     }
     if back.len() == 0 { return hit }
     w.rest.truncate(kept)
+    // Not `sorting.by`: a heap that wakes brings thousands of pairs in one tick.
     back.sort_by { x, y => x.key.cmp(y.key) }
     let pairs: Vec<u64> = Vec.with_capacity(w.pairs.len() + back.len())
     let src: Vec<u32> = Vec.with_capacity(w.pairs.len() + back.len())

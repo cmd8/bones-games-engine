@@ -151,7 +151,7 @@ fn Held.way(s: Held, piece: [u64], held: [bool]) -> Option<Way> {
     for i in piece { low = fmin(low, s.box[i].min.y) }
     for i in piece {
         let near: Vec<(f32, u64)> = [(box_gap(s.box[i], s.box[j]), j) for j in 0..s.body.len() if held[j]]
-        near.sort_by { a, b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { a.1.cmp(b.1) } }
+        sorting.by(mut near) { a, b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { a.1.cmp(b.1) } }
         for q in near {
             if q.0 >= best.gap { break }
             let (gap, from, to) = nearest_points(s.body[i], s.tree[i], s.body[q.1], s.tree[q.1], best.gap)
@@ -304,7 +304,7 @@ fn Loose.solve(mut l: Loose, s: Held, k: Kit, held: [bool]) -> (Option<math.Vec3
         for t in l.tops { if t.contains(i) { l.hang += 1 } }
     } }
     let order = [i for i in 0..l.ways.len() if l.ways[i] is .Some(_)]
-    order.sort_by { a, b => if l.gap(a) > l.gap(b) { .Less } else if l.gap(a) < l.gap(b) { .Greater } else { a.cmp(b) } }
+    sorting.by(mut order) { a, b => if l.gap(a) > l.gap(b) { .Less } else if l.gap(a) < l.gap(b) { .Greater } else { a.cmp(b) } }
     // The longest way holds the others too when they may sink in; else the shortest or one between.
     let tries: Vec<u64> = []
     for x in [0u64, order.len() / 2, order.len() - std.num.min(order.len(), 1)] { if x < order.len() && !tries.contains(order[x]) { tries.push(order[x]) } }

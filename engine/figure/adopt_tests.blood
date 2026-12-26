@@ -193,6 +193,30 @@ test "a table that is wrong says where" {
     }
     assert why == ""
 }
+test "skin, hair and eyes come alive when the table says so, and the table it writes says it again" {
+    let why = try {
+        let m = disguised(plain_person()?, Mask {})
+        for k in mut m.materials {
+            k.skin = 0.0
+            k.strands = 0.0
+        }
+        while m.materials.len() < 3 { m.materials.push(geo.Material {}) }
+        m.material_names = [["Skin", "Hair", "Eye"][i % 3].clone() for i in 0..m.materials.len()]
+        let was = adopt(m, "it", Adopt {})?
+        for k in was.cast.models[0].materials { assert k.skin == 0.0 && k.strands == 0.0 }
+        assert !was.map.contains("skin =") && std.text.join(was.notes, "; ").contains("skin = auto")
+        for (table, want) in [("skin = auto", "skin = Skin\nhair = Hair\neyes = Eye\n"), ("hair = none", "skin = Skin\nhair = none\neyes = Eye\n"), ("skin = none\nhair = none\neyes = none", "skin = none\nhair = none\neyes = none\n"), ("skin = Skin, Eye\neyes = none", "skin = Skin, Eye\nhair = Hair\neyes = none\n")] {
+            let a = adopt(m, "it", Adopt { map: table.clone() })?
+            if !a.map.ends_with(want) { fail Bad { why: "$table: ${a.map[(a.map.find("skin =") ?? 0)..a.map.len()]}" } }
+            let b = adopt(m, "it", Adopt { map: a.map.clone() })?
+            assert a.map == b.map
+            for i in 0..3u64 { assert a.cast.models[0].materials[i].skin == b.cast.models[0].materials[i].skin && a.cast.models[0].materials[i].strands == b.cast.models[0].materials[i].strands }
+        }
+        let _ = adopt(m, "it", Adopt { map: "skin = Fell" }) catch { Bad { why } => { return assert why.contains("no material called \"Fell\"") } }
+        "a wrong name was taken"
+    } catch { Bad { why } => why }
+    assert why == ""
+}
 test "moves leave with a character and come back" {
     let why = try {
         let c = plain_person()?
