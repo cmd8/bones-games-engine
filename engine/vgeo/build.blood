@@ -155,14 +155,14 @@ fn partition(tri: [u32], wpos: [u32], pos: [f32], mat: [u32]) -> Parts {
 }
 
 /// One piece of parallel work: triangles in, clusters (and for groups, simplified geometry) out.
-priv struct Job { tri: Vec<u32> = [], parts: Parts = Parts {}, soup: Soup = Soup {}, err: f32 = 0.0, balls: Vec<math.Vec4> = [], edges: Vec<u64> = [] }
+priv struct Job { tri: Vec<u32> = [], parts: Parts = Parts {}, soup: fewer.Soup = fewer.Soup {}, err: f32 = 0.0, balls: Vec<math.Vec4> = [], edges: Vec<u64> = [] }
 
 /// Loads group triangles into a local soup, halves them and cuts the result into clusters.
 fn Job.halve(mut j: Job, w: Work, owner: [u32]) {
-    let (id, wedge) = weld(j.tri.len(), 1, j.tri)
+    let (id, wedge) = fewer.weld(j.tri.len(), 1, j.tri)
     let wide: Vec<u32> = [w.wpos[j.tri[i.to_u64()].to_u64()] for i in wedge]
-    let (wpos, place) = weld(wide.len(), 1, wide)
-    let s = Soup { tri: id.clone(), wpos: wpos.clone(), pos: Vec.with_capacity(place.len() * 3), attr: Vec.with_capacity(wedge.len() * ATTRS) }
+    let (wpos, place) = fewer.weld(wide.len(), 1, wide)
+    let s = fewer.Soup { tri: id.clone(), wpos: wpos.clone(), pos: Vec.with_capacity(place.len() * 3), attr: Vec.with_capacity(wedge.len() * ATTRS) }
     for i in place {
         let p = wide[i.to_u64()].to_u64()
         for k in 0..3u64 { s.pos.push(w.pos[p * 3 + k]) }
@@ -173,7 +173,7 @@ fn Job.halve(mut j: Job, w: Work, owner: [u32]) {
         s.src.push(g)
         for k in 0..ATTRS { s.attr.push(w.attr[g.to_u64() * ATTRS + k]) }
     }
-    let (r, e) = reduce(move s, j.tri.len() / 6, HUGE, true)
+    let (r, e) = fewer.reduce(move s, j.tri.len() / 6, HUGE, true)
     j.err = e
     // The best place for a merged vertex may lie just outside the box, where 16 bits would wrap to its far side.
     for x in mut r.pos { x = std.f32.clamp(x, 0.0, 65535.0) }
@@ -212,7 +212,7 @@ fn link(rims: Vec<Job>) -> Links {
     let pairs: Vec<(u32, u32)> = []
     for c in 0..rims.len() {
         for e in rims[c].edges {
-            let i = mix(0, e) & (size - 1)
+            let i = fewer.mix(0, e) & (size - 1)
             while key[i] != std.u64.MAX && key[i] != e { i = (i + 1) & (size - 1) }
             if key[i] == e { pairs.push((val[i], c.to_u32())) } else {
                 key[i] = e
@@ -355,11 +355,11 @@ fn load(m: geo.Model, origin: math.Vec3, step: f32) -> Work {
         }
         base += g.vertex_count()
     }
-    let (wpos, first) = weld(verts, 3, grid)
+    let (wpos, first) = fewer.weld(verts, 3, grid)
     let w = Work { pos: Vec.with_capacity(first.len() * 9), wpos: [], attr: [], mat: [], tri: [], cl: [], groups: [] }
     for i in first { for k in 0..3u64 { w.pos.push(std.f32.from_bits(grid[i.to_u64() * 3 + k])) } }
     for i in 0..verts { keys[i * 4] = wpos[i] }
-    let (wedge, from) = weld(verts, 4, keys)
+    let (wedge, from) = fewer.weld(verts, 4, keys)
     for i in from {
         w.wpos.push(wpos[i.to_u64()])
         w.mat.push(keys[i.to_u64() * 4 + 3])

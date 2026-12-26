@@ -66,7 +66,7 @@ bones model export crate --save build/crate.glb --lods "1,0.4,0.15" --atlas     
 bones model export crate --list              the nodes, pivots and materials such a file has, by their names in the recipe
 ```
 To add one: put the file under `library/KIND/`, a line about it in `library/words/KIND.txt`, look at it, and run `bones assets index`.
-`bones assets check|info|convert|pack` read and write model files. **FBX:** versions 6000 to 7700, with skeletons and moves. `tools/bones assets info FILE` says what was left out. Ship .glb: it is smaller and loads faster.
+`bones assets check|info|convert|pack` read and write model files; `check` judges the file and the shape: holes, inside out, flicker, size. **FBX:** versions 6000 to 7700, with skeletons and moves. `tools/bones assets info FILE` says what was left out. Ship .glb: it is smaller and loads faster.
 
 **Input** runs step by step: `hold W+Shift 2s, press Space, look left 90 0.5s, wait 1s, click left 640 360, 3x(press E, wait 0.5s)`. To overlap, use `down W, wait 1s, press Space, up W`.
 
@@ -114,6 +114,7 @@ then `bones playtest NAME --env CALM=1`. A hero who falls on the way begins agai
 ## Reading a playtest
 `FAIL` lists each finding with its time, a hint, a picture and an input file. Replay it with the printed `bones play … --script FILE --frame N`, before and after your fix.
 The tester relies on determinism (fixed ticks, seeded randomness); it checks that first. It walks, jumps, strikes, drives and flies, waits for a countdown, answers people who talk (`agent.note` what they say) and begins a new round when one is lost: puzzles and menus need your own `--play "…"`, which it plays first.
+**The camera is watched too.** `camera jumps` is a hop within one frame that no turn hides, with the frame before and the frame after in one picture; `camera behind a wall`: something solid between it and the player for 0.4 s; `camera loses the player`: out of the picture for 1 s, or hidden for 3 s. A game on `kit` needs nothing for it. In others the tester sees jumps and a lost player from `agent.view` and `agent.player`; for walls and for a cut that is meant, call `agent.films`. A scene that holds the player (`agent.busy`) is left alone, and so are cameras without a player to keep: through the eyes, in free flight, bolted to a wall.
 `bones playtest NAME --web` then repeats every control, on the real keyboard, and the best run in the browser build, and reports the first state that differs, page errors and GPU errors.
 Everything stays local: games listen on a private socket with a one-time token, tools only read inside the workspace and write under `build/` (and `games/NEW`), and a setting (`--env`) cannot name a file outside the workspace.
 A game itself is an ordinary program with your rights: run only games whose code you trust.

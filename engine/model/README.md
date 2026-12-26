@@ -32,7 +32,7 @@ up on each side. A recipe names its pictures by paths from its own folder, and w
 inside the project and behind no links, or `model.collect` with a reader of your own. `build_text` alone says which picture it misses.
 The borders of a print stay where they are in `lods`, so a model with prints keeps a few more triangles there.
 
-`model.guide(topic)` teaches the language: recipes shapes changes place materials prints blobs rig drawing quality example variants ink export.
+`model.guide(topic)` teaches the language: recipes shapes changes place materials prints blobs rig drawing quality example variants ink export promises.
 **Parts by their names**: `Kit.finish(Bake { apart: true })` makes every part and group a node of its own, with its name, its place in the tree and its pivot, and names the
 materials in `geo.Model.material_names`. `bones model export` writes files that way, `--list` prints them, `guide export` tells what is called how. `model.lods_apart` thins
 such a model out. Without `apart`, parts that no clip moves become one mesh for each material: fewer draws, and what games get from a recipe.
@@ -94,9 +94,39 @@ size 1.7 x 0.5 x 1 m (x y z), 7 parts, 308 triangles, 3 materials
 ```
 
 It also names what a line asked for and did not get, which a picture rarely shows: a `bevel=` or `round=` wider than half of the thinnest side, a
-`cut` that touches nothing (a row of cuts needs one hit), a cylinder, cone, capsule or tube without a height (it is 1 m high then), an edge that
-folds over because it was softened after a cut, a part that lies twice in one place, and one that lies wholly inside others, where nobody can see it. Behind glass, with a hole
-that leads to it, moved out by a clip, or with more than half of the copies of its line in sight, a part is not buried. The mesh stays as it is: `Kit.slips` only notes what happened.
+`cut` that touches nothing (a row of cuts needs one hit), a cylinder, cone, capsule or tube without a height (it is 1 m high then), a part that
+lies twice in one place, and one that lies wholly inside others, where nobody can see it. Behind glass, with a hole
+that leads to it, moved out by a clip, or with more than half of the copies of its line in sight, a part is not buried. Of one part in several pieces it tells
+those that touch nothing while others are held: the outer letters of a flat `text` on a round body. The mesh stays as it is: `Kit.slips` only notes what happened.
+
+**While clips play.** `check` runs every clip through its whole length and names what runs into what, how deep, when it is worst and when it begins:
+
+```
+! clip `open` runs into something: `leaf` (line 11) goes 0.025 m into `body` (line 2), worst at 0.25 s, from 0.16 s on; see it: --clip "open 0.25"
+```
+
+The pose at rest is the measure: a hinge, an axle or a ball that is sunk into its socket there may be so all the time, and near the line that something turns around
+nothing counts. What moves together is not held against itself. When the same clip runs clear with its signs changed, the report says so: that is the usual slip.
+What goes in by less than 2 % of what moves is let pass, unless the place is long. The skin of a `blob` that bones bend is not judged, only the hard parts that they carry.
+`look --clip "open 0.25"` shows that moment from all sides, `look --clip open` twelve moments of the clip; in code `turntable_seen` with a `Sight`.
+
+**Promises.** What no check can guess the recipe says itself: `must seat.top < 0.5`, `must leg on ground`, `must gap(lid,box) > 0.002`, `must open clear` (`guide promises`).
+`report` measures them on the finished model; `Report.kept` counts those that hold.
+
+```
+! broken promise, line 11, `must leg4 on ground`: `leg4` (line 22) ends 0.03 m above the ground
+! broken promise, line 5, `must 0.7 < shelf.top < 0.9`: shelf.top is 0.95 m, wanted less than 0.9 m, so it is 0.05 m too much
+```
+
+Building only keeps the line (`Kit.promises`), so a model is the same to the bit with promises and without, also with wrong ones, and a game pays nothing for them.
+
+**Finished files.** `form(model, name, up)` judges a `geo.Model` of any origin (`form.blood`; `bones assets check FILE`): bodies turned inside out, holes that a camera
+could look into, two colours in one plane, a size that is a unit off. A fault is only what is wrong for every use; open sheets, what hangs in the air, lies twice in
+one place or is never seen are notes. Of the 87 models of the library, exported, none has a fault.
+Distances are between surfaces; how deep two bodies are in each other is felt at some hundred points. In a clip 96 moments and every key are tried.
+
+**Cut open.** `look --cut x`, or `y=0.4` for a place in metres, leaves away the half towards the camera, also for shadows and mirrors, and closes what the plane goes through with
+a striped face in the colour of the part: the smallest one that holds the place. Views that look along the plane stay whole, open meshes have no inside. In code: `Sight { cut: .Some(model.cut_of(m, "x")?) }`.
 
 The shift counts as `at=` does on that line, inside `mirror`, `group rot=…` or `on=` too: `at=(0.8,0.3,0)` becomes `at=(-0.241,0,0)+(0.8,0.3,0)`.
 It was tried on all copies of the line before it is told. Where no one shift holds them all, `--long` has one for each. Several files that are all
@@ -125,6 +155,9 @@ Measured on an M-series laptop (10 cores) that was busy with other builds, so th
 | Shade and levels of `site/scene/meadow` in Chromium, start of the game, 1 / 4 threads, least of six | 2.54 → 1.96 s / 1.53 → 0.89 s |
 | Gallery, 628k triangles, 1920×1080 | 3.5 ms GPU for the whole frame on an M4 Max at full clock, 0.8 of it for the shadows of two lamps; CPU 1.1–2.1 ms |
 
+**Pictures** follow eight rays through the tree at once (`pack.blood`), all cells of a sheet share the cores. Where two surfaces lie in one place, the ray is asked again alone,
+so that a picture is the same to the byte with one thread or many, and as it was before: 261 pictures of the 87 models of the library were compared. `pack_tests` holds that.
+
 **Ink** (`View.ink`, `guide("ink")`): light in steps, a contour, lines between parts and colours, hatching; widths in pixels of the finished picture.
 Bake with `Bake { flat: true, texture: 0 }`: lit places then have exactly the colours of the recipe. A contour counts as cover, so it stays in cut-outs.
 `.None` is the usual picture to the bit. Processor time for 1000 x 1000 pixels, one run each on a busy PC: chest 5.8 s as usual, 9.0 with ink, 14.6 as
@@ -134,12 +167,32 @@ either. How the same look could come into a running game: [INK_IN_GAMES.md](INK_
 **Layers and blocks**: `stack NAME gap=0.01 to=front` lays its lines on each other, `blocks NAME` fuses equal blocks that share a face and drops the
 faces between them (blocks of different `tint` stay apart). Both keep what `check` can find: a sheet that lies over nothing and a block that touches none.
 
-Limits: booleans want closed solids and fall back to a 3D grid (rounded edges) when exact cutting fails. UVs of a plain
+**Blobs** keep their grid only where the surface is, in bricks of 8 x 8 x 8 places, and in each of these ask only the lumps that can have a share in the seam there: so a blob of a hundred lumps costs
+little more than its surface. `chips=0.3` on a blob breaks flat faces out of it, for rock: up to 0.3 of half its width deep, `chips=(0.3,20)` for 20 of them all round instead of 12. None faces down, bumps stay
+between them, colours stay on them. In code `Clay.chip`. Milliseconds from lumps to a closed mesh, before it is thinned out, one core of an Intel Core Ultra 9 285K, least of three, before and now:
+
+| Library recipe | Lumps | Native | WebAssembly in Node 24 |
+|---|---|---|---|
+| `boulders`, three blobs, without `chips` | 7, 3, 3 | 35 → 8 | 66 → 16 |
+| `tree_stump` | 66 | 235 → 17 | 315 → 25 |
+| `treehouse`, two blobs | 88, 35 | 916 → 77 | 1722 → 161 |
+| `dragon` | 102 | 1012 → 49 | 1534 → 79 |
+
+What is around it stays: `bones model look dragon` takes 392 ms instead of 432 with all 24 cores, for most of that is drawing, `check dragon` 60 instead of 103; a level that `tools/bake.sh` worked out beforehand
+has its blobs already and starts no faster. `start_coop` without that file: 1.7 instead of 2.5 s of code until its first frames, in Node on one thread.
+
+**Cuts, rounding, walls.** What `cut`, `join` and `common` leave is closed, its flat faces whole again and without spare corners: a plate with 8 by 8 round
+holes has 8,460 triangles. `bevel=` and `round=` may follow a cut. Where there is no room for the width, as between a hole and an edge near it, it shrinks there
+and nowhere else, down to nothing. `round=(w,6,upright)` rounds only the edges that go up, `top` and `bottom` only the rim of that side. `shell=` holds after
+cuts too; where a wall is too thick for the part the line is refused, with the thickest that fits. `check` names a part that is folded over, so that more than 3
+% of it show their inside, or lies inside out; one that only sinks into itself looks right and is let be. More than 400,000 faces after a cut are an error.
+
+Limits: cuts want closed solids; of a surface with open edges they take or leave pieces and close nothing. UVs of a plain
 `finish` repeat, so painting details needs `atlas`; it projects along the axes, keeps no texture for skinned or glass
 meshes, and fills about half the square. Skin weights come from distance to bones, not heat. Clips are keyed turns, moves
 and scales; there is no IK. The picture renderer is a small ray tracer for judging shape, not a match for the engine's
 look. LODs under about 20 % may lose very thin parts that are not marked `keep`; `atlas` forgets the marks, so make the levels first.
 
-Methods: Wang et al. 2008 (rotation-minimising frames), Ju et al. 2002 (dual contouring), Garland and Heckbert 1997
-(quadric simplification), Taubin 1995 (smoothing), Van Oosterom and Strackee 1983 (solid angle, winding numbers), Catmull
+Methods: Smith 2009 (cuts that stay closed whatever is rounded), Wang et al. 2008 (rotation-minimising frames), Ju et al. 2002 (dual contouring), Garland and Heckbert 1997
+(quadric simplification), Eberly 2002 (triangles of outlines with holes), Lawson 1977 (turning edges until no triangle is thinner than it must be), Taubin 1995 (smoothing), Van Oosterom and Strackee 1983 (solid angle, winding numbers), Catmull
 and Clark 1978 (subdivision), Quilez (smooth distance blends), Ericson 2005 (closest points), Schuler (tangents on screen).

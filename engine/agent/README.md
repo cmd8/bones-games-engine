@@ -92,6 +92,9 @@ a.secret("chest")                 the handbook leaves it out    a.sight(30.0)   
 ```
 **Held by the game.** `a.busy("scene")` each tick while the game itself holds or carries the figure: a scene, a parachute, a long lift. The state then says `"busy":"scene"`, players are told, and nobody reports a figure that is stuck, falls or rises.
 
+**The camera.** `a.films(shown, { from, to => … })` each tick tells how the player is filmed and what is solid; `kit` does it for its rig, and a game that only calls `view` and `player` is watched without walls. The state then has `"camera":{"at":[x,y,z],"far":5.2}`, and for half a second after a fault
+`"faults":[["jumps",948,3.4,2.3]]`: `jumps` (metres from the player before and after: an eighth nearer or farther and at least 0.6 m, or a sixteenth of the distance to the side, in one tick with less than 10 degrees of turn), `walled` (24 ticks), `gone` (60) or `hidden` (180). `cut: true` says that the game has chosen another camera. After the player was put elsewhere nothing counts for a second.
+
 In browsers there are no senses, no promises and no `busy`, and the build holds none of their code.
 
 **Promises.** `a.promise("coins are never lost", coins >= most)` each tick: something that must always be so. Those that did not hold stand in the state as `broken`, and players report them with the inputs that led there.
@@ -132,8 +135,10 @@ the direction of the view, and `Agent.loading` says that files are still on thei
 | unreachable, crash, nan, random | goal not reached with the closest approach, crash with the trap, broken number, not deterministic |
 | spike, gpu, silent | frame spike, GPU error with the message, silent sound |
 | pad, web | dead gamepad control, browser differs (with `--web`) |
+| camera, lost | camera jumps, camera loses the player |
 
 ## Limits
+- The camera is judged for the first player and by numbers, not by what the picture looks like: a view that is dull, or that leaves shut what lies ahead, passes. In a corner that nobody can foresee a rig still comes in by up to half a metre in one frame, which is not reported.
 - Steering is with keys and, where the mouse turns the view, the mouse; it sees no obstacles in the air, so the marker must lead over hills; no menus beyond one key that starts the game. The pad is checked button by button, not used to play. A game may help with an autopilot, see `CALM` in the guide.
 - The browser is not explored on its own: `--web` repeats there what was played natively. Its real keyboard is pressed; pad and mouse are fed in behind the browser's own events.
 - Copies hold the whole game: about 15 MB each for a game on engine/kit, at most ten per process.

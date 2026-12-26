@@ -97,12 +97,24 @@ fn Builder.line(mut b: Builder, l: Line) needs { std.tasks.Tasks } fails { Bad }
     }
     if v == "edit" { return b.edit(l)? }
     if v == "bone" { return b.bone(l)? }
+    if v == "must" {
+        b.promise(l)
+        return
+    }
     if v == "anim" { return b.anim(l)? }
     if v == "blob" { return b.blob(l)? }
     let keep = b.save()
     let r = try { b.copies(l)? }
     b.back(move keep)
     if r is .Err(e) { fail e }
+}
+/// Keeps what has to be so, with the values that its words have here. Nothing is worked out, so that a model is the same with it and without.
+fn Builder.promise(mut b: Builder, l: Line) {
+    let words: Vec<str> = []
+    for a in l.args { names_in(a.value, mut words) }
+    let vars: Vec<(str, Value)> = []
+    for w in words { if b.known(w, file_of(l.no)) is .Some(i) { vars.push((w.clone(), b.vars[i].1.clone())) } }
+    b.kit.promises.push(Promise { line: l.clone(), file: if file_of(l.no) > 0 { b.files[file_of(l.no).to_u64()].name.clone() } else { "" }, suffix: b.suffix.clone(), within: b.parent, vars })
 }
 fn Builder.style(b: Builder) -> Style { Style { soft: b.soft, detail: b.detail, curve: b.curve, seed: b.seed, mat: b.mat.clone(), tone: b.tone.clone() } }
 fn Builder.wear(mut b: Builder, s: Style) {
@@ -151,6 +163,7 @@ fn Builder.copies(mut b: Builder, l: Line) needs { std.tasks.Tasks } fails { Bad
             b.soft = soft
             b.fuse(i.to_u64() + 1)
         } else { b.run(l.body) }
+        b.kit.parts[i.to_u64()].until = b.kit.parts.len().to_u32()
         return
     }
     if v == "mirror" {
@@ -499,6 +512,7 @@ fn Builder.instance(mut b: Builder, def: Line, name: str, mut a: Args) needs { s
     b.parent = i.to_i32()
     for v in move set { b.vars.push((v.0.clone(), v.1.clone(), file_of(def.no))) }
     b.run(def.body)
+    b.kit.parts[i.to_u64()].until = b.kit.parts.len().to_u32()
 }
 /// The solid of a blob, from memory when the same clay was meshed before.
 fn Builder.fire(mut b: Builder, move c: Clay, cell: f32, loose: f32) -> Solid needs { std.tasks.Tasks } fails { Bad } {
@@ -511,7 +525,7 @@ fn Builder.fire(mut b: Builder, move c: Clay, cell: f32, loose: f32) -> Solid ne
             fail b.stop()
         }
         while work.casting.step(c, true) {}
-        let cost = blob_work(work.casting.s.p.len(), c.lumps.len(), c.rough != 0.0)
+        let cost = blob_work(work.casting.asked, if loose > 0.0 { work.casting.s.p.len() } else { 0 })
         while work.step(true) {}
         let m = move work.casting.s
         b.tape.note(m, cost)
@@ -541,12 +555,17 @@ fn Builder.blob(mut b: Builder, l: Line) needs { std.tasks.Tasks } fails { Bad }
         b.clay.rough = bumps[0]
         b.clay.rough_size = if bumps.len() > 1 { bumps[1] } else { bumps[0] * 6.0 }
     }
+    let chips = a.nums("chips")?
+    if chips.len() == 0 { chips = [0.0f32] }
+    if chips.len() == 1 { chips.push(12.0) }
+    if chips[0] < 0.0 || chips[0] > 0.9 || chips[1] < 1.0 || chips[1] > 100.0 { fail fault(l.no, "chips is how deep broken faces go, 0 to 0.9 of half the width, and how many there are, 1 to 100: chips=(0.3,12)") }
     b.run(l.body)
     b.in_clay = false
     b.back(move keep)
     b.no = l.no
     let c = std.mem.replace(mut b.clay, Clay {})
     if c.lumps.len() == 0 { fail fault(l.no, "blob `${brief(l.name)}` has no lumps") }
+    if chips[0] > 0.0 { c.chip(chips[0], chips[1].to_u32()) }
     let box = c.bounds()
     let d = box.max.sub(box.min)
     let cell = a.key("cell", fmax(d.x, fmax(d.y, d.z)) / (if b.v.sides > 0 { fmin(b.v.sides.to_f32() * 1.5, 44.0) } else { 44.0 } * b.detail))?
@@ -555,7 +574,7 @@ fn Builder.blob(mut b: Builder, l: Line) needs { std.tasks.Tasks } fails { Bad }
     let s = b.fire(move c, cell, loose)?
     if s.faces() == 0 { fail fault(l.no, "blob `${brief(l.name)}` comes out empty; are its lumps bigger than cell=${digits(cell)}?") }
     s.paint(look)
-    a.items.push(("smooth", .Num { v: a.key("smooth", 60.0)? }))
+    a.items.push(("smooth", .Num { v: a.key("smooth", if chips[0] > 0.0 { 24.0 } else { 60.0 })? }))
     a.used.push(false)
     b.settle(l.name, mut a, move s, .None)?
 }
@@ -576,24 +595,14 @@ fn Builder.combine(mut b: Builder, l: Line) needs { std.tasks.Tasks } fails { Ba
     let (_, logic) = b.placed(mut a, mut s, line_up)?
     a.finish()?
     s.transform(b.frame[t].inverse().mul(b.pre).mul(logic))
-    let was = b.kit.parts[t].body.open_edges()
     let r = b.tape.shape() ?? {
         if b.tape.full(cut_work(b.kit.parts[t].body.triangles() + s.triangles())) { fail b.stop() }
         let m = boolean(b.kit.parts[t].body, s, if l.verb == "cut" { .Cut } else if l.verb == "join" { .Union } else { .Common })
         b.tape.note(m, cut_work(b.kit.parts[t].body.triangles() + s.triangles() + m.triangles()))
         m
     }
+    if r.faces() > MAX_FACES { fail fault(l.no, "`${brief(l.name)}` has more than ${MAX_FACES} faces after this ${l.verb}; use fewer cuts, or fewer sides= for each") }
     if r.faces() == 0 { fail fault(l.no, "nothing of `${brief(l.name)}` is left after this ${l.verb}") }
-    if was == 0 && s.open_edges() == 0 && r.open_edges() > 0 {
-        // Exact cutting left a crack: rebuild the shape from distance fields instead.
-        let box = b.kit.parts[t].body.bounds()
-        let c = Clay {}
-        c.add_solid(b.kit.parts[t].body, Lump {})
-        c.add_solid(s, Lump { mode: if l.verb == "cut" { .Carve } else if l.verb == "join" { .Add } else { .Keep } })
-        let m = b.plain(b.kit.parts[t].body.mat[0])
-        r = c.mesh(box.max.sub(box.min).length() / 90.0)
-        r.paint(m)
-    }
     if l.verb == "cut" {
         let (all, tool, left) = (b.kit.parts[t].body.volume(), s.volume().abs(), r.volume())
         let gone = (all - left).abs()
@@ -612,10 +621,7 @@ fn Builder.edit(mut b: Builder, l: Line) needs { std.tasks.Tasks } fails { Bad }
         s.transform(b.to_logic[i])
         let smooth = b.kit.parts[i].smooth
         if a.has("remesh") && b.print_slots(s).len() > 0 { fail fault(l.no, "remesh melts the surface away under the print; print after it") }
-        let cut = b.kit.slips.any({ q => q.what is .Cut && q.part.to_u64() == i }) && a.items.any({ q => q.0 == "bevel" || q.0 == "round" })
-        let folds = if cut { s.folds() } else { 0 }
         b.change(mut a, mut s, mut smooth)?
-        if cut && s.folds() > folds { b.slip(.Torn, l.no, i, 0.0, 0.0) }
         b.refit(s)
         if a.has("mat") || a.has("color") {
             let look = b.look(mut a)?

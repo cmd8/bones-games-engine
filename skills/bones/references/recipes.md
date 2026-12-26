@@ -29,7 +29,7 @@ tools/bones assets sheet models               # all of a kind in one picture
 ## Models
 
 ```sh
-build/model_demo guide                        # the language on one page; topics, one or several with commas: recipes shapes changes place materials prints blobs rig drawing quality example variants ink
+build/model_demo guide                        # the language on one page; topics, one or several with commas: recipes shapes changes place materials prints blobs rig drawing quality example variants ink promises
 build/model_demo look stool.txt               # checks it and writes build/look.png: four or more sides
 build/model_demo look stool.txt out.png size=2   # with a parameter changed
 build/model_demo compare stool.txt photo.png  # says where the picture differs, in words
@@ -42,6 +42,9 @@ ring i 3 r=0.13
   leg: cylinder 0.018 from=(0,0,0) to=(-0.03,0.49,0) mat=walnut
 ```
 Several recipes with one body: put it as a `shape` with its params into a file of its own, and write `use parts/crest.txt`, `param value=3 field=red`, `it: crest` (`bones model guide use`; never copy the text). `use barrel` brings a library model as a shape. `bones model params FILE` lists what `--with` can set: numbers, words, colours, texts in quotes. Drawings `use` each other the same way: `use parts/frame.draw`, `back: frame title="Lion"` (`bones sprite guide use`).
+
+What you were asked for you can write into the recipe: `must model.height < 2`, `must leg on ground`, `must gap(lid,box) > 0.002`, `must open clear`. `look` and `check` tell what is broken and by how much (`guide promises`).
+See inside with `look --cut x` (or `y=0.4`), see a clip with `look --clip open`, one moment of it with `--clip "open 0.8"`.
 
 For an icon, a sprite or a page: `tools/bones model view stool.txt --transparent --out build/stool.png` writes the model alone as RGBA, without ground, backdrop and shadow.
 For a drawn look: `tools/bones model view stool.txt --ink "steps=3 line=3 inner=1.5"`, or `--ink paper` for layers of paper; widths are in pixels of the picture, so give its `--size`. `guide ink` has the rest.

@@ -1,0 +1,75 @@
+namespace gputest
+
+/// Balls side by side and one behind the other, as far as 120 metres away.
+fn many_balls() -> Vec<math.Mat4> {
+    let out: Vec<math.Mat4> = []
+    for z in 0..12u32 { for x in 0..9u32 { out.push(math.Mat4.from_translation(math.Vec3.new((x.to_f32() - 4.0) * 2.2, z.to_f32() * 0.8 - 3.0, 0.0 - z.to_f32() * z.to_f32()))) } }
+    out
+}
+fn ball_day() -> gfx.Environment { gfx.Environment { sun_dir: math.Vec3.new(0.5, 0.7, 0.6), fog_density: 0.0 } }
+/// The mean difference of two pictures, and the largest.
+fn unlike(a: [u8], b: [u8]) -> (f32, i32) {
+    let (sum, most): (i32, i32) = (0, 0)
+    for i in 0..a.len() {
+        let d = (a[i].to_i32() - b[i].to_i32()).abs()
+        sum += d
+        most = std.num.max(most, d)
+    }
+    (sum.to_f32() / a.len().to_f32(), most)
+}
+test "many copies of a fine mesh get coarser ones by themselves, and nobody sees it" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let f = plain()
+        let b = gfx.Batch.new(f)
+        let ball = b.add_mesh(geo.sphere(1.0, 48), geo.Material { albedo: math.Vec3.new(0.7, 0.3, 0.1), rough: 0.6 })
+        let crate = b.add_mesh(geo.box(math.Vec3.ONE), geo.Material {})
+        let _ = b.place(ball, many_balls(), [])
+        let _ = b.place(crate, many_balls(), [])
+        let before = shoot(mut f, mut b, ball_day(), [])
+        // As a measure: what changes when the camera turns by half a pixel.
+        let eye = gfx.Camera { eye: math.Vec3.new(0.0, 0.0, 4.0) }
+        eye.target = eye.target.add(math.Vec3.new((eye.fov * 0.5).tan() * 4.0 / SIDE.to_f32(), 0.0, 0.0))
+        let (turned, _) = unlike(before, shoot_from(mut f, mut b, eye, ball_day(), []))
+        // They are made a little at a time, in `upload`.
+        for _ in 0..400u32 { b.upload() }
+        assert b.coarser(ball) >= 3 && b.coarser(crate) == 0
+        let after = shoot(mut f, mut b, ball_day(), [])
+        let (mean, _) = unlike(before, after)
+        assert mean > 0.0 && mean < turned * 0.5
+        // With a finer eye, or none of it, everything is as it was.
+        b.detail = 0.0
+        assert shoot(mut f, mut b, ball_day(), []) == before
+        b.detail = 1.0
+        b.thins = false
+        assert shoot(mut f, mut b, ball_day(), []) == before
+        assert rhi.take_error() == ""
+    }
+}
+test "a mesh that goes or changes while its levels are made leaves nothing behind" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let f = plain()
+        let b = gfx.Batch.new(f)
+        for wait in [66u32, 70u32, 75u32, 90u32] {
+            let ball = b.add_mesh(geo.sphere(1.0, 48), geo.Material { albedo: math.Vec3.new(0.9, 0.1, 0.1) })
+            let _ = b.place(ball, many_balls(), [])
+            for _ in 0..wait { b.upload() }
+            if wait == 70 {
+                // Another shape in the same place: no levels of the old one, and none of the new.
+                b.remesh(ball, 0, geo.box(math.Vec3.ONE), 0, 0)
+                for _ in 0..200u32 { b.upload() }
+                assert b.coarser(ball) == 0
+            }
+            b.remove(ball)
+            let cube = b.add_mesh(geo.box(math.Vec3.ONE), geo.Material { albedo: math.Vec3.new(0.1, 0.9, 0.1) })
+            let _ = b.place(cube, [math.Mat4.IDENTITY], [])
+            for _ in 0..100u32 { b.upload() }
+            assert b.coarser(cube) == 0
+            let c = middle(shoot(mut f, mut b, ball_day(), []))
+            assert c.g > c.r + 40
+            b.remove(cube)
+        }
+        assert rhi.take_error() == ""
+    }
+}
