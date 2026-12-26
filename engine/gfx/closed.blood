@@ -1,240 +1,101 @@
 namespace gfx
 
-// What a mesh must be so that a card can leave out the far sides of its triangles, half the work of filling, and the picture stays as it is: nobody outside it may see
-// one. That takes two things. Its surface has no edge (`seamless`), which is known as soon as it is loaded. And behind every triangle there is something solid: a recipe may
-// turn a piece inside out, or fold the rim of a roof through its floor, and there far sides are seen. `Sift` looks for that, a little in every frame.
+// Which meshes are drawn without the far sides of their triangles, and where their copies stand. What a mesh must be for that, and how it is found out, is in `geo`
+// (closed.blood). Here is when: a mesh that brings its verdict along (`geo.Mesh.verdict`) or that `geo.outward` knows is drawn so from its first picture. The others wait
+// in a row and are looked through in `upload`, some in every picture, first those that fill most of it.
 
-/// Whether every edge of a mesh is walked once in each direction. Each walk adds a number that the way back takes away, and what is left over tells of a hole, without a
-/// table of edges. `first` has for every corner the first in its place, see `places_of`.
-@overflow(wrap) fn seamless(idx: [u32], first: [u32]) -> bool {
-    let left: u64 = 0
-    for i in 0..idx.len() / 3 {
-        let (a, b, c) = (first[idx[i * 3].to_u64()], first[idx[i * 3 + 1].to_u64()], first[idx[i * 3 + 2].to_u64()])
-        left += walk(a, b) + walk(b, c) + walk(c, a) - walk(b, a) - walk(c, b) - walk(a, c)
+/// A mesh that waits to be looked through. `step` says which mesh of the part, as `Part.step` counts them. `worth`: how much there is to gain for each triangle looked at.
+struct Wait { part: u32, stamp: u32, step: u64 = 0, judge: geo.Judge, cost: u64, room: u64 = 0, worth: f32 = 0.0, shut: Option<bool> = Option.None }
+/// So many triangles in a picture at least, a small part of a millisecond: what waits in the middle of a game must not be felt.
+const LOOKS: u64 = 1800
+/// Many meshes at once, as when a game starts, are through after about so many pictures, however many they are; but no picture gives them more than `LOOKS_MOST`, some
+/// milliseconds on one thread.
+const LOOKS_OVER: u64 = 30
+const LOOKS_MOST: u64 = 48000
+/// What is known counts so many pictures later at the latest: to ask thousands of things in every picture would cost more than it brings.
+const LOOKS_TELL: u32 = 8
+
+/// Tells the batch what is known of meshes that come later: `geo.Mesh.verdict` of each, from a file made beforehand. `kit.Level` does this with what `kit.bake` found out.
+pub fn Batch.know(mut b: Batch, verdicts: [u64]) { for v in verdicts { b.known.insert(v & geo.ANSWERED, v & 1 == 1) } }
+fn Batch.told(b: Batch, m: geo.Mesh) -> Option<bool> {
+    if m.settled() is .Some(shut) { return .Some(shut) }
+    if b.known.len() == 0 { return .None }
+    b.known.get_cloned(geo.sum_of(m.pos, m.idx))
+}
+/// Whether a mesh of a part can do without its far sides, as far as that shows at once. When it takes longer it waits for its turn.
+fn Batch.learn(mut b: Batch, part: u32, step: u64, idx: [u32], pos: [f32], first: [u32]) -> bool {
+    if !geo.seamless(idx, first) { return false }
+    if geo.outward(idx, pos, first) { return true }
+    b.wait(part, step, idx, pos, first)
+    false
+}
+/// Notes a mesh whose edges are all closed and of which nothing is known.
+fn Batch.wait(mut b: Batch, part: u32, step: u64, idx: [u32], pos: [f32], first: [u32]) {
+    let judge = geo.Judge.of(idx, pos, first)
+    b.waits.push(Wait { part, stamp: b.parts[part.to_u64()].stamp, step, cost: judge.cost(), judge })
+    b.waits_sorted = false
+}
+/// Those that are worth most come last. A part counts by its size and by how many copies of it stand somewhere.
+fn Batch.sort_waits(mut b: Batch) {
+    let copies: Vec<u64> = Vec.filled(b.parts.len(), 0u64)
+    for l in b.lots { if l.live { for r in l.runs { copies[r.part.to_u64()] += r.count.to_u64() } } }
+    for w in mut b.waits {
+        let p = b.parts[w.part.to_u64()]
+        w.worth = p.radius * p.radius * copies[w.part.to_u64()].to_f32() / std.num.max(w.cost, 1).to_f32()
     }
-    idx.len() > 0 && left == 0
+    sorting.by(mut b.waits) { p, q => if p.worth < q.worth { .Less } else if p.worth > q.worth { .Greater } else { .Equal } }
+    b.waits_sorted = true
 }
-/// A number for the way from one place to another.
-@inline(always) @overflow(wrap) fn walk(a: u32, b: u32) -> u64 {
-    let h = (a.to_u64() << 32 | b.to_u64()) * 0x9e3779b97f4a7c15
-    let g = (h ^ (h >> 29)) * 0xbf58476d1ce4e5b9
-    g ^ (g >> 32)
-}
-
-/// Whether a seamless mesh is made of pieces that each face away from a middle of their own, as balls, boxes, rods and cones do, and what is put together from them. Then
-/// something solid is behind every triangle: a line from there away from the middle leaves the piece at every triangle of it that it meets, and never enters it. It takes
-/// a look at each triangle, where `Sift` needs many.
-fn outward(idx: [u32], v: [u32], first: [u32]) -> bool {
-    let n = idx.len() / 3
-    let up: Vec<u32> = [i.to_u32() for i in 0..first.len()]
-    for i in 0..n {
-        let a = root(mut up, first[idx[i * 3].to_u64()])
-        for k in 1..3u64 {
-            let b = root(mut up, first[idx[i * 3 + k].to_u64()])
-            if a < b { up[b.to_u64()] = a } else {
-                up[a.to_u64()] = b
-                a = b
+/// Goes on with the meshes that wait. In a browser several threads share the work.
+fn Batch.look_on(mut b: Batch) {
+    if b.waits.len() == 0 { return }
+    if !b.waits_sorted { b.sort_waits() }
+    let owed: u64 = 0
+    for w in b.waits { owed += w.cost }
+    // As much in every picture as in the first, or the last ones would take for ever.
+    b.looks = std.num.max(b.looks, std.num.clamp(owed / LOOKS_OVER, LOOKS, LOOKS_MOST))
+    let (left, now): (u64, Vec<Wait>) = (b.looks, [])
+    while left > 0 && b.waits.len() > 0 {
+        let w = b.waits.pop() ?? { break }
+        // Its place may have gone to another by now.
+        if b.parts[w.part.to_u64()].stamp != w.stamp { continue }
+        w.room = std.num.min(left, w.cost)
+        left -= w.room
+        now.push(w)
+    }
+    par.spread(mut now, 8) { _, mut some => for w in mut some {
+        let left = w.room
+        w.shut = w.judge.step(mut left)
+    } }
+    now.reverse()
+    for w in move now {
+        let p = w.part.to_u64()
+        match w.shut {
+            .Some(shut) => if w.step == 0 { b.parts[p].shut = shut } else { b.parts[p].thin[w.step - 1].shut = shut }
+            .None => {
+                let rest = move w
+                // Never nothing: how much it takes was a guess.
+                rest.cost = std.num.max(rest.cost - std.num.min(rest.cost, rest.room), LOOKS / 4)
+                b.waits.push(rest)
             }
         }
     }
-    // The box of each piece, at its root.
-    let low: Vec<math.Vec3> = Vec.filled(first.len(), math.Vec3.splat(std.f32.INFINITY))
-    let high: Vec<math.Vec3> = Vec.filled(first.len(), math.Vec3.splat(-std.f32.INFINITY))
-    for i in idx {
-        let p = corner_at(v, first[i.to_u64()])
-        let r = root(mut up, first[i.to_u64()]).to_u64()
-        low[r] = low[r].min(p)
-        high[r] = high[r].max(p)
-    }
-    for i in 0..n {
-        let r = root(mut up, first[idx[i * 3].to_u64()]).to_u64()
-        let p = corner_at(v, first[idx[i * 3].to_u64()])
-        let side = corner_at(v, first[idx[i * 3 + 1].to_u64()]).sub(p).cross(corner_at(v, first[idx[i * 3 + 2].to_u64()]).sub(p))
-        let len = side.length()
-        if len < 0.000000000001 { continue }
-        let wide = high[r].sub(low[r])
-        if p.sub(low[r].add(high[r]).scale(0.5)).dot(side) <= len * 0.0001 * (wide.x + wide.y + wide.z) { return false }
-    }
-    n > 0
-}
-@inline(always) fn corner_at(v: [u32], i: u32) -> math.Vec3 {
-    let o = i.to_u64() * 8
-    math.Vec3.new(std.f32.from_bits(v[o]), std.f32.from_bits(v[o + 1]), std.f32.from_bits(v[o + 2]))
-}
-/// The first of those that hang together, and a shorter way to it for the next time.
-@inline(always) fn root(mut up: Vec<u32>, i: u32) -> u32 {
-    let at = i
-    while up[at.to_u64()] != at {
-        up[at.to_u64()] = up[up[at.to_u64()].to_u64()]
-        at = up[at.to_u64()]
-    }
-    at
+    b.looked += 1
+    if b.waits.len() == 0 { b.looks = 0 }
+    if b.waits.len() == 0 || b.looked % LOOKS_TELL == 0 { for s in 0..b.sheets.len() { b.shut_rows(s) } }
 }
 
-/// A seamless mesh of which it is not known yet whether every triangle has something solid behind it. From points right behind them it looks along one line and counts how
-/// often that leaves the mesh and enters it again. The line is askew, or it would run along the walls of everything that stands straight.
-struct Sift {
-    part: u32
-    stamp: u32
-    /// Which of its meshes, as `Part.step` counts them.
-    step: u64 = 0
-    /// Places alone, 3 a corner: across the line twice, then along it.
-    at: Vec<f32> = []
-    idx: Vec<u32>
-    /// A net across the line: where the triangles of each mesh of it begin in `held`.
-    side: u64 = 0
-    starts: Vec<u32> = []
-    held: Vec<u32> = []
-    /// For each of `held` where it lies: from and to across, from and to the other way, and up to where along the line.
-    walls: Vec<[f32; 5]> = []
-    low: math.Vec2 = math.Vec2 { x: 0.0, y: 0.0 }
-    per: math.Vec2 = math.Vec2 { x: 0.0, y: 0.0 }
-    /// How far behind a triangle a point lies.
-    deep: f32 = 0.0
-    next: u64 = 0
-}
-const ASKEW: (f32, f32) = (0.1371, 0.0713)
-/// So many triangles a frame: a quarter of a millisecond, or one where they are looked at ten times.
-const SIFTS: u64 = 1800
-/// Corners of a mesh of which each triangle is looked at 36 times: there a fold may be narrower than a tenth of a triangle, as in the coarsest level of a cloth.
-const FEW: u64 = 400
-fn Sift.of(part: u32, stamp: u32, idx: [u32], v: [u32], first: [u32]) -> Sift {
-    let at: Vec<f32> = Vec.filled(v.len() / 8 * 3, 0.0f32)
-    for i in 0..v.len() / 8 {
-        let (x, y, z) = (std.f32.from_bits(v[i * 8]), std.f32.from_bits(v[i * 8 + 1]), std.f32.from_bits(v[i * 8 + 2]))
-        at[i * 3] = x + ASKEW.0 * y
-        at[i * 3 + 1] = z + ASKEW.1 * y
-        at[i * 3 + 2] = y
+/// The corners of a part have new words. Where one lies elsewhere now nothing is known of it any more; else what is known stays, and what waits goes on waiting.
+fn Batch.moved(mut b: Batch, p: u64, v: [u32], stamp: u32) {
+    if !b.parts[p].seamless { return }
+    if geo.sum_of(places_in(v), []) == b.parts[p].places {
+        for w in mut b.waits { if w.part.to_u64() == p && w.stamp == b.parts[p].stamp { w.stamp = stamp } }
+        return
     }
-    Sift { part, stamp, at, idx: [first[i.to_u64()] for i in idx] }
-}
-/// Which meshes of the net a triangle may touch.
-fn Sift.reach(s: Sift, i: u64) -> (u64, u64, u64, u64) {
-    let (a, b, c) = (s.idx[i * 3].to_u64() * 3, s.idx[i * 3 + 1].to_u64() * 3, s.idx[i * 3 + 2].to_u64() * 3)
-    let (x, z) = (span(s.at[a], s.at[b], s.at[c]), span(s.at[a + 1], s.at[b + 1], s.at[c + 1]))
-    (s.column(x.0), s.column(x.1), s.row(z.0), s.row(z.1))
-}
-@inline(always) fn span(a: f32, b: f32, c: f32) -> (f32, f32) { (std.f32.min(a, std.f32.min(b, c)), std.f32.max(a, std.f32.max(b, c))) }
-@inline(always) fn Sift.column(s: Sift, x: f32) -> u64 { ((x - s.low.x) * s.per.x * s.side.to_f32()).clamp(0.0, s.side.to_f32() - 1.0).to_u64() }
-@inline(always) fn Sift.row(s: Sift, z: f32) -> u64 { ((z - s.low.y) * s.per.y * s.side.to_f32()).clamp(0.0, s.side.to_f32() - 1.0).to_u64() }
-fn Sift.spread(mut s: Sift) {
-    let n = s.idx.len() / 3
-    let (lo, hi) = ([s.at[0], s.at[1], s.at[2]], [s.at[0], s.at[1], s.at[2]])
-    for i in 0..s.at.len() {
-        lo[i % 3] = std.f32.min(lo[i % 3], s.at[i])
-        hi[i % 3] = std.f32.max(hi[i % 3], s.at[i])
-    }
-    s.low = math.Vec2.new(lo[0], lo[1])
-    s.per = math.Vec2.new(1.0 / std.f32.max(hi[0] - lo[0], 0.000001), 1.0 / std.f32.max(hi[1] - lo[1], 0.000001))
-    s.deep = 0.0002 * (hi[0] - lo[0] + hi[1] - lo[1] + hi[2] - lo[2])
-    // Coarser where long triangles would lie in too many meshes of it.
-    s.side = std.num.min(n.to_f32().sqrt().to_u64() + 1, 128)
-    let spans: Vec<(u64, u64, u64, u64)> = Vec.with_capacity(n)
-    while true {
-        let sum: u64 = 0
-        spans.clear()
-        for i in 0..n {
-            let q = s.reach(i)
-            sum += (q.1 - q.0 + 1) * (q.3 - q.2 + 1)
-            spans.push(q)
-        }
-        if s.side == 1 || sum <= n * 12 { break }
-        s.side = s.side / 2
-    }
-    s.starts = Vec.filled(s.side * s.side + 1, 0u32)
-    for q in spans {
-        for z in q.2..q.3 + 1 { for x in q.0..q.1 + 1 { s.starts[z * s.side + x + 1] += 1 } }
-    }
-    for i in 0..s.side * s.side { s.starts[i + 1] += s.starts[i] }
-    let next = s.starts.clone()
-    s.held = Vec.filled(s.starts[s.side * s.side].to_u64(), 0u32)
-    s.walls = Vec.filled(s.held.len(), [0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32])
-    for i in 0..n {
-        let q = spans[i]
-        let (a, b, c) = (s.idx[i * 3].to_u64() * 3, s.idx[i * 3 + 1].to_u64() * 3, s.idx[i * 3 + 2].to_u64() * 3)
-        let (x, y, z) = (span(s.at[a], s.at[b], s.at[c]), span(s.at[a + 2], s.at[b + 2], s.at[c + 2]), span(s.at[a + 1], s.at[b + 1], s.at[c + 1]))
-        let wall = [x.0, x.1, z.0, z.1, y.1]
-        for z in q.2..q.3 + 1 { for x in q.0..q.1 + 1 {
-            s.held[next[z * s.side + x].to_u64()] = i.to_u32()
-            s.walls[next[z * s.side + x].to_u64()] = wall
-            next[z * s.side + x] += 1
-        } }
-    }
-}
-/// Whether there is something solid at a point, and not nothing or less.
-fn Sift.solid(s: Sift, x: f32, z: f32, y: f32) -> bool {
-    let sum: i32 = 0
-    let cell = s.row(z) * s.side + s.column(x)
-    for k in s.starts[cell].to_u64()..s.starts[cell + 1].to_u64() {
-        // Most of them are beside the point or before it.
-        let w = s.walls[k]
-        if x < w[0] || x > w[1] || z < w[2] || z > w[3] || y >= w[4] { continue }
-        let i = s.held[k].to_u64() * 3
-        let (a, b, c) = (s.idx[i].to_u64() * 3, s.idx[i + 1].to_u64() * 3, s.idx[i + 2].to_u64() * 3)
-        let turn = s.edge(a, b, x, z) + s.edge(b, c, x, z) + s.edge(c, a, x, z)
-        if turn == 0 { continue }
-        let (ux, uz, vx, vz) = (s.at[b] - s.at[a], s.at[b + 1] - s.at[a + 1], s.at[c] - s.at[a], s.at[c + 1] - s.at[a + 1])
-        let d = ux * vz - uz * vx
-        if d == 0.0 { continue }
-        let (p, q) = (((x - s.at[a]) * vz - (z - s.at[a + 1]) * vx) / d, ((z - s.at[a + 1]) * ux - (x - s.at[a]) * uz) / d)
-        if s.at[a + 2] + (s.at[b + 2] - s.at[a + 2]) * p + (s.at[c + 2] - s.at[a + 2]) * q > y { sum -= turn }
-    }
-    sum > 0
-}
-/// Whether an edge passes a point on its right, and which way. Both triangles of an edge get the same answer, so a line that runs through it counts one of them.
-@inline(always) fn Sift.edge(s: Sift, a: u64, b: u64, x: f32, z: f32) -> i32 {
-    let (za, zb) = (s.at[a + 1], s.at[b + 1])
-    if (za <= z) == (zb <= z) { return 0 }
-    let (l, h) = if za < zb { (a, b) } else { (b, a) }
-    if s.at[l] + (s.at[h] - s.at[l]) * ((z - s.at[l + 1]) / (s.at[h + 1] - s.at[l + 1])) <= x { return 0 }
-    if zb > za { 1 } else { -1 }
-}
-fn Sift.place(s: Sift, o: u64) -> math.Vec3 { math.Vec3.new(s.at[o] - ASKEW.0 * s.at[o + 2], s.at[o + 2], s.at[o + 1] - ASKEW.1 * s.at[o + 2]) }
-/// Whether triangle `i` has something solid behind it, wherever it is looked at: once where a mesh is fine, more often where its triangles are large. To look less often
-/// at small ones misses folds in the clothes of figures.
-fn Sift.backed(s: Sift, i: u64) -> bool {
-    let (a, b, c) = (s.idx[i * 3].to_u64() * 3, s.idx[i * 3 + 1].to_u64() * 3, s.idx[i * 3 + 2].to_u64() * 3)
-    let (p, q, r) = (s.place(a), s.place(b), s.place(c))
-    let n = q.sub(p).cross(r.sub(p))
-    let len = n.length()
-    if len < 0.000000000001 { return true }
-    let back = n.scale(-s.deep / len)
-    let side: u64 = if s.idx.len() <= FEW { 8 } else if s.idx.len() <= 1200 { 4 } else if s.idx.len() <= 6000 { 2 } else { 1 }
-    for u in 0..side { for w in 0..side - u {
-        let (e, f) = ((u.to_f32() + 0.3333) / side.to_f32(), (w.to_f32() + 0.3333) / side.to_f32())
-        let m = p.add(q.sub(p).scale(e)).add(r.sub(p).scale(f)).add(back)
-        if !s.solid(m.x + ASKEW.0 * m.y, m.z + ASKEW.1 * m.y, m.y) { return false }
-    } }
-    true
-}
-/// Looks at so many triangles more, and takes them from `left`, those of small meshes four times. None while it is not known yet.
-fn Sift.step(mut s: Sift, mut left: u64) -> Option<bool> {
-    if s.side == 0 { s.spread() }
-    let n = s.idx.len() / 3
-    let dear: u64 = if s.idx.len() <= FEW { 4 } else { 1 }
-    let to = s.next + std.num.min(std.num.max(left / dear, 1), n - s.next)
-    left -= std.num.min(left, (to - s.next) * dear)
-    for i in s.next..to { if !s.backed(i) { return .Some(false) } }
-    s.next = to
-    if to == n { .Some(true) } else { .None }
-}
-/// Goes on with the meshes that wait.
-fn Batch.sift(mut b: Batch) {
-    if b.sifts.len() == 0 { return }
-    let left = SIFTS
-    while left > 0 && b.sifts.len() > 0 {
-        let k = b.sifts.len() - 1
-        let part = b.sifts[k].part.to_u64()
-        // Its place may have gone to another by now.
-        let known: Option<bool> = if b.parts[part].stamp == b.sifts[k].stamp { b.sifts[k].step(mut left) } else { .Some(false) }
-        let .Some(sound) = known else { break }
-        let step = b.sifts[k].step
-        if b.parts[part].stamp == b.sifts[k].stamp { if step == 0 { b.parts[part].shut = sound } else { b.parts[part].thin[step - 1].shut = sound } }
-        b.sifts.truncate(k)
-    }
-    // What is known so far counts at once, but to ask thousands of things in every frame would cost more than it brings.
-    b.sifted += 1
-    if b.sifts.len() == 0 || b.sifted % 32 == 0 { for s in 0..b.sheets.len() { b.shut_rows(s) } }
+    b.parts[p].seamless = false
+    b.parts[p].shut = false
+    for t in mut b.parts[p].thin { t.shut = false }
+    for s in 0..b.sheets.len() { b.shut_rows(s) }
 }
 
 /// The box around a copy in the world, along its axes.
@@ -307,95 +168,14 @@ fn View.beside(v: View, s: Stand) -> bool {
     d.x.abs() > s.half.x + v.near || d.y.abs() > s.half.y + v.near || d.z.abs() > s.half.z + v.near
 }
 
-/// Whether the card is told to leave out the far sides of a mesh, once `Sift` is through with it. For tools that judge that: `tools/far_sides`.
+/// Whether the card is told to leave out the far sides of a mesh, once it is looked through: what the engine really does with it, so a verdict that it brings along counts.
+/// For tools that judge that: `tools/far_sides`.
 pub fn leaves_out(m: geo.Mesh) -> bool {
     if m.idx.len() == 0 || m.vertex_count() == 0 { return false }
-    let v = vertex_words(m)
-    let first = places_of(v, [])
-    let s = Sift.of(0, 0, m.idx, v, first)
-    let most = std.u64.MAX
-    seamless(m.idx, first) && (outward(m.idx, v, first) || s.step(mut most) == .Some(true))
-}
-
-/// Corners at these places, for the tests.
-fn corners_at(at: [math.Vec3]) -> Vec<u32> {
-    let v: Vec<u32> = []
-    for p in at { for x in [p.x, p.y, p.z, 0.0, 0.0, 0.0, 0.0, 0.0] { v.push(x.to_bits()) } }
-    v
-}
-fn judged(idx: [u32], v: [u32]) -> bool {
-    let first = places_of(v, [])
-    let s = Sift.of(0, 0, idx, v, first)
-    let most: u64 = 100000000
-    let by_looks = seamless(idx, first) && s.step(mut most) == .Some(true)
-    // The short way may say no where the long one says yes, and never the other way round.
-    assert by_looks || !(seamless(idx, first) && outward(idx, v, first))
-    by_looks
-}
-fn judged_mesh(m: geo.Mesh) -> bool { judged(m.idx, vertex_words(m)) }
-test "a closed mesh is told from one with a hole, and from one that is inside out" {
-    let (o, x, y, z) = (math.Vec3.ZERO, math.Vec3.X, math.Vec3.Y, math.Vec3.Z)
-    let v = corners_at([o, x, y, z])
-    let body: [u32] = [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3]
-    assert judged(body, v)
-    assert !judged(body[0..9], v)
-    // Inside out, and beside one that is right.
-    let turned: Vec<u32> = [body[i / 3 * 3 + 2 - i % 3] for i in 0..12u64]
-    assert !judged(turned, v)
-    let far = math.Vec3.new(9.0, 0.0, 0.0)
-    let two = corners_at([o, x, y, z, far, x.add(far), y.add(far), z.add(far)])
-    let both: Vec<u32> = [i for i in body]
-    for i in turned { both.push(i + 4) }
-    assert !judged(both, two)
-    let good: Vec<u32> = [i for i in body]
-    for i in body { good.push(i + 4) }
-    assert judged(good, two)
-    // One triangle faces the wrong way.
-    assert !judged([0, 1, 2, 0, 1, 3, 0, 3, 2, 1, 2, 3], v)
-    // Every triangle with corners of its own, as a hard edge needs them.
-    let apart = corners_at([[o, x, y, z][i.to_u64()] for i in body])
-    assert judged([i.to_u32() for i in 0..12u64], apart)
-}
-test "what is solid may be drawn without its far sides, and what is folded through itself not" {
-    assert judged_mesh(geo.box(math.Vec3.new(1.0, 2.0, 0.01))) && judged_mesh(geo.sphere(1.0, 24)) && judged_mesh(geo.sphere(0.01, 48))
-    assert roofed(0.05) && !roofed(0.0)
-}
-fn plainly(m: geo.Mesh) -> bool {
-    let v = vertex_words(m)
-    let first = places_of(v, [])
-    seamless(m.idx, first) && outward(m.idx, v, first)
-}
-/// The same mesh once more beside itself, or in itself, each triangle the other way round if so wished.
-fn twice(m: geo.Mesh, aside: f32, scale: f32, turned: bool) -> geo.Mesh {
-    let out = m.clone()
-    let n = m.vertex_count().to_u32()
-    for i in 0..m.vertex_count() { let _ = out.add(m.at(i).scale(scale).add(math.Vec3.new(aside, 0.0, 0.0)), math.Vec3.Y, 0.0, 0.0) }
-    for i in 0..m.idx.len() / 3 { if turned { out.tri(n + m.idx[i * 3], n + m.idx[i * 3 + 2], n + m.idx[i * 3 + 1]) } else { out.tri(n + m.idx[i * 3], n + m.idx[i * 3 + 1], n + m.idx[i * 3 + 2]) } }
-    out
-}
-test "balls and boxes, and what is made of them, are known to be solid at once" {
-    let (box, ball) = (geo.box(math.Vec3.new(1.0, 2.0, 0.01)), geo.sphere(1.0, 24))
-    assert plainly(box) && plainly(ball)
-    // Beside each other, one through the other, and one inside the other.
-    assert plainly(twice(ball, 3.0, 1.0, false)) && plainly(twice(ball, 0.7, 1.0, false)) && plainly(twice(ball, 0.0, 0.5, false))
-    // A piece that is inside out is not, be it alone or a hollow in a ball. Of the hollow the long way finds that it is solid all the same.
-    assert !plainly(twice(ball, 3.0, 1.0, true)) && !judged_mesh(twice(ball, 3.0, 1.0, true))
-    assert !plainly(twice(ball, 0.0, 0.5, true)) && judged_mesh(twice(ball, 0.0, 0.5, true))
-}
-/// A roof of six sides whose rim hangs so high, where its floor is at 0.035: the profile from the axis out and back to it.
-fn roofed(rim: f32) -> bool {
-    let profile: [(f32, f32)] = [(0.0, 0.035), (0.33, 0.035), (0.31, rim), (0.19, 0.17), (0.0, 0.2)]
-    let at: Vec<math.Vec3> = []
-    let idx: Vec<u32> = []
-    for k in 0..6u32 {
-        let a = k.to_f32() * 1.0471976
-        for p in profile { at.push(math.Vec3.new(p.0 * a.cos(), p.1, 0.0 - p.0 * a.sin())) }
-        for j in 0..4u32 {
-            let (c, d) = (k * 5 + j, (k + 1) % 6 * 5 + j)
-            for i in [c, d, d + 1, c, d + 1, c + 1] { idx.push(i) }
-        }
-    }
-    judged(idx, corners_at(at))
+    let first = geo.places_of(m.pos, [])
+    if !geo.seamless(m.idx, first) { return false }
+    if m.settled() is .Some(shut) { return shut }
+    geo.outward(m.idx, m.pos, first) || geo.judged(m.idx, m.pos, first)
 }
 test "a copy stands in its box, unless it is a mirror image" {
     let w: Vec<u32> = Vec.filled(16, 0u32)

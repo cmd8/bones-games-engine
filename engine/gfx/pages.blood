@@ -118,7 +118,7 @@ fn Batch.paged(b: Batch, m: geo.Mesh, kind: u64, look: u32) -> bool needs { rhi.
     b.leave_page(part)
     b.parts[part].vb = rhi.buffer_u32(v, rhi.BUF_VERTEX | rhi.BUF_COPY_SRC)
     b.parts[part].ib = index_buffer(idx, true, true)
-    if b.parts[part].casts { if outline_of(idx, places_of(v, [])) is .Some(o) { b.parts[part].outline = index_buffer(o, true, true) } }
+    if b.parts[part].casts { if outline_of(idx, geo.places_of(places_in(v), [])) is .Some(o) { b.parts[part].outline = index_buffer(o, true, true) } }
 }
 /// Takes the mesh of a part out of its page. The part has none then.
 @cold fn Batch.leave_page(mut b: Batch, part: u64) needs { rhi.Host } {

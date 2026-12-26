@@ -27,6 +27,8 @@ namespace geo
     pub held: Vec<u32> = []
     /// The parts of a model that this mesh was joined from, in the order of its triangles. Empty: not known.
     pub pieces: Vec<Piece> = []
+    /// What `settle` found out about its far sides, with a sum of its places and triangles: it counts only as long as these are the same. 0: nothing. See `settled`.
+    pub verdict: u64 = 0
 }
 /// The triangles of a mesh from number `from` up to the next piece came from the part `name`.
 /// `keep` is how much of its shape coarser levels of detail must leave: 0 what their share allows, 1 all of it, between them that share of its triangles.
