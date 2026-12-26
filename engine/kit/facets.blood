@@ -183,3 +183,67 @@ test "ground in facets: no gaps, all of it looks up, feet are on what is seen, a
     for i in 0..g.h.len() { far = far.max((g.h[i] - was.h[i]).abs()) }
     assert far > 0.1 && far < 3.0
 }
+/// Height of a mesh of the ground under a point.
+fn drawn_at(m: geo.Mesh, x: f32, z: f32) -> f32 {
+    for t in 0..m.idx.len() / 3 {
+        let (a, b, c) = (m.at(m.idx[t * 3].to_u64()), m.at(m.idx[t * 3 + 1].to_u64()), m.at(m.idx[t * 3 + 2].to_u64()))
+        let twice = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z)
+        let (u, v) = (((x - a.x) * (c.z - a.z) - (c.x - a.x) * (z - a.z)) / twice, ((b.x - a.x) * (z - a.z) - (x - a.x) * (b.z - a.z)) / twice)
+        if u > -0.0001 && v > -0.0001 && u + v < 1.0001 { return a.y + (b.y - a.y) * u + (c.y - a.y) * v }
+    }
+    std.f32.INFINITY
+}
+test "facets are one thing for the eye, for the map, for feet and for who finds a way" { provide { std.tasks.PoolTasks } {
+    let land = Land { on: true, size: 80.0, relief: 5.0, scale: 24.0, flat: 6.0, seed: 4, facets: 4.0 }
+    let g = land.map()
+    let o = Facets.of(mut g, land, [])
+    let (seen, _) = o.meshes(math.Vec3.ONE, math.Vec3.ONE, [])
+    let w = phys.World.new()
+    let _ = w.add(phys.BodyDesc { shape: w.heights(g), kind: .Static, ground: geo.GRASS, friction: 0.8 })
+    w.refresh()
+    // In the middle of every facet the map's own triangle, which `nav` measures and `phys` stands on, is the drawn one.
+    let sure: u32 = 0
+    for t in o.t {
+        let (a, b, c) = (o.p[t.a.to_u64()], o.p[t.b.to_u64()], o.p[t.c.to_u64()])
+        let (n, mid) = (b.sub(a).cross(c.sub(a)), a.add(b).add(c).scale(1.0 / 3.0))
+        let long = b.sub(a).length().max(c.sub(b).length()).max(a.sub(c).length())
+        // Room for a whole triangle of the map round the middle.
+        if n.y / long / 3.0 < g.cell * 1.5 { continue }
+        sure += 1
+        let (h, up) = g.facet(mid.x, mid.z)
+        assert (h - mid.y).abs() < 0.002 && up.distance(n.normalize_or_zero()) < 0.005
+        // Where a ray meets nothing, the next line fails.
+        let hit = w.ray(math.Vec3.new(mid.x, 50.0, mid.z), math.Vec3.NEG_Y, 100.0, phys.Filter {}) ?? geo.Hit { t: 0.0, pos: math.Vec3.ZERO, nrm: math.Vec3.ZERO, ground: 0 }
+        assert (hit.pos.y - mid.y).abs() < 0.005 && hit.nrm.distance(up) < 0.005
+    }
+    assert sure > 500
+    // Somebody follows a way over the hills: never in the air, never in the ground that is seen.
+    let me = phys.CharacterDesc {}
+    let places = nav.World.new()
+    places.ground(g)
+    let mesh = nav.Mesh.bake(places, nav.Bake { walker: nav.Walker.of(me.stride(), 0.0) })
+    let find = nav.Search.new()
+    let (from, to) = (math.Vec3.new(-30.0, g.facet(-30.0, -24.0).0, -24.0), math.Vec3.new(29.0, g.facet(29.0, 27.0).0, 27.0))
+    let way = mesh.path(mut find, from, to, nav.Filter {})
+    assert way.found()
+    let c = w.character(me)
+    c.teleport(mut w, from)
+    let (at, high, low): (u64, f32, f32) = (0, -9.0, 9.0)
+    for tick in 0..2400u32 {
+        if at >= way.turns.len() { break }
+        let d = way.turns[at].pos.sub(c.pos)
+        d.y = 0.0
+        if d.length() < 0.3 {
+            at += 1
+            continue
+        }
+        c.step(mut w, phys.Walk { go: d.normalize_or_zero().scale(3.0) })
+        w.step()
+        if tick < 20 { continue }
+        assert c.grounded
+        let off = c.pos.y - drawn_at(seen, c.pos.x, c.pos.z)
+        high = high.max(off)
+        low = low.min(off)
+    }
+    assert at == way.turns.len() && high < 0.15 && low > -0.1
+} }
