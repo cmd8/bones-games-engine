@@ -276,6 +276,8 @@ struct Part {
     /// Whether one of the copies pushed in this frame is a mirror image.
     mirrored: bool = false
     shut: bool = false
+    /// Its material shows front sides only (`geo.Material.sides`): the far ones are left out also where they could be seen.
+    front: bool = false
     local: math.Mat4
     centre: math.Vec3
     radius: f32
@@ -570,6 +572,13 @@ fn Batch.make(mut b: Batch, look: u32, kind: u64, tone: u64, pane: bool) needs {
         b.pipes[first] = late_pipe(s, kind, if pane { "fs_pane_tint" } else { "fs_glass_tint" }, b.scene, .Back, rhi.Target { format: HDR, blend: .Multiply }, until[0])
         b.pipes[first + 1] = late_pipe(s, kind, if pane { "fs_pane_add" } else { "fs_glass_add" }, b.scene, .Back, plus, until[1])
     }
+}
+/// What draws the parts of this kind that show front sides only. Those of rigid ones are there already, for what is closed.
+fn Batch.prepare_front(mut b: Batch, kind: u64, tone: u64, paint: bool) needs { rhi.Host } {
+    let to = if paint { kind * PIPES + PAINT_SHUT } else { pipe_row(kind, tone) + SHUT }
+    if b.pipes[to].id != 0 { return }
+    let s = if paint { b.painted } else { [b.lit, b.alive, b.rich, b.bare][tone] }
+    b.pipes[to] = rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, vs_entry: ["vs", "vs_skin", "vs_bent"][kind].clone(), fs_entry: if paint { "fs_paint" } else { "fs" }, layouts: b.scene.clone(), cull: .Back, until: b.pipes[if paint { kind * PIPES + PAINT } else { pipe_row(kind, if tone == BARE { PLAIN } else { tone }) }], depth_format: DEPTH, samples: SAMPLES, targets: [rhi.Target { format: HDR }], buffers: batch_vertices(kind != RIGID) })
 }
 /// The two pipelines of painted parts, in a shader of their own.
 fn Batch.prepare_paint(mut b: Batch, kind: u64) needs { rhi.Host } {
@@ -1027,6 +1036,8 @@ fn Batch.part(mut b: Batch, m: geo.Mesh, mats: [geo.Material], shelves: [(u64, b
     let bare = !living && !rich && !paint && look != 1 && !shelves[which].1 && rhi.caps().compute && !rhi.caps().software
     b.prepare(look, kind, if living { LIVING } else if rich { COATED } else if bare { BARE } else { PLAIN }, pane)
     if paint { b.prepare_paint(kind) }
+    let front = look == 0 && k.sides is .Front && !k.double_sided && local.determinant() > 0.0
+    if front { b.prepare_front(kind, if living { LIVING } else if rich { COATED } else if bare { BARE } else { PLAIN }, paint) }
     let morph = if kind == BENT { b.keep_morphs(m) } else { NONE }
     let first = if look == 0 && kind != BENT { places_of(v, joints) } else { [] }
     let order: Vec<u32> = if look == 0 && k.casts && kind != BENT { outline_of(if heaped { sorted } else { m.idx }, first) ?? [] } else { [] }
@@ -1044,7 +1055,7 @@ fn Batch.part(mut b: Batch, m: geo.Mesh, mats: [geo.Material], shelves: [(u64, b
     let outline = if order.len() > 0 && !paged { index_buffer(order, short, level) } else { rhi.Buffer {} }
     let scale = largest_scale(local)
     let glass = if n == 0 { 0 } else if k.alpha is .Blend { half2(0.03 * scale * std.f32.min(box.max.x - box.min.x, std.f32.min(box.max.y - box.min.y, box.max.z - box.min.z)) + 0.0001, 0.0) } else { glass_bits(box.max.sub(box.min).scale(scale)) }
-    let part = Part { vb: if paged { rhi.Buffer {} } else { rhi.buffer_u32(v, if level { rhi.BUF_VERTEX | rhi.BUF_COPY_SRC } else { rhi.BUF_VERTEX }) }, asked: !level, words: v.len(), skin, ib, outline, count: m.idx.len().to_u32(), short, look, casts: k.casts, material: base + which.to_u32(), shelf: shelves[which].0, local, centre, radius, half: if n == 0 { math.Vec3.ZERO } else { box.max.sub(box.min).scale(0.5) }, glass, pane, vertices: n.to_u32(), heaped, heap_ib: if heaped { index_buffer(sorted, short, level) } else { rhi.Buffer {} }, thin, each: thin.len() > 0, stamp: b.changed + 1, kind, morph, lit: k.emissive_tex < 0 && std.num.max(k.emissive.x, std.num.max(k.emissive.y, k.emissive.z)) >= 0.5, paint, ink: paint && k.contour > 0.0, living, rich, bare, seamless: tight, home: is_identity(local) }
+    let part = Part { vb: if paged { rhi.Buffer {} } else { rhi.buffer_u32(v, if level { rhi.BUF_VERTEX | rhi.BUF_COPY_SRC } else { rhi.BUF_VERTEX }) }, asked: !level, words: v.len(), skin, ib, outline, count: m.idx.len().to_u32(), short, look, casts: k.casts, material: base + which.to_u32(), shelf: shelves[which].0, local, centre, radius, half: if n == 0 { math.Vec3.ZERO } else { box.max.sub(box.min).scale(0.5) }, glass, pane, vertices: n.to_u32(), heaped, heap_ib: if heaped { index_buffer(sorted, short, level) } else { rhi.Buffer {} }, thin, each: thin.len() > 0, stamp: b.changed + 1, kind, morph, lit: k.emissive_tex < 0 && std.num.max(k.emissive.x, std.num.max(k.emissive.y, k.emissive.z)) >= 0.5, paint, ink: paint && k.contour > 0.0, living, rich, bare, seamless: tight, front, home: is_identity(local) }
     if paged { b.settle(mut part, v, m.idx, order) }
     let id = b.keep_part(part)
     if tight { b.sifts.push(Sift.of(id, b.parts[id.to_u64()].stamp, m.idx, v, first)) }
@@ -1852,8 +1863,8 @@ fn Batch.ink(b: Batch, mut c: rhi.Cmd, mut pen: Pen, lot: u64, part: u32, pipe: 
 }
 /// What draws this part where a rigid, plain one has `pipe`. All cast shadows alike.
 fn Batch.pipe_for(b: Batch, p: Part, pipe: u64) -> rhi.Pipeline { b.pipes[(if pipe == 0 && p.paint { PAINT } else { pipe }) + pipe_row(p.kind, if pipe == 2 || pipe == 3 { PLAIN } else { p.tone() })] }
-/// The same for closed parts that are seen from outside, in the camera's pass.
-fn Batch.shut_pipe(b: Batch, p: Part) -> rhi.Pipeline { b.pipes[if p.paint { PAINT_SHUT } else { pipe_row(RIGID, p.tone()) + SHUT }] }
+/// The same for closed parts that are seen from outside, and for those that show front sides only, in the camera's pass.
+fn Batch.shut_pipe(b: Batch, p: Part) -> rhi.Pipeline { b.pipes[if p.paint { p.kind * PIPES + PAINT_SHUT } else { pipe_row(p.kind, p.tone()) + SHUT }] }
 /// The step of every instance of every herd in this view, by lot and herd. Empty where no lot has any.
 fn Batch.choose(b: Batch, view: Option<View>) -> Vec<Vec<Vec<u8>>> {
     if !b.lots.any({ l => l.herds.len() > 0 }) { return [] }
@@ -1917,7 +1928,7 @@ fn Batch.record_run(b: Batch, mut c: rhi.Cmd, mut pen: Pen, l: u64, r: u64, look
         if !v.sees(whole.at, whole.radius) { continue }
         let from = k * CHUNK
         let to = std.num.min(from + CHUNK, count)
-        let away = pipe == 0 && part.shut && if run.stand is .Some(s) { if l == 0 { b.outside_pushed(v, run, whole, from, to) } else { lot.outside(v, whole, s + from, s + to) } } else { false }
+        let away = pipe == 0 && (part.shut || part.front) && if run.stand is .Some(s) { if part.front { true } else if l == 0 { b.outside_pushed(v, run, whole, from, to) } else { lot.outside(v, whole, s + from, s + to) } } else { false }
         // The mesh for the nearest and largest copy that may be in the chunk, and, where it may matter, that for the farthest and smallest.
         let (fine, coarse): (u64, u64) = (0, 0)
         if part.thin.len() > 0 && b.thins {
@@ -2006,7 +2017,7 @@ fn Batch.record(b: Batch, mut c: rhi.Cmd, work: [(u32, u64)], far: rhi.Pipeline)
                                     b.ink(mut c, mut pen, l, p, far)
                                     c.draw_range(6, n, 0, first)
                                 } else {
-                                    let away = pipe == 0 && part.shut && herd.upright && if view is .Some(v) { v.outside(lot.balls[herd.ball + from..herd.ball + i]) } else { false }
+                                    let away = pipe == 0 && herd.upright && (part.front || part.shut && if view is .Some(v) { v.outside(lot.balls[herd.ball + from..herd.ball + i]) } else { false })
                                     let with = if away { b.shut_pipe(part) } else { b.pipe_for(part, pipe) }
                                     if part.heaped && view is .Some(v) { for q in from..i {
                                         let one = lot.balls[herd.ball + q]

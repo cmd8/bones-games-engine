@@ -17,8 +17,8 @@ const MANY: u32 = 0xffffffff
 /// `lot` has all its things; `rows` those of them that share calls.
 struct Sheet { lot: Lot, owners: rhi.Buffer = rhi.Buffer {}, rows: Vec<Row> = [], members: Vec<u32> = [], gone: u64 = 0 }
 /// Things of one page that are drawn alike, in the order of their triangles. `mark` is the item that a call names for all of them.
-/// `shut`: all are closed and none is a mirror image, see closed.blood.
-struct Row { part: u32, mark: u32, singles: Vec<Single> = [], chunks: Vec<Ball> = [], upright: bool = true, shut: bool = false }
+/// `shut`: all are closed and none is a mirror image, see closed.blood. `front`: they show front sides only, and none is a mirror image.
+struct Row { part: u32, mark: u32, singles: Vec<Single> = [], chunks: Vec<Ball> = [], upright: bool = true, shut: bool = false, front: bool = false }
 @derive(Copy) struct Single { part: u32, from: u32, to: u32, ball: Ball }
 
 /// Lots by number: those of `place`, then the sheets.
@@ -91,8 +91,8 @@ fn Batch.fits_sheet(b: Batch, l: Lot) -> bool {
         let q = b.parts[part.to_u64()]
         // A mesh that shows another picture than the page was made for (`show_live`) is drawn alone.
         if at - from == 1 && q.page != NONE && b.pages[q.page.to_u64()].kin == kin_of(q) && q.thin.len() == 0 && b.lots[all[from].1.to_u64()].chunks_hold(wide) {
-            // Page, whether it is closed, place in the page and place in `all`: in this order, and each has room enough.
-            singles.push(q.page.to_u64() << 33 | (if q.seamless { 1u64 } else { 0u64 }) << 32 | q.from.to_u64() << 13 | from)
+            // Page, whether it shows front sides only or is closed, place in the page and place in `all`: in this order, and each has room enough.
+            singles.push(q.page.to_u64() << 34 | (if q.front { 2u64 } else if q.seamless { 1u64 } else { 0u64 }) << 32 | q.from.to_u64() << 13 | from)
             continue
         }
         let first = spots.len()
@@ -109,7 +109,7 @@ fn Batch.fits_sheet(b: Batch, l: Lot) -> bool {
         let from = i
         while i < singles.len() && singles[i] >> 32 == singles[from] >> 32 { i += 1 }
         let one = all[singles[from] & 0x1fff]
-        let row = Row { part: one.0, mark: nobody + 1 + rows.len().to_u32() }
+        let row = Row { front: b.parts[one.0.to_u64()].front, part: one.0, mark: nobody + 1 + rows.len().to_u32() }
         let (low, high): (u32, u32) = (PAGE_MOST, 0)
         for s in singles[from..i] {
             let q = b.parts[all[s & 0x1fff].0.to_u64()]
@@ -127,6 +127,7 @@ fn Batch.fits_sheet(b: Batch, l: Lot) -> bool {
             row.singles.push(Single { part: who.0, from: q.from, to: q.from + q.count, ball: spots[spots.len() - 1] })
         }
         let balls: Vec<Ball> = [x.ball for x in row.singles]
+        row.front = row.front && row.upright
         for k in 0..(balls.len() + CHUNK - 1) / CHUNK { row.chunks.push(group_of(balls[k * CHUNK..std.num.min((k + 1) * CHUNK, balls.len())]).0) }
         rows.push(row)
         marks.push(less(table.to_u32(), low))
@@ -227,7 +228,7 @@ fn Batch.record_row(b: Batch, mut c: rhi.Cmd, mut pen: Pen, l: u64, row: Row, lo
         let held = if view is .Some(v) { if v.sees(whole.at, whole.radius) { v.holds(whole.at, whole.radius) } else { Held.Out } } else { Held.Whole }
         if held is .Out && !shy { continue }
         let ones = row.singles[k * CHUNK..std.num.min((k + 1) * CHUNK, row.singles.len())]
-        let best = if pipe == 0 && row.shut && view is .Some(v) { if v.outside([whole]) || ones.all({ x => v.outside([x.ball]) }) { b.shut_pipe(part) } else { plain } } else { plain }
+        let best = if pipe == 0 && row.front { b.shut_pipe(part) } else if pipe == 0 && row.shut && view is .Some(v) { if v.outside([whole]) || ones.all({ x => v.outside([x.ball]) }) { b.shut_pipe(part) } else { plain } } else { plain }
         for one in ones {
             let hidden = shy && b.parts[one.part.to_u64()].hidden
             if !hidden && !(held is .Whole) && view is .Some(v) { if !v.sees(one.ball.at, one.ball.radius) { continue } }
