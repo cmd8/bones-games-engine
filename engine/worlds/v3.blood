@@ -1,3 +1,0 @@
-namespace worlds
-fn v3(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
-pub struct Refused { pub why: str }

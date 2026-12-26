@@ -19,6 +19,8 @@ struct Site {
     pen: Pen
     /// Above 0 the land is a floating island of that radius about the origin.
     isle: f32 = 0.0
+    /// What was there before, from `Recipe.build_on`; empty in a land of its own.
+    ground: Ground = Ground {}
 }
 /// Lays out nothing yet: just the land and the recipe.
 fn Site.new(r: Recipe, land: geo.Heights) -> Site {
@@ -28,10 +30,14 @@ fn copy_of(g: geo.Heights) -> geo.Heights { geo.Heights { n: g.n, cell: g.cell, 
 
 /// Builds the settlement on the land. The land is not changed: apply `Town.terrace` to it, or `Town.edits` your own way.
 /// A recipe with a problem gives an empty town with the problem as its name.
-pub fn Recipe.build(r: Recipe, land: geo.Heights) -> Town {
+pub fn Recipe.build(r: Recipe, land: geo.Heights) -> Town { r.build_on(land, Ground {}) }
+/// Builds it on land that others have shaped: no house, street or field on water, steep ground or what somebody else has, and streets that meet a river cross it on
+/// bridges. `river yes` then digs none: the river is the land's own.
+pub fn Recipe.build_on(r: Recipe, land: geo.Heights, ground: Ground) -> Town {
     if r.problem() != "" { return Town { name: r.problem() } }
+    if ground.n > 0 && ground.has.len() != ground.n.to_u64() * ground.n.to_u64() { return Town { name: "the ground has ${ground.has.len()} cells; ${ground.n} a side need ${ground.n.to_u64() * ground.n.to_u64()}." } }
     if r.islands > 0 { return archipelago(r) }
-    let s = Site.new(r, land)
+    let s = Site { ground: ground.clone(), ..Site.new(r, land) }
     if r.ruined >= SOUND {
         s.r.stalls = 0
         s.r.lamps = 0.0
@@ -39,9 +45,11 @@ pub fn Recipe.build(r: Recipe, land: geo.Heights) -> Town {
     let need = (r.houses + r.buildings.len().to_u32()).to_f32() * 9.0
     let reach = (need / r.ways.to_f32() * 0.5 + 20.0).clamp(26.0, 170.0)
     let mid = s.centre()
-    if r.river { s.dig_river(mid, reach) }
+    let own = ground.n == 0
+    if own && r.river { s.dig_river(mid, reach) }
+    if !own { if ground.river(mid.x, mid.z, reach * 1.2) is .Some(l) { s.river = l } }
     let edits: Vec<Edit> = []
-    if s.river.pts.len() > 1 {
+    if own && s.river.pts.len() > 1 {
         let bed: Vec<math.Vec3> = [p.sub(v3(0.0, 1.3, 0.0)) for p in s.river.pts]
         // A gentle valley where the river cuts through high ground, then the bed itself.
         for e in [Edit.Bed { points: [p.add(v3(0.0, 1.6, 0.0)) for p in s.river.pts], half: s.river.half + 3.0, blend: 34.0 }, Edit.Bed { points: bed, half: s.river.half - 1.0, blend: 4.5 }] {
@@ -97,6 +105,7 @@ fn Site.centre(s: Site) -> math.Vec3 {
             let (x, z) = (s.r.x + i.to_f32() * 6.0, s.r.z + j.to_f32() * 6.0)
             let (lo, hi) = s.relief(Plot { x, z, hx: 13.0, hz: 13.0 })
             let c = hi - lo + 0.03 * v3(i.to_f32(), 0.0, j.to_f32()).length()
+            if s.ground.under(Plot { x, z, hx: 13.0, hz: 13.0 }) != FREE { c += 100.0 }
             if c < best {
                 best = c
                 at = v3(x, s.land.height(x, z), z)
@@ -181,9 +190,15 @@ fn Site.lay_streets(mut s: Site, mid: math.Vec3, reach: f32) {
     for i in 0..s.r.ways {
         let a = turn + (i.to_f32() + (if i == 0 { 0.0f32 } else { s.dice.wobble(0.16) })) / s.r.ways.to_f32() * std.f32.TAU
         let l = reach * s.dice.between(0.9, 1.1)
+        if s.ground.n > 0 {
+            let free = s.farthest(mid, a, l)
+            if free.1 < 18.0 { continue }
+            a = free.0
+            l = free.1
+        }
         let to = v3(mid.x + a.cos() * l, 0.0, mid.z + a.sin() * l)
         to.y = s.land.height(to.x, to.z)
-        let path = smooth(trace(s.land, from, to, s.river, s.lines), 3, 2.0)
+        let path = smooth(trace(s.land, from, to, s.river, s.lines, s.ground), 3, 2.0)
         let ends = s.stop_at_kept(mut path)
         if path.len() < 2 { continue }
         s.road(path, half, Way.Street)
@@ -193,8 +208,8 @@ fn Site.lay_streets(mut s: Site, mid: math.Vec3, reach: f32) {
         let go = flat(end.sub(from)).normalize_or_zero().scale(70.0)
         let far = v3(end.x + go.x, 0.0, end.z + go.z)
         far.y = s.land.height(far.x, far.z)
-        if !s.off_land(far, 2.0) {
-            let track = smooth(trace(s.land, end, far, s.river, s.lines), 3, 2.0)
+        if !s.off_land(far, 2.0) && s.ground.at(far.x, far.z) == FREE {
+            let track = smooth(trace(s.land, end, far, s.river, s.lines, s.ground), 3, 2.0)
             let _ = s.stop_at_kept(mut track)
             if track.len() > 1 { s.road(track, 1.5, Way.Lane) }
         }
@@ -246,8 +261,19 @@ fn Site.lane(mut s: Site, from: math.Vec3, dir0: math.Vec3, len: f32) {
     }
     if v.len() >= 6 { s.road(smooth(v, 2, 2.0), 1.5, Way.Lane) }
 }
-/// On ground the recipe keeps for the game.
-fn Site.kept(s: Site, p: math.Vec3) -> bool { s.r.keep.any({ k => p.x > k.0 && p.z > k.1 && p.x < k.2 && p.z < k.3 }) }
+/// The direction near `a` in which a street of `l` metres gets furthest before water, steep or taken ground, and how far.
+fn Site.farthest(s: Site, mid: math.Vec3, a: f32, l: f32) -> (f32, f32) {
+    let best = (a, 0.0f32)
+    for k in [0i32, 1, -1, 2, -2, 3, -3] {
+        let b = a + k.to_f32() * 0.16
+        let d = l
+        while d > 0.0 && (s.ground.at(mid.x + b.cos() * d, mid.z + b.sin() * d) != FREE || s.river.pts.len() > 1 && s.river.near(mid.x + b.cos() * d, mid.z + b.sin() * d).0 < s.river.half + 9.0) { d -= 3.0 }
+        if d > best.1 + 6.0 { best = (b, d) }
+    }
+    best
+}
+/// On ground the recipe keeps for the game, or that is not free.
+fn Site.kept(s: Site, p: math.Vec3) -> bool { s.ground.at(p.x, p.z) != FREE || s.r.keep.any({ k => p.x > k.0 && p.z > k.1 && p.x < k.2 && p.z < k.3 }) }
 /// Ends a path just inside the kept ground it runs into. False when it stays clear.
 fn Site.stop_at_kept(s: Site, mut path: Vec<math.Vec3>) -> bool {
     for k in 1..path.len() {
@@ -400,8 +426,10 @@ fn Site.choose_plots(mut s: Site) -> Vec<(House, Spot)> {
     }
     tries.sort_by { a, b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else if a.1 != b.1 { if a.1 < b.1 { .Less } else { .Greater } } else if a.2 != b.2 { if a.2 < b.2 { .Less } else { .Greater } } else if a.3 < b.3 { .Less } else if a.3 > b.3 { .Greater } else { .Equal } }
     let out: Vec<(House, Spot)> = []
+    let held: Vec<u32> = [0, 0, 0, 0]
     for i in 0..queue.len() {
         let h = queue[i].clone()
+        for k in 0..4u64 { held[k] = 0 }
         s.measure(mut h)
         let spaced = 0.5 + 5.0 * (i.to_f32() / queue.len().to_f32() - 0.25).max(0.0) * s.dice.unit()
         let (found, steep) = (false, 0u32)
@@ -415,6 +443,11 @@ fn Site.choose_plots(mut s: Site) -> Vec<(House, Spot)> {
             let c = p.add(n.scale(set + h.depth * 0.5 + WALL * 0.5))
             let yaw = std.f32.atan2(-n.x, -n.z)
             let plot = Plot { x: c.x, z: c.z, hx: h.width * 0.5 + 0.55 + spaced * 0.5, hz: h.depth * 0.5 + 0.9, yaw }
+            let under = s.ground.under(plot)
+            if under != FREE {
+                held[under.to_u64()] += 1
+                continue
+            }
             if !s.open(plot, 0.25) { continue }
             let (lo, hi) = s.relief(plot)
             if hi - lo > 3.4 {
@@ -432,7 +465,7 @@ fn Site.choose_plots(mut s: Site) -> Vec<(House, Spot)> {
         }
         if found { continue }
         let what = "The ${h.kind}${if h.name == "" { "" } else { " '${h.name}'" }} of ${short(h.width)} by ${short(h.depth)} m"
-        let why = if steep > 0 { "$what fits $steep places along the streets, but the ground under each differs by more than 3.4 m; choose flatter land." } else { "$what fits nowhere along ${short(streets)} m of streets; ask for fewer houses, more `ways` or a smaller `size`." }
+        let why = if steep == 0 && held[1] + held[2] + held[3] > 0 { "$what fits nowhere along ${short(streets)} m of streets: beside them ${held[1]} places are water, ${held[2]} too steep and ${held[3]} somebody else's; ask for fewer houses or give it another place." } else if steep > 0 { "$what fits $steep places along the streets, but the ground under each differs by more than 3.4 m; choose flatter land." } else { "$what fits nowhere along ${short(streets)} m of streets; ask for fewer houses, more `ways` or a smaller `size`." }
         s.t.left_out.push(LeftOut { house: move h, why })
     }
     out
@@ -466,6 +499,7 @@ fn Site.open(s: Site, p: Plot, gap: f32) -> bool {
         }
     } else if s.off_land(v3(p.x, 0.0, p.z), p.hx + p.hz) { return false }
     for q in s.taken { if (q.x - p.x).abs() + (q.z - p.z).abs() < 60.0 && q.overlap(p) > 0.0 { return false } }
+    if s.ground.under(p) != FREE { return false }
     for k in s.r.keep { if (Plot { x: (k.0 + k.2) * 0.5, z: (k.1 + k.3) * 0.5, hx: (k.2 - k.0) * 0.5, hz: (k.3 - k.1) * 0.5 }).overlap(p) > 0.0 { return false } }
     let wide = Plot { hx: p.hx + gap, hz: p.hz + gap, ..p }
     for l in s.lines { if l.meets(Plot { hx: p.hx - 0.55, hz: p.hz - 0.55, ..wide }) { return false } }
@@ -497,6 +531,7 @@ fn Site.raise(mut s: Site, h: House, q: Spot) {
             s.stoop(a.point(c), a.dir(f.z).scale(if d.swing < 0.0 { -1.0 } else { 1.0 }), w + 0.35)
         }
     }
+    s.t.plots.push(q.plot)
     s.t.places.push(Place { name: if h.name == "" { "${h.kind} ${s.t.buildings + 1}" } else { h.name.clone() }, kind: h.kind.clone(), pos: a.point(v3(0.0, 0.0, q.back + 1.2)), radius: q.plot.hx })
     s.t.join(move b, base, q.yaw)
 }
@@ -734,17 +769,21 @@ fn Site.bridges(mut s: Site) {
         let deck = a.y.max(b.y)
         let coat = Coat { finish: .Rubble, color: rgb(0xa39a88), joint: rgb(0x6a6458), seed: s.r.seed + i.to_u32() }
         let n = v3(-d.z, 0.0, d.x)
-        let low = water - 1.6
+        // A river of the land may be wider than ours, and deeper.
+        let low = water - (if s.ground.n > 0 { 2.8f32 } else { 1.6 })
+        let arches = ((s.river.half * 2.0 - 3.0) / 10.0).ceil().max(1.0).to_u32()
         for m in [1.0f32, -1.0f32] {
             let o = if m > 0.0 { a } else { b }
             // The face looks along m n; its u runs right as seen from outside.
             let f = Face.new(v3(o.x, low, o.z).add(n.scale(m * (half + 0.32))), n.scale(m))
             if f.u.dot(if m > 0.0 { d } else { d.neg() }) < 0.0 { f = Face { o: v3(if m > 0.0 { b.x } else { a.x }, low, if m > 0.0 { b.z } else { a.z }).add(n.scale(m * (half + 0.32))), ..f } }
             let high = deck + 0.85 - low
-            let g = Gap { u0: len * 0.5 - 4.2, u1: len * 0.5 + 4.2, v0: 0.0, v1: deck - 0.35 - low, arch: .Round }
-            for q in panels(rect(0.0, 0.0, len, high), [g]) { s.pen.paint(f, q, coat) }
-            s.pen.arch_head(f, g, half * 2.0 + 0.64, coat, coat.color, .Some(coat.color.scale(1.2)))
-            s.pen.reveal(f, g, half * 2.0 + 0.64, coat.color.scale(0.8), false)
+            let gaps: Vec<Gap> = [Gap { u0: len * 0.5 + at - 4.2, u1: len * 0.5 + at + 4.2, v0: 0.0, v1: deck - 0.35 - low, arch: .Round } for at in [(k.to_f32() - (arches - 1).to_f32() * 0.5) * 9.8 for k in 0..arches]]
+            for q in panels(rect(0.0, 0.0, len, high), gaps) { s.pen.paint(f, q, coat) }
+            for g in gaps {
+                s.pen.arch_head(f, g, half * 2.0 + 0.64, coat, coat.color, .Some(coat.color.scale(1.2)))
+                s.pen.reveal(f, g, half * 2.0 + 0.64, coat.color.scale(0.8), false)
+            }
             let inner = flip(f, len, -0.34)
             s.pen.paint(inner, rect(0.0, deck - low - 0.05, len, high), coat)
             s.pen.beam(STONE, f.at(-0.1, high + 0.06, -0.17), f.at(len + 0.1, high + 0.06, -0.17), 0.12, 0.46, f.n, coat.color.scale(1.15))
@@ -872,6 +911,7 @@ fn Site.rampart_piece(mut s: Site, a: math.Vec3, b: math.Vec3, coat: Coat) {
             s.pen.paint(f, rect(0.0, 0.0, w, top - lo), Coat { seed: coat.seed + i, ..coat })
         }
         let mid = p.add(q).scale(0.5)
+        if s.ground.at(mid.x, mid.z) == WATER { continue }
         let yaw = std.f32.atan2(-(d.z), d.x)
         s.pen.block(STONE, v3(mid.x, top + 0.08, mid.z), v3(w + 0.1, 0.18, 1.55), yaw, coat.color)
         let k = (w / 1.35).round().max(1.0).to_u32()
