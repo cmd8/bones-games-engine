@@ -19,6 +19,7 @@ pub fn main() -> u8 {
             "crop" => crop(a)
             "model" => variants(a)
             "bake" => bake_levels(a)
+            "recipes" => recipes(a)
             _ => {
                 say("studio: use tools/bones instead")
                 2

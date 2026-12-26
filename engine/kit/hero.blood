@@ -78,7 +78,7 @@ pub fn Kit.actor(mut k: Kit, name: str, looks: cast.Options) -> Actor needs { rh
     let seed = looks.seed
     for q in k.casts { if q.0 == key { return Actor.on(q.1, q.2, seed) } }
     let (who, job) = k.make_person(name, looks) catch { cast.Bad { why } => {
-        app.log("cast: $why")
+        app.mistake("cast: $why")
         return Actor.new(mut k.batch, anim.HumanDesc {})
     } }
     let models: Vec<u32> = []
@@ -127,8 +127,8 @@ fn Kit.dress_people(mut k: Kit) needs { rhi.Host, plat.Plat } {
     let d = q.1
     // The game may have taken the person away meanwhile, and the number may be somebody else's.
     if k.batch.mark(d.model) != d.mark { return }
-    if !d.fault.is_empty() { return app.log("cast: ${d.fault}") }
-    let near = d.job.near(mut k.swatches) catch { cast.Bad { why } => { return app.log("cast: $why") } }
+    if !d.fault.is_empty() { return app.mistake("cast: ${d.fault}") }
+    let near = d.job.near(mut k.swatches) catch { cast.Bad { why } => { return app.mistake("cast: $why") } }
     k.batch.fill(d.model, near, true)
 }
 //#
@@ -310,7 +310,7 @@ pub const SLASH: str = """
 /// Teaches the hero a gesture by an `anim.Recipe` text, such as `0 idle; 0.1 snap arm_r up 90; 0.4 idle`.
 pub fn Hero.learn(mut h: Hero, name: str, recipe: str) needs { plat.Plat } {
     let made = try { (anim.Recipe.parse(recipe)?.clip(h.look.rig)?, h.look.rig.mask(["spine"], 1.0)?) } catch { anim.Bad { why } => {
-        app.log("gesture $name: $why")
+        app.mistake("gesture $name: $why")
         return
     } }
     h.acts.push(Act { name: name.clone(), clip: made.0, mask: made.1 })
@@ -318,7 +318,7 @@ pub fn Hero.learn(mut h: Hero, name: str, recipe: str) needs { plat.Plat } {
 /// Teaches it a move of the whole body, legs too: a name of `anim.move_names()` such as "punch", "hit" and "death", or a recipe as for
 /// `learn`. With `hold` it stays in the last pose until `place`.
 pub fn Hero.learn_whole(mut h: Hero, name: str, words: str, hold: bool) needs { plat.Plat } {
-    h.whole(name, words, hold) catch { anim.Bad { why } => app.log("move $name: $why") }
+    h.whole(name, words, hold) catch { anim.Bad { why } => app.mistake("move $name: $why") }
 }
 fn Hero.whole(mut h: Hero, name: str, words: str, hold: bool) fails { anim.Bad } {
     let clip = if anim.move_names().contains(words) { anim.clip(h.look.rig, words)? } else { anim.Recipe.parse(words)?.clip(h.look.rig)? }

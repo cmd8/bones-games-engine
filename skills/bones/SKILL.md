@@ -23,11 +23,11 @@ Bones is a game engine in Blood, a compiled language. No editor: you write code 
 
 `--kind` is one of `first third side top boat flight race tiles blocks click split coop party world`. `tools/bones guide` lists short guides by topic, `tools/bones help COMMAND` every option.
 
-**What can I call?** `tools/bones api kit` lists what a package offers, `tools/bones api kit.KitDesc Ui.title_screen` some names in full, `tools/bones api --find "shake the camera"` finds one by what it does. Never search the engine's source for a signature. Most games need only `kit`; [which package for what](references/packages.md).
+**What can I call?** `tools/bones api kit` lists what a package offers, `tools/bones api kit.KitDesc Ui.title_screen` some names in full, `tools/bones api --find "shake the camera"` finds one by what it does. Never search the engine's source for a signature. Most games need only `kit`; [which package for what](references/packages.md). **In which order?** [One whole small game](references/drive.md).
 
 ## Where
 Everything runs in a checkout of the engine, the folder with `tools/bones` and `engine/`: the current folder or a parent, or the one that this skill lies in (follow links; a copied skill names it in `.installed-by-bones`). There is none? [Get one](references/start.md#find-or-get-the-engine).
-Games are in `games/NAME`. Were you in that checkout already and have read its `AGENTS.md`? Then you know this page: go to work.
+Games are in `games/NAME`. Have you read its `AGENTS.md`? Then you know this page: go to work.
 
 ## The way
 1. **One sentence**: who is the player, what do they want, what is in the way, how do they win. Unclear? Ask one question, not five. Will strangers play together? Then a server decides from the first day: [playing together](references/shared-worlds.md).
@@ -35,11 +35,12 @@ Games are in `games/NAME`. Were you in that checkout already and have read its `
 3. **The look**: light and ground, then models, then effects. One change, one picture. [How to judge it](references/looking.md).
 4. **Feel**: camera, sound, menus.
 ```sh
-tools/bones check my_game                            # after every edit: file, line, reason, fix
+tools/bones check my_game                            # after every edit: file, line, reason, fix; recipes too
 tools/bones screenshot my_game --play "hold W 1s"    # open the picture and judge it
 tools/bones test my_game                             # your own tests, for the rules
-tools/bones playtest my_game                         # plays to your goals; faults come with a picture and a replay
-tools/bones screenshot my_game --web                 # the same in a browser as players have it; a headless one started plainly has no WebGPU
+tools/bones playtest my_game                         # plays to your goals; faults come with a picture
+tools/bones screenshot my_game --web                 # in a browser as players have it: one started plainly has no WebGPU
+tools/bones playtest my_game --web                   # plays the browser build
 ```
 **Before your first line of Blood** read the first screen of [blood.md](references/blood.md): what differs from Rust, Swift and TypeScript. Use `tools/blood`, never `blood`.
 

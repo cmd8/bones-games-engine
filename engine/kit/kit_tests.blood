@@ -679,3 +679,9 @@ fn area_from_above(m: geo.Mesh) -> f32 {
     }
     sum
 }
+test "a game gets the seed that was asked for, 1 under a tool, else another at every start" {
+    assert seed_of(.Some("42"), true, 5.0) == 42 && seed_of(.Some("42"), false, 5.0) == 42
+    assert seed_of(.None, true, 5.0) == 1 && seed_of(.Some("x"), true, 5.0) == 1
+    let (a, b) = (seed_of(.None, false, 812.4), seed_of(.None, false, 812.5))
+    assert a != b && a > 0 && a < 0x8000_0000u64 && b > 0 && b < 0x8000_0000u64
+}

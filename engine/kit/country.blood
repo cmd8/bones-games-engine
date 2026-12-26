@@ -59,7 +59,7 @@ pub struct Country {
     sea_mirror: bool = true
     moved: bool = false
 }
-/// Builds the land of a `terrain.Recipe` text. A mistake in it is logged, and flat ground stands in.
+/// Builds the land of a `terrain.Recipe` text. A mistake in it is told with its line (`app.mistake`), and flat ground stands in; `bones check` finds it before.
 pub fn land_from(recipe: str) -> terrain.Map needs { plat.Plat, std.tasks.Tasks } {
     let text = recipe.clone()
     loop {
@@ -70,7 +70,7 @@ pub fn land_from(recipe: str) -> terrain.Map needs { plat.Plat, std.tasks.Tasks 
             app.keep(key, b, plat.Plat.now_ms() - t)
             b.map(r)
         } catch { terrain.Bad { why } => {
-            app.log("terrain: $why")
+            app.mistake("terrain: $why")
             text = "terrain samples=128\nlevel height=0\n"
             continue
         } }
@@ -80,7 +80,7 @@ pub fn Country.new(mut k: Kit, move map: terrain.Map, move d: CountryDesc) -> Co
     let g = map.heights.clone()
     let plan = foliage.Planting { seed: d.seed, kinds: [p.kind() for p in d.plants], rules: d.rules.clone(), clearings: d.clearings.clone(), paths: d.paths.clone() }
     let wrong = if d.plants.is_empty() { "" } else { plan.problem(g) }
-    if !wrong.is_empty() { app.log("woods: $wrong") }
+    if !wrong.is_empty() { app.mistake("woods: $wrong") }
     let woods = foliage.Scatter.new(move plan, g)
     let l = Country { view: terrain.View.new(k.frame, map, terrain.ViewDesc { reach: d.reach, mirror: d.mirror }), woods: move woods, map: move map }
     if !d.plants.is_empty() {
