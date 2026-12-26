@@ -10,3 +10,4 @@
 
 ### Fixed
 - `ui`: `TextStyle.outline` goes up to half the size, as thick at every size. Beyond a tenth of it large letters used to get a box instead of a rim.
+- `ui_demo`: a page of it opens by address in a browser again, `?UI_PAGE=pads`. The old name `BONES_PAGE` is what a page in a browser says its own address with. With it `tools/test/pads.mjs`, which tries gamepads in a browser, sees the pages it asks for.
