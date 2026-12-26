@@ -264,6 +264,7 @@ Each name links to a README with the API by example, and with measured costs and
 - **[stage](engine/stage/README.md)**: a finished landscape with path, trees, grass, mountains and sky from a few settings, and a hero in a cloak to walk in it.
 - **[voxel](engine/voxel/README.md)**: worlds of blocks from a sentence, to dig, build and blow up; what nothing holds falls, and breaks where it lands.
 - **[town](engine/town/README.md)**: villages that follow the land, houses with rooms and stairs in ten styles, ruins, a castle, floating islands.
+- **[seed](engine/seed/README.md)**: one seed for a whole game, from a number or words. Every part takes a branch of its own by name, number or place, so a new part changes no other.
 - **[dungeon](engine/dungeon/README.md)**: levels under a roof from a recipe or a sentence: crypt, sewer, mine, bunker or space station, with storeys, locks and keys, foes and lamps.
 - **[floorplan](engine/floorplan/README.md)**: a drawing of a floor plan read into walls, doors and rooms, then built as a house to walk through.
 - **[plans](engine/plans/README.md)**: such a plan as plain numbers, shared by `floorplan` and `town`.
