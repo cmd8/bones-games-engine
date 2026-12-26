@@ -103,8 +103,10 @@ fn ink_grey(c: vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722)); }
 fn ink_hash(p: vec2f) -> f32 { var q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 fn ink_noise(p: vec2f) -> f32 { let i = floor(p); let f = p - i; let u = f * f * (3.0 - 2.0 * f); return mix(mix(ink_hash(i), ink_hash(i + vec2f(1, 0)), u.x), mix(ink_hash(i + vec2f(0, 1)), ink_hash(i + vec2f(1, 1)), u.x), u.y); }
 fn ink_hash3(p: vec3f) -> f32 { var q = fract(p * vec3f(0.1031, 0.1030, 0.0973)); q += dot(q, q.yxz + 33.33); return fract((q.x + q.y) * q.z); }
-fn ink_noise3(p: vec3f) -> f32 { let i = floor(p); let f = p - i; let u = f * f * (3.0 - 2.0 * f); let e = vec2f(0, 1);
-  return mix(mix(mix(ink_hash3(i), ink_hash3(i + e.yxx), u.x), mix(ink_hash3(i + e.xyx), ink_hash3(i + e.yyx), u.x), u.y), mix(mix(ink_hash3(i + e.xxy), ink_hash3(i + e.yxy), u.x), mix(ink_hash3(i + e.xyy), ink_hash3(i + e.yyy), u.x), u.y), u.z); }
+fn ink_dice(c: vec3i) -> f32 { let u = bitcast<vec3u>(c) * vec3u(0x8da6b343u, 0xd8163841u, 0xcb1ab31fu); var h = u.x ^ u.y ^ u.z; h = (h ^ (h >> 13u)) * 0x5bd1e995u; return f32((h ^ (h >> 15u)) & 0xffffffu) / 16777216.0; }
+/// Counted in whole numbers, so that both sides of a cell agree to the bit: slopes may be made from it.
+fn ink_noise3(p: vec3f) -> f32 { let i = vec3i(floor(p)); let f = fract(p); let u = f * f * (3.0 - 2.0 * f); let e = vec2i(0, 1);
+  return mix(mix(mix(ink_dice(i), ink_dice(i + e.yxx), u.x), mix(ink_dice(i + e.xyx), ink_dice(i + e.yyx), u.x), u.y), mix(mix(ink_dice(i + e.xxy), ink_dice(i + e.yxy), u.x), mix(ink_dice(i + e.xyy), ink_dice(i + e.yyy), u.x), u.y), u.z); }
 /// 0 below `at` and 1 above it, with a border as wide as a pixel, or `soft` where that is more.
 @diagnostic(off, derivative_uniformity) fn ink_cut(x: f32, at: f32, soft: f32) -> f32 { let w = max(fwidth(x) * 0.75, max(soft * 0.5, 0.001)); return smoothstep(at - w, at + w, x); }
 """
