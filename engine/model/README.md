@@ -142,14 +142,14 @@ surface moves by more than 0.0002 of the mesh's size or 0.05 of the part's thick
 moves it by more than 0.35 of its thickness, so it may keep more than you asked. What kept parts cost comes on top of the level's share; the table of
 `cost`, which `bones model lods`, `look --lods 0.4,0.15` and `check --lods 0.4,0.15` print, tells how much. A group or a shape of your own hands `keep` to its parts.
 
-Measured on an M-series laptop (10 cores) that was busy with other builds, so these are upper bounds:
+Measured on an M-series laptop (10 cores) that was busy with other builds, so these are upper bounds. The rows with (1) are older than 0.7, when blobs, cuts and rounding were written anew:
 
 | | |
 |---|---|
-| Recipe to solids | 1–20 ms; with metaballs or many cuts 60–300 ms; the same blob again costs nothing |
+| Recipe to solids (1) | 1–20 ms; with metaballs or many cuts 60–300 ms; the same blob again costs nothing. TODO(number: solids of the 87 library recipes, least, middle and most, M4) |
 | Full bake (40 rays, 256² patterns) | 0.06–1.5 s for 3k–48k triangles |
-| Light bake (12 rays, 128²) | 20–390 ms; all 31 models 14 s in a browser on one thread, room included |
-| Boolean fuzz | 120 odd pairs, 3 operations each: no open edge, no wrong volume |
+| Light bake (12 rays, 128²) | 20–390 ms; the 31 models that the library had then 14 s in a browser on one thread, room included (1). TODO(number: the 87 of today, Chrome, M4) |
+| Made-up parts, 300 with cuts, in 0.7 | cut: no open edge, none used twice, none passes through itself; rounded after the cuts: the same; hollowed: 299 the same, 1 refused with its reason |
 | LODs of a 48k model, 3 levels | 0.26 s |
 | `model` in `games/same`, before and after the work on 0.5 (as wasm on one thread, NVIDIA GB10 (20 arm64 cores, Linux, shared with other work), Node 24, median of five) | 659 → 535 ms |
 | Shade and levels of `site/scene/meadow` in Chromium, start of the game, 1 / 4 threads, least of six | 2.54 → 1.96 s / 1.53 → 0.89 s |
@@ -178,10 +178,10 @@ between them, colours stay on them. In code `Clay.chip`. Milliseconds from lumps
 | `treehouse`, two blobs | 88, 35 | 916 → 77 | 1722 → 161 |
 | `dragon` | 102 | 1012 → 49 | 1534 → 79 |
 
-What is around it stays: `bones model look dragon` takes 392 ms instead of 432 with all 24 cores, for most of that is drawing, `check dragon` 60 instead of 103; a level that `tools/bake.sh` worked out beforehand
+What is around it stays: `bones model check dragon` took 60 instead of 103 ms when this was measured, before `check` looked at clips too (TODO(number: `look dragon` and `check dragon`, program alone, Core Ultra 9 285K)); a level that `tools/bake.sh` worked out beforehand
 has its blobs already and starts no faster. `start_coop` without that file: 1.7 instead of 2.5 s of code until its first frames, in Node on one thread.
 
-**Cuts, rounding, walls.** What `cut`, `join` and `common` leave is closed, its flat faces whole again and without spare corners: a plate with 8 by 8 round
+**Cuts, rounding, walls.** Rounding a block after cuts takes about 3.4 ms, hollowing one with cuts about 21; without cuts they cost what they always did. What `cut`, `join` and `common` leave is closed, its flat faces whole again and without spare corners: a plate with 8 by 8 round
 holes has 8,460 triangles. `bevel=` and `round=` may follow a cut. Where there is no room for the width, as between a hole and an edge near it, it shrinks there
 and nowhere else, down to nothing. `round=(w,6,upright)` rounds only the edges that go up, `top` and `bottom` only the rim of that side. `shell=` holds after
 cuts too; where a wall is too thick for the part the line is refused, with the thickest that fits. `check` names a part that is folded over, so that more than 3

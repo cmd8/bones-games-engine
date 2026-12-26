@@ -1,6 +1,6 @@
 # vgeo
 
-Draws meshes of millions of triangles at the detail the screen can show, from a fixed amount of GPU memory. Also a mesh simplifier, and impostors for the far field.
+Draws meshes of millions of triangles at the detail the screen can show, from a fixed amount of GPU memory. Also impostors for the far field, and `simplify` and `lods`, which rest on [fewer](../fewer/README.md): for copies in a `gfx.Batch` that one works by itself, without a call.
 
 ```blood
 let v = vgeo.Vgeo.new(f, vgeo.Desc { pixels: 1.0, pages: 1024 })      // f: gfx.Frame; 1024 pages = 128 MB

@@ -70,7 +70,7 @@ No special headers are needed. For threads the page must be isolated: `isolate.j
 
 ## Size
 
-An empty lit game is about 0.6 MB of wasm; every package adds to it. The game in [frame.md](frame.md) with physics, sky, models, effects, sound and a HUD is 3 MB. `size.txt` from `tools/pack.sh` lists every part.
+An empty lit game is about 0.6 MB of wasm; every package adds to it. The game in [frame.md](frame.md) with physics, sky, models, effects, sound and a HUD is 3 MB. TODO(number: both sizes with 0.7.0, Linux x86-64) `size.txt` from `tools/pack.sh` lists every part.
 
 ## Before you call it done
 

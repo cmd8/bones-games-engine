@@ -64,8 +64,10 @@ u.canvas.speak()                           // each frame, before `paint.draw`; w
 |---|---|---|---|---|
 | title | 177 | 7 us | 0.36 ms | 2.5 ms |
 | hud | 156 | 10 us | 0.12 ms | 0.37 ms |
-| settings over blur | 307 | 12 us | 0.69 + 0.06 blur | 11 + 5 blur (noisy) |
+| settings over blur | 307 | 12 us | 0.69 + 0.06 blur (1) | 11 + 5 blur (1, noisy) |
 | canvas + 20 000 boxes | 20 529 | 0.3 ms | 0.46 ms | |
+
+1. The blur was then up to ten passes that draw. It is one that computes now, where the card can compute; on an NVIDIA GB10 that made no difference. TODO(number: `settings over blur` at 1080p and 4K, slot 62, M4)
 
 One draw per layer; a dialog adds a blur and a second draw. A glyph costs about 0.05 ms the first time it is seen. Timer slots 61 (shapes) and 62 (blur). Buffers grow as needed.
 

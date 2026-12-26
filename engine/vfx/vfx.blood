@@ -5,7 +5,7 @@ namespace vfx
 pub const TIMER: u32 = 13
 
 @derive(Copy) pub struct VfxDesc {
-    /// Most particles alive at once, up to 1,048,576. 112 bytes of GPU memory each.
+    /// Most particles alive at once, up to 1,048,576. 128 bytes of GPU memory for each that has room; the room grows with what plays, see `Vfx.fit`.
     pub particles: u32 = 262144
     /// Most trails alive at once.
     pub trails: u32 = 4096
