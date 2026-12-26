@@ -91,6 +91,16 @@ fn names_of(s: Set, m: Mask) -> str {
 }
 fn Set.name_of(s: Set, i: u64) -> str { if i == 0 { "air" } else { s.pieces[s.tiles[i].piece.to_u64()].name.clone() } }
 fn Set.line_of(s: Set, m: Mask) -> u32 { for i in m.list() { if i > 0 { return s.pieces[s.tiles[i.to_u64()].piece.to_u64()].line } }; 0 }
+/// The tops that pieces for a role show.
+fn Set.shown_by(s: Set, role: u8) -> Vec<str> { [s.tops[i].clone() for i in 1..s.tops.len() if s.pieces.any { p => p.role == role && p.top.to_u64() == i }] }
+/// What a piece for this role has to stand on, as the words after `on=`.
+fn Set.tops_for(s: Set, role: u8) -> str {
+    if role == BRIDGE { return "air" }
+    let list: Vec<str> = []
+    if role != CAP { list.push("ground"); for t in s.shown_by(BASE) { list.push(t.clone()) } }
+    if role == CAP || role == HOUSE { for t in s.shown_by(HOUSE) { list.push(t.clone()) } }
+    if list.len() == 0 { "house" } else { std.text.join(list, ",") }
+}
 /// The lowest storeys of all pieces for a role.
 fn Set.of_role(s: Set, role: u8) -> Mask {
     let m = Mask {}
@@ -126,14 +136,20 @@ pub fn Set.check(s: Set) -> Vec<Finding> {
         for (out, w) in choices { if all.but(out).empty() { without.push(w.clone()) } }
         if without.len() == 0 { continue }
         let when = if all.empty() { "" } else { " when the choice is ${std.text.join([without[i].clone() for i in 0..std.num.min(without.len(), 3)], " or ")}" }
-        let on = "ground"
+        // Where a piece like it stands and what it carries, or else what the plan will ask.
+        let (on, top) = (s.tops_for(a.role), "")
         let line: u32 = 0
         for p in s.pieces { if p.role == a.role && line == 0 {
             line = p.line
             on = std.text.join([s.tops[i].clone() for i in 0..s.tops.len() if (p.on >> i.to_u32()) & 1 == 1], ",")
+            if p.top != AIR { top = " top=${s.tops[p.top.to_u64()]}" }
         } }
+        if line == 0 && (a.role == BASE || a.role == PASSAGE || a.role == HOUSE) {
+            let own = s.shown_by(if a.role == HOUSE { HOUSE } else { BASE })
+            top = " top=${if own.len() > 0 { own[0].clone() } else if a.role == HOUSE { "house" } else { "rock" }}"
+        }
         let more = if a.role == STAIR { " tall=2 up.back=${shown(s, [Kind.Open, Kind.Open, Kind.Open, Kind.Open], WAY).trim().replace("front=", "").split(" ")[0]}" } else { "" }
-        hard.push(Finding { line, text: "${a.what} is missing$when. Add: piece NAME for=${ROLES[a.role.to_u64()]}${shown(s, a.kinds, a.role)}$more on=$on" })
+        hard.push(Finding { line, text: "${a.what} is missing$when. Add: piece NAME for=${ROLES[a.role.to_u64()]}${shown(s, a.kinds, a.role)}$more on=$on$top" })
     }
     // 2. Stairs lead up: open below in front, open above behind.
     for p in s.pieces { if p.role == STAIR {

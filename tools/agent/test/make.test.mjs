@@ -24,7 +24,7 @@ after(() => { p.stdin.end(); rmSync(dir, { recursive: true, force: true }) })
 
 test('every creation loop is a tool with an action', async () => {
   const { tools } = (await ask('tools/list')).result
-  for (const n of ['model', 'mat', 'sound', 'vfx', 'terrain', 'town', 'scene', 'seq', 'sprite']) { const t = tools.find(t => t.name === n); assert.ok(t, n); assert.ok(t.inputSchema.properties.do.enum.length, n); assert.deepEqual(t.inputSchema.required, ['do']) }
+  for (const n of ['model', 'mat', 'sound', 'vfx', 'terrain', 'town', 'pieces', 'scene', 'seq', 'sprite']) { const t = tools.find(t => t.name === n); assert.ok(t, n); assert.ok(t.inputSchema.properties.do.enum.length, n); assert.deepEqual(t.inputSchema.required, ['do']) }
   for (const n of ['guide', 'preflight']) assert.ok(tools.some(t => t.name === n), n)
 })
 test('one page teaches models, another drawings; the tools carry its beginning, and the library uses few words that it lacks', async () => {

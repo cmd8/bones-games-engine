@@ -25,6 +25,8 @@ pub fn Shapes.check(k: Shapes, s: Set, b: Body = Body {}) -> Vec<Finding> {
         for (q, d) in gates {
             let where_ = "${if q > 0 { "up." } else { "" }}${WAYS[d]}"
             let y = q.to_f32() * s.high
+            let snag = k.shapes[i].beyond(d, half, y + 0.1, y + b.high)
+            if snag > 0.02 { out.push(Finding { line: p.line, text: "something of ${p.name} sticks out ${two(snag)} m to the $where_, where one walks, and people catch on it: end it at ${two(half)}" }) }
             let from = f.gate(d, y, b)
             if from.len() == 0 {
                 out.push(Finding { line: p.line, text: "${p.name} is open at $where_, but one cannot walk in there: ${f.why(d, y, b)}" })
@@ -34,6 +36,15 @@ pub fn Shapes.check(k: Shapes, s: Set, b: Body = Body {}) -> Vec<Finding> {
         }
     }
     out
+}
+/// How far something between two heights reaches out of the cell at a side.
+fn Shape.beyond(p: Shape, side: u64, half: f32, lo: f32, hi: f32) -> f32 {
+    let far: f32 = 0.0
+    for r in p.parts { for i in 0..r.mesh.vertex_count() {
+        let v = r.mesh.at(i)
+        if v.y > lo && v.y < hi { far = far.max((if side == 0 { -v.z } else if side == 1 { v.x } else if side == 2 { v.z } else { -v.x }) - half) }
+    } }
+    far
 }
 fn two(x: f32) -> str { let c = (x.abs() * 100.0).round().to_u64(); "${if x < 0.0 && c > 0 { "-" } else { "" }}${c / 100}.${c / 10 % 10}${c % 10}" }
 

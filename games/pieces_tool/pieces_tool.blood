@@ -21,7 +21,7 @@ fn shapes(s: pieces.Set) -> (pieces.Shapes, Vec<str>) needs { std.tasks.Tasks, p
 fn walked(k: pieces.Shapes, s: pieces.Set, t: pieces.Town) -> (u32, u32, f32, str) needs { std.tasks.Tasks } {
     let w = nav.World.new()
     for i in 0..t.parts() { let _ = w.place(w.mesh(k.solid(s, t, i)), math.Mat4.IDENTITY, nav.WALK, false) }
-    let mesh = nav.Mesh.bake(w, nav.Bake { cell: 0.2, walker: nav.Walker { radius: 0.35,  jump_up: 0.0, jump_far: 0.0, drop: 0.0 } })
+    let mesh = nav.Mesh.bake(w, nav.Bake { cell: 0.15, walker: nav.Walker { radius: 0.35, jump_up: 0.0, jump_far: 0.0, drop: 0.0 } })
     let find = nav.Search.new()
     let (all, yes, long, why) = (0u32, 0u32, 0.0f32, "")
     for q in 0..t.columns.len() {
@@ -130,7 +130,8 @@ pub fn main() -> u8 {
     provide { rhi.Host, plat.Plat, std.tasks.PoolTasks, std.sys.Host } {
         let a = std.os.args()
         let file = if a.len() > 1 { a[1].clone() } else { app.env("SET") ?? "" }
-        let text = if file == "" { pieces.HARBOUR } else { std.sys.Fs.read_text(file) catch { _ => { say("cannot read $file"); return 1 } } }
+        let text = if file == "" || file == "harbour" { pieces.HARBOUR } else if file == "station" { pieces.STATION } else { std.sys.Fs.read_text(file) catch { _ => { say("cannot read $file"); return 1 } } }
+        if a.len() > 0 && a[0] == "print" { say(text.trim()); return 0 }
         let s = pieces.Set.parse(text) catch { pieces.Bad { text } => { say("fault: $text"); return 1 } }
         let n = if a.len() > 2 { count(.Some(a[2].clone()), 40) } else { 40 }
         if a.len() > 0 { match a[0] {
