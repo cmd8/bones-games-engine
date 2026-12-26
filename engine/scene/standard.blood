@@ -50,6 +50,8 @@ block sky doc="Air and exposure."
   field horizon color default=#ccdbf2
   field ground color default=#69645d
   field fog number range=0..0.5 default=0.0015 doc="Density per metre."
+  field fog_near color default=#e8c8a0 doc="Colour of thin fog, near the eye. With fog_near or fog_far the sky ends in the fog as well, and fog counts under KitDesc.sky too, where sun and sky light these colours."
+  field fog_far color default=#6088b8 doc="Colour of fog that hides everything. One of the two alone stands for both."
   field exposure number range=0.05..20 default=1
   field bake asset doc="A .bgi probe volume from bones scene bake. Direct lights stay live."
   field bounce number range=0..2 default=1 doc="Strength of the baked indirect light."
@@ -94,6 +96,7 @@ block terrain role=terrain doc="The ground, by recipe."
   field seed int range=0..1000000 default=1
   field color color default=#56683a
   field second color default=#6d5f42 doc="Patches of another colour."
+  field facets number unit=m range=0..200 default=0 doc="Makes the land of flat triangles about this wide, each in one colour, as in low-poly games: try 4. 0 is smooth. Not finer than size / 192."
 block camera role=camera doc="A named view."
   field target vec3 unit=m default=0,1,0 doc="World point it looks at."
   field fov number unit=deg range=5..150 default=50

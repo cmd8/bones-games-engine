@@ -144,7 +144,7 @@ water run ([what each does](../voxel/README.md)); flames, smoke, light, dust and
 until something breaks them in: three blows of 1,000 J or two of 2,000, `wrecks.ruins.hit(mut world, at, dir, joules)`. Curved and broken roofs become straight; porches, dormers and furniture stay behind. A cottage has about 800 pieces and is ready in 0.1 s, a house of three storeys 3,000 in 0.3 s, a castle in 1 s: make them while loading. [`wreck_demo`](https://github.com/spacemandev-git/bones-games-engine/tree/v0.4.0/games/wreck_demo) of v0.4.0 is a street of five, 11,000 pieces: blowing up two in the same tick costs 12 ms in that tick on an M4, a tower of the castle 11 to 14. All houses share one copy of each material. It adds 0.6 MB to the wasm of every game with `kit.Level`, before packing.
 
 ## Blocks added to scene files
-`model` (recipe or GLB), `material`, `decal` (recipe or PNG), `building`, `effect`, `sound`, `vehicle`, `npc`, `pickup`, `cover`, `vary`, `script` (bob, sway, spin, flicker, lift, slide), beside the standard `mesh`, `light`,
+`model` (recipe or GLB), `material`, `decal` (recipe or PNG), `building`, `effect`, `sound`, `vehicle`, `npc`, `pickup`, `cover`, `plants`, `vary`, `script` (bob, sway, spin, flicker, lift, slide), beside the standard `mesh`, `light`,
 `terrain`, `water`, `path`, `body`, `spawn`, `trigger`, `goal`, `sun`, `sky`. `tools/bones scene blocks` prints every field.
 `npc who=witch color=#2c4a63 does=wander say="Good morning!"` is a character of `cast` who lives there; without `who` the seed chooses one.
 A recipe brings the recipes that it uses and the pictures that it prints; they lie in the assets of the game too.
@@ -164,6 +164,25 @@ entity street
   It is one pipeline without compute shaders, so it also grows over WebGL2. It throws no shadows. `engine/foliage` has grass for whole countries, with more of everything.
 - **`vary`** gives every copy of a plant or rock its own size, turn, lean and tint, with its collision. Other models differ in tint only, for a fence has to fit, and so do models that stand in one entity with others. `vary tint` leaves sizes alone, `vary none` beside one thing leaves it as it is.
 - **`path … of=…`** lays stones, cobbles or planks along the points. They are to look at: feet stand on the ground between them, 3 to 6 cm lower.
+
+### Trees and bushes
+```
+entity ground
+  terrain size=130
+  plants kinds="oak 2, birch, bush 0.5" spacing=7     // all over the land
+entity pond at=20,0,-10
+  water size=14,10
+  plants kinds=reeds spacing=0.9 shore=yes reach=12   // round this place, along the water
+```
+- **`plants`** stands what [foliage](../foliage/README.md) grows: `kinds` with how often each comes, or a whole wood with its undergrowth from words, `say="autumn birch forest"`. `spacing`, `thick`, `bare`, `size`, `season` and `slope` say how. They move in the wind, cast the sun's shadow, get coarser with distance by themselves, and are one forest for the graphics card however many blocks there are.
+- Nothing grows on paths, in water, under a roof, within 2 m of a `spawn`, `npc`, `vehicle` or `body`, where a thing stands in the way of a trunk or a crown, or closer to an earlier block's plants than suits both. Trunks stop people, cars and shots, and ways lead round them (`solid=no`: they do not).
+- A tree of its own look, or one at a fixed place, is still a `model` of a recipe. `k.woods[0].scatter` has every plant with place and size. A game with shadow passes of its own calls `k.cast_plants(mut c, view)` beside `k.cast`.
+- At most 32 kinds (a tall one counts as two, for there are two shapes of it) and 15 rules in a scene; the log says when that is not enough. Growing them takes a moment when the level opens, and again after an edit that names other kinds.
+
+### Low-poly hills, coloured fog, cars one can look into
+- **`terrain facets=4`** makes the land of flat triangles about 4 m wide, each in one colour. Feet, wheels, water and ways are on the same planes. Along paths the triangles are cut, so a path keeps its edge. It fits models with few, flat faces and `style art=…` of that kind.
+- **`sky fog_near=#c8b8a0 fog_far=#5a7898`** gives the fog of `sky fog` two colours: things near by turn to the first, far ones to the second, and sky and land meet in it without an edge. With the weather's sky the two tint its lit fog, so it still follows the sun.
+- **`vehicle glass=0.35 gloss=1`**: windows that show seats, wheel and dash (`glass`: 0, as before, is a dark pane, 0.3 tinted, 1 clear), and paint in a deep, even gloss (`gloss` 0 to 1). Truck, bus and motorcycle keep dark panes.
 
 An edit, in the file or through `Level.edit`, rebuilds only the entities it changed; a problem leaves the last good world standing and is printed.
 

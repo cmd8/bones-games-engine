@@ -117,6 +117,8 @@ pub struct Kit {
     volume: Option<gfx.Baked> = Option.None
     volume_path: str = ""
     saved_ao: Option<(f32, f32)> = Option.None
+    /// Fog that the scene gives in colours of its own, in place of the weather's.
+    scene_fog: Option<f32> = Option.None
     /// Seconds of sky: clouds drift with it.
     pub sky_time: f64 = 40.0
     /// The weather of this moment. Rain and snow fall when it holds any. `Body` sets it for organs.
@@ -162,6 +164,8 @@ pub struct Kit {
     pub pools: Pools
     /// What grows on the ground, in a scene with a `cover` block. A `Level` fills it.
     pub cover: Vec<Cover> = []
+    /// Its trees and bushes, in a scene with `plants` blocks. A `Level` fills it.
+    pub woods: Vec<Grove> = []
     overlay: Vec<seq.Overlay> = []
     paint: ui.Painter
     pad: ui.Pad
@@ -825,6 +829,7 @@ pub fn Kit.keep(mut k: Kit, move now: Kit) {
     k.air = now.air
     k.pools = now.pools
     k.cover = now.cover
+    k.woods = now.woods
     k.paint = now.paint
     // Models made since are still in the batch.
     k.casts = now.casts
@@ -864,6 +869,7 @@ fn Kit.weather_for(mut k: Kit, w: u32, h: u32, cam: gfx.Camera) -> gfx.Environme
         let air = if k.air_now is .Some(a) { a.weather.clone() } else { k.desc.weather.clone() }
         air.low.cover = k.agent.vary("clouds", air.low.cover)
         air.haze = k.agent.vary("haze", air.haze)
+        if k.scene_fog is .Some(d) { air.fog = d }
         air.fog = k.agent.vary("fog", air.fog)
         air.wind = air.wind.scale(k.agent.vary("wind", 1.0))
         let heavens = sky.Heavens.angles(k.agent.vary("sun", k.desc.sun), k.agent.vary("bearing", k.desc.bearing))
@@ -872,6 +878,9 @@ fn Kit.weather_for(mut k: Kit, w: u32, h: u32, cam: gfx.Camera) -> gfx.Environme
         e.contact = k.env.contact
         e.roofs = k.env.roofs
         e.mirror = k.env.mirror
+        e.fog_hues = k.env.fog_hues
+        e.fog_near = k.env.fog_near
+        e.fog_far = k.env.fog_far
     }
     if k.air_now is .Some(a) { e.wetness = std.f32.max(e.wetness, a.wet) }
     e.exposure *= k.agent.vary("exposure", 1.0)
@@ -883,6 +892,7 @@ pub fn Kit.cast_shadows(mut k: Kit, mut c: rhi.Cmd) needs { rhi.Host, plat.Plat 
     for v in k.frame.shadows() {
         k.frame.begin_shadow(mut c, v)
         k.cast(mut c)
+        k.cast_plants(mut c, v)
         c.end()
     }
 }
@@ -900,9 +910,11 @@ pub fn Kit.solids(mut k: Kit, mut c: rhi.Cmd) needs { rhi.Host } {
         g.prepare(c, k.quality.pick([0.35, 0.65, 1.0, 1.0]))
         g.draw(mut c)
     } }
+    if held.woods() { for w in k.woods { w.forest.draw(mut c) } }
     k.fx.draw(mut c)
     k.solid_to = c.words.len()
     k.tall = .None
+    if held.woods() && !k.woods.is_empty() { k.taller((k.woods[0].top, k.frame.camera.eye.distance(k.woods[0].middle) + k.woods[0].wide)) }
 }
 /// For whoever draws solid things between `solids` and `clear_things`: how high they reach, and how far from the eye, at most. Untold, clouds may stand before them,
 /// and they are drawn for it in a pass of their own.

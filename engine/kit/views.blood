@@ -349,6 +349,7 @@ pub fn Kit.open_view(mut k: Kit, v: Shown) -> rhi.Cmd needs { rhi.Host, plat.Pla
     let c = rhi.Cmd { untimed: k.due.len() > 1 && (v.camera.is_some() || v.room > 0) }
     // Before the shadows: smoke casts one.
     k.fx.compute(k.frame, mut c, true)
+    if held.woods() { k.cull_plants(mut c) }
     c
 }
 /// The view of the first player.

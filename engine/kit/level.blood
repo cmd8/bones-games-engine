@@ -131,6 +131,12 @@ pub struct Level {
     /// Colour of the ground at each sample of its heights, and how much may grow there.
     soil: Vec<f32> = []
     cover_key: str = ""
+    /// The `plants` blocks as they were last planted, the bodies of the trunks, and all of them as one shape for whoever finds a way.
+    plants_key: str = ""
+    ways: Vec<Trail> = []
+    wets: Vec<Basin> = []
+    trunks: Vec<u32> = []
+    grove_shape: u32 = NONE
     /// How copies differ where the entity itself does not say.
     habit: Habit = Habit {}
     /// Models of the paths that are laid with something.
@@ -418,7 +424,8 @@ fn Level.rebuild(mut l: Level, mut k: Kit) needs { rhi.Host, plat.Plat, std.task
     l.waters(mut k, b.flat)
     l.weather(mut k, b.flat)
     l.world.refresh()
-    if made > 0 || ground_moved {
+    let grown = if held.woods() { l.plant(mut k, b.flat, made > 0 || ground_moved) } else { false }
+    if made > 0 || ground_moved || grown {
         if l.mesh is .None { l.recall_walks() } else { l.map_walks() }
     }
     if held.greens() { l.sow(mut k, b.flat, made > 0 || ground_moved) }
@@ -472,6 +479,8 @@ fn Level.shape_ground(mut l: Level, mut k: Kit, f: scene.Flat) -> bool needs { r
             if paver(l.schemas.value(p, "of")) is .Some(w) { laid.push((w, if p.has("color") { l.schemas.color(p, "color") } else { w.color }, trails.slice(before, trails.len()))) }
         }
     }
+    l.ways = trails.clone()
+    l.wets = basins.clone()
     if key == l.ground_key { return false }
     l.ground_key = key
     l.land = land_of(f, l.schemas)
@@ -485,16 +494,24 @@ fn Level.shape_ground(mut l: Level, mut k: Kit, f: scene.Flat) -> bool needs { r
     let g = l.land.map()
     // A sea is wider than the land and only fills what lies low.
     for b in basins { if b.half.x.max(b.half.y) < l.land.size * 0.4 { dig(mut g, b) } }
+    let faced: Option<Facets> = if l.land.facets > 0.0 { .Some(Facets.of(mut g, l.land, basins)) } else { .None }
     let land = ground_mesh(g, a, b, trails)
     l.soil = if (f.items.any { i => i.block("cover").is_some() }) { soil_of(g, land, trails, basins) } else { [] }
     if grown && trails.len() > 0 {
-        let (over, bare) = part_paths(land, trails)
+        let (over, bare) = if faced is .Some(q0) {
+            let q = q0.clone()
+            q.meshes(a, b, trails)
+        } else { part_paths(land, trails) }
         // A path that covers everything leaves nothing to grow, and one that lies elsewhere nothing bare.
         if over.idx.len() > 0 && bare.idx.len() > 0 {
             l.trodden = l.add_mesh(mut k, bare, geo.Material { albedo: math.Vec3.ONE, rough: 0.95 })
             k.batch.name(l.trodden, "ground", "ground")
             land = over
-        }
+        } else if faced.is_some() { land = fused(over, bare) }
+    } else if faced is .Some(q0) {
+        let q = q0.clone()
+        let (over, bare) = q.meshes(a, b, trails)
+        land = fused(over, bare)
     }
     l.ground_model = if worn is .Some(n) {
         // The texture gives the grain, the block's colours stay what they are.
@@ -871,7 +888,7 @@ fn Level.spawn(mut l: Level, mut k: Kit, b: scene.Built, n: u32, carried: bool) 
             if k.find_sound(name).is_none() { l.learn(mut k, name, file, words) }
             if s.yes(g, "loop") { if k.find_sound(name) is .Some(q) { t.voices.push(k.mix.play(q, mixer.Play { bus: mixer.AMBIENCE, looped: true, gain: s.num(g, "gain"), fade_in: 0.5, place: .Some(mixer.Place { pos: i.pos(), far: s.num(g, "range") }) })) } }
         }
-        "vehicle" => if !held.wheels() { app.log("level: ${i.name}: ${held.missing("cars")}") } else if car_named(g.raw("name")) is .Some(d) { t.ride.push(Ride.new(mut k, d, s.color(g, "color"), i.pos(), -seq.yaw_of(i.forward()))) } else { app.log("level: no vehicle is called '${g.raw("name")}'; there are ${std.text.join([c.name.clone() for c in vehicle.garage()], ", ")}") }
+        "vehicle" => if !held.wheels() { app.log("level: ${i.name}: ${held.missing("cars")}") } else if car_named(g.raw("name")) is .Some(d) { t.ride.push(Ride.painted(mut k, d, vehicle.Paint { body: s.color(g, "color"), glass: s.num(g, "glass"), gloss: s.num(g, "gloss") }, i.pos(), -seq.yaw_of(i.forward()))) } else { app.log("level: no vehicle is called '${g.raw("name")}'; there are ${std.text.join([c.name.clone() for c in vehicle.garage()], ", ")}") }
         "npc" => if held.people() { t.folk.push(l.person(mut k, i, g)) } else { app.log("level: ${i.name}: ${held.missing("people")}") }
         "decal" => l.lay(mut k, mut t, g, i.world)
         _ => {}
@@ -1151,6 +1168,11 @@ fn Level.weather(l: Level, mut k: Kit, f: scene.Flat) needs { rhi.Host, plat.Pla
             k.env.horizon = s.color(b, "horizon")
             k.env.ground = s.color(b, "ground")
             k.env.fog_density = s.num(b, "fog")
+            // Weather keeps its own fog unless the scene colours it.
+            k.env.fog_hues = b.has("fog_near") || b.has("fog_far")
+            k.env.fog_near = s.color(b, if b.has("fog_near") { "fog_near" } else { "fog_far" })
+            k.env.fog_far = s.color(b, if b.has("fog_far") { "fog_far" } else { "fog_near" })
+            k.scene_fog = if k.env.fog_hues && b.has("fog") { .Some(s.num(b, "fog")) } else { .None }
             k.env.exposure = s.num(b, "exposure")
             k.env.mirror = s.num(b, "mirror")
             k.env.roofs = s.num(b, "roofs")
