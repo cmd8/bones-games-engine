@@ -118,9 +118,9 @@ fn surface(i: O, front: bool) -> BonesSurface {
   if (hurt.w > 0.0) { s.emissive += vec3f(5.0, 1.1, 0.12) * (hurt.x + hurt.y * 0.25) * (0.7 + 0.5 * sin(bones.eye.w * 5.0 + tone * 40.0) * sin(bones.eye.w * 3.1 + tone * 17.0)); }
   if (look.kind == 2.0 || look.kind == 4.0) { s.translucency = 0.45; } return s;
 }
-@fragment fn fs(i: O, @builtin(front_facing) front: bool) -> @location(0) vec4f { slopes(i); return bones_weigh(bones_fog(bones_light(surface(i, front), i.w, i.p.xy), i.w)); }
+@fragment fn fs(i: O, @builtin(front_facing) front: bool) -> @location(0) vec4f { slopes(i); return bones_weigh(bones_fog_solid(bones_light(surface(i, front), i.w, i.p.xy), i.w)); }
 @fragment fn holed(i: O, @builtin(front_facing) front: bool) -> @location(0) vec4f { slopes(i);
-  let look = looks[i.what.x]; if (look.kind != 1.0 && tile_of(i, look).color.a < 0.5) { discard; } return bones_weigh(bones_fog(bones_light(surface(i, front), i.w, i.p.xy), i.w));
+  let look = looks[i.what.x]; if (look.kind != 1.0 && tile_of(i, look).color.a < 0.5) { discard; } return bones_weigh(bones_fog_solid(bones_light(surface(i, front), i.w, i.p.xy), i.w));
 }
 /// Water out to the horizon, round what is loaded.
 @vertex fn far_sea(@builtin(vertex_index) i: u32) -> O {

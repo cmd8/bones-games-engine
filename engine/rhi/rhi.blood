@@ -229,18 +229,22 @@ pub fn sampler(d: SamplerDesc) -> Sampler needs { Host } {
     let zero: f32 = 0.0
     Sampler { id: Host.sampler([w, w, w, l, l, flag(d.mip_linear), d.compare.code(), d.aniso, zero.to_bits(), d.lod_max.to_bits()]) }
 }
-/// Compiles WGSL. Errors go to `take_error`.
-pub fn shader(wgsl: str) -> Shader needs { Host } { Shader { id: Host.shader(wgsl), weighs: weighing(wgsl), reads: reads_scene(wgsl) } }
+/// Compiles WGSL. Errors go to `take_error`. What stands between a line `//#if WORDS` and a line `//#end if` is left out, unless the text says one of the words
+/// outside of such parts: `gfx.PRELUDE` brings the light of clear coats, cloth, leaves, skin and hair only to shaders that name them.
+pub fn shader(wgsl: str) -> Shader needs { Host } { Shader { id: Host.shader(wanted(wgsl)), weighs: weighing(wgsl), reads: reads_scene(wgsl) } }
 /// Parts of a shader between a line `//#more` and a line `//#end` are left out until somebody calls this, once and for all. A large branch slows a
 /// shader even where it is never taken. Pipelines made before are made again when they are next used, which can cost a hitch: call it early if you can.
 pub fn more() needs { Host } { Host.more() }
 /// The same for parts between `//#NAME` and `//#end`, a name of up to 15 small letters. Each stands alone on its line. Only pipelines whose shaders have that part are made again.
 pub fn part(name: str) needs { Host } { Host.part(name) }
+/// The same for a part that may come a moment late: in a browser a running game goes on with the pipelines it has until those with the part are made, and no
+/// picture waits for them. Natively it is `part`.
+pub fn part_gently(name: str) needs { Host } { Host.part_gently(name) }
 
 @derive(Eq) pub enum ShaderState { Pending, Ready, Failed { why: str } }
 /// Compiles WGSL written by someone else: mistakes do not reach `take_error`, they are answered by `shader_state`.
 /// Do not build pipelines from it before it is `Ready`.
-pub fn try_shader(wgsl: str) -> Shader needs { Host } { Shader { id: Host.try_shader(wgsl), weighs: weighing(wgsl), reads: reads_scene(wgsl) } }
+pub fn try_shader(wgsl: str) -> Shader needs { Host } { Shader { id: Host.try_shader(wanted(wgsl)), weighs: weighing(wgsl), reads: reads_scene(wgsl) } }
 /// `Pending` lasts a frame or two in browsers. Messages hold `wgsl:LINE:COLUMN`.
 pub fn shader_state(s: Shader) -> ShaderState needs { Host } {
     let v: Vec<u8> = Vec.filled(4096, 0u8)

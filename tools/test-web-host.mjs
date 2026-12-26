@@ -225,6 +225,21 @@ const cases = {
     const l = H.bones_gpu_layout(...words(400, [0, 4, 1, 0, 0, 0])), make = s => H.bones_gpu_compute_pipeline(s, ...words(400, [l]), ...text(200, 'a')), b = H.bones_gpu_buffer(16, 140), g = H.bones_gpu_group(l, ...words(800, [0, 0, b, 0, 0])), out = []
     const run = async q => { H.bones_gpu_submit(...words(400, [13, 0, 2, q, 3, 0, g, 0, 14, 1, 1, 1, 12])); const k = H.bones_gpu_read(b, 0, 4); while (!H.bones_gpu_read_poll(k, 0, 600, 4)) await tick(5); out.push(new Uint32Array(M.buffer, 600, 1)[0]) }
     const s = H.bones_gpu_shader(...text(1000, T)), q = make(s); await run(q); H.bones_gpu_destroy(5, s); H.bones_gpu_part(...text(300, 'unheard')); await run(q); H.bones_gpu_more(); await run(q); await run(q); await run(make(H.bones_gpu_shader(...text(1000, T)))); H.bones_gpu_part(...text(300, 'other')); await run(q); await run(make(H.bones_gpu_shader(...text(1000, T)))); return errors() === 0 && out.join() === '7,7,9,9,9,11,11' || [out.join(), bones.text()].join(' ') }),
+  'something new costs a running game no picture when it is ready in time': async g => g.evaluate(async () => {
+    window.frame = () => H.bones_plat_present(); await until(() => !bones.busy()); { const n = bones.frames; await until(() => bones.frames > n + 20) }
+    // Every tenth frame makes a shader. The shortest wait for the frame after it counts, for a busy machine may miss a picture.
+    let n = 0, last = 0; const usual = [], after = []
+    window.frame = () => { const t = performance.now(); if (last) (n % 10 ? usual : after).push(t - last); last = t; if (++n % 10 === 0) H.bones_gpu_shader(...text(1000, `const N = ${n};`)); H.bones_plat_present() }
+    await until(() => after.length > 14); window.frame = null; const one = usual.sort((a, b) => a - b)[usual.length >> 1], least = Math.min(...after); return errors() === 0 && least < one * 1.5 || [one, ...after].map(x => x.toFixed(1)).join() }),
+  'a part that joins gently holds up nothing: a running game goes on with the pipeline it has until the new one is there': async g => g.evaluate(async () => {
+    await until(() => !bones.busy()); window.frame = () => H.bones_plat_present(); { const n = bones.frames; await until(() => bones.frames > n + 20) } // the start is over
+    const T = n => `@group(0) @binding(0) var<storage, read_write> v: array<u32>;\n@compute @workgroup_size(1) fn a() { v[0] = 7u;\n//#${n}\n v[0] = 9u;\n//#end\n }`, l = H.bones_gpu_layout(...words(400, [0, 4, 1, 0, 0, 0])), make = n => H.bones_gpu_compute_pipeline(H.bones_gpu_shader(...text(1000, T(n))), ...words(400, [l]), ...text(200, 'a')), b = H.bones_gpu_buffer(16, 140), g = H.bones_gpu_group(l, ...words(800, [0, 0, b, 0, 0]))
+    const run = async q => { H.bones_gpu_submit(...words(400, [13, 0, 2, q, 3, 0, g, 0, 14, 1, 1, 1, 12])); const k = H.bones_gpu_read(b, 0, 4); while (!H.bones_gpu_read_poll(k, 0, 600, 4)) await tick(5); return new Uint32Array(M.buffer, 600, 1)[0] }
+    const D = bones.device, real = D.createComputePipelineAsync, soft = make('soft'), hard = make('hard'), out = [await run(soft), await run(hard)]; let go = null; D.createComputePipelineAsync = d => new Promise(r => { go = r }).then(() => real.call(D, d))
+    H.bones_gpu_part_gently(...text(300, 'soft')); out.push(await run(soft), await run(soft)); const made = await until(() => go); out.push(await run(soft)); go(); go = null; let last = 0; for (let i = 0; i < 100 && last !== 9; i++) { await tick(20); last = await run(soft) }
+    // An ordinary part is waited for.
+    H.bones_gpu_part(...text(300, 'hard')); let done = false; const r = run(hard).then(v => { done = true; out.push(last, v) }); await until(() => go); await tick(100); const early = done; go(); await r; D.createComputePipelineAsync = real; window.frame = null
+    return made && !early && errors() === 0 && out.join() === '7,7,7,7,7,9,9' || [made, early, out.join(), bones.text()].join(' ') }),
   'some pipelines are made at a time, and next those that a submit needs': async p => p.evaluate(async () => {
     // Chrome gets all at once while a game loads, so this is another browser. The host starts more of them the longer a frame takes, so its clock stands
     // still here: a busy machine has long frames.
