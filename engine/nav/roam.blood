@@ -38,6 +38,7 @@ pub fn Mesh.open(w: World, d: Bake, x: f32, z: f32, across: f32) -> Mesh {
         cluster_base: Vec.filled(all + 1, 0u32)
         shut: Vec.filled(w.doors.to_u64() + 1, false)
         seen: w.forgotten + w.changes.len()
+        loose: true
     }
     if n > 0 {
         let r = m.span_at(x, z)
@@ -123,6 +124,18 @@ pub fn Mesh.update_some(mut m: Mesh, w: World, near: math.Vec3) -> bool needs { 
     let _ = m.waits.try_remove(at)
     m.rebuild(w, Span2 { x0: a, z0: b, x1: a + 1, z1: b + 1 })
     true
+}
+/// The next step of somebody whose floor is gone, because the land was dug or heaped there: down or up to the ground, and over it towards the nearest place where one can
+/// walk, up to 24 m away. Where there is none they stand on the ground that is there.
+fn Mesh.back(m: Mesh, p: math.Vec3, step: f32) -> Spot {
+    let at = math.Vec3.new(p.x, m.height(p.x, p.z, p.y), p.z)
+    let s = m.nearest(at, 24.0)
+    let (dx, dz) = (s.pos.x - p.x, s.pos.z - p.z)
+    let d = (dx * dx + dz * dz).sqrt()
+    if !s.found() { return Spot { pos: at } }
+    if d <= step { return s }
+    let (x, z) = (p.x + dx / d * step, p.z + dz / d * step)
+    Spot { pos: math.Vec3.new(x, m.height(x, z, at.y), z) }
 }
 /// How many tiles still wait to be built.
 pub fn Mesh.waiting(m: Mesh) -> u64 { m.waits.len() }

@@ -53,6 +53,8 @@ fn Mesh.holds(m: Mesh, s: Spot) -> bool { s.found() && tile_of(s.poly) < m.tiles
     wz: i32 = 0
     /// Tiles that wait to be built, for `Mesh.update_some`.
     waits: Vec<(i32, i32)> = []
+    /// Land that may be dug and heaped, so that floors rise and fall under those who stand there.
+    loose: bool = false
     tiles: Vec<Tile>
     joins: Vec<Joins>
     /// The epoch each tile last changed in. A path is stale when one of its tiles is younger than it.
