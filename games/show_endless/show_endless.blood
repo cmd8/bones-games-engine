@@ -53,15 +53,13 @@ pub fn init() -> Game needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
     let body = phys.World.new()
     let hero = body.character(phys.CharacterDesc { pos: v3(eye.x, eye.y - 1.3, eye.z), step: 0.45 })
     let (ways, crowd) = (worlds.Ways.new(worlds.Ways.bake(), 160.0), nav.Crowd.new())
-    let foe = crowd.add(ways.mesh, eye, nav.Body { speed: 5.0 })
-    let g = Game { k, w, foot: worlds.Footing.new(), ways, body, hero, crowd, foe, foe_model, sea, eye, look, yaw: std.f32.atan2(eye.x - p.at.x, eye.z - p.at.z), pitch: if look == 0 { 0.03 } else { std.f32.atan2(p.at.y - eye.y + 8.0, far) } }
+    let g = Game { k, w, foot: worlds.Footing.new(), ways, body, hero, crowd, foe: nav.NOWHERE, foe_model, sea, eye, look, yaw: std.f32.atan2(eye.x - p.at.x, eye.z - p.at.z), pitch: if look == 0 { 0.03 } else { std.f32.atan2(p.at.y - eye.y + 8.0, far) } }
     let t = now()
     let all = par.Share.whole()
     g.w.follow(mut g.k.batch, g.eye, mut all)
     let t2 = now()
     g.ways.follow(g.w, g.eye, mut all)
     g.foot.follow(mut g.w, mut g.body, [g.hero.pos])
-    let _ = g.crowd.place(g.ways.mesh, g.foe, g.hero.pos.add(v3(6.0, 0.0, 6.0)))
     let (tiles, pieces, stands) = g.w.count()
     app.log("start: $pieces pieces, $tiles tiles seen, $stands plants and things in ${t2 - t} ms, ways in ${now() - t2} ms; ${g.w.name_of(p)} in ${g.w.country(p.at.x, p.at.z)} at ${p.at.x} ${p.at.z}")
     g
@@ -72,7 +70,8 @@ fn Game.tick(mut g: Game, go: math.Vec3, jump: bool) needs { std.tasks.Tasks } {
     g.foot.follow(mut g.w, mut g.body, [g.hero.pos])
     g.hero.step(mut g.body, phys.Walk { go, jump })
     g.body.step()
-    if g.ticks % 30 == 0 && g.chase { g.crowd.go(g.foe, g.hero.pos) }
+    // It begins where there is ground to walk on, near by.
+    if g.foe == nav.NOWHERE { for k in 0u32..8 { if g.foe == nav.NOWHERE { g.foe = g.crowd.add(g.ways.mesh, g.hero.pos.add(v3((k.to_f32() * 0.8).sin() * 7.0, 0.0, (k.to_f32() * 0.8).cos() * 7.0)), nav.Body { speed: 5.0 }) } } } else if g.ticks % 30 == 0 && g.chase { g.crowd.go(g.foe, g.hero.pos) }
     g.crowd.tick(g.ways.mesh)
     g.eye = v3(g.hero.pos.x, if g.ticks == 1 { g.hero.pos.y + 1.7 } else { g.eye.y + (g.hero.pos.y + 1.7 - g.eye.y) * 0.25 }, g.hero.pos.z)
 }
@@ -100,7 +99,7 @@ fn Game.draw(mut g: Game) needs { rhi.Host, plat.Plat } {
     g.k.view.fov = 1.0
     if !g.k.drawing() { return }
     g.k.batch.push(g.sea, math.Mat4.from_translation(v3(g.eye.x, -0.55, g.eye.z)))
-    if g.look == 0 { g.k.batch.push(g.foe_model, math.Mat4.from_translation(g.crowd.pos(g.foe).add(v3(0.0, 0.9, 0.0)))) }
+    if g.look == 0 && g.foe != nav.NOWHERE { g.k.batch.push(g.foe_model, math.Mat4.from_translation(g.crowd.pos(g.foe).add(v3(0.0, 0.9, 0.0)))) }
     g.k.show()
 }
 pub fn frame(mut g: Game) needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
@@ -155,10 +154,10 @@ fn walk(seconds: u32) needs { rhi.Host, plat.Plat, std.tasks.Tasks, std.sys.Fs }
         if out && stuck > 30 { turn = if (f / 600) % 2 == 0 { 1.1 } else { -1.1 } } else if stuck == 0 { turn *= 0.99 }
         if out && g.hero.pos.distance(trail[trail.len() - 1]) > 3.0 { trail.push(g.hero.pos) }
         if g.hero.pos.y < g.w.height(g.hero.pos.x, g.hero.pos.z) - 0.6 { fell += 1 }
-        if !g.crowd.spot(g.foe).found() { lost += 1 }
-        if g.crowd.pos(g.foe).distance(g.hero.pos) < 25.0 { near += 1 }
+        if g.foe == nav.NOWHERE || !g.crowd.spot(g.foe).found() { lost += 1 }
+        if g.foe != nav.NOWHERE && g.crowd.pos(g.foe).distance(g.hero.pos) < 25.0 { near += 1 }
         // Left too far behind: it begins again beside the hero, as a game would do it.
-        if g.crowd.pos(g.foe).distance(g.hero.pos) > 70.0 { let _ = g.crowd.place(g.ways.mesh, g.foe, g.hero.pos) }
+        if g.foe != nav.NOWHERE && g.crowd.pos(g.foe).distance(g.hero.pos) > 70.0 { let _ = g.crowd.place(g.ways.mesh, g.foe, g.hero.pos) }
         far = far.max((g.hero.pos.x - trail[0].x).abs())
         if out && f % 1800 == 900 {
             let t = now()
