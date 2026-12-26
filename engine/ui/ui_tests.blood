@@ -55,7 +55,7 @@ test "a face that this build does not hold is asked for when it is drawn, and th
     let f = Fonts.new()
     f.faces.truncate(2)
     f.lent.truncate(2)
-    f.table.truncate(6)
+    f.table.truncate(8)
     f.stand_in("Bones Heavy")
     f.stand_in("Bones Serif")
     let (s, own) = (TextStyle { size: 40.0 }, TextStyle { size: 40.0, font: SERIF })
@@ -179,7 +179,7 @@ test "a game may say what the ready screens say in its own way, and need not rep
 }
 test "themes survive being written and read" {
     let all = themes()
-    assert all.len() == 5
+    assert all.len() == 6
     for t in all {
         let .Ok(b) = Theme.parse(t.text()) else { assert false; return }
         assert b.text() == t.text()

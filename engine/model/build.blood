@@ -39,6 +39,10 @@ struct Builder {
     base: Vec<str> = []
     looks: Vec<(str, u32)> = []
     customs: Vec<Finish> = []
+    /// Every `material` line of the recipe, for one that is used above it.
+    makes: Vec<(str, u32)> = []
+    /// Which edition of the materials: `materials=` on the model line.
+    edition: u32 = 1
     /// Names with their values, and the file whose lines gave them.
     vars: Vec<(str, Value, u32)> = []
     files: Vec<Source> = []
@@ -579,7 +583,7 @@ fn Builder.push(mut b: Builder, name: str, parent: i32, logic: math.Transform, p
     (b.kit.parts.len() - 1).to_u32()
 }
 
-const LOOK_KEYS: str = "color rough metal glow opacity wear uneven scale_tex"
+const LOOK_KEYS: str = "color rough metal glow opacity wear uneven scale_tex cracks"
 /// The finish for a line: `mat=`, or a bare material or colour word, or what the group or style says.
 fn Builder.look(mut b: Builder, mut a: Args) -> u32 fails { Bad } {
     let mat = b.mat.clone()
@@ -609,9 +613,13 @@ fn Builder.look(mut b: Builder, mut a: Args) -> u32 fails { Bad } {
     let .Some(f) = b.finish_of(mat) else {
         let known = finish_names()
         for c in b.customs { known.push(c.name.clone()) }
-        fail fault(a.no, "there is no material `${brief(mat)}`${meant(mat, known)}")
+        fail b.no_material(a.no, mat, known)
     }
     let key = mat.clone()
+    if f.pattern.patched() && f.seed == 0 && b.seed != 1 {
+        f.seed = b.seed
+        key.push("/seed${b.seed}")
+    }
     if a.word("color") is .Some(c) { tone = .Some(c.clone()) }
     // What nobody gave a look has the first colour of the style.
     if tone is .None && mat == "paint" && b.kit.art is .Some(_) { tone = .Some("main") }
@@ -632,7 +640,10 @@ fn Builder.look(mut b: Builder, mut a: Args) -> u32 fails { Bad } {
         let v = a.key(w, -1.0)?
         if v < 0.0 { continue }
         key.push("/${w}${v}")
-        if w == "rough" { f.mat.rough = unit(v) } else if w == "metal" { f.mat.metal = unit(v) } else if w == "glow" { f.mat.emissive = f.mat.albedo.scale(v) } else if w == "wear" { f.wear = v } else if w == "uneven" { f.uneven = v } else if w == "scale_tex" { f.metres = fmax(v, 0.001) } else {
+        if w == "rough" { f.mat.rough = unit(v) } else if w == "metal" { f.mat.metal = unit(v) } else if w == "glow" { f.mat.emissive = f.mat.albedo.scale(v) } else if w == "wear" { f.wear = v } else if w == "uneven" { f.uneven = v } else if w == "scale_tex" { f.metres = fmax(v, 0.001) } else if w == "cracks" {
+            if !f.pattern.patched() { fail fault(a.no, "`cracks` is for plaster, concrete, stone, darkstone and sandstone, in a recipe whose first line says so: `model NAME materials=2`") }
+            f.cracks = unit(v)
+        } else {
             f.mat.opacity = unit(v)
             f.mat.alpha = if v < 1.0 { .Blend } else { .Opaque }
         }
@@ -644,9 +655,16 @@ fn Builder.look(mut b: Builder, mut a: Args) -> u32 fails { Bad } {
     b.looks.push((move key, n))
     n
 }
+/// What is wrong with a material that is not there: a line that makes it may only come too late.
+fn Builder.no_material(b: Builder, no: u32, name: str, known: [str]) -> Bad {
+    for m in b.makes { if m.0 == name && file_of(m.1) == file_of(no) && line_of(m.1) >= line_of(no) {
+        return fault(no, "the material `${brief(name)}` is made only on line ${line_of(m.1)}; move that line above this one")
+    } }
+    fault(no, "there is no material `${brief(name)}`${meant(name, known)}")
+}
 fn Builder.finish_of(b: Builder, name: str) -> Option<Finish> {
     for c in b.customs { if c.name == name { return .Some(c.clone()) } }
-    let .Some(f) = finish(name) else { return .None }
+    let .Some(f) = finish_of(name, b.edition) else { return .None }
     f.mat.albedo = b.toned(f.mat, f.mat.albedo)
     .Some(f)
 }

@@ -2,7 +2,7 @@
 # idea | starters that would do | needs the answer must name | what the engine has nothing ready for, or needs that would be a misunderstanding
 a knight that jumps over holes and collects coins | side third | jump pickups
 My daughter wants a game with horses. You brush them, feed them and ride through the forest. | third | animals mount feed bigworld
-2D pixel platformer with double jump and spikes, die and start again right away | side tiles | jump danger
+2D pixel platformer with double jump and spikes, die and start again right away | platform side tiles | jump danger
 Checkers against the computer | click | board bots
 Cars that crash into each other in an arena until one is left | race split | vehicle breaking
 a boat trip to small islands to find treasure, with storms | boat | water weather pickups

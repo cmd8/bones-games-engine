@@ -57,6 +57,8 @@ Apple M4 Max, 1920x1080, native, least of about 40 runs of 60 frames with other 
 
 A plain M4 at 1920x1080 (`BONES_TIMES=1`, own time): clouds 0.5 in the starter, 2.5 over a meadow; air and fog 0.3 to 0.6. The reflections of a sky that eases on (gfx, slot 24) took 0.8 ms in every third frame and take 0.1 in each now. Fewer cloud steps (48 instead of 112) saved nothing there, nor did leaving out clouds behind trees more than 0.3 ms.
 
+`env.fog_hues` with `fog_near` and `fog_far`, set on what `prepare` returned, tint that lit fog from near to far; the sky behind it ends in the same air.
+
 ## Limits
 
 - 8 placed clouds, 8 fog boxes, the first 64 lights, and those only within 250 m.

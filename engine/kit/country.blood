@@ -178,6 +178,7 @@ fn Country.show_view(mut l: Country, mut k: Kit, near: [math.Vec4], shown: Shown
     for v in k.frame.shadows() {
         k.frame.begin_shadow(mut c, v)
         k.cast(mut c)
+        k.cast_plants(mut c, v)
         if v < gfx.CASCADES && shade {
             l.view.cast(mut c, v)
             for f in l.forest { f.cast(mut c, v) }

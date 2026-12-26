@@ -1,6 +1,6 @@
 namespace ui_demo
 
-@derive(Copy, Eq) pub enum Page { Title, Hud, Widgets, Inventory, Talk, Results, Loading, Canvas, Pads }
+@derive(Copy, Eq) pub enum Page { Title, Hud, Widgets, Inventory, Talk, Results, Loading, Canvas, Letters, Pads }
 /// Everything the screens show, kept apart from the GPU so checks and tests can run them alone.
 pub struct State {
     page: Page = Page.Title
@@ -59,7 +59,7 @@ pub fn build(mut s: State, mut u: ui.Ui, dt: f32) {
             u.loading_screen((s.page_time * 0.35).fract(), "@demo.tip")
             if u.back { s.go(.Title) }
         }
-        .Canvas => { if u.back { s.go(.Title) } }
+        .Canvas | .Letters => { if u.back { s.go(.Title) } }
     }
     if s.in_settings {
         let names = [t.name.clone() for t in s.themes]

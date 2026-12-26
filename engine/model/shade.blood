@@ -64,7 +64,7 @@ fn Shading.step(mut s: Shading, k: Kit, mut tape: Tape, whole: bool) -> bool nee
             if s.at < k.parts.len() {
                 let i = s.at
                 if s.hide.is_empty() && k.parts[i].body.faces() > 0 {
-                    s.hide.push(Hiding.of(k.parts[i], hash3(i.to_i32(), 3, 1, 77)))
+                    s.hide.push(Hiding.of(k.parts[i], hash3(i.to_i32(), 3, 1, 77), s.world[i]))
                     if !whole { return true }
                 }
                 if s.hide.try_pop() is .Some(h) {

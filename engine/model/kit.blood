@@ -165,19 +165,22 @@ fn Part.grain_of(p: Part) -> (u32, math.Vec3) {
     let d = b.max.sub(b.min)
     (if p.grain >= 0 { p.grain.to_u32() } else if d.x >= d.y && d.x >= d.z { 0 } else if d.y >= d.z { 1 } else { 2 }, b.min.add(b.max).scale(0.5))
 }
-fn Hide.of(p: Part, finishes: [Finish], prints: [Print], tone: f32) -> Hide {
-    let q = Hiding.of(p, tone)
+fn Hide.of(p: Part, finishes: [Finish], prints: [Print], tone: f32, at: math.Transform) -> Hide {
+    let q = Hiding.of(p, tone, at)
     while q.step(p, finishes, prints, true) {}
     q.h
 }
 /// A `Hide` on its way: normals of all corners and worn edges first, then face by face. `made`: the vertex of each kind of corner.
-struct Hiding { h: Hide, normals: Vec<math.Vec3>, edge: Vec<f32> = [], made: Keys, grain: u32, middle: math.Vec3, size: f32, tone: f32, face: u64 = 0 }
+struct Hiding { h: Hide, normals: Vec<math.Vec3>, edge: Vec<f32> = [], made: Keys, grain: u32, middle: math.Vec3, size: f32, tone: f32, face: u64 = 0
+    /// For looks with patches: the side of one on this part, where the part stands, along its own axes, and the points that cuts have made.
+    side: f32, stands: math.Vec3, points: u32, cuts: Keys = Keys.new(1) }
 /// Faces that one step takes.
 const HIDDEN: u64 = 512
-fn Hiding.of(p: Part, tone: f32) -> Hiding {
+/// `at` is where the part stands in the model.
+fn Hiding.of(p: Part, tone: f32, at: math.Transform) -> Hiding {
     let b = p.body.bounds()
     let (grain, middle) = p.grain_of()
-    Hiding { h: Hide { points: p.body.p.len().to_u32() }, normals: p.body.corner_normals(p.smooth), made: Keys.new(p.body.idx.len()), grain, middle, size: fmax(b.max.sub(b.min).length(), 0.01), tone }
+    Hiding { h: Hide { points: p.body.p.len().to_u32() }, normals: p.body.corner_normals(p.smooth), made: Keys.new(p.body.idx.len()), grain, middle, size: fmax(b.max.sub(b.min).length(), 0.01), tone, side: patch_side(b.max.sub(b.min)), stands: at.inverse().transform_vector3(at.translation), points: p.body.p.len().to_u32() }
 }
 /// False when all faces are in.
 fn Hiding.step(mut q: Hiding, p: Part, finishes: [Finish], prints: [Print], whole: bool) -> bool {
@@ -192,26 +195,30 @@ fn Hiding.step(mut q: Hiding, p: Part, finishes: [Finish], prints: [Print], whol
         let n = s.normal(f)
         let look = finishes[s.mat[f].to_u64()]
         let v = s.face(f)
+        let worn = q.edge[f]
+        let across = look.span(q.side)
+        if look.pattern.patched() && look.print < 0 {
+            // Counted from the middle of the model, so that parts side by side share one grid.
+            let from = if p.unwrap is .Cylinder { math.Vec3.ZERO } else { q.stands }
+            let corners = [Corner { p: s.p[v[i].to_u64()], n: q.normals[s.at[f].to_u64() + i], t: texture_at(p.unwrap, q.grain, s.p[v[i].to_u64()].add(from), n, q.middle.add(from)).scale(1.0 / across), tint: if s.tint.len() > 0 { s.tint[v[i].to_u64()] } else { math.Vec3.ONE }, point: v[i] } for i in 0..v.len()]
+            let a = n.abs()
+            let plane = if a.x >= a.y && a.x >= a.z { 0 } else if a.y >= a.z { 1 } else { 2 }
+            let t = s.cut_face(f)
+            for i in 0..t.len() / 3 { for piece in in_patches([corners[t[i * 3].to_u64()], corners[t[i * 3 + 1].to_u64()], corners[t[i * 3 + 2].to_u64()]], plane, look.cracks, look.seed) {
+                let id = [q.vertex(mut h, c, worn, s.mat[f], look, across) for c in piece]
+                for k in 2..id.len() {
+                    for e in [id[0], id[k - 1], id[k]] { h.tri.push(e) }
+                    h.mat.push(s.mat[f])
+                }
+            } }
+            continue
+        }
         let id: Vec<u32> = []
         for i in 0..v.len() {
             let c = s.at[f].to_u64() + i
             let o = s.p[v[i].to_u64()]
-            let t = if look.print >= 0 { prints[look.print.to_u64()].spot(o) } else { texture_at(p.unwrap, q.grain, o, n, q.middle).scale(1.0 / look.metres) }
-            let m = q.normals[c]
-            let worn = q.edge[f]
-            let key = hash64(pair(v[i], m.x.to_bits())) ^ hash64(pair(m.y.to_bits(), m.z.to_bits()) ^ 0x55) ^ hash64(pair(t.x.to_bits(), t.y.to_bits()) ^ 0x1234) ^ hash64(pair(worn.to_bits(), s.mat[f]))
-            let e = q.made.entry(key & 0x7fffffffffffffff, h.pos.len().to_u32())
-            if e.to_u64() == h.pos.len() {
-                h.pos.push(o)
-                h.nrm.push(m)
-                h.uv.push(t)
-                h.point.push(v[i])
-                let base = if s.tint.len() > 0 { s.tint[v[i].to_u64()] } else { math.Vec3.ONE }
-                let spots = 0.55 + 0.45 * noise3(o.scale(9.0 / q.size), 5)
-                let light = 1.0 + look.wear * worn * spots * 1.1 + look.uneven * (q.tone * 0.9 + noise3(o.scale(3.0 / fmax(look.metres, 0.05)), 9) * 0.5)
-                h.col.push(base.scale(light))
-            }
-            id.push(e)
+            let t = if look.print >= 0 { prints[look.print.to_u64()].spot(o) } else { texture_at(p.unwrap, q.grain, o, n, q.middle).scale(1.0 / across) }
+            id.push(q.vertex(mut h, Corner { p: o, n: q.normals[c], t, tint: if s.tint.len() > 0 { s.tint[v[i].to_u64()] } else { math.Vec3.ONE }, point: v[i] }, worn, s.mat[f], look, across))
         }
         let t = s.cut_face(f)
         for k in t { h.tri.push(id[k.to_u64()]) }
@@ -220,6 +227,32 @@ fn Hiding.step(mut q: Hiding, p: Part, finishes: [Finish], prints: [Print], whol
     q.h = move h
     q.face = to
     to < s.faces()
+}
+/// The vertex for a corner of a face: the one that is there already, or a new one.
+fn Hiding.vertex(mut q: Hiding, mut h: Hide, c: Corner, worn: f32, mat: u32, look: Finish, across: f32) -> u32 {
+    let point = c.point
+    if point == NONE {
+        q.cuts.make_room((h.points - q.points).to_u64() + 1)
+        let was = h.points
+        point = q.cuts.entry((hash64(pair(c.p.x.to_bits(), c.p.y.to_bits())) ^ hash64(c.p.z.to_bits().to_u64() ^ 0x55)) & 0x7fffffffffffffff, was)
+        if point == was {
+            h.points += 1
+        }
+    }
+    let (o, m, t) = (c.p, c.n, c.t)
+    let key = hash64(pair(point, m.x.to_bits())) ^ hash64(pair(m.y.to_bits(), m.z.to_bits()) ^ 0x55) ^ hash64(pair(t.x.to_bits(), t.y.to_bits()) ^ 0x1234) ^ hash64(pair(worn.to_bits(), mat))
+    q.made.make_room(h.pos.len() + 1)
+    let e = q.made.entry(key & 0x7fffffffffffffff, h.pos.len().to_u32())
+    if e.to_u64() == h.pos.len() {
+        h.pos.push(o)
+        h.nrm.push(m)
+        h.uv.push(t)
+        h.point.push(point)
+        let spots = 0.55 + 0.45 * noise3(o.scale(9.0 / q.size), 5)
+        let light = 1.0 + look.wear * worn * spots * 1.1 + look.uneven * (q.tone * 0.9 + noise3(o.scale(3.0 / fmax(across, 0.05)), 9) * 0.5)
+        h.col.push(c.tint.scale(light))
+    }
+    e
 }
 /// 1 for the narrow faces of bevels, which catch wear, 0 for the rest.
 fn Solid.edge_faces(s: Solid) -> Vec<f32> {
@@ -265,12 +298,15 @@ struct Shared {
     /// The materials, and the first finish that uses each.
     mats: Vec<geo.Material> = []
     first: Vec<u32> = []
-    /// The names of all finishes that share it.
+    /// The names of all finishes with a face that share it; that of the first where none has one.
     names: Vec<Vec<str>> = []
 }
 fn Kit.sharing(k: Kit, apart: bool = false) -> Shared {
     let s = Shared {}
     let ground = k.grounds()
+    // A line `material wall = plaster` leaves a finish `plaster` that no face has: it gives no name.
+    let worn = Vec.filled(k.finishes.len(), false)
+    for p in k.parts { for m in p.body.mat { worn[m.to_u64()] = true } }
     for i in 0..k.finishes.len() {
         let f = k.finishes[i]
         let at: u64 = 0
@@ -278,13 +314,14 @@ fn Kit.sharing(k: Kit, apart: bool = false) -> Shared {
         if at == s.first.len() {
             s.first.push(i.to_u32())
             s.mats.push(f.mat)
-            s.names.push([f.name.clone()])
+            s.names.push(if worn[i] { [f.name.clone()] } else { [] })
         } else {
-            if !s.names[at].contains(f.name) { s.names[at].push(f.name.clone()) }
+            if worn[i] && !s.names[at].contains(f.name) { s.names[at].push(f.name.clone()) }
             s.mats[at].albedo = math.Vec3.ONE
         }
         s.of.push(at.to_u32())
     }
+    for i in 0..s.names.len() { if s.names[i].is_empty() { s.names[i].push(k.finishes[s.first[i].to_u64()].name.clone()) } }
     // The colour of what is printed on is in the texture already.
     s.tone = [if k.finishes[i].print < 0 && s.mats[s.of[i].to_u64()].albedo == math.Vec3.ONE { k.finishes[i].mat.albedo } else { math.Vec3.ONE } for i in 0..s.of.len()]
     s
@@ -294,7 +331,7 @@ pub fn Kit.same_shapes(a: Kit, b: Kit) -> bool {
     if a.parts.len() != b.parts.len() || a.finishes.len() != b.finishes.len() || !a.same_prints(b) { return false }
     for i in 0..a.finishes.len() {
         let (f, g) = (a.finishes[i].clone(), b.finishes[i].clone())
-        if !f.alike(g) || f.print != g.print || f.wear != g.wear || f.uneven != g.uneven || (f.mat.alpha is .Blend) != (g.mat.alpha is .Blend) { return false }
+        if !f.alike(g) || f.print != g.print || f.wear != g.wear || f.uneven != g.uneven || f.cracks != g.cracks || f.seed != g.seed || (f.mat.alpha is .Blend) != (g.mat.alpha is .Blend) { return false }
     }
     let (w, v) = (a.world(), b.world())
     for i in 0..a.parts.len() {
@@ -438,7 +475,7 @@ pub fn Solid.to_mesh(s: Solid, name: str, smooth: f32) -> geo.Mesh {
     let plain = s.clone()
     plain.paint(0)
     let look = [Finish { name: "plain", mat: geo.Material {}, metres: 1.0, wear: 0.0, uneven: 0.0 }]
-    let h = Hide.of(Part { name: name.clone(), body: move plain, smooth }, look, [], 0.0)
+    let h = Hide.of(Part { name: name.clone(), body: move plain, smooth }, look, [], 0.0, math.Transform.IDENTITY)
     let m = geo.Mesh { name: name.clone() }
     for i in 0..h.pos.len() {
         let _ = m.add(h.pos[i], h.nrm[i], h.uv[i].x, h.uv[i].y)

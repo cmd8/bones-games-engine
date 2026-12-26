@@ -28,7 +28,7 @@ fn Ui.turn_round(mut u: Ui) {
     }
 }
 /// Dials, maps and sticks look the same in every language.
-fn turns(k: Kind) -> bool { !(k is .Stick | .Pad | .Minimap | .Speedo | .Gauge | .Picture | .Slot) }
+fn turns(k: Kind) -> bool { !(k is .Stick | .Pad | .Minimap | .Speedo | .Gauge | .Picture | .Slot | .Free) }
 /// The pointer as a widget sees it that was laid out from left to right in `r`.
 fn Ui.mouse_in(u: Ui, r: Rect) -> f32 { if u.rtl { r.x * 2.0 + r.w - u.mx } else { u.mx } }
 fn Ui.steps_x(u: Ui) -> i32 { if u.rtl { -u.nav_x } else { u.nav_x } }

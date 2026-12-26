@@ -144,7 +144,8 @@ pub fn env(key: str) -> Option<str> needs { plat.Plat } {
 /// Whether BONES_PACK asks for textures in blocks: then call `gfx.Frame.pack_textures` right after `gfx.Frame.new`.
 pub fn packs() -> bool needs { plat.Plat } { (env("BONES_PACK") ?? "0") != "0" }
 pub fn log(text: str) needs { plat.Plat } { plat.Plat.log(text) }
-/// Reads an asset at once. Native only: returns `None` on the web while it is still loading.
+/// Reads an asset at once. A browser cannot: there this is `None` until the file has come, so ask once a frame, never in a loop within one, which stops the
+/// game with a message. `asset` does it for you.
 pub fn load_now(path: str) -> Option<Vec<u8>> needs { plat.Plat } {
     let t = plat.Plat.file_open(path)
     let n = plat.Plat.file_size(t)

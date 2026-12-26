@@ -49,6 +49,33 @@ fn nine(x: f32, size: f32, src: f32, edge: f32, shown: f32) -> f32 {
   return edge + (x - e) / max(size - 2.0 * e, 1e-3) * (src - 2.0 * edge);
 }
 fn cover(d: f32) -> f32 { return clamp(0.5 - d, 0.0, 1.0); }
+fn fade(d: f32, soft: f32) -> f32 { let u = clamp((d + soft) / (soft * 1.6), 0.0, 1.0); return u * u * (3.0 - 2.0 * u); }
+// Glass and gel: light on `cap`, which ends at `high`, a glow at the foot, a light edge. `d` is how deep inside.
+fn shine(c: vec4f, cap: f32, q: vec2f, h: vec2f, high: f32, d: f32, rim: f32, k: f32) -> vec4f {
+  let few = min(high / h.y, 1.0); let x = q.x / h.x; let y = q.y / h.y + 1.0; let deep = cover(rim - d);
+  let light = cap * deep * mix(0.92, (0.3 - 0.17 * few) * few, clamp(y * h.y / high, 0.0, 1.0));
+  let glow = 0.55 * k * few * smoothstep(0.9, 2.0, y) * max(1.0 - x * x, 0.0);
+  return mix(vec4f(min(c.rgb * (1.0 - 0.1 * k * few + glow) + 0.12 * glow * c.a, vec3f(c.a)), c.a), vec4f(1.0), max(light, 0.5 - 0.5 * deep) * k);
+}
+// A letter with far distances, in two bytes.
+fn far(t: Item, at: vec2f) -> f32 {
+  let q = t.uv.xy + clamp(at, vec2f(0.5), t.uv.zw - 0.5); let low = vec2f(t.uv.z + 1.0, 0.0);
+  let v = (textureSampleLevel(glyphs, smooth_, q / 2048.0, 0.0).r * 256.0 + textureSampleLevel(glyphs, smooth_, (q + low) / 2048.0, 0.0).r) / 257.0;
+  return (v * 2.0 - 1.0) * t.g.x;
+}
+// A letter of points: how much of it lies here, how far it is.
+fn points_(t: Item, at: vec2f, to: f32) -> f32 {
+  let b = at - 0.5; let f = clamp((fract(b) - 0.5) / min(to, 1.0) + 0.5, vec2f(0.0), vec2f(1.0));
+  return textureSampleLevel(glyphs, smooth_, (t.uv.xy + clamp(floor(b) + 0.5 + f, vec2f(0.5), t.uv.zw - 0.5)) / 2048.0, 0.0).r;
+}
+fn nearest(t: Item, at: vec2f, to: f32) -> f32 {
+  let n = i32(clamp(ceil((t.m.x + t.m.y) * to), 1.0, 4.0)); let mid = vec2i(floor(at)); var d = 99.0;
+  for (var y = -n; y <= n; y++) { for (var x = -n; x <= n; x++) {
+    let o = mid + vec2i(x, y); if (any(o < vec2i(0)) || any(o >= vec2i(t.uv.zw))) { continue; }
+    if (textureLoad(glyphs, vec2i(t.uv.xy) + o, 0).r > 0.5) { let e = abs(at - vec2f(o) - 0.5) - 0.5; d = min(d, max(e.x, e.y)); }
+  } }
+  return -d / to;
+}
 @fragment fn fs(in: O) -> @location(0) vec4f {
   let t = items[in.i]; let kind = t.c.w & 255u; let h = t.r.zw * 0.5; let p = in.pos.xy; let extra = (t.c.w & 4096u) != 0u; let a = premul(t.c.x);
   let mid = (t.clip.xy + t.clip.zw) * 0.5; let shown = cover(box(p - mid, (t.clip.zw - t.clip.xy) * 0.5, vec4f(t.m.w), false)); if (shown <= 0.0) { discard; }
@@ -62,12 +89,17 @@ fn cover(d: f32) -> f32 { return clamp(0.5 - d, 0.0, 1.0); }
       var d = 0.0; if (kind == 0u) { d = box(in.q, h, t.p, extra); } else { d = polygon(p, u32(t.p.x), u32(t.p.y)) - t.p.z; }
       k = cover(d);
       if ((t.c.w & 8192u) != 0u) { let under = textureSampleLevel(back, smooth_, p * screen.zw, 0.0).rgb; c = vec4f(under * (1.0 - c.a) + c.rgb, 1.0) * t.g.y; }
+      if ((t.c.w & 16384u) != 0u) {
+        let high = min(h.y, 40.0 * t.g.w); let rim = clamp(min(h.x, h.y) * 0.05, 1.0, 1.6 * t.g.w); let e = t.m.x + rim; let up = (high - e) * 0.5;
+        let cap = cover(box(in.q + vec2f(0.0, h.y - e - up), vec2f(h.x - e - high * 0.1, up), min(t.p, vec4f(up)), false));
+        c = shine(c, cap, in.q, h, high, -d - t.m.x, rim, t.g.z);
+      }
       if (t.m.x > 0.0) { let line = premul(t.c.z); c = mix(line + c * (1.0 - line.a), c, cover(d + t.m.x)); }
     }
     case 1u: { let r = max(t.p.x, min(t.m.y * 0.6, min(h.x, h.y))); let d = box(in.q, h, vec4f(r), false); let u = clamp(0.5 - d / (2.0 * t.m.y), 0.0, 1.0); k = u * u * (3.0 - 2.0 * u); }
     case 2u: {
       let to = t.uv.zw / t.r.zw; let at = t.uv.xy + (in.q + h) * to;
-      if (t.m.y > 0.0) { let d = ink(at, t.g.x); let u = clamp((d + t.m.y) / (t.m.y * 1.6), 0.0, 1.0); k = u * u * (3.0 - 2.0 * u); }
+      if (t.m.y > 0.0) { k = fade(ink(at, t.g.x), t.m.y); }
       else if (to.x > 1.4) {
         // Small text: average four samples inside the pixel, which keeps thin stems even.
         let e = to * 0.25; for (var i = 0u; i < 4u; i++) { let o = vec2f(f32(i & 1u), f32(i >> 1u)) * 2.0 - 1.0; k += cover(-(ink(at + o * e, t.g.x) + t.m.x) * 1.6) * 0.25; }
@@ -84,6 +116,14 @@ fn cover(d: f32) -> f32 { return clamp(0.5 - d, 0.0, 1.0); }
       let ang = atan2(q.y, q.x); let over = abs(ang) - half_; var d = abs(r - t.p.x) - t.p.y;
       if (t.p.w < 6.2831) { if (!extra) { d = max(d, r * sin(clamp(over, -1.5707, 1.5707))); } else if (over > 0.0) { d = length(vec2f(q.x, abs(q.y)) - t.p.x * vec2f(cos(half_), sin(half_))) - t.p.y; } }
       c = mix(a, premul(t.c.y), clamp(ang / t.p.w + 0.5, 0.0, 1.0)); k = cover(d);
+    }
+    case 8u: {
+      let to = t.uv.z / t.r.z; let at = (in.q + h) * to; let tall = max(t.p.y - t.p.x, 1.0); let y = in.q.y - t.p.x; var d = 0.0;
+      c = mix(a, premul(t.c.y), clamp(y / tall, 0.0, 1.0));
+      if (extra) { if (t.m.x + t.m.y > 0.0) { d = nearest(t, at, to); } else { d = points_(t, at, to) - 0.5; } }
+      else if ((t.c.w & 8192u) != 0u) { d = far(t, at); } else { d = ink(t.uv.xy + clamp(at, vec2f(0.5), t.uv.zw - 0.5), t.g.x); }
+      d += t.m.x; k = cover(-d); if (t.m.y > 0.0) { k = fade(d, t.m.y); }
+      if (t.p.z > 0.0) { let m = tall * 0.5; c = shine(c, cover(y - m), vec2f(0.0, y - m), vec2f(1.0, m), m, d, 1.5, t.p.z); }
     }
     default: {
       let first = u32(t.p.x); let n = u32(t.p.y); var d = 1e9; for (var i = 1u; i < n; i++) { d = min(d, segment(p, pts[first + i - 1u], pts[first + i]).x); }

@@ -6,6 +6,8 @@ pub struct Ride {
     pub car: vehicle.Car
     pub body: vehicle.Body
     pub paint: math.Vec3
+    /// All of its looks; `paint` is its first colour.
+    pub looks: vehicle.Paint
     model: u32
     wheels: Vec<u32>
     was: vehicle.Body
@@ -19,15 +21,17 @@ pub fn car_named(name: str) -> Option<vehicle.CarDesc> {
     for d in vehicle.garage() { if d.name.replace("-", " ") == want { return .Some(d.clone()) } }
     .None
 }
-pub fn Ride.new(mut k: Kit, d: vehicle.CarDesc, paint: math.Vec3, at: math.Vec3, heading: f32) -> Ride needs { rhi.Host } {
-    let model = k.batch.add(vehicle.car_model(d, vehicle.Paint { body: paint }))
+pub fn Ride.new(mut k: Kit, d: vehicle.CarDesc, paint: math.Vec3, at: math.Vec3, heading: f32) -> Ride needs { rhi.Host } { Ride.painted(mut k, d, vehicle.Paint { body: paint }, at, heading) }
+/// The same with all that `vehicle.Paint` can say: clear windows, gloss, a second colour.
+pub fn Ride.painted(mut k: Kit, d: vehicle.CarDesc, looks: vehicle.Paint, at: math.Vec3, heading: f32) -> Ride needs { rhi.Host } {
+    let model = k.batch.add(vehicle.car_model(d, looks))
     let car = vehicle.Car.new(d.clone())
     let wheels: Vec<u32> = []
     k.batch.name(model, d.name, "vehicle")
     for w in car.specs { wheels.push(k.batch.add(vehicle.wheel_model(w.radius, w.width, 5))) }
     for w in wheels { k.batch.name(w, "wheel", "vehicle") }
     let body = d.body(at, heading)
-    Ride { name: d.name.clone(), car, body, paint, model, wheels, was: body, start: body }
+    Ride { name: d.name.clone(), car, body, paint: looks.body, looks, model, wheels, was: body, start: body }
 }
 pub fn Ride.reset(mut r: Ride) {
     r.body = r.start

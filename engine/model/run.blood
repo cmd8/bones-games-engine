@@ -69,7 +69,7 @@ fn Builder.line(mut b: Builder, l: Line) needs { std.tasks.Tasks } fails { Bad }
         if !(b.curve >= 0.0) { fail fault(l.no, "curve= is how far a side of a round shape may lie from the true curve, in metres, such as curve=0.002; 0 for the usual sides") }
         b.seed = a.key("seed", b.seed.to_f32())?.to_u32()
         if a.word("mat") is .Some(m) {
-            if b.finish_of(m) is .None { fail fault(l.no, "there is no material `${brief(m)}`${meant(m, finish_names())}") }
+            if b.finish_of(m) is .None { fail b.no_material(l.no, m, finish_names()) }
             b.mat = m.clone()
         }
         if a.word("color") is .Some(c) { b.tone = .Some(c.clone()) }
@@ -149,7 +149,7 @@ fn Builder.copies(mut b: Builder, l: Line) needs { std.tasks.Tasks } fails { Bad
         } }
         let i = b.empty(l.name, mut a)?
         if a.word("mat") is .Some(m) {
-            if b.finish_of(m) is .None { fail fault(l.no, "there is no material `${brief(m)}`${meant(m, finish_names())}") }
+            if b.finish_of(m) is .None { fail b.no_material(l.no, m, finish_names()) }
             b.mat = m.clone()
         }
         if a.word("color") is .Some(c) { b.tone = .Some(c.clone()) }
@@ -744,6 +744,8 @@ fn assembled(r: Recipe, move b: Builder, choice: style.Choice) -> (Kit, Tape) ne
         b.vars.push((s.name.clone(), move v, s.file))
     }
     b.choose(r, choice)?
+    makers(r.lines, mut b.makes)
+    let stand = b.about(r)?
     if styled(r) { b.run([without_art(l) for l in r.lines]) } else { b.run(r.lines) }
     if b.tape.stopped { return (Kit {}, std.mem.take(mut b.tape)) }
     // Copies repeat their lines, and so their faults.
@@ -763,19 +765,36 @@ fn assembled(r: Recipe, move b: Builder, choice: style.Choice) -> (Kit, Tape) ne
         fail Bad { text: "the recipe makes no parts, only shapes that it or a recipe which uses it can place; add a line such as `a: $s`" }
     }
     if b.kit.parts.len() == 0 { fail Bad { text: "the recipe makes no parts; start with a line such as `body: box (1, 1, 1) mat=oak`" } }
-    // `model NAME ground=yes` stands the finished model on y = 0.
-    for l in r.lines { if l.verb == "model" { for a in l.args {
-        if a.key != "ground" { fail fault(l.no, "model takes a name and ground=yes") }
-        let v = b.eval(a.value, l.no)?
-        let word = if v is .Word { v: w } { w.clone() } else if v is .Num { v: x } { if x == 0.0 { "no" } else { "yes" } } else { "" }
-        if word != "yes" && word != "no" { fail fault(l.no, "`ground` is yes or no: yes stands the model on y = 0") }
-        if word == "no" { continue }
+    if stand {
         let down = v3(0.0, -b.kit.bounds().min.y, 0.0)
         for i in 0..b.kit.parts.len() { if b.kit.parts[i].parent < 0 { b.kit.parts[i].place.translation = b.kit.parts[i].place.translation.add(down) } }
         for q in mut b.kit.bones { q.head = q.head.add(down) }
-    } } }
+    }
     b.dress()
     (std.mem.replace(mut b.kit, Kit {}), std.mem.take(mut b.tape))
+}
+/// Every line that makes a material, in blocks too.
+fn makers(v: [Line], mut o: Vec<(str, u32)>) { for l in v {
+    if l.verb == "material" { o.push((l.name.clone(), l.no)) }
+    makers(l.body, mut o)
+} }
+/// What the line `model` says besides the name. `ground=yes` stands the finished model on y = 0, which is the answer; `materials=2` takes the second edition.
+fn Builder.about(mut b: Builder, r: Recipe) -> bool fails { Bad } {
+    let stand = false
+    for l in r.lines { if l.verb == "model" { for a in l.args {
+        if a.key != "ground" && a.key != "materials" { fail fault(l.no, "model takes a name, ground=yes and materials=2") }
+        let v = b.eval(a.value, l.no)?
+        if a.key == "materials" {
+            let n = if v is .Num { v: x } { x } else { 0.0 }
+            if n != 1.0 && n != 2.0 { fail fault(l.no, "`materials` is 1 or 2: 2 gives plaster, concrete and stone the size of the piece, and metals fine hairlines") }
+            b.edition = n.to_u32()
+            continue
+        }
+        let word = if v is .Word { v: w } { w.clone() } else if v is .Num { v: x } { if x == 0.0 { "no" } else { "yes" } } else { "" }
+        if word != "yes" && word != "no" { fail fault(l.no, "`ground` is yes or no: yes stands the model on y = 0") }
+        stand = word == "yes"
+    } } }
+    stand
 }
 /// Recipe text to parts. `settings` overrides parameters, as in `size=2 planks=5`. A line `use` or a print needs `build_files`.
 pub fn build_text(text: str, settings: str) -> Kit needs { std.tasks.Tasks } fails { Bad } {

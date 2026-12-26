@@ -32,7 +32,10 @@ test "effects run, switch off, and report their errors" {
         let bad = f.add_effect("fn effect(uv: vec2f, color: vec3f) -> vec3f { return nothing; }", false)
         assert rhi.take_error() != ""
         f.set_effect(bad, true, math.Vec4.splat(0.0))
-        let _ = shoot(mut f, mut b, dim(), [])
+        // An effect has its own time where the card tells times at all.
+        f.time_effect(warm, 5)
+        for _i in 0..4u32 { let _ = shoot(mut f, mut b, dim(), []) }
+        assert rhi.timing(gfx.TIMER_TONE) == 0.0 || rhi.timing(5) > 0.0
     }
 }
 test "a spot light casts a shadow" {

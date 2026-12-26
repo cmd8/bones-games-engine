@@ -24,7 +24,7 @@ after(() => { p.stdin.end(); rmSync(dir, { recursive: true, force: true }) })
 
 test('every creation loop is a tool with an action', async () => {
   const { tools } = (await ask('tools/list')).result
-  for (const n of ['model', 'mat', 'sound', 'vfx', 'terrain', 'town', 'pieces', 'scene', 'seq', 'sprite']) { const t = tools.find(t => t.name === n); assert.ok(t, n); assert.ok(t.inputSchema.properties.do.enum.length, n); assert.deepEqual(t.inputSchema.required, ['do']) }
+  for (const n of ['model', 'mat', 'sound', 'vfx', 'terrain', 'town', 'pieces', 'level', 'scene', 'seq', 'sprite']) { const t = tools.find(t => t.name === n); assert.ok(t, n); assert.ok(t.inputSchema.properties.do.enum.length, n); assert.deepEqual(t.inputSchema.required, ['do']) }
   for (const n of ['guide', 'preflight']) assert.ok(tools.some(t => t.name === n), n)
 })
 test('one page teaches models, another drawings; the tools carry its beginning, and the library uses few words that it lacks', async () => {
@@ -45,6 +45,23 @@ test('a set of pieces is printed, and the check names a missing piece with the l
   assert.match((await tool('pieces', { do: 'check', what: f })).text, /; 0 faults, 0 hints[\s\S]*40 built, 0 not sound/)
   writeFileSync(join(ROOT, f), t.replace(/piece fork [\s\S]*?\n(?=piece)/, '')); const b = await tool('pieces', { do: 'check', what: f }); assert.ok(b.bad); assert.match(b.text, /fault, line \d+: a way that branches is missing\. Add: piece NAME for=way front=deck right=deck back=deck left=rail on=ground,plinth/)
   assert.match((await tool('pieces', { do: 'guide' })).text, /^# pieces[\s\S]*for=/)
+})
+test('a level text is begun, checked, shown and tried over many seeds, and a fault says what to mend', async () => {
+  const f = 'build/make-test/mine.level', r = await tool('level', { do: 'new', what: 'roguelike', save: f }); assert.ok(!r.bad, r.text); assert.match(r.text, /next: change it, then bones level check build\/make-test\/mine\.level/)
+  assert.ok((await tool('level', { do: 'new', what: 'crypt', save: f })).bad, 'it never writes over a text'); assert.match((await tool('level', { do: 'new', what: 'crpt' })).text, /did you mean 'crypt'\?/)
+  assert.match((await tool('level', { do: 'check', what: f })).text, /^undercrypt: 64x40, seen from above[\s\S]*ok: the text can be read, and the levels of seeds 1 to 20 can all be played/)
+  const s = await tool('level', { do: 'show', what: f, seed: '3' }); assert.equal(s.pictures, 1); assert.match(s.text, /\n +0 +10 +20[\s\S]*things: hero hero at 3,23; item bone_key at 5,5[\s\S]*to win: take bone_key at 5,5, open bone_key at 62,26, reach the goal at 59,22/)
+  assert.match((await tool('level', { do: 'many', what: f, seeds: 40 })).text, /40 of 40 levels can be played[\s\S]*picks: [\s\S]*time to make one/)
+  assert.match((await tool('level', { do: 'many', what: f, seeds: 9, pick: 'mood:flooded' })).text, /picks: mood flooded 100 %/); assert.match((await tool('level', { do: 'check', what: f, pick: 'mood:wet' })).text, /has no 'mood=wet'; it has mood:dry\|flooded\|collapsed/)
+  const t = readFileSync(join(ROOT, f), 'utf8'); writeFileSync(join(ROOT, f), t.replace('room way size', 'romo way size')); const b = await tool('level', { do: 'check', what: f }); assert.ok(b.bad)
+  assert.match(b.text, /mine\.level: line 22: a line does not begin with 'romo'; did you mean 'room'\?\n    romo way size=6x5\.\.11x8/)
+  writeFileSync(join(ROOT, f), t + 'prove way>=900\n'); const n = await tool('level', { do: 'many', what: f, seeds: 9 }); assert.ok(n.bad); assert.match(n.text, /seed 1: no level that can be played after 20 tries; the last time: the way to the goal has \d+ steps instead of 900[\s\S]*9 of 9 failed/)
+})
+test('a level from the side is made for the hero that the text or the option names', async () => {
+  const f = 'build/make-test/side.level'; await tool('level', { do: 'new', what: 'platformer', save: f }); assert.match((await tool('level', { do: 'check', what: f })).text, /hero: speed=105\.00 jump=52\.00[^\n]*steps of 3 cells/)
+  writeFileSync(join(ROOT, f), '// hero: speed=150 jump=70\n' + readFileSync(join(ROOT, f), 'utf8')); assert.match((await tool('level', { do: 'check', what: f })).text, /hero: speed=150\.00 jump=70\.00[^\n]*steps of 4 cells/)
+  const b = await tool('level', { do: 'check', what: f, hero: 'sped=100' }); assert.ok(b.bad); assert.match(b.text, /there is no 'sped'; did you mean 'speed'\?/)
+  assert.match((await tool('level', { do: 'show', what: f })).text, /to win, [\d.]+ s: right/)
 })
 test('guides answer by topic, by package and by a common word', async () => {
   for (const [k, t] of Object.entries(topics())) { assert.ok(t.about && t.text.length > 60, k); for (const q of t.packages) assert.ok(existsSync(join(ROOT, 'engine', q)), `${k}: ${q}`) }

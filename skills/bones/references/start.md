@@ -67,8 +67,8 @@ tools/bones profile my_game                          # what costs time; with --w
 tools/bones preflight my_game                        # everything at once, before you show it
 ```
 
-**Start from the nearest kind**, then change it: `first` person, `third` person, `side`-scroller, `top` view, `boat`, `flight`, `race`, `tiles` (isometric pixel art), `blocks` (voxels to dig and blow up), `click` (mouse), `split` (two to four at one screen), `coop` (two over the network), `party` (up to sixteen by one link), `world` (many on a server).
-Only `tiles` is made of sprites; `side`, `top` and `click` are 3D worlds played flat. A platform game in pixel art is a recipe in `docs/RECIPES.md`, to copy. One whose pictures and maps are files is `games/show_sprites`.
+**Start from the nearest kind**, then change it: `first` person, `third` person, `side`-scroller, `top` view, `boat`, `flight`, `race`, `tiles` (isometric pixel art), `rogue` (2D roguelike) and `platform` (2D platformer), both with levels made anew from a text and a seed, `blocks` (voxels to dig and blow up), `click` (mouse), `split` (two to four at one screen), `coop` (two over the network), `party` (up to sixteen by one link), `world` (many on a server).
+`tiles`, `rogue` and `platform` are made of sprites; `side`, `top` and `click` are 3D worlds played flat. The shortest platform game in pixel art is a recipe in `docs/RECIPES.md`. One whose pictures and maps are files is `games/show_sprites`.
 They stand on `engine/kit`, which holds the window, camera, input, menus and sound, and most keep their world in `assets/NAME.scene`, which the running game follows. Without `--kind` you get the starter: a landscape and a
 walking hero. `tools/bones guide` lists short guides by topic; `docs/RECIPES.md` has short code for common wishes.
 

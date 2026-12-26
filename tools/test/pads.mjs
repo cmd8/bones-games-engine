@@ -33,19 +33,19 @@ const press = (p, ...k) => p.evaluate(async k => { for (const b of k) await pads
 
 async function signs(name, id, plain, words) {
   // The pad was pressed before the page looked, as a browser wants it; the tree is printed at picture 40.
-  const { p, log } = await open('BONES_PAGE=pads&BONES_DUMP=1', `pads.plug(0, ${JSON.stringify(id)}); setInterval(() => pads.set(0, 13, Date.now() / 200 & 1), 50)`)
+  const { p, log } = await open('UI_PAGE=pads&BONES_DUMP=1', `pads.plug(0, ${JSON.stringify(id)}); setInterval(() => pads.set(0, 13, Date.now() / 200 & 1), 50)`)
   await until(p, 45); const t = log.join('\n'); check(`${name}: hints say ${words.join(', ')}`, words.every(w => t.includes(`[${w}]`)) && t.includes(plain), t.slice(0, 300)); await end(p, name)
 }
 async function nobody() {
-  const { p, log } = await open('BONES_PAGE=hud&BONES_DUMP=1'); await until(p, 45)
+  const { p, log } = await open('UI_PAGE=hud&BONES_DUMP=1'); await until(p, 45)
   check('without a pad the hints name keys', !/\[(A|Cross|B)\]/.test(log.join('\n'))); await end(p, 'nobody')
 }
 async function refused() {
-  const { p } = await open('BONES_PAGE=hud', "navigator.getGamepads = () => { throw new DOMException('no', 'SecurityError') }"); await until(p, 30)
+  const { p } = await open('UI_PAGE=hud', "navigator.getGamepads = () => { throw new DOMException('no', 'SecurityError') }"); await until(p, 30)
   check('a page that may not have gamepads runs on', true); await end(p, 'refused')
 }
 async function shakes() {
-  const { p } = await open('BONES_PAGE=pads', "pads.plug(0, 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 02ea)')"); await until(p, 20)
+  const { p } = await open('UI_PAGE=pads', "pads.plug(0, 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 02ea)')"); await until(p, 20)
   // Down past the list and the row of shakes to the engine's switch, which goes on until it is switched off.
   const loud = () => p.evaluate(() => { const n = pads.shakes.filter(s => s.strongMagnitude + s.weakMagnitude > 0).length; pads.shakes.length = 0; return n })
   await press(p, 13, 13, 13, 13); for (let k = 0; k < 5; k++) { await press(p, 0); await p.waitForTimeout(1000); await loud(); await p.waitForTimeout(400); if (await loud()) break; await press(p, 13) }
@@ -55,7 +55,7 @@ async function shakes() {
 }
 async function learn() {
   // Twelve buttons in an order of its own, a stick on axes 0 and 1, and a throttle that rests at -1.
-  const { p, log } = await open('BONES_PAGE=settings&BONES_TAB=5&BONES_DUMP=2', "pads.plug(0, 'Arcade Stick (Vendor: 0f0d Product: 0011)', '', 12, 3); pads.list[0].axes[2] = -1"); await until(p, 30)
+  const { p, log } = await open('UI_PAGE=settings&BONES_TAB=5&BONES_DUMP=2', "pads.plug(0, 'Arcade Stick (Vendor: 0f0d Product: 0011)', '', 12, 3); pads.list[0].axes[2] = -1"); await until(p, 30)
   // The last two rows are the set-up and the reset: up from Back, twice.
   const lean = (a, v) => p.evaluate(async ([a, v]) => { pads.list[0].axes[a] = v; await new Promise(r => setTimeout(r, 90)); pads.list[0].axes[a] = 0; await new Promise(r => setTimeout(r, 90)) }, [a, v])
   for (let k = 0; k < 16; k++) await lean(1, 1); await lean(1, -1); await lean(1, -1); await see(p, 'learn-before'); await press(p, 0); await p.waitForTimeout(700)
