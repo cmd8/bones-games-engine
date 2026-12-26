@@ -1,0 +1,96 @@
+namespace atry
+
+fn num(mut o: str, x: f32) {
+    // Nine digits are kept by writing the bits; the reader turns them back.
+    std.text.push_u64(mut o, x.to_bits().to_u64())
+}
+/// Every part in the place of its parents, as lines `v bits bits bits` and `f a b c`.
+fn dump(k: model.Kit) -> str {
+    let o = ""
+    let world: Vec<math.Transform> = []
+    for i in 0..k.parts.len() {
+        let at = i
+        let s = k.parts[i].body.clone()
+        while true {
+            s.transform(k.parts[at].place)
+            if k.parts[at].parent < 0 { break }
+            at = k.parts[at].parent.to_u64()
+        }
+        if s.faces() == 0 { continue }
+        s.triangulate()
+        o.push("o ${k.parts[i].name}\n")
+        for p in s.p {
+            o.push("v ")
+            num(mut o, p.x)
+            o.push(" ")
+            num(mut o, p.y)
+            o.push(" ")
+            num(mut o, p.z)
+            o.push("\n")
+        }
+        for f in 0..s.faces() {
+            let v = s.face(f)
+            if v.len() == 3 { o.push("f ${v[0]} ${v[1]} ${v[2]}\n") }
+        }
+    }
+    o
+}
+pub fn main() -> u8 {
+    provide { std.tasks.PoolTasks, std.sys.Host } { go() }
+}
+fn made(f: str) -> model.Kit needs { std.sys.Fs, std.tasks.Tasks } fails { model.Bad } {
+    let (name, files) = model.read_recipe(f, "", model.Words {}, [""])
+    model.build_files(name, files, "")?
+}
+fn go() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.tasks.Tasks } {
+    let a = std.os.args()
+    let rounds = (std.num.parse_u64(std.sys.Env.var("ROUNDS") ?? "5") catch { _ => 5 })
+    let to = std.sys.Env.var("OUT") ?? ""
+    let pics = std.sys.Env.var("PICS") ?? ""
+    let long = std.sys.Env.var("SAY") ?? ""
+    for f in a {
+        let names = f.split("/")
+        let short = names[names.len() - 1].clone()
+        let best: u64 = 1u64 << 60
+        let first: u64 = 0
+        let said = ""
+        let (open, tris, vol) = (0u64, 0u64, 0.0f32)
+        for r in 0..rounds {
+            let t = std.perf.now_ns()
+            let k = made(f) catch { model.Bad { text } => {
+                said = text.clone()
+                break
+            } }
+            let d = std.perf.now_ns() - t
+            if r == 0 { first = d }
+            if d < best { best = d }
+            if r + 1 < rounds { continue }
+            for p in k.parts {
+                let s = p.body.clone()
+                s.triangulate()
+                tris += s.faces()
+                vol += s.volume()
+                open += s.open_edges()
+            }
+            if !to.is_empty() { std.sys.write_text("${to}/${short}.mesh", dump(k)) ?? () }
+            if !pics.is_empty() {
+                let m = k.finish(model.Bake { ao_rays: 12, texture: 64 })
+                std.sys.Fs.write("${pics}/${short}.png", model.png(model.turntable(m, 300))) ?? ()
+            }
+            if !long.is_empty() { std.sys.Stdio.write_out(std.bytes.of_str("${model.report(k).text(true)}\n")) ?? () }
+        }
+        std.sys.Stdio.write_out(std.bytes.of_str(if said.is_empty() { "${f} ms ${best.to_f32() / 1000000.0} first ${first.to_f32() / 1000000.0} tris ${tris} open ${open} vol ${vol}\n" } else { "${f} FAIL ${said}\n" })) ?? ()
+    }
+    0
+}
+
+/// For the machine of a browser: builds the recipe and gives its triangles, or 0 when it is refused.
+@export("try_build") pub fn try_build(b: [u8]) -> u64 {
+    provide { par.Web } { built(b) }
+}
+fn built(b: [u8]) -> u64 needs { std.tasks.Tasks } {
+    let k = model.build_text(std.text.from_utf8_slice(b) ?? "", "") catch { _ => { return 0 } }
+    let n: u64 = 0
+    for p in k.parts { n += p.body.triangles() }
+    n
+}
