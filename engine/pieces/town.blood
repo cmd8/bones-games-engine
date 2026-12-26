@@ -115,7 +115,6 @@ fn Town.dress(t: Town, s: Set, q: u64, mut left: [Mask]) {
     if c.cross > 0 { left[c.cross.to_u64() * n + q] = t.fit(s, BRIDGE, four(c.cross_open, .Open)) }
     if c.use_ == Use.None { return }
     if !c.floats { for l in 0..b { left[l * n + q] = t.fit(s, BASE, four(0, .Open)) } }
-    let tall = false
     let roof: u64 = 0
     match c.use_ {
         .Way => {
