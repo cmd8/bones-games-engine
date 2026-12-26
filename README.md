@@ -173,7 +173,7 @@ tools/blood check
 
 - **Build your game again** afterwards, for browsers too: more speed comes with the build, not with the checkout. If friends play it together, raise `version` in its `net.RoomDesc` before you put the new build out, or old and new builds meet in one room and drift apart.
 - **Publish all of `build/web/GAME`**, the new folder `fonts/` too: some letters lie there now and are fetched when they are first drawn.
-- **From 0.6.0 nothing has to change** for a game to build: the compiler and the libraries are the same. Look at lakes wider than 300 m, which are a sea now, and raise `version` in `net.RoomDesc` as said above.
+- **From 0.6.0 nothing has to change** for a game to build: the compiler and the libraries are the same. Look at lakes wider than 300 m, which are a sea now, and raise `version` in `net.RoomDesc` as said above. A shader of your own that calls `bones_shaped` or `bones_decals` between `//#more` and `//#end` needs `//#shaped` or `//#decals` there now ([why](engine/rhi/README.md#parts-of-a-shader-for-later)).
 - **What your game may have to change** stands under Changed and Removed of each version in the [changelog](CHANGELOG.md), with what to do.
 - **The compiler comes by itself.** `workspace.blood` names Blood 0.0.23, and an older `blood` (0.0.19 or later) fetches it at the first command, into `~/.blood/toolchains` (about 230 MB). It is used in this folder only; your default stays. Tried on macOS and on Linux, x86-64 and arm64.
 - **Without that download**, set `BLOOD_TOOLCHAIN_AUTO=0`. `blood` then stops and names the version it lacks, and `blood toolchain install 0.0.23` fetches it when you want.
@@ -401,7 +401,7 @@ Unless a line says otherwise: one Apple M4 with 10 cores, 1920 × 1080, before 0
 
 What 0.7.0 changed, the losses too: [docs/PERFORMANCE.md](docs/PERFORMANCE.md#070-beside-060).
 
-**Beside three.js** (r188, WebGPU, both drawing the same, three.js in its fastest way) Bones 0.7 is ahead in some scenes and behind in others. On an RTX 5090 it shows 2.07 times as many pictures a second with 40,000 large things, 1.5 times with a crowd, 1.26 with 100,000 copies, but 0.75 times with panes that blend, and 0.35 times with 4,000 materials for the first seconds, then 1.75. Of twelve examples of three.js itself it is behind in six on a Mac mini M4, and on an RTX 5080 it holds more memory on the card in four of five games. With next to nothing on the screen the browser's own work decides, and nobody can be much faster. [All scenes, the losses first](docs/PERFORMANCE.md#beside-threejs). <!-- WAITS: final commit -->
+**Beside three.js** (r188, WebGPU, both drawing the same, three.js in its fastest way) Bones 0.7 is ahead in some scenes and behind in others. On an RTX 5090 it shows 2.07 times as many pictures a second with 40,000 large things, 1.5 times with a crowd, 1.26 with 100,000 copies, but 0.75 times with panes that blend, and 0.35 times with 4,000 materials for the first seconds, then 1.75. Of five whole games on a Mac mini M4 it shows 1.2 to 1.44 times as many pictures in four that move, and 0.90 times in `show_players`. Of twelve examples of three.js itself it is behind in six there, and on an RTX 5080 it holds more memory on the card in four of five games. With next to nothing on the screen the browser's own work decides, and nobody can be much faster. [All scenes, the losses first](docs/PERFORMANCE.md#beside-threejs). <!-- WAITS: final commit -->
 
 | What | Cost | Conditions |
 | --- | --- | --- |
