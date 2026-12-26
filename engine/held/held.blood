@@ -16,6 +16,8 @@ namespace held
 @inline(never) pub fn painted() -> bool { true.black_box() }
 /// Models of other programs, by `gltf`.
 @inline(never) pub fn models() -> bool { true.black_box() }
+/// Motion capture, .bvh files, by `gltf` and `kit`.
+@inline(never) pub fn takes() -> bool { true.black_box() }
 /// Pictures from files: PNG, JPEG, WebP.
 @inline(never) pub fn images() -> bool { true.black_box() }
 /// Materials and decals from words and recipes, by `mat`.
@@ -41,4 +43,4 @@ namespace held
 /// What to say when a file names something that this build left out.
 pub fn missing(what: str) -> str { "this build holds no $what, for no file of the game named any when it was built; build it again (docs/PERFORMANCE.md, Size)" }
 
-test "a native build holds everything" { assert houses() && castles() && ruined() && wrecks() && wheels() && people() && painted() && models() && images() && stuffs() && sounds() && greens() && serif() && heavy() && styles() && scenes() && making() && dressing() }
+test "a native build holds everything" { assert houses() && castles() && ruined() && wrecks() && wheels() && people() && painted() && models() && takes() && images() && stuffs() && sounds() && greens() && serif() && heavy() && styles() && scenes() && making() && dressing() }
