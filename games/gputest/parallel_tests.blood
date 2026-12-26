@@ -270,3 +270,29 @@ test "parallel: land that ends far off goes over into the sky in fog of two colo
         assert far.b > far.r + 60
     }
 }
+test "parallel: figures of points face the camera alike, wherever they stand" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let k = kit.Kit.open(kit.KitDesc { title: "standees", sky: false })
+        k.menu = .Play
+        let front = sprite.Art.new(16, 32)
+        front.rect(0, 0, 16, 32, ui.rgb(0xff2020))
+        let kin = k.standee("idle", [front], 1.0, 0)
+        let seen: Vec<u32> = []
+        for x in [-2.6f32, 0.0, 2.6] {
+            for _ in 0..3 {
+                k.batch.clear()
+                k.ui.begin(k.app.input, ui.Pad.new(), SIDE, SIDE, 0.0)
+                k.view = seq.View { wide: 7.0, ..seq.View.look(math.Vec3.new(0.0, 1.2, -5.0), math.Vec3.new(0.0, 0.8, 0.0), 0.7) }
+                k.stand(kin, kin.pose("idle", 0.0), standee.Standee { at: math.Vec3.new(x, 0.0, 0.0) })
+                k.show()
+            }
+            seen.push(count(rhi.read_pixels(rhi.SCREEN, SIDE, SIDE, true), { r, g, b => r > b + 40 && r > g + 40 }))
+        }
+        assert rhi.take_error() == ""
+        rhi.Host.say("points of red: ${seen[0]}, ${seen[1]}, ${seen[2]}")
+        assert seen[1] > 200
+        // A pixel more or less along each side.
+        for n in seen { assert (n.to_i32() - seen[1].to_i32()).abs() * 12 < seen[1].to_i32() }
+    }
+}

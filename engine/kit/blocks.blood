@@ -98,6 +98,34 @@ block npc role=spawn doc="A person who lives here."
   field reach number unit=m range=1..200 default=8 doc="How far they wander."
   field speed number unit=m/s range=0.3..5 default=1.3
   field say text doc="What they tell a player who comes near."
+block standee doc="A figure of pixel art in the 3D scene: hard points, turned to the eye about its feet, seen from the side it shows, lit, with a shadow. Hundreds are cheap. Entities whose words are the same share their pictures."
+  field name text doc="A figure the game gave a name with k.name_standee; the fields for its look then do nothing."
+  field file asset doc="A .png instead of a doll: its pictures side by side, as many as frames says. It looks to the right and is mirrored."
+  field frames int range=1..64 default=1
+  field clip text default=idle doc="idle, walk, run, jump, strike, hurt, fall or creep."
+  field sides choice of=8,4,1,0 default=8 doc="How many sides it is drawn from; 1 is a profile, 0 never turns round."
+  field high number unit=m range=0.1..20 default=1.8 doc="From the feet to the top of the head."
+  field tall int range=14..80 default=32 doc="The same in points of the art."
+  field quick number range=0..4 default=1 doc="Times the speed of the clip."
+  field glow number range=0..4 default=0 doc="0 is lit by the scene, 1 shows its own colours in the dark too."
+  field coat color doc="Each colour gives a ramp from shadow to light."
+  field skin color
+  field eye color doc="Eyes of this colour, which shine in the dark."
+  field line color doc="A closed line around the figure, which parts it from a busy place. Small ones have a dark one by themselves."
+  field hair color
+  field legs color
+  field boots color
+  field hat color doc="A cap with a brim; with hood=yes the hood."
+  field brim number range=0..2 default=0 doc="Makes the cap a hat with a brim all round; 1 is wide."
+  field peak number range=0..2 default=0 doc="How high such a hat is: 0.4 a traveller's, 1 a wizard's."
+  field scarf color
+  field hood bool default=no
+  field beard bool default=no
+  field cape color
+  field tool color doc="Something long in the right hand."
+  field reach number range=0.1..1 default=0.4 doc="How long the tool is, against the figure."
+  field hem number range=0..1 default=0.15 doc="How far the coat hangs down: 1 is a robe."
+  field broad number range=0.6..1.8 default=1.15
 block pickup doc="Something to collect: it turns, bobs, and is gone when taken."
   field what text default=coin
   field worth int range=0..100000 default=1

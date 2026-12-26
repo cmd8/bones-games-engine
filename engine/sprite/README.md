@@ -25,12 +25,12 @@ paint.draw(mut b, sprite.Sky {}, mut cmd)
 - **Pixel mode** (`Camera.pixel`, on by default) draws one pixel per art pixel, enlarges by a whole number and still scrolls smoothly. Off, sprites are smooth at any scale.
 - **Gliding** (`Camera.glide`, off by default) keeps the pixels as large and as sharp, but lets everything move by single pixels of the screen. Take it for far layers and for a camera that follows softly: without it they tremble by one art pixel against each other. Turned sprites then have finer edges than the grid of the art, and glows (`blob`) larger than 16 are smooth.
 - **Slow machines**: `camera.share = quality.scale` ([app.Quality](../app/README.md#quality)) draws gliding art with fewer pixels, for a third of the time at 4K. Its pixels stay as large and as sharp; things glide in halves or thirds of an art pixel, or in whole ones, and the camera as before.
-- **Tiles**: `Square`, `Diamond`, `Hex`. `auto` picks among 16 pictures by joined edges or 47 by edges and corners (`blob_masks()` lists them in order). `center`, `cell_at`, `path` work on all three.
+- **Tiles**: `Square`, `Diamond`, `Hex`. `auto` picks among 16 pictures by joined edges or 47 by edges and corners (`blob_masks()` lists them in order; several sets of 47 are mixed). `center`, `cell_at`, `path` work on all three.
 - **Land that stays the same**: `Batch.tiles` and the maps of [art](../art/README.md) put their tiles once, a quarter of the view further than it reaches, and draw them again from the graphics card until the map changes or the camera has gone that far. For other large parts of a picture: `if batch.begin_still(id, what) { … batch.end_still() }`, where `what` holds every number that decides how the part looks.
 - **Walker**: late and early jumps, short hops, one-way planks, moving platforms, corner slip, extra jumps. `landed`, `jumped`, `wall` are for effects.
 - **Levels made for this hero**: `rules.make_for(seed, sprite.Jumper.new(16.0, 16.0, feel, walker))` with a text of [gen](../gen/README.md). `Tiles.solids_of(level, 16.0, 16.0)` is its ground without pictures, `Wish.of_press(p)` plays `level.proof.presses`, from the tick on in which the hero stands at the start.
 - **World**: balls and boxes with stacking, friction and bounce, against square tiles. `knock` is for sounds.
-- **Light**: `Sprite.glow` 0 is lit, 1 keeps its own colours, above 1 blooms. `Sky.haze` shows lit air. For the colours of the file: `Sky { open: ui.WHITE, bloom: 0.0 }` and no lamps give them exactly up to 231 of 255 in each channel; brighter ones bend softly, 255 becomes 247. There is no switch for that. `bloom` above 0 also lifts dark beside white.
+- **Light**: `Sprite.glow` 0 is lit, 1 keeps its own colours, above 1 blooms. `Sky.haze` shows lit air. Light colours bend softly towards white, 255 becomes 247; `Sky { exact: true }` without lamps gives every colour exactly as it is in the file. `bloom` above 0 also lifts dark beside white.
 - **Isometric art**: `Art.solids([sprite.Lump.box(..), sprite.Lump.ball(..)], w, h, foot, false)` paints houses, trees and people from small solids, all in one light. `games/start_tiles` shows it.
 - **Leaning pictures and nets**: `Batch.lean(x, y, ax, ay, bx, by, s)` draws a picture with its two half sides anywhere, `Batch.net(at, uv, triangles, s)` triangles that bend; both are lit, sorted and drawn with the sprites. Figures of bones: `engine/puppet`.
 - **Thousands of sprites**: `Batch.put_all` makes them on several threads. A sprite is sixteen bytes for the card: place, angle, and where its look is; the card turns it. Those that agree in cell, size, pivot, `tint`, `glow` and `flash` share one look of 32 bytes, so a few fixed tints and sizes are cheaper than a new one for every sprite. An `upright` one always has a look of its own.
@@ -40,6 +40,46 @@ paint.draw(mut b, sprite.Sky {}, mut cmd)
 - **Also**: `Anim`, `Batch.parallax`, `rect`, `blob`, `Camera.kick`, `View.to_world`, `noise`, `debug_text`, `debug_rect`, `debug_world`.
 
 Movement, physics and paths use no clock and no random numbers: the same input gives the same game.
+
+## Painting pixel art
+
+```
+let p = sprite.palette("meadow") ?? sprite.Palette { name: "" }           // or none: then any colour goes
+let (green, wood, stone) = (sprite.ramp(0x58a048, 6), sprite.ramp(0x8a5a3a, 5), sprite.ramp(0x8a8a9a, 6))
+let a = sprite.Art.new(160, 100)
+a.trunk(40, 90, 44, 5, wood)                                               // x, foot, height, half its width
+a.crown(40.0, 36.0, 60.0, 44.0, green, 3)                                  // middle, size, ramp, seed: another number, another tree
+a.crate(80, 90, 24, wood, 1)
+a.rim(-1.0, -1.0, 0.8)                                                     // outlines, dark away from the light at the upper left
+a.bricks(0, 91, 160, 9, stone, sprite.Course { w: 16, h: 9 }, 2)
+a.to_palette(p, 0.0)
+let cell = b.sheet.add(a)
+```
+
+- **Colours**: `ramp(colour, n)` makes 4 to 7 steps from shadow to light around a colour; shadows lean to violet and lights to gold (`ramp_with` changes that). Give every painter a ramp, not a colour. `tone(ramp, 0.7)` picks one.
+- **Palettes**: `handheld` (four tones), `handheld grey`, `8-bit`, `home computer`, `16-bit`, `dusk`, `meadow`, `ember`, `frost`, `candy`. `p.ramp(colour, n)` is a ramp within one; `to_palette(p, 0.6)` mixes two colours in a pattern where one is missing.
+- **Painters**, all on `Art`: `trunk crown leaves pine tufts` · `rock` · `cloud hills pines bands` (a sky in steps) · `bricks planks crate barrel` · `plate rivet tube dome wheel` for machines. `sprite.water(w, h, ramp, 4, seed)` and `sprite.flames(w, h, ramp, 8, seed)` give pictures that follow each other for ever. What none of them does: `rect`, `disc`, `line`, or `Art.from_text`.
+- **Order**: paint things first, then `rim` over all of them, then the ground, which wants no outline. `settle()` takes away lonely points after painting of your own with `noise`.
+- **Ground**: `map.add(sprite.Kind { cells: b.sheet.add_all(sprite.ground_tiles(16, earth, grass, 1)), auto: true, solid: .Full })`: grass along every free edge, right corners inside and out, three sets mixed. An empty ramp for the grass gives bare rock.
+- **To `ui`**: `u.canvas.add_image(w, h, a.times(3).px)` for a picture in the interface that stays sharp.
+
+## Dolls
+
+```
+let guard = sprite.Doll { tall: 32, coat: sprite.ramp(0xa03840, 5), hat: sprite.ramp(0x708090, 4), tool: sprite.ramp(0xb0b8c8, 4), reach: 0.5 }
+let look = guard.look(mut b.sheet, 1)                                      // idle walk run jump strike hurt fall creep
+actor.play("walk"); actor.tick(look, 1.0 / 60.0)
+b.put(sprite.Sprite { x, y, layer: 1, ..actor.sprite(look) })
+```
+
+- **Who it is**: `tall` in points, `skin hair coat legs boots` as ramps, and what may be left out: `hat` with `brim` and `peak` (a cap, a traveller's hat, a wizard's), `hood`, `beard`, `scarf`, `cape`, `tool`. `hem` 0.5 is a long coat, 1 a robe; `broad`, `head`; `line` a closed line in one colour (below 28 points there is one by itself, with flat colours and a broader body: so few points need it); `around` a pale line that keeps a small figure apart from a busy ground; `only` holds it to a palette.
+- **Sides**: 1 is a profile that looks to the right. With 8 the clips are called `walk 0` to `walk 7`, and `sprite.side_of(dx, dy)` says which one: 0 comes towards us, 2 goes right, 4 away. `above: 0.4` for a view from above.
+- **Movements of your own**: `guard.look_with(mut b.sheet, 1, TEXT)`, where `TEXT` is in the form of `sprite.MOVES`: a head line `wave 8 0`, then a line of angles for each drawing. `moves_only("idle,walk")` leaves out what a figure never does; painting all eight from eight sides takes a moment while loading.
+- **In 3D**: [standee](../standee/README.md).
+
+## Checking it
+
+`tools/bones sprite check FILE.png --with "palette=handheld size=16x24"` names every colour that does not belong with its nearest neighbour in the palette, lonely points, and a wrong size, each with its place. For a screenshot `--with screen`: how large the points are, which places have points of another size, and which lie between two points. In code `a.faults(sprite.Craft { palette: .Some(p) })` in a test keeps a fifth colour out of a game with four.
 
 ## Numbers (M4, least of 300 frames, machine shared with other builds)
 

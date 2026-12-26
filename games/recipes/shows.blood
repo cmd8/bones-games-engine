@@ -338,6 +338,32 @@ fn show_pixels(mut s: Stage) needs { rhi.Host, plat.Plat } {
         s.app.end()
     }
 }
+fn show_painted(mut s: Stage) needs { rhi.Host, plat.Plat } {
+    let (g, paint) = (Grove.new(), sprite.Painter.new())
+    while s.begin() {
+        g.show(if s.app.headless { 1.0 } else { s.app.input.axis(app.KEY_A, app.KEY_D) }, 1.0 / 60.0, s.app.w, s.app.h)
+        let cmd = rhi.Cmd.new()
+        paint.draw(mut g.batch, sprite.Sky { exact: true }, mut cmd)
+        let _ = cmd.submit()
+        s.app.end()
+    }
+}
+fn show_watch() needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
+    let k = kit.Kit.open(kit.KitDesc { title: "Watch", camera: "fixed" })
+    k.menu = .Play
+    let w = Watch.new(mut k)
+    let floor = k.batch.add_mesh(geo.box(v3(60.0, 0.2, 60.0)), geo.Material { albedo: v3(0.25, 0.32, 0.16), rough: 1.0 })
+    k.ready()
+    while !k.app.quit {
+        if !k.begin() { continue }
+        while k.tick() {}
+        if !k.drawing() { continue }
+        k.view = seq.View.look(v3(2.0, 4.6, 12.0), v3(0.0, 1.0, 0.0), 0.8)
+        k.batch.push(floor, at(0.0, -0.1, 0.0))
+        w.draw(mut k)
+        k.show()
+    }
+}
 fn show_figure(mut s: Stage) needs { rhi.Host, plat.Plat } {
     let (b, paint) = (sprite.Batch.new(), sprite.Painter.new())
     let k = Keeper.new(mut b.sheet) catch { puppet.Bad { why } => { app.log("$why"); return } }

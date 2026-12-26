@@ -110,4 +110,10 @@ fn smooth(t: i32, seed: u32) -> f32 { std.f32.lerp(noise(t / 3, 0, seed), noise(
 pub fn View.to_screen(v: View, x: f32, y: f32) -> (f32, f32) { ((x - v.left - v.fx) * v.scale, (y - v.top - v.fy) * v.scale) }
 /// World point under a screen pixel, for mouse and touch.
 pub fn View.to_world(v: View, x: f32, y: f32) -> (f32, f32) { (x / v.scale + v.left + v.fx, y / v.scale + v.top + v.fy) }
+/// How the points of the art lie on the screen: how many pixels each covers, and where the first whole one begins. For `mat.Screen.upload_flat`.
+pub fn View.points(v: View) -> [f32; 3] {
+    let k = v.scale.max(1.0)
+    let (x, y) = (v.to_screen(v.left.floor(), v.top.floor()).0, v.to_screen(v.left.floor(), v.top.floor()).1)
+    [k, (x - (x / k).floor() * k).round(), (y - (y / k).floor() * k).round()]
+}
 pub fn View.sees(v: View, r: ui.Rect) -> bool { r.right() >= v.left && r.x <= v.left + v.w && r.bottom() >= v.top && r.y <= v.top + v.h }

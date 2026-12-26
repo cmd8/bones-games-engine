@@ -5,7 +5,7 @@ namespace style
 /// Each setting of a line `camera`, as in `GAME`.
 const CAMERA: str = """
 bend|n|0|1|0|how far the lens bends straight lines: 0 a flat lens, 1 a full fish-eye; the picture stays full to its corners
-wide|n|0|1|1|what a bent lens does with the rest of the world: 1 shows more of it at the rim, 0 shows no more than before and makes the middle larger
+wide|n|0|3|1|how much of the world a bent lens shows: 0 no more than before, so the middle grows; 1 more of it at the rim, and the middle keeps its size; above 1 still more, and the middle shrinks
 rate|n|0|60|0|pictures a second, each kept until the next; 0 takes every one
 expose|n|-4|8|0|stops brighter than the game would be
 follow|n|-1|1|-1|how far exposure follows the brightness of the view; -1 leaves that to the game
@@ -13,7 +13,7 @@ pace|n|0.05|8|1|times the pace at which exposure follows
 most|n|0|12|5|most stops that exposure brightens a dark view
 glow|n|0|0.3|0|how far bright things shine beyond their edge, where the game says less
 lamp|n|0|400|0|brightness of a lamp on the camera itself
-menus|n|0|1|0|1 films what the game writes on the screen too, above 0.5
+menus|n|0|1|0|above 0.5 it films what the game writes on the screen too; behind bent lenses, which would cut it off
 """
 /// Two or more styles in one text, each with its own settings: `cel line=3 + tape slip=0.3`.
 pub fn several(text: str) -> Vec<str> {

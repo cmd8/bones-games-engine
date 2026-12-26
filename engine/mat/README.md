@@ -31,6 +31,8 @@ puddles, oil, rust, blood, prints, tyre tracks, posters, signs, graffiti. `tools
 Each frame: `paint.clear(); paint.push(mesh, stone, matrix); paint.upload()`, `frame.begin(..)`, `screen.upload(frame)`, then
 `paint.cast` / `draw` / `draw_late` inside the shadow, opaque and late passes, and `screen.apply` after `frame.finish`.
 
+**Over a 2D game**, which has no `gfx.Frame`: `mat.Screen.flat()`, then every picture `screen.upload_flat(w, h, seconds, batch.view.points())`, draw the sprites, `screen.apply_flat(cmd)`, then the interface, which stays sharp. `points` tells the effects how large a point of the art is, so that the lines of "glass tube" and the pattern of "dither" fall on whole points; an effect of your own gets it by declaring `param point: f32 = 1.0;` and `param first: vec2f = vec2f(0.0);`. `mat.palette_effect(colours)` leaves only those colours. Effects that ask for depth or normals run too, but find everything flat and far away.
+
 - **Recipes**: `mat.recipe("brick")` prints one, `mat.node_help("")` lists all nodes. `Program.run(n)` is the CPU reference.
   `mat.blended(top, under, amount)` joins two recipes by height.
 - **Shaders**: `mat.surface_names()` toon, hologram, dissolve, force field, triplanar, parallax, interior, puddles, flag, hair.
@@ -38,7 +40,7 @@ Each frame: `paint.clear(); paint.push(mesh, stone, matrix); paint.upload()`, `f
   `shader_file(path)` with `reload()` follows edits natively. A refused shader draws a magenta checker (in a browser its things are missing for the few pictures until the answer comes),
   a refused edit keeps the last good version; the log has the reason and the line either way.
 - **Effects**: `mat.effect_names()` film grain, chromatic aberration, crt, toon outline, pixelate, underwater, heat haze,
-  colour blind (simulate or correct), vignette.
+  colour blind (simulate or correct), glass tube, dither, vignette.
 
 ## The ready materials
 

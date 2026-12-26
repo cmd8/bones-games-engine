@@ -78,9 +78,9 @@ fn Stage.push_floor(mut s: Stage) { s.batch.push(s.floor, at(0.0, -0.1, 0.0)) }
 
 pub fn main() -> u8 {
     provide { rhi.Host, plat.Plat, plat.Net, std.tasks.PoolTasks } {
-        // These two bring a window of their own.
-        if app.env("RECIPE") is .Some(r) && (r == "blocks" || r == "street") {
-            if r == "blocks" { show_blocks() } else { show_street() }
+        // These bring a window of their own.
+        if app.env("RECIPE") is .Some(r) && (r == "blocks" || r == "street" || r == "watch") {
+            if r == "blocks" { show_blocks() } else if r == "watch" { show_watch() } else { show_street() }
             return 0
         }
         let s = Stage.open()
@@ -106,6 +106,7 @@ pub fn main() -> u8 {
             "flag" => show_flag(mut s)
             "marks" => show_marks(mut s)
             "pixels" => show_pixels(mut s)
+            "painted" => show_painted(mut s)
             "figure" => show_figure(mut s)
             "bent" => show_bent(mut s)
             "ownart" => show_ownart(mut s)
