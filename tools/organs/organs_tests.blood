@@ -204,6 +204,46 @@ test "an organ that an older version moved away without a note is not deleted" {
         std.sys.Fs.rename("/w/organs/sea", "${j.dir}/0")?
         assert undone(s).starts_with("NO /w/build/organs/undo/000001/0 is an organ")
         std.sys.Fs.rename("${j.dir}/0", "/w/organs/sea")?
-        assert undone(s) == "the last command had changed nothing" && undone(s).contains("nothing to undo") && read("/w/organs/sea/mine.txt") == "my own change"
+        assert undone(s) == "nothing was left to take back" && undone(s).contains("nothing to undo") && read("/w/organs/sea/mine.txt") == "my own change"
+    }
+}
+test "an undo that was cut short is finished by the next one, and still refuses what somebody edited" {
+    let (cuts, stuck): (u64, Vec<str>) = (0, [])
+    for at in 1..60u64 { for names in [false, true] { for power in [false, true] {
+        provide { std.sim.SimDisk, std.sys.SimFs } {
+            let s = small_shop()?
+            // What renewing sea and taking it out of g does to the folders and files.
+            let j = s.journal("sea")?
+            j.take(s, "organs/sea")?
+            put("/w/new/package.blood", "newer")?
+            put("/w/new/deep/more.txt", "newer")?
+            j.made("organs/sea", mark("/w/new")?)?
+            std.sys.Fs.rename("/w/new", "/w/organs/sea")?
+            for f in ["games/g/package.blood", "games/g/g.blood"] {
+                j.edit(s, f)?
+                put("/w/$f", "without")?
+            }
+            j.settle(s)?
+            std.sys.Fs.sync_dir_os(std.path.OsPath.from_str("/w/organs"))?
+            ail(at, names)
+            let went: Option<str> = try s.undo()
+            ail(0, false)
+            if went is .None { cuts += 1 }
+            if power && went is .None { std.sim.Disk.crash(at) }
+            let said = if went is .None { undone(s) } else { "" }
+            if power { std.sim.Disk.crash(at) }
+            if said.starts_with("NO ") && !said.contains("nothing to undo") || read("/w/organs/sea/mine.txt") != "my own change" || std.sys.Fs.exists("/w/organs/sea/deep")? || read("/w/games/g/package.blood") != "with sea" || read("/w/games/g/g.blood") != "sea: sea.Sea" { stuck.push("$at $names $power: $said") }
+        }
+    } } }
+    for x in stuck { dbg(x.clone()) }
+    assert stuck.is_empty() && cuts > 20
+    provide { std.sim.SimDisk, std.sys.SimFs } {
+        let s = small_shop()?
+        let j = s.journal("sea out of g")?
+        j.edit(s, "games/g/g.blood")?
+        put("/w/games/g/g.blood", "without")?
+        j.settle(s)?
+        put("/w/games/g/g.blood", "mine")?
+        assert undone(s).starts_with("NO games/g/g.blood was edited since") && read("/w/games/g/g.blood") == "mine"
     }
 }

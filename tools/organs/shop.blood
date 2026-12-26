@@ -286,8 +286,8 @@ fn Shop.add(s: Shop, what: str, game: str, w: Words) -> str needs { std.sys.Fs, 
         }
         std.sys.write_text("${f.dir}/origin.toml", "# Written by bones organ add: where this came from. Its files are kept as they were there.\nfrom = \"${f.from}\"\ncommit = \"${f.commit}\"\nmark = \"${f.mark}\"\n")?
         std.sys.Fs.make_dir_all(s.path("organs"))?
-        std.sys.Fs.rename(f.dir, s.path(to))?
         j.made(to, f.mark)?
+        std.sys.Fs.rename(f.dir, s.path(to))?
         o.push("added $to\n")
     }
     if game.is_empty() { o.push("no game has it yet: bones organ add ${all[0].name} GAME") } else { o.push(s.wire(all[0], game, mut j)?) }
