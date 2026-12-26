@@ -342,7 +342,11 @@ pub fn Painter.place(mut p: Painter, mesh: u32, material: u32, at: [math.Mat4], 
     p.heaps[h].mesh = mesh
     p.heaps[h].skin = material
     p.order.clear()
-    for i in 0..at.len() { p.put(h, at[i], 1.0, 1.0, if i < tint.len() { tint[i] } else { math.Vec4.splat(1.0) }, 0.0) }
+    // While it is the heap of the last push, pushes of its kind go into it.
+    let was = p.latest
+    p.latest = h
+    for i in 0..at.len() { p.push_with(mesh, material, at[i], 1.0, 1.0, if i < tint.len() { tint[i] } else { math.Vec4.splat(1.0) }, 0.0) }
+    p.latest = was
     h.to_u32()
 }
 /// Takes away what `place` put down.
@@ -356,9 +360,6 @@ pub fn Painter.push(mut p: Painter, mesh: u32, material: u32, m: math.Mat4) { p.
 /// `tiles_u`, `tiles_v` repeat the material across the mesh's 0..1 coordinates; `seed` reaches shaders as `in.seed`.
 pub fn Painter.push_with(mut p: Painter, mesh: u32, material: u32, m: math.Mat4, tiles_u: f32, tiles_v: f32, tint: math.Vec4, seed: f32) {
     let h = p.heap(mesh, material)
-    p.put(h, m, tiles_u, tiles_v, tint, seed)
-}
-@inline(always) fn Painter.put(mut p: Painter, h: u64, m: math.Mat4, tiles_u: f32, tiles_v: f32, tint: math.Vec4, seed: f32) {
     let at = p.heaps[h].next
     p.heaps[h].next = at + ITEM_WORDS
     let x = four(m.x_axis.x, m.y_axis.x, m.z_axis.x, m.w_axis.x)
