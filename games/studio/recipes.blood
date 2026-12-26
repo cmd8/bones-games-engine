@@ -10,10 +10,16 @@ fn recipes(a: [str]) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.t
     for i in 1..parts.len() {
         let end = parts[i].find("\n") ?? parts[i].len()
         let text = parts[i][std.num.min(end + 1, parts[i].len())..parts[i].len()].clone()
-        let why = fault_in(parts[i][0..end].clone(), text, blocks)
+        let kind = parts[i][0..end].clone()
+        let why = fault_in(kind.clone(), text, blocks)
         if why.is_empty() { continue }
         bad = true
-        say("${i - 1}\t${why.trim().replace("\n", "; ")}")
+        // A level and a style name all their faults at once, one a line: a row for each, so that each is told at its own line.
+        if kind == "level" || kind == "style" {
+            for l in why.trim().split("\n") { say("${i - 1}\t$l") }
+        } else {
+            say("${i - 1}\t${why.trim().replace("\n", "; ")}")
+        }
     }
     if bad { 1 } else { 0 }
 }
@@ -46,6 +52,16 @@ fn fault_in(kind: str, text: str, blocks: scene.Schemas) -> str needs { std.task
         }
         "move" => {
             let _ = anim.Recipe.parse(text) catch { anim.Bad { why } => return why }
+        }
+        // Read, not built: whether a level can be made of its rules, or a town of its pieces, shows when the game makes one.
+        "level" => {
+            let _ = gen.parse(text.replace("\r", "")) catch { gen.Bad { text: why } => return why }
+        }
+        "pieces" => {
+            let _ = pieces.Set.parse(text) catch { pieces.Bad { text: why } => return why }
+        }
+        "style" => {
+            let _ = style.parse(text) catch { style.Bad { text: why } => return why }
         }
         // Words, not recipes: a sound and an effect come out of any, so only what was not understood tells.
         "sound words" => if mixer.Sfx.preset(text, 1).is_none() { return lost(mixer.Sfx.unknown(text)) }

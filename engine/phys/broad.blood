@@ -50,7 +50,11 @@ fn World.reach_box(w: World, i: u64) -> Box3 {
     Box3 { lo: b.lo.add(vmin(d, V0)), hi: b.hi.add(vmax(d, V0)) }
 }
 
-struct Found { out: Vec<u64> = [], ids: Vec<u32> = [] }
+/// `apart` holds nothing, see `Copies.apart` of `gfx`: these lie side by side, and each thread makes the lists of its own longer with every find.
+struct Found { out: Vec<u64> = [], ids: Vec<u32> = [], apart: [u64; 16] = [0u64; 16] }
+test "no two threads that seek pairs write to one line of memory" {
+    assert std.mem.size_of<Found>() >= 24 * 2 + 128
+}
 
 /// Finds every pair whose boxes meet, keeping what is known about old ones.
 fn World.broad(mut w: World, awake: [u32]) needs { std.tasks.Tasks } {
