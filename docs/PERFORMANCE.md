@@ -300,7 +300,7 @@ A rented machine shares its processor with others, so the times of the thread co
 The shows of the web site, Bones held at High so that both draw the same.
 
 <!-- WAITS(judge-m4: dogfight beside three.js, all machines, once both sides fly the same fight) -->
-**`dogfight` is left out.** Pictures taken on 26 December 2026 show that its two sides do not fly the same fight, so their times say nothing about each other. The cause is being looked for.
+**`dogfight` is left out for 0.7.** Pictures taken on 26 December 2026 show that its two sides did not fly the same fight in these new rows, so their times say nothing about each other. The cause is being looked for. The [numbers of 0.5](#beside-threejs-in-05) hold: there both sides were at the same moment of the same fight.
 
 **Standing still at several sizes**, RTX 5080, Ryzen 7 5800X, Windows 10, Chrome 148 without a window, Bones in its worker, 0.6.0 → 0.7. How many times as many pictures Bones shows. Here both sides had run for at least 11 s, and two readings some seconds apart agree within 8 %, so the fault of our tool does not matter.
 
@@ -625,7 +625,7 @@ All that was seen: [Windows](perf/windows-browsers.md), [Safari](perf/safari-mac
 The same five games, written a second time with three.js 0.188.0 as its authors advise: the same triangles, lights, pixels and keys, and the same passes as far as three.js has them.
 The three.js games are not in this repository.
 **These are numbers of 0.5.0**; newer ones stand under [Beside three.js](#beside-threejs).
-**Our tool had a fault then**: it took the pictures of Bones about 6 s later after the start than those of three.js. That touches *Frame to frame*, and *Longest gap in the first 3 s*, which covers about 9 s of Bones. Times to the first picture, bytes and memory are right.
+**Our tool had a fault then**: it took the pictures of Bones about 6 s later after the start than those of three.js. That touches *Frame to frame*, but not that of `dogfight`, which goes by the clock of its fight, and *Longest gap in the first 3 s*, which covers about 9 s of Bones. Times to the first picture, bytes and memory are right.
 
 Measured on 24 December 2026 on a Mac mini (M4, macOS 26.2) in Chrome 160.0.8195.19 at 1920x1080, Bones at 650a856f, just before 0.5.0. A tool that looks from outside took both sides in turns, three rounds for each side of each game; no round failed, and none was disturbed by other programs.
 Every number is the middle of its rounds, always **Bones / three.js**. The better one is **bold**. Where neither is, the two are less than 8 % apart, or the table says why there is no verdict.
@@ -659,7 +659,6 @@ Bones is held at High here, so that both draw the same. As people get it, it beg
 5. The same 600 ticks of the fight in motion, with Bones on the page's thread too.
 6. The mean of four moments of the fight that both sides hold still, so not the ten seconds beside it.
 7. No verdict: left to itself, one side is about three seconds further in the fight than the other, so the two do not do the same work.
-8. The two sides of `dogfight` do not fly the same fight, as pictures of 26 December 2026 show. So take no verdict from any of its rows here.
 
 **Bytes and memory**, in MB:
 
@@ -671,7 +670,7 @@ Bones is held at High here, so that both draw the same. As people get it, it beg
 | show_worlds | **1.26** / 5.78 | **150** / 322 | 675 / 681 |
 | show_players | **2.80** / 4.35 | 220 / **171** | 739 / **402** |
 
-**Where Bones is ahead:** the time for a frame in `show_isle` and, by most, `show_worlds`; the first picture of a first visit in `show_isle` and `show_sprites`; the bytes sent in all but `show_sprites`, for Bones makes worlds and sounds in the browser where three.js loads them.
+**Where Bones is ahead:** the time for a frame in `show_isle`, `dogfight` and, by most, `show_worlds`; the first picture of a first visit in `show_isle` and `show_sprites`; the pauses at the start of `dogfight`; the bytes sent in all but `show_sprites`, for Bones makes worlds and sounds in the browser where three.js loads them.
 
 **Where Bones is behind:**
 - `show_players`: a frame takes 1.48 times as long, the second visit 4 times, and the card holds nearly twice as much. The three.js side plays movement that was recorded from Bones, as a three.js game would; Bones works out bones, feet, cloth and hair in every frame. Bones also draws more passes there, among them a sky with clouds.
