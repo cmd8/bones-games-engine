@@ -341,7 +341,7 @@ priv fn put_texture(mut b: std.bytes.Bytes, t: geo.Image, o: Compact) {
     if form == 2 {
         let len = r.u32(b)?.to_u64()
         let at = r.need(b, len)?
-        let p = image.decode(b[at..at + len], image.Caps {}) catch { _ => fail Error { message: "a packed texture is damaged; make the pack again" } }
+        let p = held.picture(b[at..at + len], image.Caps {}) catch { _ => fail Error { message: if held.jpeg() { "a packed texture is damaged; make the pack again" } else { held.missing("JPEG pictures") } } }
         if p.w != w || p.h != h { fail Error { message: "a packed texture is damaged; make the pack again" } }
         return geo.Image { w, h, srgb, pixels: move p.pixels }
     }
