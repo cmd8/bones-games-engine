@@ -279,7 +279,7 @@ fn reach(lo: f32, hi: f32, normal: f32, last: i32) -> (i32, i32) {
         }
         let done = k + 1 == to || soup.shape[soup.item[k + 1].to_u64()] != soup.shape[t]
         if done && cross.len() > 0 {
-            cross.sort_by { a, b => if a.col != b.col { a.col.cmp(b.col) } else if a.y < b.y { .Less } else if a.y > b.y { .Greater } else { b.turn.cmp(a.turn) } }
+            sorting.by(mut cross) { a, b => if a.col != b.col { a.col.cmp(b.col) } else if a.y < b.y { .Less } else if a.y > b.y { .Greater } else { b.turn.cmp(a.turn) } }
             let depth: i32 = 0
             for i in 0..cross.len() {
                 let c = cross[i]

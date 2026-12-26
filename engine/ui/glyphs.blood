@@ -298,7 +298,7 @@ fn distances(o: Outline, em: f32, left: f32, top: f32, w: u64, h: u64, spread: f
     }
     let out: Vec<f32> = Vec.filled(w * h, 0.0f32)
     for y in 0..h {
-        cross[y].sort_by { (a: (f32, i32), b: (f32, i32)) -> Ordering => if a.0 < b.0 { Ordering.Less } else if a.0 > b.0 { Ordering.Greater } else { Ordering.Equal } }
+        sorting.by(mut cross[y]) { (a: (f32, i32), b: (f32, i32)) -> Ordering => if a.0 < b.0 { Ordering.Less } else if a.0 > b.0 { Ordering.Greater } else { Ordering.Equal } }
         let wind: i32 = 0
         let c: u64 = 0
         let n = cross[y].len()

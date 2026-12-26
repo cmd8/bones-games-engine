@@ -369,7 +369,18 @@ read the notes. A joint in the wrong place is a line in a table beside the model
 arm_l = LeftUpperArm
 toe_l = none                 # not there: ours is used
 shape blink_l = Wink_Left    # shapes of the face: jaw smile wide round press blink_l blink_r stare brow_up brow_angry brow_sad look_x look_y
+skin = Body, Head            # materials that are living skin; hair = and eyes = in the same way
 ```
+
+**Skin, hair and eyes.** No file says which of its materials is skin, so all of them look like plastic until the table has a line for it. `skin = auto` goes by the usual names (`Skin`, `Std_Skin_Head`, `Hair`, `eyebrow001`, `Eye_L`) and covers hair and eyes too;
+a name or several, a number from 0 for a material without a name, or `none` decide by hand, and what one line leaves out stays `auto`. A material called `Body` or `Head` is only taken when another is called skin, for many wear their clothes in that picture; a note says so.
+Then light enters the skin, hair shines along its strands as they are painted, and eyes are wet. Colours, normal maps and shapes of the face stay those of the file.
+In a scene the same three words stand in the block: `model file=bust.glb skin=auto` or `skin=Head hair="Hair, Lashes" eyes=none`. In code it is `m.enliven(geo.Living { skin: "auto" })?` on a `geo.Model`.
+
+- Hair made of cards is cut out where it was blended, for blended cards hide each other in the wrong order: its edges are a little harder. Cards want strands that are painted dark and light; without a picture the shine follows `v`.
+- Shapes of a face are known by our names and by those of face capture (`mouthSmileLeft`); others, such as `mouthSmile`, need their `shape` line.
+- An eye needs its iris in its picture. An eye of one plain colour gets a wet surface and no more, and a clear shell called `Cornea` in front stays glass.
+- Skin with a picture lets less sun through than that of our people, for hair close to a forehead would count as flesh and glow red: ears against the light glow less.
 
 ```blood
 fn guest(bytes: [u8], map: str) -> cast.Adopted fails { cast.Bad, gltf.Error } {

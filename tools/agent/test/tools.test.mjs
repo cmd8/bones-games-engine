@@ -65,7 +65,7 @@ test('before `npm ci` every command works that needs no browser, and the others 
   // A copy outside the checkout, for Node looks for node_modules in every folder above.
   const dir = mkdtempSync(join(tmpdir(), 'bones-no-npm-')), bones = (...a) => spawnSync(join(dir, 'tools/bones'), a, { encoding: 'utf8', env: { ...process.env, NODE_PATH: '' } })
   try {
-    for (const f of ['tools/bones', 'tools/browser.mjs', 'tools/libs.mjs', 'tools/agent', 'games/starter', 'games/start_tiles', 'package.json', 'workspace.blood']) cpSync(join(ROOT, f), join(dir, f), { recursive: true })
+    for (const f of ['tools/bones', 'tools/browser.mjs', 'tools/libs.mjs', 'tools/wasm/held.mjs', 'tools/agent', 'games/starter', 'games/start_tiles', 'package.json', 'workspace.blood']) cpSync(join(ROOT, f), join(dir, f), { recursive: true })
     const help = bones('help'); assert.equal(help.status, 0, help.stderr); assert.match(help.stdout, /\n  profile +Measures a game/)
     const plain = bones('new', 'first_try'); assert.equal(plain.status, 0, plain.stderr); assert.ok(existsSync(join(dir, 'games/first_try/first_try.blood')))
     const kind = bones('new', 'second_try', '--kind', 'tiles'); assert.equal(kind.status, 0, kind.stderr); assert.ok(existsSync(join(dir, 'games/second_try/second_try.blood')))

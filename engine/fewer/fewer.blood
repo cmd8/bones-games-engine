@@ -15,6 +15,31 @@ const HUGE: f32 = 1.0e30
     /// Where a wedge came from, in the caller's numbering.
     pub src: Vec<u32> = []
     pub tri: Vec<u32> = []
+    /// For what joints bend: three words per wedge, four joints of 15 bits in halves and the bytes of their weights. A wedge has those of one of the corners it came from.
+    pub skin: Vec<u32> = []
+}
+/// How much of a place follows which joint, one mixture less another, and how far aside of the place that part lies.
+struct Hold { n: u64 = 0, joint: [u32; 16] = [0u32; 16], share: [f32; 16] = [0.0f32; 16], aside: [math.Vec3; 16] = [math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }; 16] }
+fn Hold.add(mut h: Hold, s: Soup, w: u64, by: f32, off: math.Vec3) {
+    for k in 0..4u32 {
+        let x = ((s.skin[w * 3 + 2] >> (k * 8)) & 255).to_f32() * by
+        if x == 0.0 { continue }
+        let j = (s.skin[w * 3 + (k / 2).to_u64()] >> (k % 2 * 16)) & 0x7fff
+        let i: u64 = 0
+        while i < h.n && h.joint[i] != j { i += 1 }
+        if i == h.n {
+            h.joint[i] = j
+            h.n += 1
+        }
+        h.share[i] += x
+        h.aside[i] = h.aside[i].add(off.scale(x))
+    }
+}
+/// How far off that is once the joints have turned. Parts aside of the place that turn different ways do not meet in it again: what was round at a knee is cut short.
+fn Hold.astray(h: Hold, lever: f32) -> f32 {
+    let sum: f32 = 0.0
+    for i in 0..h.n { sum += h.share[i].abs() * lever + h.aside[i].length() }
+    sum / 510.0
 }
 
 /// Sum of squared distances to weighted planes: xᵀAx + 2bᵀx + c, over total weight `w`.
@@ -79,6 +104,8 @@ pub struct Reducer {
     close: bool = false
     /// How much brighter or darker a place gets when its normal turns, see `Chain.of`.
     shine: f32 = 1.0
+    /// How far a place goes astray that follows wholly another joint, or 0 where there are none; see `LEVER`.
+    lever: f32 = 0.0
     /// How wide the widest flat face at each position is, for `close`; see `FLAT`.
     wide: Vec<f32> = []
     /// Round new positions to whole numbers.
@@ -153,6 +180,14 @@ fn Reducer.drift(r: Reducer, wa: u32, wb: u32) -> f32 {
     }
     n.sqrt() * (if r.close { 0.4 } else { 0.12 }) + c.sqrt() * (if r.close { 0.4 } else { 0.35 })
 }
+/// How far one of two wedges goes astray that follows the joints of the other.
+fn Reducer.astray(r: Reducer, wa: u32, wb: u32) -> f32 {
+    if r.lever == 0.0 { return 0.0 }
+    let (h, half) = (Hold {}, r.s.at(r.s.wpos[wa.to_u64()]).sub(r.s.at(r.s.wpos[wb.to_u64()])).scale(0.5))
+    h.add(r.s, wa.to_u64(), 1.0, half)
+    h.add(r.s, wb.to_u64(), -1.0, half)
+    h.astray(r.lever)
+}
 /// Where the merged vertex goes and the error that makes, in mesh units.
 fn Reducer.plan(r: Reducer, a: u32, b: u32) -> (math.Vec3, f32) {
     let (la, lb) = (r.s.locked[a.to_u64()], r.s.locked[b.to_u64()])
@@ -168,7 +203,7 @@ fn Reducer.plan(r: Reducer, a: u32, b: u32) -> (math.Vec3, f32) {
         // The best place can lie outside the mesh's box, where the grid has no numbers.
         if r.snap { x.round().max(r.low).min(r.high) } else { x }
     }
-    (p, q.at(p).sqrt().to_f32() * (if r.close { q.w.sqrt().to_f32() } else { 1.0 }) + r.drift(w.0, w.1) * std.f32.max(p.distance(pa), p.distance(pb)))
+    (p, q.at(p).sqrt().to_f32() * (if r.close { q.w.sqrt().to_f32() } else { 1.0 }) + r.drift(w.0, w.1) * std.f32.max(p.distance(pa), p.distance(pb)) + r.astray(w.0, w.1))
 }
 fn Reducer.offer(mut r: Reducer, a: u32, b: u32) {
     let (_, e) = r.plan(a, b)
@@ -267,7 +302,10 @@ fn Reducer.merge(mut r: Reducer, a: u32, b: u32, p: math.Vec3, mut from: Vec<u32
             let (x, y) = (wa * ATTRS, wb * ATTRS)
             for k in 0..7u64 { r.s.attr[y + k] = r.s.attr[x + k] * (1.0 - f) + r.s.attr[y + k] * f }
             for k in 7..9u64 { r.s.attr[y + k] = r.s.attr[x + k] * (1.0 - t01) + r.s.attr[y + k] * t01 }
-            if t01 < 0.5 { r.s.src[wb] = r.s.src[wa] }
+            if t01 < 0.5 {
+                r.s.src[wb] = r.s.src[wa]
+                if r.lever > 0.0 { for k in 0..3u64 { r.s.skin[wb * 3 + k] = r.s.skin[wa * 3 + k] } }
+            }
             let n = math.Vec3.new(r.s.attr[y], r.s.attr[y + 1], r.s.attr[y + 2]).normalize_or_zero()
             if n.length_sq() > 0.0 {
                 r.s.attr[y] = n.x
@@ -549,6 +587,7 @@ pub fn Reducer.soup(r: Reducer) -> Soup {
             o.wpos.push(pmap[p])
             o.src.push(r.s.src[w])
             for k in 0..ATTRS { o.attr.push(r.s.attr[w * ATTRS + k]) }
+            if r.lever > 0.0 { for k in 0..3u64 { o.skin.push(r.s.skin[w * 3 + k]) } }
         }
         o.tri.push(wmap[w])
         if !r.mixed[w] || !r.close { continue }
@@ -562,6 +601,7 @@ pub fn Reducer.soup(r: Reducer) -> Soup {
         o.src.push(r.s.src[w])
         for x in [up.x, up.y, up.z] { o.attr.push(x) }
         for q in 3..ATTRS { o.attr.push(r.s.attr[w * ATTRS + q]) }
+        if r.lever > 0.0 { for k in 0..3u64 { o.skin.push(r.s.skin[w * 3 + k]) } }
     }
     o
 }
@@ -642,7 +682,7 @@ fn Reducer.off(mut r: Reducer, was: Soup, w: u64) -> (f32, f32) {
         i = n
     }
     let p = was.at(was.wpos[w]).sub(r.mid)
-    let best = HUGE
+    let (best, shape) = (HUGE, HUGE)
     // From where the corner went, over the corners that are nearest, to the triangle that is.
     let (here, near) = (to, HUGE)
     for _ in 0..WALK {
@@ -652,8 +692,9 @@ fn Reducer.off(mut r: Reducer, was: Soup, w: u64) -> (f32, f32) {
             let t = c.to_u64() / 3 * 3
             if !r.gone[t / 3] {
                 let k = nearest(p, r.s.at(r.corner(t)), r.s.at(r.corner(t + 1)), r.s.at(r.corner(t + 2)))
-                let (far, wrong) = r.off_on(was, w, p, t, k, best)
+                let (far, off, wrong) = r.off_on(was, w, p, t, k, best)
                 best = std.f32.min(best, wrong)
+                shape = std.f32.min(shape, off)
                 if far < near {
                     near = far
                     next = r.corner(t + if k.x >= k.y && k.x >= k.z { 0 } else if k.y >= k.z { 1 } else { 2 })
@@ -668,13 +709,13 @@ fn Reducer.off(mut r: Reducer, was: Soup, w: u64) -> (f32, f32) {
     if best == HUGE {
         let gone = p.distance(r.s.at(to.to_u32()))
         (gone, gone)
-    } else { (near, best) }
+    } else { (shape, best) }
 }
-/// The same for one place on one triangle. What is further away than `best` is not looked at closer.
-fn Reducer.off_on(r: Reducer, was: Soup, w: u64, p: math.Vec3, t: u64, k: math.Vec3, best: f32) -> (f32, f32) {
+/// The same for one place on one triangle, after how far away that is. What is further away than `best` is not looked at closer.
+fn Reducer.off_on(r: Reducer, was: Soup, w: u64, p: math.Vec3, t: u64, k: math.Vec3, best: f32) -> (f32, f32, f32) {
     let (a, b, d) = (r.s.at(r.corner(t)), r.s.at(r.corner(t + 1)), r.s.at(r.corner(t + 2)))
     let far = a.scale(k.x).add(b.scale(k.y)).add(d.scale(k.z)).distance(p)
-    if far >= best { return (far, best) }
+    if far >= best { return (far, far, best) }
     let o = w * ATTRS
     let (x, y, z) = (r.s.tri[t].to_u64() * ATTRS, r.s.tri[t + 1].to_u64() * ATTRS, r.s.tri[t + 2].to_u64() * ATTRS)
     let at: [f32; 9] = [0.0f32; 9]
@@ -687,7 +728,16 @@ fn Reducer.off_on(r: Reducer, was: Soup, w: u64, p: math.Vec3, t: u64, k: math.V
     let tint = std.f32.max((at[3] - was.attr[o + 3]).abs(), std.f32.max((at[4] - was.attr[o + 4]).abs(), std.f32.max((at[5] - was.attr[o + 5]).abs(), (at[6] - was.attr[o + 6]).abs())))
     // It is wrong as far as the nearest corner, or half across the triangle, whichever is less.
     let wide = std.f32.min(area.sqrt() * 0.5, std.f32.max(p.distance(a), std.f32.max(p.distance(b), p.distance(d))))
-    let wrong = std.f32.max(far, std.f32.max(turn * r.shine, tint).sqrt() * wide)
+    let astray: f32 = 0.0
+    if r.lever > 0.0 {
+        let h = Hold {}
+        h.add(was, w, -1.0, math.Vec3.ZERO)
+        h.add(r.s, r.s.tri[t].to_u64(), k.x, a.sub(p))
+        h.add(r.s, r.s.tri[t + 1].to_u64(), k.y, b.sub(p))
+        h.add(r.s, r.s.tri[t + 2].to_u64(), k.z, d.sub(p))
+        astray = h.astray(r.lever)
+    }
+    let wrong = std.f32.max(std.f32.max(far, astray), std.f32.max(turn * r.shine, tint).sqrt() * wide)
     let (u, v) = (at[7] - was.attr[o + 7], at[8] - was.attr[o + 8])
     if u != 0.0 || v != 0.0 {
         // Metres that a step on the texture is long here, along the edge where it is shortest.
@@ -698,8 +748,12 @@ fn Reducer.off_on(r: Reducer, was: Soup, w: u64, p: math.Vec3, t: u64, k: math.V
         }
         wrong = std.f32.max(wrong, SLIP * ((u * u + v * v) * long).sqrt())
     }
-    (far, wrong)
+    // Few places bend the whole way, and only for a moment: an outline may be off by a little more there.
+    (far, std.f32.max(far, astray * 0.5), wrong)
 }
+/// A place that follows the wrong joint is off by about as much as it lies away from the axis of that: for limbs a twentieth of the size of the whole, for bodies more. Without
+/// this a leg would lose the corners at its knee, for while it is straight nobody misses them.
+const LEVER: f32 = 0.08
 /// A texture that has slipped by a metre counts as so many.
 const SLIP: f32 = 0.5
 /// How many corners a walk to the nearest triangle goes at most.
@@ -736,6 +790,7 @@ pub fn Chain.of(move s: Soup, size: f32, shine: f32) -> Chain {
     let r = Reducer.of(s.clone(), false)
     r.close = true
     r.shine = shine
+    r.lever = if s.skin.len() > 0 { size * LEVER } else { 0.0 }
     r.wide = Vec.filled(r.dead.len(), 0.0f32)
     Chain { was: s, r, last: n, size }
 }
@@ -841,6 +896,63 @@ test "the error of a level is no smaller than what can be measured on it" {
             let middle = sum.scale(1.0 / 3.0)
             assert (middle.length() - 1.0).abs() < l.error * 1.05
         }
+    }
+}
+/// A tube that stands on end, two metres long, and hangs on two joints: one below the middle and one above, mixed over a span of 16 cm.
+fn limb() -> geo.Mesh {
+    let m = geo.Mesh {}
+    for r in 0..41u32 { for k in 0..16u32 {
+        let (y, a) = (r.to_f32() * 0.05 - 1.0, k.to_f32() * std.f32.TAU / 16.0)
+        let n = math.Vec3.new(a.cos(), 0.0, a.sin())
+        let _ = m.add(math.Vec3.new(n.x * 0.08, y, n.z * 0.08), n, 0.0, 0.0)
+        if r < 40 {
+            let (i, j) = (r * 16 + k, r * 16 + (k + 1) % 16)
+            m.tri(i, i + 16, j + 16)
+            m.tri(i, j + 16, j)
+        }
+    } }
+    m
+}
+fn limb_soup(joints: bool) -> Soup {
+    let s = welded(limb())
+    if joints { for w in 0..s.wpos.len() {
+        let up = ((s.at(s.wpos[w]).y / 0.16 + 0.5).clamp(0.0, 1.0) * 255.0).round().to_u32()
+        for x in [0u32 | 1 << 16, 0, (255 - up) | up << 8] { s.skin.push(x) }
+    } }
+    s
+}
+/// Where the limb is when its upper half has turned by a right angle around its middle.
+fn turned(p: math.Vec3) -> math.Vec3 { p.mix(math.Vec3.new(p.y, 0.0 - p.x, p.z), (p.y / 0.16 + 0.5).clamp(0.0, 1.0)) }
+test "a limb keeps the corners that its joint bends" {
+    // While it is straight nobody misses them, so without joints they go.
+    for joints in [false, true] {
+        let c = Chain.of(limb_soup(joints), 1.0, 1.0)
+        let (n, torn): (u32, u32) = (0, 0)
+        while !c.over { if c.step(1000000) is .Some(l) {
+            if l.shape > 0.05 { continue }
+            n += 1
+            if joints { assert l.soup.skin.len() == l.soup.wpos.len() * 3 } else { assert l.soup.skin.len() == 0 }
+            let at: Vec<math.Vec3> = []
+            for w in 0..l.soup.wpos.len() {
+                let p = l.soup.at(l.soup.wpos[w])
+                at.push(if joints { p.mix(math.Vec3.new(p.y, 0.0 - p.x, p.z), ((l.soup.skin[w * 3 + 2] >> 8) & 255).to_f32() / 255.0) } else { turned(p) })
+            }
+            let whole = limb()
+            let worst: f32 = 0.0
+            for i in 0..whole.vertex_count() {
+                let p = turned(whole.at(i))
+                let best = HUGE
+                for t in 0..l.soup.tri.len() / 3 {
+                    let (a, b, d) = (at[l.soup.tri[t * 3].to_u64()], at[l.soup.tri[t * 3 + 1].to_u64()], at[l.soup.tri[t * 3 + 2].to_u64()])
+                    let k = nearest(p, a, b, d)
+                    best = std.f32.min(best, a.scale(k.x).add(b.scale(k.y)).add(d.scale(k.z)).distance(p))
+                }
+                worst = std.f32.max(worst, best)
+            }
+            // What a pixel must cover where it is shown.
+            if worst > std.f32.max(l.error, l.shape * 2.0) * 1.1 + 0.001 { torn += 1 }
+        } }
+        assert n >= 2 && (torn > 0) == !joints
     }
 }
 /// A plate a metre wide and two centimetres thick with a round rim: rings of sixteen corners, from the middle of its back to that of its front.

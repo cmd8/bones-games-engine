@@ -60,7 +60,7 @@ pub fn Scene.extent(s: Scene, v: View) -> Extent {
 /// The corners of the smallest hull around all points.
 fn rim(p: [(f32, f32)]) -> Vec<(f32, f32)> {
     let all = p.to_vec()
-    all.sort_by({ a, b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else if a.1 < b.1 { .Less } else if a.1 > b.1 { .Greater } else { .Equal } })
+    sorting.by(mut all, { a, b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else if a.1 < b.1 { .Less } else if a.1 > b.1 { .Greater } else { .Equal } })
     let out: Vec<(f32, f32)> = []
     for side in 0..2u32 {
         let from = out.len()

@@ -13,6 +13,8 @@ struct Mapping {
     none: Vec<str> = []
     /// Shapes of a mesh called after ours: ours, theirs.
     shapes: Vec<(str, str)> = []
+    /// Materials that the table calls skin, hair or eyes.
+    alive: geo.Living = geo.Living {}
     notes: Vec<str> = []
 }
 /// Without these nobody can walk.
@@ -185,6 +187,10 @@ fn Mapping.read_table(mut m: Mapping, b: [Alien], table: str, shapes: [str]) fai
             if !known.contains(shape) { fail Bad { why: "line ${n} of the table: no shape called \"${shape}\"${hint(shape, known)}" } }
             if !shapes.to_vec().contains(c) { fail Bad { why: "line ${n} of the table: the file has no shape called \"${c}\"${if shapes.len() > 0 { hint(c, shapes.to_vec()) } else { "; it has none at all" }}" } }
             m.shapes.push((shape, c))
+            continue
+        }
+        if a == "skin" || a == "hair" || a == "eyes" {
+            if a == "skin" { m.alive.skin = c.clone() } else if a == "hair" { m.alive.hair = c.clone() } else { m.alive.eyes = c.clone() }
             continue
         }
         if !ours.contains(a) { fail Bad { why: "line ${n} of the table: we have no joint called \"${a}\"${hint(a, ours)}" } }
@@ -400,7 +406,7 @@ fn Mapping.fingers(mut m: Mapping, b: [Alien], s: str) {
         let thumb = roots[0]
         for i in roots { if b[i].at.sub(b[h].at).dot(along) < b[thumb].at.sub(b[h].at).dot(along) { thumb = i } }
         let order = [(b[i].at.distance(b[thumb].at), i) for i in roots]
-        order.sort_by { p, q => if p.0 < q.0 { .Less } else if p.0 > q.0 { .Greater } else { .Equal } }
+        sorting.by(mut order) { p, q => if p.0 < q.0 { .Less } else if p.0 > q.0 { .Greater } else { .Equal } }
         for k in 0..order.len() {
             whose[order[k].1] = k + 1
             for i in 0..b.len() { if is_above(b, order[k].1, i) { whose[i] = k + 1 } }

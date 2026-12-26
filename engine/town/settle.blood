@@ -398,7 +398,7 @@ fn Site.choose_plots(mut s: Site) -> Vec<(House, Spot)> {
             at += 1.5
         }
     }
-    tries.sort_by { a, b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else if a.1 != b.1 { if a.1 < b.1 { .Less } else { .Greater } } else if a.2 != b.2 { if a.2 < b.2 { .Less } else { .Greater } } else if a.3 < b.3 { .Less } else if a.3 > b.3 { .Greater } else { .Equal } }
+    sorting.by(mut tries) { a, b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else if a.1 != b.1 { if a.1 < b.1 { .Less } else { .Greater } } else if a.2 != b.2 { if a.2 < b.2 { .Less } else { .Greater } } else if a.3 < b.3 { .Less } else if a.3 > b.3 { .Greater } else { .Equal } }
     let out: Vec<(House, Spot)> = []
     for i in 0..queue.len() {
         let h = queue[i].clone()
@@ -800,7 +800,7 @@ fn Site.ramparts(mut s: Site, mid: math.Vec3) {
             for k in 0..q.len() - 1 { match crossing(a, b, q[k], q[k + 1]) { .Some(t) => holes.push(Breach { at: t * l, half: s.lines[j].half, dir: flat(q[k + 1].sub(q[k])).normalize_or_zero(), y: q[k].y }), .None => {} } }
         }
         for k in 0..std.num.max(s.river.pts.len(), 1) - 1 { match crossing(a, b, s.river.pts[k], s.river.pts[k + 1]) { .Some(t) => holes.push(Breach { at: t * l, half: s.river.half + 1.5, dir: math.Vec3.ZERO, y: 0.0 }), .None => {} } }
-        holes.sort_by { p, q => if p.at < q.at { .Less } else if p.at > q.at { .Greater } else { .Equal } }
+        sorting.by(mut holes) { p, q => if p.at < q.at { .Less } else if p.at > q.at { .Greater } else { .Equal } }
         let at: f32 = 0.0
         let k: u64 = 0
         while k < holes.len() {

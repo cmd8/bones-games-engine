@@ -37,6 +37,7 @@ fn opaque_end(c: rhi.Cmd, scene: u32) -> Option<u64> {
 /// only in the way that `recalls` says. End the pass, then `skip_late`.
 pub fn Frame.rejoin(f: Frame, mut c: rhi.Cmd, seam: u64) {
     c.back_to(seam)
+    c.settle()
     f.level_cover(mut c)
     c.group(0, f.early)
     f.watch(mut c)

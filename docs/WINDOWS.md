@@ -92,7 +92,7 @@ Left out, and why:
 
 | Suites | Why Windows cannot run them |
 | --- | --- |
-| `bare` `hot-art` `library` `make` `mcp` `playtest` `record` `tiers` `world` | They steer a native game through a Unix socket. Games for Windows do not have that door, so `tools/bones` cannot play, watch or test them |
+| `bare` `hot-art` `kinds` `library` `make` `mcp` `playtest` `record` `tiers` `world` | They steer a native game through a Unix socket. Games for Windows do not have that door, so `tools/bones` cannot play, watch or test them |
 | `realm` `zones`, and 14 tests of the package `realm` | The realm server does not run on Windows, see below |
 | 2 tests of the package `ws` | When the other side resets a connection, Windows throws away what arrived and was not read yet; Unix still hands it out. A server on Windows (`tools/relay`) reads before it writes, so whoever hangs up is heard to the end. Whoever is reset is not always: of 300 members who broke off right behind their last word, about 220 were heard, and about 120 when words for them still lay unread on their side |
 | 1 test of `realm_data` | It opens the folder of the realm server |
