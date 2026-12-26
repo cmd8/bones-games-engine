@@ -1,8 +1,8 @@
 // node --test tools/agent/test/runner.test.mjs: tools/test.mjs itself, in a small checkout with a stand-in for `blood`: what is kept, what never is, and what gets a second try.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { spawn, spawnSync } from 'node:child_process'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'; import { dirname, join } from 'node:path'
 import { ROOT } from '../core.mjs'
 import { results, spare } from '../../test/rules.mjs'
@@ -46,6 +46,11 @@ test('a failure is never kept, and what passed beside it is', () => {
   r = run(); assert.equal(r.code, 1); assert.deepEqual(r.ran, ['low.disk']); quiet(); r = run(); assert.equal(r.code, 0); assert.deepEqual(r.ran, ['low.disk']); assert.deepEqual(run().ran, [])
   put('docs/word.txt', 'three'); say('words', '1'); r = run(); assert.equal(r.code, 1); assert.match(r.out, /FAIL words[^]*exit code 1 and said nothing/); r = run(); assert.equal(r.code, 1); assert.deepEqual(r.ran, ['words']); quiet(); assert.equal(run().code, 0)
 })
+test('a suite that opens a card waits while somebody measures, and everything runs all the same', { skip: process.platform === 'win32' }, () => {
+  const lock = join(at, 'build/measuring'), other = spawn('sleep', ['60']); cpSync(join(ROOT, 'tools/card-free.sh'), join(at, 'tools/card-free.sh')); put('tools/test/suites/cards.mjs', `export default { run: ['sh', '-c', '[ ! -e build/measuring ] && echo cards >> ran'], of: ['docs/'], reads: [], guess: 1, card: true }\n`)
+  mkdirSync(lock, { recursive: true }); writeFileSync(join(lock, `me-too.${other.pid}`), ''); const gone = spawn('sh', ['-c', `sleep 1; rm -r '${lock}'`])
+  try { const r = run(['--fresh'], { BONES_CARD_LOCK: lock, BONES_CARD_LOOK: '0.05' }); assert.equal(r.code, 0, r.out); assert.deepEqual(r.ran, ['cards', ...ALL, 'words']); assert.match(r.out, /waiting: me-too\.\d+ measures/) } finally { other.kill(); gone.kill(); rmSync(join(at, 'tools/test/suites/cards.mjs')); rmSync(join(at, 'tools/card-free.sh')); run() }
+})
 test('too slow is not wrong: one more try, alone, and the last line says so', () => {
   say('low.pure', 'slow'); let r = run(['--fresh']); assert.equal(r.code, 0, r.out); assert.equal(r.ran.filter(t => t === 'low.pure').length, 2); assert.match(r.out, /too slow beside the others, passed alone: low\.pure/)
   say('low.pure', 'timeout'); r = run(['--fresh', 'low']); assert.equal(r.code, 1); assert.match(r.out, /FAIL cpu1-again, also alone[^]*low\.pure/); quiet()
@@ -75,4 +80,18 @@ test('a pass counts only when Blood counted as many failures as were found in it
 test('the sample of cast: a ranger in everything, a witch and a fox without the closest look', () => {
   const out = ['knight stays in bounds on foot', 'witch keeps inside the clothes near the camera in moves', 'fox stays under the clothes in more moves', 'knight keeps the steel under the cloth in moves'], sample = ['ranger keeps inside the clothes near the camera in more moves', 'witch stays in bounds in moves', 'fox keeps inside the clothes on foot', 'dragon stays in shape', 'the same recipe gives the same bits']
   for (const t of out) assert.ok(spare('cast.' + t), t); for (const t of sample) assert.ok(!spare('cast.' + t), t); assert.ok(!spare('kit.knight stays in bounds on foot'))
+})
+test('tests that draw wait while somebody measures, and nothing else does', { skip: process.platform === 'win32' }, async () => {
+  const lock = join(at, 'measuring'), env = { PATH: process.env.PATH, HOME: join(at, 'home'), BONES_CARD_LOOK: '0.05', BONES_CARD_LOCK: lock }, other = spawn('sleep', ['60']), away = spawnSync('true').pid; put('home/.blood/bin/blood', '#!/bin/sh\necho "blood $*"\n', 0o755)
+  mkdirSync(join(at, 'draw/games/pic'), { recursive: true }); put('draw/games/pic/a_tests.blood', 'test "a" { provide { rhi.Host, plat.Plat } { } }\n'); put('draw/games/sum/a_tests.blood', 'test "a" { }\n'); for (const f of ['blood', 'card-free.sh']) cpSync(join(ROOT, 'tools', f), join(at, 'draw/tools', f))
+  // How it ends when the lock goes after 0.4 s: whether it waited for that, and what it said.
+  const tries = (args, more = {}) => new Promise(done => { let out = '', gone = false; const p = spawn('sh', args, { cwd: join(at, 'draw'), env: { ...env, ...more } }), t = setTimeout(() => { gone = true; rmSync(lock, { recursive: true, force: true }) }, 400); for (const s of [p.stdout, p.stderr]) s.on('data', d => { out += d }); p.on('close', () => { clearTimeout(t); rmSync(lock, { recursive: true, force: true }); done([gone, out.trim()]) }) })
+  const held = f => { mkdirSync(lock); if (f) writeFileSync(join(lock, f), '') }, free = ['tools/card-free.sh']; try {
+    held(`me-too.${other.pid}`); let [waited, out] = await tries(free); assert.ok(waited); assert.match(out, /^waiting: me-too\.\d+ measures on the graphics card \([^\n]*$/)
+    held(); assert.match((await tries(free)).join(), /^true,waiting: somebody without a name/)
+    held(); utimesSync(lock, new Date(Date.now() - 1500000), new Date(Date.now() - 1500000)); assert.deepEqual(await tries(free), [false, ''], 'an old lock without a name')
+    held(`me.${process.pid}`); assert.deepEqual(await tries(free), [false, ''], 'its own turn'); held(`gone.${away}`); assert.deepEqual(await tries(free), [false, ''], 'who measured is gone')
+    held(`a.${other.pid}`); assert.deepEqual(await tries(free, { BONES_CARD_LOCK: '' }), [false, ''], 'off')
+    for (const [args, waits] of [[['test', 'games/pic'], true], [['test', 'games/sum'], false], [['test'], true], [['--json', 'test', 'games/pic', '-k', 'a'], true], [['test', '--list'], false], [['check'], false], [['build', 'test'], false]]) { held(`a.${other.pid}`); [waited, out] = await tries(['tools/blood', ...args]); assert.equal(waited, waits, args.join(' ')); assert.ok(out.endsWith(`blood ${args.join(' ')}`), out) }
+  } finally { other.kill() }
 })
