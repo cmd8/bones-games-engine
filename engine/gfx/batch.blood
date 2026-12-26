@@ -891,7 +891,7 @@ fn Batch.part(mut b: Batch, m: geo.Mesh, mats: [geo.Material], shelves: [u64], b
     let morph = if kind == BENT { b.keep_morphs(m) } else { NONE }
     let outline = if look == 0 && k.casts && kind != BENT { if outline_of(if heaped { sorted } else { m.idx }, v, joints) is .Some(o) { index_buffer(o, short) } else { rhi.Buffer {} } } else { rhi.Buffer {} }
     let thin: Vec<Thin> = []
-    if rhi.caps().software && look < 2 { for q in thinned(m, centre, shelves[which] != 0) { thin.push(Thin { ib: index_buffer(q.0, short), count: q.0.len().to_u32(), short, pixel: q.1 / THIN_PIXELS }) } }
+    if rhi.caps().software && look < 2 { for q in thinned(m, centre, shelves[which] != 0) { thin.push(Thin { ib: index_buffer(q.0, short), count: q.0.len().to_u32(), short, pixel: q.1 / THIN_PIXELS, texel: q.1 / THIN_PIXELS }) } }
     let scale = largest_scale(local)
     let glass = if n == 0 { 0 } else if k.alpha is .Blend { half2(0.03 * scale * std.f32.min(box.max.x - box.min.x, std.f32.min(box.max.y - box.min.y, box.max.z - box.min.z)) + 0.0001, 0.0) } else { glass_bits(box.max.sub(box.min).scale(scale)) }
     let id = b.keep_part(Part { vb: rhi.buffer_u32(v, if level { rhi.BUF_VERTEX | rhi.BUF_COPY_SRC } else { rhi.BUF_VERTEX }), asked: !level, words: v.len(), skin, ib, outline, count: m.idx.len().to_u32(), short, look, casts: k.casts, material: base + which.to_u32(), shelf: shelves[which], local, centre, radius, half: if n == 0 { math.Vec3.ZERO } else { box.max.sub(box.min).scale(0.5) }, glass, pane, vertices: n.to_u32(), heaped, heap_ib: if heaped { index_buffer(sorted, short) } else { rhi.Buffer {} }, thin, stamp: b.changed + 1, kind, morph, lit: k.emissive_tex < 0 && std.num.max(k.emissive.x, std.num.max(k.emissive.y, k.emissive.z)) >= 0.5, paint, ink: paint && k.contour > 0.0, living })
@@ -1589,8 +1589,8 @@ fn Batch.record(b: Batch, mut c: rhi.Cmd, work: [(u32, u64)], far: rhi.Pipeline)
                     let (fine, coarse): (u64, u64) = (0, 0)
                     if part.thin.len() > 0 && b.thins {
                         let (least, most) = b.lots[l].sizes[run.chunk + k]
-                        fine = part.step(v.pixel(whole.at, whole.radius) * b.detail, most)
-                        coarse = part.step(v.pixel(whole.at, 0.0 - whole.radius) * b.detail, least)
+                        fine = part.step(v.pixel(whole.at, whole.radius) * b.detail, most, casting)
+                        coarse = part.step(v.pixel(whole.at, 0.0 - whole.radius) * b.detail, least, casting)
                     }
                     let alike = (part.corners(fine) - part.corners(coarse)).to_u64() * (to - from) <= DRAW_WORTH.to_u64() * 3
                     if run.ball is .Some(ball) && (!alike || !(v.holds(whole.at, whole.radius) is .Whole)) {
@@ -1598,7 +1598,7 @@ fn Batch.record(b: Batch, mut c: rhi.Cmd, work: [(u32, u64)], far: rhi.Pipeline)
                             let (one, slot) = (b.lots[l].balls[ball + i], run.first + i.to_u32())
                             let held = v.holds(one.at, one.radius)
                             if held is .Out { continue }
-                            let step = if alike { fine } else { part.step(v.pixel(one.at, one.radius) * b.detail, one.radius) }
+                            let step = if alike { fine } else { part.step(v.pixel(one.at, one.radius) * b.detail, one.radius, casting) }
                             b.turn_to(mut c, mut pen, l, run.part, with, step, 1)
                             match held {
                                 .Out => {}

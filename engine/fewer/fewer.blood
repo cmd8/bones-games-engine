@@ -77,6 +77,8 @@ pub struct Reducer {
     /// For levels that take the place of the mesh in a picture, see `Chain`: open borders stay where they are, every plane weighs the same however small its
     /// triangle, so that thin things keep their shape, and normals count for more.
     close: bool = false
+    /// How much brighter or darker a place gets when its normal turns, see `Chain.of`.
+    shine: f32 = 1.0
     /// Round new positions to whole numbers.
     snap: bool
     /// Where vertices may go when they snap: the grid that `build` packs them on.
@@ -583,8 +585,8 @@ fn nearest(p: math.Vec3, a: math.Vec3, b: math.Vec3, c: math.Vec3) -> math.Vec3 
     let k = 1.0 / std.f32.max(va + vb + vc, 1.0e-30)
     math.Vec3.new(va * k, vb * k, vc * k)
 }
-/// How wrong the mesh is at a corner of the first one, wedge `w` of `was`: how far off its surface is, or as a distance what looks different there. A normal or a colour that
-/// is off counts by how large the place is where it is off, a texture by how far it has slipped.
+/// How wrong the mesh is at a corner of the first one, wedge `w` of `was`: how far off its surface is, or as a distance what looks different there. The eye adds up a small
+/// spot, how strange it is by how large it is: one that is twice as wide and a quarter as strange is seen as well (Ricco's law). A texture counts by how far it has slipped.
 fn Reducer.off(mut r: Reducer, was: Soup, w: u64) -> (f32, f32) {
     let i = was.wpos[w].to_u64()
     let to = i
@@ -640,7 +642,7 @@ fn Reducer.off_on(r: Reducer, was: Soup, w: u64, p: math.Vec3, t: u64, k: math.V
     let tint = std.f32.max((at[3] - was.attr[o + 3]).abs(), std.f32.max((at[4] - was.attr[o + 4]).abs(), std.f32.max((at[5] - was.attr[o + 5]).abs(), (at[6] - was.attr[o + 6]).abs())))
     // It is wrong as far as the nearest corner, or half across the triangle, whichever is less.
     let wide = std.f32.min(area.sqrt() * 0.5, std.f32.max(p.distance(a), std.f32.max(p.distance(b), p.distance(d))))
-    let wrong = std.f32.max(far, std.f32.max(turn * TURN, tint) * wide)
+    let wrong = std.f32.max(far, std.f32.max(turn * r.shine, tint).sqrt() * wide)
     let (u, v) = (at[7] - was.attr[o + 7], at[8] - was.attr[o + 8])
     if u != 0.0 || v != 0.0 {
         // Metres that a step on the texture is long here, along the edge where it is shortest.
@@ -653,8 +655,7 @@ fn Reducer.off_on(r: Reducer, was: Soup, w: u64, p: math.Vec3, t: u64, k: math.V
     }
     (far, wrong)
 }
-/// What looks different, as a distance: a normal that is off by one over a metre counts as so many metres, a texture that has slipped by a metre as so many.
-const TURN: f32 = 3.0
+/// A texture that has slipped by a metre counts as so many.
 const SLIP: f32 = 0.5
 /// How many corners a walk to the nearest triangle goes at most.
 const WALK: u32 = 6
@@ -667,36 +668,39 @@ fn Reducer.normal(r: Reducer, w: u32, up: math.Vec3) -> math.Vec3 {
     if r.mixed[w.to_u64()] && n.dot(up) < STRAY { up } else { n }
 }
 
-/// A mesh with a share of its triangles. `error` is measured at every corner of the first mesh, in mesh units: neither its surface nor what looks different on it is larger.
-pub struct Level { pub soup: Soup, pub error: f32 }
+/// A mesh with a share of its triangles. `error` is measured at every corner of the first mesh, in mesh units: neither its surface nor what looks different on it is further
+/// off. `shape` is the surface alone, which is all that a shadow shows.
+pub struct Level { pub soup: Soup, pub error: f32, pub shape: f32 }
 /// Coarser and coarser levels of one mesh, made a little at a time. Open borders do not move, so what met the mesh there still does, whichever levels are shown.
-pub struct Chain { was: Soup, r: Reducer, tally: Vec<u32> = [], last: u64, size: f32, pub over: bool = false, error: f32 = 0.0, measuring: bool = false, at: u64 = 0 }
+pub struct Chain { was: Soup, r: Reducer, tally: Vec<u32> = [], last: u64, size: f32, pub over: bool = false, error: f32 = 0.0, shape: f32 = 0.0, measuring: bool = false, at: u64 = 0 }
 /// Each level is to have this share of the triangles of the one before; one that keeps more than `LEAST_GAIN` of them is not worth its place.
 const SHARE: f32 = 0.42
 const LEAST_GAIN: f32 = 0.7
 const FEWEST: u64 = 12
 /// So many of the corners may look more wrong than the error of their level says: nobody finds them. None may lie further off.
-const STRANGE: f32 = 0.007
-/// Errors are counted in slots, each 1.4 times as wide as the one before: from a hundred-thousandth of the size on.
-const SLOTS: u64 = 32
+const STRANGE: f32 = 0.02
+/// Errors are counted in slots, each a tenth larger than the one before: from a ten-thousandth of the size on.
+const SLOTS: u64 = 96
 fn top_of(k: u64) -> f32 {
-    let x: f32 = 0.00001
-    for _ in 0..k { x *= 1.4 }
+    let x: f32 = 0.0001
+    for _ in 0..k { x *= 1.1 }
     x
 }
 fn slot_of(x: f32) -> u64 {
-    let (k, top): (u64, f32) = (0, 0.00001)
+    let (k, top): (u64, f32) = (0, 0.0001)
     while k + 1 < SLOTS && x > top {
-        top *= 1.4
+        top *= 1.1
         k += 1
     }
     k
 }
-/// `size` is the radius of the mesh: a level that is wrong by a quarter of it is the last.
-pub fn Chain.of(move s: Soup, size: f32) -> Chain {
+/// `size` is the radius of the mesh: a level that is wrong by half of it is the last. `shine` is how much brighter or darker a place gets when its normal turns by one: 1 for
+/// what is matt, and more the smaller and brighter the highlights are.
+pub fn Chain.of(move s: Soup, size: f32, shine: f32) -> Chain {
     let n = s.tri.len() / 3
     let r = Reducer.of(s.clone(), false)
     r.close = true
+    r.shine = shine
     Chain { was: s, r, last: n, size }
 }
 /// Does some work: about as much as `work` triangles take to read. Gives a level when one is done; `over` says that there are no more.
@@ -706,7 +710,7 @@ pub fn Chain.step(mut c: Chain, work: u64) -> Option<Level> {
         let to = std.num.min(c.at + std.num.max(work / 4, 1), c.was.wpos.len())
         for w in c.at..to {
             let (far, wrong) = c.r.off(c.was, w)
-            c.error = std.f32.max(c.error, far)
+            c.shape = std.f32.max(c.shape, far)
             c.tally[slot_of(wrong / c.size)] += 1
         }
         c.at = to
@@ -720,14 +724,14 @@ pub fn Chain.step(mut c: Chain, work: u64) -> Option<Level> {
             k -= 1
             sum += c.tally[k]
         }
-        c.error = std.f32.max(c.error, if k == 0 { 0.0 } else { top_of(k - 1) * c.size })
-        c.over = c.over || c.last <= FEWEST || c.error > c.size * 0.25
-        return .Some(Level { soup: c.r.soup(), error: c.error })
+        c.error = std.f32.max(c.error, std.f32.max(c.shape, if k == 0 { 0.0 } else { top_of(k - 1) * c.size }))
+        c.over = c.over || c.last <= FEWEST || c.error > c.size * 0.5
+        return .Some(Level { soup: c.r.soup(), error: c.error, shape: c.shape })
     }
     // Reading a triangle, looking for borders, weighing an edge, taking one out.
     let some = std.num.max(work / [1u64, 2u64, 4u64, 8u64][c.r.stage.to_u64()], 1)
     let target = std.num.max((c.last.to_f32() * SHARE).to_u64(), FEWEST)
-    if c.r.step(target, c.size * 0.25, some) { return .None }
+    if c.r.step(target, c.size, some) { return .None }
     let n = c.r.live
     if n == 0 || n.to_f32() > c.last.to_f32() * LEAST_GAIN { c.over = true } else {
         c.last = if n > target { FEWEST } else { n }
@@ -751,7 +755,7 @@ fn welded(m: geo.Mesh) -> Soup {
     s
 }
 fn levels_of(m: geo.Mesh, size: f32, work: u64) -> Vec<Level> {
-    let c = Chain.of(welded(m), size)
+    let c = Chain.of(welded(m), size, 1.0)
     let out: Vec<Level> = []
     while !c.over { if c.step(work) is .Some(l) { out.push(l) } }
     out
