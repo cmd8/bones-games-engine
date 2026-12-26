@@ -8,7 +8,7 @@ Rigid bodies at a fixed 60 ticks per second. The same calls give the same bits o
 - **Joints**: `ball_joint`, `hinge`, `slider`, `weld`, `rope` (distance), `cone_twist`, and `join` for any mix of six axes. Limits, motors, springs, breaking. `drive_to` turns one body towards a rotation, for muscles that follow an animation. `ragdoll` builds a jointed person.
 - **World**: triggers, layers and masks, enter/stay/exit events with impulse, kinematic platforms, forces, impulses, blasts, surface kinds, sleep.
 - **Casts**: `ray`, `sweep`, `overlap`, `closest`; `_if` takes a filter closure, `_all` returns every hit. All answer with `geo.Hit`.
-- **Character**: steps, slopes, ledges, crouch, jump, moving platforms, pushing.
+- **Character**: steps, slopes, ledges, crouch, jump, moving platforms, pushing. `CharacterDesc.stride` tells `nav.Walker.of` what it can climb and leap, so ways are planned for this very body.
 
 ```blood
 let w = phys.World.new()

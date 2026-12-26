@@ -116,7 +116,8 @@ pub fn Sea.set_weather(mut s: Sea, w: Weather) {
         let dk = TAU / SIDE[c]
         for i in 0..s.bins[c].len() {
             let b = s.bins[c][i]
-            let seed = s.seed * 128 + c.to_u32()
+            // The upper seven bits of a seed have no room here: two seeds that differ only in those are one sea.
+            let seed = (s.seed & 0x1ffffff) * 128 + c.to_u32()
             let (r, m) = (gauss(b.ix, b.iz, seed), gauss(-b.ix, -b.iz, seed))
             let e = 0.5 * dk * (spectrum(s.weather, p, al, b.kx, b.kz)).sqrt()
             let f = 0.5 * dk * (spectrum(s.weather, p, al, -b.kx, -b.kz)).sqrt()
