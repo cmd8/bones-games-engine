@@ -1,7 +1,7 @@
 /// Everything made from a seed or a few words: one piece per tick, all into one hash.
 namespace same
 
-@derive(Copy, Eq) pub enum Work { Land, Town, City, Plants, Models, Sounds, Drawings }
+@derive(Copy, Eq) pub enum Work { Land, Town, City, Plants, Models, Sounds, Drawings, Seeds }
 pub struct Works { work: Work, sum: Sum = Sum {}, n: u64 = 0, kept: Vec<(Sum, u64)> = [] }
 pub fn Works.new(work: Work) -> Works { Works { work } }
 
@@ -164,6 +164,21 @@ fn Sum.drawings(mut s: Sum, n: u64) fails { model.Bad } {
         s.bytes(p.px)
     }
 }
+/// The tree of seeds and all that dice can do.
+fn Sum.seeds(mut s: Sum, n: u64) {
+    let root = if n % 2 == 0 { seed.Seed.new(n) } else { seed.Seed.from_words("Harbour ${n} ") }
+    let list: Vec<u32> = [k for k in 0..20u32]
+    for k in 0..20u64 {
+        let c = root.of(["floor", "loot", "sky"][k % 3], k).at(k.to_i64() - 9, n.to_i64())
+        s.u(c.n)
+        s.u(c.small().to_u64())
+        let d = c.dice()
+        for x in [d.below(1000), d.between(-40, 40).cast_unsigned(), d.pick([3, 0, 5, 1]).to_u32(), if d.chance(0.3) { 1 } else { 0 }] { s.u(x.to_u64()) }
+        s.f(d.span(-3.0, 8.0))
+        d.shuffle(mut list)
+        s.us(list)
+    }
+}
 const MOODS: [mixer.Mood; 8] = [mixer.Mood.Calm, mixer.Mood.Happy, mixer.Mood.Sad, mixer.Mood.Tense, mixer.Mood.Epic, mixer.Mood.Mystery, mixer.Mood.Action, mixer.Mood.Playful]
 fn Sum.clip(mut s: Sum, c: mixer.Clip) {
     s.fs(c.l)
@@ -202,6 +217,7 @@ fn Works.tick(mut p: Works) needs { std.tasks.Tasks } {
         .Plants => p.sum.plants(p.n)
         .Models => { p.sum.models(p.n) catch { model.Bad { text } => assert text == "" } }
         .Sounds => p.sum.sounds(p.n)
+        .Seeds => p.sum.seeds(p.n)
         .Drawings => { p.sum.drawings(p.n) catch { model.Bad { text } => assert text == "" } }
     }
     p.n += 1
