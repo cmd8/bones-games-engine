@@ -134,8 +134,8 @@ fn Batch.fits_sheet(b: Batch, l: Lot) -> bool {
         marks.push(less(table.to_u32(), low))
     }
     while owners.len() == 0 || owners.len() % 4 != 0 { owners.push(nobody) }
-    for _ in 0..16u32 { words.push(0) }
-    for m in marks { for k in 0..16u64 { words.push(if k == 12 { MANY } else if k == 13 { m } else { 0 }) } }
+    add_words(mut words, [0u32; 16])
+    for m in marks { add_words(mut words, [0u32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, MANY, m, 0, 0]) }
     b.stand(mut lot, words)
     lot.quarter(spots)
     lot.buf = rhi.buffer_u32(words, rhi.BUF_STORAGE | rhi.BUF_COPY_DST)
@@ -170,21 +170,20 @@ fn Lot.chunks_hold(l: Lot, wide: f32) -> bool { l.chunks.all({ c => c.radius < w
     let o = i.to_u64() * 16
     math.Vec3.new(std.f32.from_bits(l.words[o + 3]), std.f32.from_bits(l.words[o + 7]), std.f32.from_bits(l.words[o + 11]))
 }
+@cold fn add_words(mut to: Vec<u32>, row: [u32]) { for x in row { to.push(x) } }
 /// Gives a thing of a lot its place in the sheet that is being made.
 @cold fn Batch.seat(mut b: Batch, mut words: Vec<u32>, mut spots: Vec<Ball>, who: (u32, u32, u32)) {
     let l = who.1.to_u64()
     let o = who.2.to_u64() * 16
     let q = b.parts[who.0.to_u64()]
     b.lots[l].seats.push(spots.len().to_u32())
-    let m = [std.f32.from_bits(b.lots[l].words[o + k]) for k in 0..12u64]
-    let mat = math.Mat4.from_cols(math.Vec4.new(m[0], m[4], m[8], 0.0), math.Vec4.new(m[1], m[5], m[9], 0.0), math.Vec4.new(m[2], m[6], m[10], 0.0), math.Vec4.new(m[3], m[7], m[11], 1.0))
-    spots.push(Ball { at: mat.transform_point3(q.centre), radius: q.radius * largest_scale(mat) })
-    for k in 0..16u64 { words.push(b.lots[l].words[o + k]) }
+    add_words(mut words, b.lots[l].words[o..o + 16])
+    let ball = Shape { home: true, local: math.Mat4.IDENTITY, material: 0, centre: q.centre, radius: q.radius }.ball(words, words.len() - 16)
+    spots.push(Ball { at: ball.at, radius: ball.radius.abs() })
 }
 @cold fn Batch.bind_sheet(mut b: Batch, s: u64) needs { rhi.Host } {
-    for g in [b.sheets[s].lot.group, b.sheets[s].lot.roll] { if g.id != 0 { rhi.destroy_group(g) } }
-    b.sheets[s].lot.roll = rhi.Group {}
-    b.sheets[s].lot.group = rhi.group(b.layout, [rhi.Bind.buffer(0, b.sheets[s].lot.buf), rhi.Bind.buffer(1, b.pal_buf), rhi.Bind.buffer(2, b.mat_buf), rhi.Bind.buffer(3, b.sheets[s].owners)])
+    b.sheets[s].lot.unbind()
+    b.sheets[s].lot.group = b.bound(b.sheets[s].lot.buf, b.sheets[s].owners)
 }
 /// Takes the things of a lot out of its sheet. Until the sheet is made anew they are there without a size.
 @cold fn Batch.unsheet(mut b: Batch, l: u64) needs { rhi.Host } {
