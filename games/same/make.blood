@@ -1,7 +1,7 @@
 /// Everything made from a seed or a few words: one piece per tick, all into one hash.
 namespace same
 
-@derive(Copy, Eq) pub enum Work { Land, Town, City, Plants, Models, Sounds, Drawings, Seeds, Dungeons, Pieces }
+@derive(Copy, Eq) pub enum Work { Land, Town, City, Plants, Models, Sounds, Drawings, Seeds, Dungeons, Pieces, Levels }
 pub struct Works { work: Work, sum: Sum = Sum {}, n: u64 = 0, kept: Vec<(Sum, u64)> = [] }
 pub fn Works.new(work: Work) -> Works { Works { work } }
 
@@ -267,6 +267,16 @@ fn Sum.pieces(mut s: Sum, n: u64) needs { std.tasks.Tasks } fails { pieces.Bad, 
         s.mesh(k.solid(set, t, i))
     }
 }
+/// Whole levels with their proofs: from above, and from the side with the hero that plays them.
+fn Sum.levels(mut s: Sum, n: u64) fails { gen.Bad } {
+    let hero = sprite.Jumper.new(16.0, 16.0, sprite.Feel { air_jumps: if n % 12 == 5 { 1 } else { 0 } }, sprite.Walker { x: 0.0, y: 0.0 })
+    let r = gen.parse([gen.CRYPT, gen.FARM, gen.CAVE, gen.ISLE, gen.DRAWN, gen.RIDGE][n % 6])?
+    let l = if r.side { r.make_for(seed.Seed.new(n), hero) } else { r.make(seed.Seed.new(n)) }
+    s.u(l.hash())
+    s.text(l.print(true))
+    for t in l.left_out { s.text(t) }
+    for t in l.proof.notes { s.text(t) }
+}
 const MOODS: [mixer.Mood; 8] = [mixer.Mood.Calm, mixer.Mood.Happy, mixer.Mood.Sad, mixer.Mood.Tense, mixer.Mood.Epic, mixer.Mood.Mystery, mixer.Mood.Action, mixer.Mood.Playful]
 fn Sum.clip(mut s: Sum, c: mixer.Clip) {
     s.fs(c.l)
@@ -308,6 +318,7 @@ fn Works.tick(mut p: Works) needs { std.tasks.Tasks } {
         .Seeds => p.sum.seeds(p.n)
         .Dungeons => p.sum.dungeons(p.n)
         .Pieces => { p.sum.pieces(p.n) catch { pieces.Bad { text } => assert text == "", model.Bad { text } => assert text == "" } }
+        .Levels => { p.sum.levels(p.n) catch { gen.Bad { text } => assert text == "" } }
         .Drawings => { p.sum.drawings(p.n) catch { model.Bad { text } => assert text == "" } }
     }
     p.n += 1
