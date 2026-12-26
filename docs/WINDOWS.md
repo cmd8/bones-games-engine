@@ -75,15 +75,20 @@ scripts with the shell of Git. Both do nothing on other systems. PowerShell does
 
 `sh tools/test.sh` runs what Windows can do and names the rest in its last line. **What it names there was left out; it has not passed.** On the PC above, on 24 December 2026, before 0.5.0 and with Blood 0.0.22, natively on the graphics card with Vulkan:
 
-| What | Result | With 0.6.0 and Blood 0.0.23 |
-| --- | --- | --- |
-| Tests of packages that draw: 48 of `recipes` `gi_test` `press_test` `fluid_tests`, 161 of `gputest` `vfx_test` `vgeo_test` | all passed | all passed: 247, of them 174 of `gputest` |
-| The C host, and the web host in Chrome with WebGPU, with WebGL2 and in a worker | all passed | all passed |
-| `check` `lint` `docs` `tools` `graft` `rtc` `relay` `site` `snippets` `workgroup` `list` | all passed | all passed, and `letters` `font` `size` `bake` `styles` `world-data` too; one check of `relay` came half a second too late while other suites ran, and passed alone |
-| Tests of packages that draw nothing: 2573 | 2542 passed; the other 31 are named below | 2796 of 2797 passed, see below |
-| `web-profile`, which measures time | too slow while the PC had much else to do, passed when it had less | passed |
+| What | Result | With 0.6.0 and Blood 0.0.23 | Before 0.7.0, 26 December 2026 |
+| --- | --- | --- | --- |
+| Tests of packages that draw: 48 of `recipes` `gi_test` `press_test` `fluid_tests`, 161 of `gputest` `vfx_test` `vgeo_test` | all passed | all passed: 247, of them 174 of `gputest` | all passed: 317, of them 241 of `gputest` |
+| The C host, and the web host in Chrome with WebGPU, with WebGL2 and in a worker | all passed | all passed | all passed |
+| `check` `lint` `docs` `tools` `graft` `rtc` `relay` `site` `snippets` `workgroup` `list` | all passed | all passed, and `letters` `font` `size` `bake` `styles` `world-data` too; one check of `relay` came half a second too late while other suites ran, and passed alone | all passed, and `share` `viewers` `graft-room` `pads` `threads` `same` `dogfight` too |
+| Tests of packages that draw nothing: 2573 | 2542 passed; the other 31 are named below | 2796 of 2797 passed, see below | all passed: 2928 |
+| `web-profile`, which measures time | too slow while the PC had much else to do, passed when it had less | passed | passed |
+| `native`: a picture of every demo, on the graphics card | not noted | not noted | all 32 passed |
+| `webgl` and `webgl2`: games in Chrome without WebGPU | not noted | not noted | all 20 games passed, and `webgl2` |
+| `web`: a picture of every demo in Chrome | not noted | not noted | not run |
 
-The last column is of 25 December 2026, on the same PC, with the state just before the release. The one test that failed there is of `ws`, `both sides can say goodbye, and ids are not used again`: twice in the full run, and in none of 61 runs alone; why is not known. Six others of `ws` passed only at the second try, for a server that lets the system pick its port did not always find one: that is mended since, and all 59 tests of `ws` passed there after it.
+**The last column is of commit `9026ea49`. Commits after it, up to the release, were not run in full on Windows.**
+
+The column of 0.6.0 is of 25 December 2026, on the same PC, with the state just before that release. The one test that failed there is of `ws`, `both sides can say goodbye, and ids are not used again`: twice in the full run, and in none of 61 runs alone; why is not known. Six others of `ws` passed only at the second try, for a server that lets the system pick its port did not always find one: that is mended since, and all 59 tests of `ws` passed there after it.
 
 Of the 31, 25 were left out then; two of them, about the times of files, run again since 0.6.0, and 23 are left out now, see below. Four, of `sky_whales` and `frost_night`, did not link; one of `organs` compared a path as Unix writes it, and one of `residents` did not know two names that the shell of Git
 always gives: these six are mended, and pass. Mended too: `size` (browser builds made on Windows lost files that a game names), `font` and `world-data`.
