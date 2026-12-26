@@ -47,15 +47,18 @@ pub fn Path.found(p: Path) -> bool { p.turns.len() > 0 && !p.partial }
 fn Reach.start(p: math.Vec3, g: f32, at: u32) -> Reach { Reach { g, apex: p, left: p, right: p, left_at: at, right_at: at, at: p } }
 @derive(Copy) enum Bend { Straight, Left, Right }
 /// Narrows the view by the next portal, unless the string must bend round one of its corners first.
+/// A side that still lies on the apex takes any corner. That is asked first: the same corner differs in its last bit from tile to tile, and then
+/// `side_of` would keep it there for good, and every detour after it would pass for a straight line.
 fn Reach.narrow(v: Reach, right: math.Vec3, left: math.Vec3, id: u32) -> (Reach, Bend) {
     let q = v
-    if side_of(v.apex, v.right, right) >= 0.0 {
-        if !flat_same(v.apex, v.right) && side_of(v.apex, v.left, right) > 0.0 && !flat_same(v.apex, v.left) { return (v, .Left) }
+    let (r, l) = (flat_same(v.apex, v.right), flat_same(v.apex, v.left))
+    if r || side_of(v.apex, v.right, right) >= 0.0 {
+        if !r && side_of(v.apex, v.left, right) > 0.0 && !l { return (v, .Left) }
         q.right = right
         q.right_at = id
     }
-    if side_of(v.apex, v.left, left) <= 0.0 {
-        if !flat_same(v.apex, v.left) && side_of(v.apex, q.right, left) < 0.0 && !flat_same(v.apex, q.right) { return (v, .Right) }
+    if l || side_of(v.apex, v.left, left) <= 0.0 {
+        if !l && side_of(v.apex, q.right, left) < 0.0 && !flat_same(v.apex, q.right) { return (v, .Right) }
         q.left = left
         q.left_at = id
     }
@@ -364,8 +367,10 @@ fn Mesh.pull_stretch(m: Mesh, mut p: Path, from: math.Vec3, to: math.Vec3, i: u6
             let e = m.link_of(p, k)
             (e.b, e.a)
         }
-        if side_of(f.apex, f.right, r) >= 0.0 {
-            if flat_same(f.apex, f.right) || side_of(f.apex, f.left, r) < 0.0 {
+        // As in `Reach.narrow`: a side on the apex takes any corner.
+        let (at_r, at_l) = (flat_same(f.apex, f.right), flat_same(f.apex, f.left))
+        if at_r || side_of(f.apex, f.right, r) >= 0.0 {
+            if at_r || side_of(f.apex, f.left, r) < 0.0 {
                 f.right = r
                 f.right_at = k
             } else {
@@ -374,8 +379,8 @@ fn Mesh.pull_stretch(m: Mesh, mut p: Path, from: math.Vec3, to: math.Vec3, i: u6
                 continue
             }
         }
-        if side_of(f.apex, f.left, l) <= 0.0 {
-            if flat_same(f.apex, f.left) || side_of(f.apex, f.right, l) > 0.0 {
+        if at_l || side_of(f.apex, f.left, l) <= 0.0 {
+            if at_l || side_of(f.apex, f.right, l) > 0.0 {
                 f.left = l
                 f.left_at = k
             } else {
