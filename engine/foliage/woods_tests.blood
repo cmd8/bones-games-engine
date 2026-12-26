@@ -161,3 +161,21 @@ test "shade is even across the origin and across edges, and is that of the crown
         if trees >= 7 { assert w.cover_at(x, z) > 0.3 }
     } }
 }
+
+test "ninety kilometres out squares still fit together and plants keep their distance" {
+    let all: Vec<Vec<Stem>> = []
+    for (order, most) in [([0u64, 1, 2, 3], 100000u32), ([2, 3, 1, 0], 61)] {
+        let w = Woods.new(wild_plan(), Changes {})
+        for k in order {
+            let s = w.sow(Area.square(90048.0 + (k % 2).to_f32() * 64.0, -90048.0 + (k / 2).to_f32() * 64.0, 64.0), [0, 1])
+            while !s.step(w, most, { x, z, _r => wild_ground(x, z) }) {}
+            assert w.put(k, s)
+        }
+        all.push(w.near(90112.0, -89984.0, 200.0))
+    }
+    assert alike(all[0], all[1])
+    let trees = [s for s in all[0] if s.rule() == 0]
+    assert trees.len() > 20
+    // A number of 32 bits is right to 8 mm out there.
+    for i in 0..trees.len() { for j in 0..i { assert (trees[i].pos.x - trees[j].pos.x).hypot(trees[i].pos.z - trees[j].pos.z) > 5.0 - 0.05 } }
+}

@@ -106,6 +106,8 @@ fn patches(x: f32, z: f32) -> (f32, f32, f32, f32) { (if (x * 0.3).sin() + (z * 
 test "grass on ground that rolls along is the grass of a land with an end" {
     provide { rhi.Host, plat.Plat, std.tasks.PoolTasks } {
         assert plat.Plat.open("test", WOOD_SIDE, WOOD_SIDE, 1) == 0
+        // Where the card cannot compute, no grass grows.
+        if !rhi.caps().compute { return }
         let f = plain()
         let desc = foliage.GrassDesc { distance: 60.0 }
         let land = geo.Heights.from_fn(257, 2.0) { x, z => hills(x, z) }
