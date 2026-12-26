@@ -135,6 +135,9 @@ pub struct Frame {
     pub press: Option<press.Press> = Option.None
     /// The lights given to `begin`, for packages that follow their changes.
     pub lit: Vec<Light> = []
+    /// Set it to false before the first `begin` when no sun shines in this game, or none that throws a shadow, as in a street at night: the four maps of the sun, 64 MB on High,
+    /// are then never made, and `shadows` names lamps alone. Whatever asks for the shade of the sun finds itself in it.
+    pub sun_casts: bool = true
     out_w: u32 = 0
     out_h: u32 = 0
     uni: rhi.Buffer
@@ -553,7 +556,7 @@ fn Frame.fit_cascade(mut f: Frame, i: u64, near: f32, end: f32, fwd: math.Vec3, 
     let vp = math.Mat4.orthographic_rh_zo(cx - radius, cx + radius, cy - radius, cy + radius, -c.z - radius - CASTER_REACH, -c.z + radius).mul(basis)
     f.cascades[i] = Cascade { vp, centre: c, sun, size: radius * 2.0, depth: radius * 2.0 + CASTER_REACH, drawn: f.index + 1 }
     f.casts[i] = Cast { vp, eye: f.camera.eye, least: texel * 0.75 }
-    f.due.push(i.to_u32())
+    if f.shadow.id != f.no_maps.id { f.due.push(i.to_u32()) }
 }
 /// Chooses the lamps that cast shadows and the lamp views to draw now. Returns the shadowed slots.
 fn Frame.plan_lamps(mut f: Frame, lights: [Light], n: u64, fwd: math.Vec3, eye: View) -> Vec<u64> {
@@ -645,7 +648,7 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, camera: Camera, env:
     f.send_for()
     f.guest = f.begun > 0 && f.begun < f.eyes.len()
     if !f.guest { f.begun = 0 }
-    if f.shadow.id == f.no_maps.id { f.make_sun() }
+    if f.sun_casts && f.shadow.id == f.no_maps.id { f.make_sun() }
     f.pick_scale(time)
     f.out_w = std.num.max(w, 1)
     f.out_h = std.num.max(h, 1)
