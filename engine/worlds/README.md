@@ -35,7 +35,22 @@ Rules are plain data: a game in a browser can keep them, and `Rules.mark` is one
 
 ## Numbers
 
-NUMBERS
+`games/show_endless`, three walks of ten minutes at 6 m/s with seeds 1, 2 and 3: 1.8 km out and the same way back, four to ten trees felled and ten holes and heaps on the way, somebody walking behind. SpaceSpark (20 arm64 cores, Linux, 90 to 100 % busy with other work), one thread. "Own" leaves out the time that Linux let the thread stand in line for a processor.
+
+| ms a frame, 36,000 frames each | 1 in 100 | 1 in 1,000 | worst |
+|---|---|---|---|
+| land, own | 1.61 to 1.65 | 1.70 to 1.72 | 1.99 to 2.10 |
+| land, by the clock | 1.63 to 1.66 | 1.76 to 2.63 | 5.9 to 15 |
+| `Ways`, own | 0.92 to 0.93 | 1.00 to 1.04 | 1.31 to 1.36 |
+| body, `Footing` and the one behind, by the clock | 0.21 to 0.27 | 2.1 to 2.3 | 5.6 to 9.3 |
+
+- In most frames there is nothing to make: the middle is 0.0 for the land and 0.04 to 0.06 for the bodies.
+- No frame had coarse land in place of fine, also at 12 m/s; no tick had the body below the ground; no ground had to be made in haste.
+- 183 to 216 tiles and plantings came back after they had been forgotten, and all were what they had been.
+- Kept: 610 to 660 pieces, 157 to 204 tiles in sight, 6,100 to 24,600 plants. The whole program takes 380 to 420 MB and does not grow after the second minute.
+- Beginning: 0.53 to 0.62 s for all in sight, 0.03 to 0.05 s for `Ways`. The call of `dig` or `fell`: 0.06 ms, at worst 0.13. A save with 14 to 20 changes: 310 to 470 bytes.
+- Size of a game in the browser: 4.48 MB with the land, 4.16 without; packed 1,736 KB and 1,615, so 121 KB for it.
+- `games/same`: one hash natively with 1, 3 and all threads, as wasm, saved half way and rolled back.
 
 ## Two players far apart
 
