@@ -11,9 +11,5 @@ test "a body walks from the beach through the village into the crypt and back: h
 test "a body walks from the beach through the village into the crypt and back: bay" { provide { std.tasks.PoolTasks } { let why = whole(.Bay, 3); if why != "" { dbg(why.clone()) }; assert why == "" } }
 test "a body walks from the beach through the village into the crypt and back: lagoon" { provide { std.tasks.PoolTasks } { let why = whole(.Lagoon, 4); if why != "" { dbg(why.clone()) }; assert why == "" } }
 test "a body walks from the beach through the village into the crypt and back: long" { provide { std.tasks.PoolTasks } { let why = whole(.Long, 5); if why != "" { dbg(why.clone()) }; assert why == "" } }
-test "the same seed gives the same island, another seed another" {
-    provide { std.tasks.PoolTasks } {
-        let (a, b, c) = (Isle.new(seed.Seed.new(8), .None)?, Isle.new(seed.Seed.new(8), .None)?, Isle.new(seed.Seed.new(9), .None)?)
-        assert a.hash() == b.hash() && a.hash() != c.hash()
-    }
-}
+test "the same seed gives the same island" { provide { std.tasks.PoolTasks } { assert Isle.new(seed.Seed.new(8), .None)?.hash() == Isle.new(seed.Seed.new(8), .None)?.hash() } }
+test "another seed gives another island" { provide { std.tasks.PoolTasks } { assert Isle.new(seed.Seed.new(8), .None)?.hash() != Isle.new(seed.Seed.new(9), .None)?.hash() } }

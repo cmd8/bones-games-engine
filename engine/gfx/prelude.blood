@@ -28,7 +28,7 @@ struct BonesFrame {
   prev_inv: mat4x4f,                          // undoes prev_vp; only while something looks at the last picture
   decals: vec4u,                              // decals in view, the row of `bones_clusters` where their lists begin, and the bits of the exposure that `bones_weigh` weighs with
 };
-struct BonesLight { pos: vec3f, range: f32, color: vec3f, kind: f32, dir: vec3f, cone: f32 };  // kind 0 point, 1 spot; cone = cos(outer); 2 and up see shaped.blood
+struct BonesLight { pos: vec3f, range: f32, color: vec3f, kind: f32, dir: vec3f, cone: f32 };  // kind 0 point, 1 spot, up to 1.5 a spot with a rim of its own, see bones_rim; cone = cos(outer); 2 and up see shaped.blood
 @group(0) @binding(0) var<uniform> bones: BonesFrame;
 @group(0) @binding(1) var bones_shadow_map: texture_depth_2d_array;
 @group(0) @binding(2) var bones_shadow_cmp: sampler_comparison;
@@ -62,7 +62,7 @@ var<private> bones_coat_normal: vec3f;
 /// Optional: the normal of the mesh itself, when `normal` comes from a normal map. Keeps shadows clean.
 var<private> bones_flat_normal: vec3f;
 //#if bones_skin
-/// Optional: 1 for living skin, whose light spreads inside. Needs `bones_flat_normal` as well. Set before `bones_light`.
+/// Optional: 1 for living skin, whose light spreads inside; 0.4 when the sun shall hardly come through it, for hair close to a scanned head counts as flesh. Needs `bones_flat_normal` as well. Set before `bones_light`.
 var<private> bones_skin: f32;
 //#end if
 //#if bones_strand
@@ -227,6 +227,8 @@ fn bones_lit(s: BonesSurface, v: vec3f) -> BonesLit {
 //#end if
   let r = max(s.rough, 0.045); let f = (s.ior - 1.0) / (s.ior + 1.0); return BonesLit(v, abs(dot(s.normal, v)) + 1e-4, mix(vec3f(f * f), s.albedo, s.metal), r * r, s.albedo * (1.0 - s.metal) / 3.14159265, more);
 }
+/// How much of a spot's light leaves it at an angle with cosine `c` to its middle, by its `kind` and `cone`. Ask it wherever you read `bones_lights` yourself.
+fn bones_rim(kind: f32, cone: f32, c: f32) -> f32 { return smoothstep(cone, mix(cone, 1.0, select(0.3, (kind - 1.0) * 2.0, kind > 1.0)), c); }
 /// False where a light confined to a room (`gfx.Light.room`) does not reach. Ask it wherever you read `bones_lights` yourself.
 fn bones_in_room(g: BonesLight, world: vec3f) -> bool {
   if (g.kind > 0.5 || g.cone < 4.0) { return true; } let half = floor(g.dir / 1024.0); let d = world - g.pos - (g.dir - half * 1024.0 - 512.0) / 32.0; let c = cos(g.cone - 8.0); let s = sin(g.cone - 8.0);
@@ -236,7 +238,7 @@ fn bones_lamp(i: u32, s: BonesSurface, m: BonesLit, world: vec3f) -> vec3f {
   // Most lights in a cell do not reach this point, so read no more than it takes to find that out.
   let d = bones_lights[i].pos - world; let reach = bones_lights[i].range; let r2 = max(dot(d, d), 1e-6); let q = r2 / (reach * reach); if (q >= 1.0) { return vec3f(0); }
   let l = d * inverseSqrt(r2); let nl = dot(s.normal, l); if (nl <= 0.0 && m.extra == 0.0) { return vec3f(0); }
-  let w = 1.0 - q * q; var k = w * w / max(r2, 0.01); if (bones_lights[i].kind > 0.5) { let cone = bones_lights[i].cone; k *= smoothstep(cone, mix(cone, 1.0, 0.3), -dot(l, bones_lights[i].dir)); if (k <= 0.0) { return vec3f(0); } } else if (bones_lights[i].cone > 4.0 && !bones_in_room(bones_lights[i], world)) { return vec3f(0); }
+  let w = 1.0 - q * q; var k = w * w / max(r2, 0.01); if (bones_lights[i].kind > 0.5) { k *= bones_rim(bones_lights[i].kind, bones_lights[i].cone, -dot(l, bones_lights[i].dir)); if (k <= 0.0) { return vec3f(0); } } else if (bones_lights[i].cone > 4.0 && !bones_in_room(bones_lights[i], world)) { return vec3f(0); }
   var c: vec3f;
 //#if .clearcoat .sheen .translucency bones_strand BonesSurface( <BonesSurface
   if (m.extra > 0.0) { c = bones_brdf(s, m.v, l); } else
@@ -268,7 +270,8 @@ fn bones_lamps(s: BonesSurface, v: vec3f, world: vec3f) -> vec3f {
   } return c;
 }
 ${LIGHT_GROUPS}
-//#more
+${LOOK_BACK}
+//#shaped
 ${SHAPED_LIGHT}
 //#end
 /// Fraction of ambient light reaching a point, from the depth of the last frame. 1 where nothing is known.
@@ -301,7 +304,7 @@ fn bones_wet(s: BonesSurface, world: vec3f, amount: f32) -> BonesSurface {
   o.albedo = s.albedo * mix(vec3f(1), 0.35 + 0.45 * s.albedo, max(soak, puddle * soak)); o.rough = mix(mix(s.rough, s.rough * mix(0.45, 0.8, smoothstep(0.75, 0.95, s.rough)), amount * (0.4 + 0.6 * up)), 0.04, puddle); o.normal = normalize(mix(s.normal, vec3f(0, 1, 0), puddle)); return o;
 }
 ${DECAL_GROUPS}
-//#more
+//#decals
 ${DECAL_LIGHT}
 //#end
 /// `bones_light` with what matters most: sun with its shadow, lamps, sky light and one look at the sky's reflection.
@@ -329,7 +332,7 @@ fn bones_light(surface: BonesSurface, world: vec3f, pixel: vec2f) -> vec3f {
 //#software
   if (SOFTWARE) { return bones_light_plain(s, world); }
 //#end
-//#more
+//#decals
   if (bones.decals.x > 0u) { s = bones_decals(s, world, select(s.normal, bones_flat_normal, dot(bones_flat_normal, bones_flat_normal) > 0.5)); }
 //#end
 //#wet
@@ -343,10 +346,10 @@ fn bones_light(surface: BonesSurface, world: vec3f, pixel: vec2f) -> vec3f {
     var d = bones_brdf_front(s, v, sun); if (max(d.x, max(d.y, d.z)) > 0.0) {
       let shade = bones_shadow(world, flat_n);
 //#if bones_skin
-      if (bones_skin > 0.0 && shade < 0.99) { let thin = bones_sun_near(world, 90.0, 0.003); d *= max(vec3f(shade), vec3f(0.85, 0.80, 0.80) * pow(vec3f(thin), vec3f(1.0, 1.7, 2.1))); } else
+      if (bones_skin > 0.0 && shade < 0.99) { let thin = bones_sun_near(world, select(300.0, 90.0, bones_skin > 0.5), 0.003); d *= max(vec3f(shade), vec3f(0.85, 0.80, 0.80) * pow(vec3f(thin), vec3f(1.0, 1.7, 2.1))); } else
 //#end if
       { d *= shade; }
-//#more
+//#contact
       if (bones.slices.z > 0.0) { d *= bones_contact(world, flat_n, sun, bones.slices.z); }
 //#end
     }
@@ -355,7 +358,7 @@ fn bones_light(surface: BonesSurface, world: vec3f, pixel: vec2f) -> vec3f {
 //#end if
     c += d * bones.sun_color.rgb * bones.sun_dir.w * bones_cloud_shadow(world);
   }
-//#more
+//#shaped
   if (bones.counts.w > 0u) { c += bones_shaped(s, v, flat_n, world); }
 //#end
   let ao = bones_ao(world) * s.ao; let nv = saturate(dot(s.normal, v)); let f = (s.ior - 1.0) / (s.ior + 1.0); let f0 = mix(vec3f(f * f), s.albedo, s.metal); let diff = s.albedo * (1.0 - s.metal);
@@ -368,7 +371,7 @@ fn bones_light(surface: BonesSurface, world: vec3f, pixel: vec2f) -> vec3f {
   let e = max(ab.x + ab.y, 0.01); let spec = (f0 * ab.x + ab.y) * (1.0 + f0 * (1.0 / e - 1.0)); let occ = saturate(pow(nv + ao, exp2(-16.0 * s.rough - 1.0)) - 1.0 + ao);
   let bounce = max(vec3f(ao), ((ao * (2.0404 * diff - 0.3324) - (4.7951 * diff - 0.6417)) * ao + (2.7552 * diff + 0.6903)) * ao);  // light trapped in creases takes the surface colour
   let around = bones_irradiance(s.normal, world); let ahead = normalize(mix(reflect(-v, s.normal), s.normal, s.rough * s.rough * 0.499)); var seen = bones_reflection(ahead, s.rough, world);
-//#more
+//#mirror
   if (bones.slices.w > 0.0) { seen = bones_mirror(ahead, s.rough, world, flat_n, seen); }
 //#end
   var amb = diff * (1.0 - spec) * around * bounce + spec * seen * occ;

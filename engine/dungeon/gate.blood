@@ -171,7 +171,7 @@ fn Mouth.set_stones(mut m: Mouth) {
         }
     }
     // The sill, over the front edge of the hole.
-    out.push(m.stone(0.0, gap, -h - gap, h + gap, -0.8, 0.02))
+    out.push(m.stone(0.0, gap, -h - gap, h + gap, -0.8, 0.07))
     m.frame = out
 }
 

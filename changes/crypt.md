@@ -12,3 +12,4 @@
 ### Fixed
 - `dungeon`: seed 7920 began with the second try of seed 1, and so did every pair of seeds 7919 apart.
 - `dungeon`: the vault over an opening had undersides that were seen from above only.
+- `dungeon`: in mines there were cracks in the corner of a room beside a door.

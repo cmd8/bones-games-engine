@@ -180,3 +180,16 @@ room hall for=goal far turns o=pillar
     let hall = d.area_named("hall")
     assert d.notes.len() == 0 && d.check().len() == 0 && hall >= 0 && d.goal.area.to_i32() == hall && d.area_named("vault") >= 0 && d.mouth is .Some(_)
 }
+test "the rock of a mine meets round a corner at every height" {
+    // Beside a door a wall has corners at the door's height, and the wall round the corner has not: both must follow the same line.
+    let d = Recipe { style: "mine", rooms: 6, seed: 3 }.build()
+    let b = Build { d, look: Look {}, zones: [], zone_at: [], meshes: [], side: 1, solid: geo.Mesh {}, rough: true, wall: math.Vec3.ONE, trim: math.Vec3.ONE, bends: [0.0, 0.35, 0.9, 1.45, 2.2, 3.0] }
+    for k in 0..200u32 {
+        let at = v2(k.to_f32() * 0.7, k.to_f32() * 0.31)
+        for i in 1..b.bends.len() {
+            let (lo, hi) = (b.bends[i - 1], b.bends[i])
+            let (x, y) = (b.bulge_at(at, -4.6, lo), b.bulge_at(at, -4.6, hi))
+            for t in [0.2f32, 0.5, 0.9] { assert (b.bulge_at(at, -4.6, lo + (hi - lo) * t) - (x + (y - x) * t)).abs() < 0.0001 }
+        }
+    }
+}

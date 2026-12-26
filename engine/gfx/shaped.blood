@@ -1,7 +1,7 @@
 namespace gfx
 
 // Lights with a shape, a pattern, an inner cone, a group or contact shadows. They have a list of their own behind the plain point and spot lights, so that
-// a game without any runs the same shader loop as before: `bones.counts.w` says how many, and `bones_light` asks once whether that is 0.
+// a game without any runs the same shader loop as before and does not even have this one: it is a part, `//#shaped`, which joins with the first of them.
 // Each takes two entries of `bones_lights`, the second `counts.w` further on. The clusters sort them with the others; a cell's head
 // has the number of plain lights in x and that of all in z. Their tables lie in `bones_clusters` below the cells: see `Store`.
 
@@ -28,21 +28,26 @@ const LIGHT_GROUPS: str = """
 /// Which groups the thing being drawn belongs to, a sum of powers of two below 2^24; 0 counts as 1. Lights with `Light.groups` light only things that share one.
 var<private> bones_groups: u32;
 """
-pub const SHAPED_LIGHT: str = """
-const BONES_STORE = 432;  // the row of `bones_clusters` where the tables of lights begin
+/// What looks into the last picture. Each holds its work in a part of its own (`//#contact`, `//#mirror`), so a shader has it only once a frame asks for it; before that both
+/// answer as where nothing is found, and whoever calls them need not know.
+const LOOK_BACK: str = """
 /// Light left after what stands close to a surface on the way to a lamp, 0..1, from the depth of the last picture: `reach` metres towards `l`.
 fn bones_contact(world: vec3f, n: vec3f, l: vec3f, reach: f32) -> f32 {
+//#contact
   let dim = vec2f(textureDimensions(bones_ao_map)); let from_eye = length(bones.eye.xyz - world); let lift = 0.0015 * from_eye + 0.002; let turn = bones_noise(bones_pixel); if (dot(n, l) <= 0.0) { return 1.0; }
   for (var i = 0; i < 12; i++) {
     let t = (f32(i) + 0.2 + 0.8 * turn) / 12.0; let q = bones.prev_vp * vec4f(world + n * lift + l * (t * reach), 1.0); if (q.w <= 0.05 || max(abs(q.x), abs(q.y)) >= q.w) { return 1.0; }
     let px = floor((q.xy / q.w * vec2f(0.5, -0.5) + 0.5) * dim); let z = textureLoad(bones_ao_map, vec2i(px), 0).y; let gap = q.w - z; if (gap <= 0.0 || gap > reach * 0.7 + 0.02 * z) { continue; }
     if (dot(bones_past(px, dim, z) - world, n) > lift * 2.0) { return smoothstep(0.6, 1.0, t); }
-  } return 1.0;
+  }
+//#end
+  return 1.0;
 }
 /// The place that the last picture showed at a texel of `bones_ao_map`.
 fn bones_past(px: vec2f, dim: vec2f, z: f32) -> vec3f { let q = (px + 0.5) / dim * vec2f(2.0, -2.0) + vec2f(-1.0, 1.0); let p = bones.prev_inv * vec4f(q, bones.proj[3].z / max(z, 1e-3), 1.0); return p.xyz / p.w; }
 /// What a polished or wet surface mirrors of the last picture, over `was` where the picture does not hold it.
 fn bones_mirror(r: vec3f, rough: f32, world: vec3f, n: vec3f, was: vec3f) -> vec3f {
+//#mirror
   let shown = bones.slices.w * (1.0 - smoothstep(0.25, 0.45, rough)); let size = vec2f(textureDimensions(bones_scene_color)); if (shown <= 0.0 || size.x <= 1.0 || dot(r, n) <= 0.0) { return was; }
   let dim = vec2f(textureDimensions(bones_ao_map)); let from_eye = length(bones.eye.xyz - world); let lift = 0.002 * from_eye + 0.004; let reach = 6.0 + 2.5 * from_eye; let turn = bones_noise(bones_pixel); var near = 0.0;
   for (var i = 0; i < 40; i++) {
@@ -55,8 +60,14 @@ fn bones_mirror(r: vec3f, rough: f32, world: vec3f, n: vec3f, was: vec3f) -> vec
       for (var k = 0u; k < 8u; k++) { let t = textureSampleLevel(bones_scene_color, bones_linear, uv + bones_turned(BONES_DISC8[k], vec2f(cos(angle), sin(angle))) * blur, 0.0).rgb; c += t * min(1.0, 3.0 / max(dot(t, vec3f(0.3, 0.5, 0.2)), 1e-4)); }  // lamps in the picture are dimmed: their highlight is there already
       let rim = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)); return mix(was, c / 8.0, shown * smoothstep(0.0, 0.08, rim) * smoothstep(1.0, 0.8, e));
     } near = far;
-  } return was;
+  }
+//#end
+  return was;
 }
+"""
+/// The light of the second list, a part of `PRELUDE` that joins with the first such lamp (`//#shaped`).
+pub const SHAPED_LIGHT: str = """
+const BONES_STORE = 432;  // the row of `bones_clusters` where the tables of lights begin
 /// theta / sin(theta) for the cosine between two directions, by a polynomial within 3e-5.
 fn bones_bow(c: f32) -> f32 { let x = abs(c); let f = 1.5707675 + x * (-0.9978972 + x * (0.7592518 + x * (-0.5393959 + x * (0.2731272 - x * 0.0658685)))); return select(3.14159265 * inverseSqrt(max(1.0 - c * c, 1e-7)) - f, f, c > 0.0); }
 /// What the edge from p to q = p + e adds to the light on a level surface (Lambert 1760).
@@ -111,12 +122,13 @@ fn bones_shaped_shadow(k: vec4f, world: vec3f, n: vec3f, c: vec3f, x: vec3f, y: 
   let wide = max(length(x), length(y)) > 0.01; var part = 0.0; var found = 1.0;
   if (wide) {
     let at = start - c; let xx = max(dot(x, x), 1e-6); let yy = max(max(dot(y, y), xx * 0.01), 1e-6); var sum = 0.0; var hit = 0.0;
-    for (var i = 0u; i < 16u; i++) { let q = bones_spread(i, 16.0, angle); let p = mix(at, x * q.x + y * q.y, 0.1 + 0.7 * fract(f32(i) * 0.618034 + angle)); let s = bones_shaped_tap(k, p, at, n); if (s.w <= 0.0) { continue; }
+    // Every pixel looks in the same directions, for else neighbours find different things in the way and the shadow gets stripes. The small turn hides where one look begins to find something.
+    for (var i = 0u; i < 24u; i++) { let q = bones_spread(i, 24.0, angle * 0.04); let p = mix(at, x * q.x + y * q.y, 0.1 + 0.7 * fract(f32(i) * 0.618034)); let s = bones_shaped_place(k, p); if (s.w <= 0.0) { continue; }
       let layer = u32(s.w) - 1u; let z = textureLoad(bones_lamp_map, vec2i(clamp(s.xy, vec2f(0.0), vec2f(0.9999)) * dim), layer, 0); if (z >= 1.0) { continue; }
       // Whatever stands there counts as far as the way from the surface through it ends on the lamp.
-      let m = bones.lamp_vp[layer]; let there = p * (0.05 * k.z / (k.z - z * (k.z - 0.05)) / dot(vec3f(m[0].w, m[1].w, m[2].w), p)); let up = dot(there - at, n); let gone = dot(at - there, at) / dot(at, at); if (up < 0.01 * dist * gone + 0.002 || gone < 0.004 || gone > 0.85) { continue; }
-      let o = at + (there - at) / gone; let e = max(abs(dot(o, x)) / xx, abs(dot(o, y)) / yy); let w = smoothstep(1.6, 0.8, e); sum += gone * w; hit += w; }
-    if (hit < 0.02) { return 1.0; } part = max(sum / hit, 0.01); found = saturate(hit * 0.6);
+      let there = p * (0.05 * k.z / (k.z - z * (k.z - 0.05)) / s.z); let up = dot(there - at, n); let gone = dot(at - there, at) / dot(at, at); if (up < 0.01 * dist * gone + 0.002 || gone < 0.004 || gone > 0.85) { continue; }
+      let o = at + (there - at) / gone; let e = max(abs(dot(o, x)) / xx, abs(dot(o, y)) / yy); let w = smoothstep(1.6, 0.5, e); sum += gone * w; hit += w; }
+    if (hit < 0.02) { return 1.0; } part = max(sum / hit, 0.01); found = smoothstep(0.75, 5.3, hit);
   }
   let blur = dist * k.y * 1.3; var s = 0.0; let count = select(8u, 24u, wide);
   for (var i = 0u; i < count; i++) {
@@ -125,12 +137,16 @@ fn bones_shaped_shadow(k: vec4f, world: vec3f, n: vec3f, c: vec3f, x: vec3f, y: 
     let t = bones_shaped_tap(k, p, start - c, n); if (t.w <= 0.0) { s += 1.0; continue; } s += textureSampleCompareLevel(bones_lamp_map, bones_shadow_cmp, t.xy, u32(t.w) - 1u, (1.0 - 0.05 / (t.z * 0.996)) * k.z / (k.z - 0.05));
   } return mix(1.0, saturate(s / f32(count) * 1.1 - 0.05), found);  // one tap that slips through is not light
 }
-/// Where in the map a direction from the lamp falls, how deep the surface itself lies there, and the layer + 1; w = 0 when outside.
-fn bones_shaped_tap(k: vec4f, p: vec3f, at: vec3f, n: vec3f) -> vec4f {
+/// Where in the map a direction from the lamp falls, how far along the map's own axis it goes, and the layer + 1; w = 0 when outside.
+fn bones_shaped_place(k: vec4f, p: vec3f) -> vec4f {
   var layer = u32(k.x); if (k.w > 0.5) { let a = abs(p); if (a.x >= a.y && a.x >= a.z) { layer += select(1u, 0u, p.x > 0.0); } else if (a.y >= a.z) { layer += select(3u, 2u, p.y > 0.0); } else { layer += select(5u, 4u, p.z > 0.0); } }
-  let m = bones.lamp_vp[layer]; let h = m * vec4f(p, 0.0); if (h.w <= 1e-4) { return vec4f(0.0); } let uv = h.xy / h.w * vec2f(0.5, -0.5) + 0.5; if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0))) { return vec4f(0.0); }
+  let m = bones.lamp_vp[layer]; let h = m * vec4f(p, 0.0); if (h.w <= 1e-4) { return vec4f(0.0); } let uv = h.xy / h.w * vec2f(0.5, -0.5) + 0.5; if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0))) { return vec4f(0.0); } return vec4f(uv, h.w, f32(layer + 1u));
+}
+/// The same with how deep the surface itself lies there.
+fn bones_shaped_tap(k: vec4f, p: vec3f, at: vec3f, n: vec3f) -> vec4f {
+  let s = bones_shaped_place(k, p); if (s.w <= 0.0) { return s; }
   // The surface is a plane: `t` times p lies on it.
-  let along = dot(n, p); var t = dot(n, at) / select(along, -1e-6, along > -1e-6); if (t <= 0.0) { t = 4.0; } let straight = length(at) / length(p); return vec4f(uv, max(h.w * min(t, straight * 1.6), 0.0501), f32(layer + 1u));
+  let along = dot(n, p); var t = dot(n, at) / select(along, -1e-6, along > -1e-6); if (t <= 0.0) { t = 4.0; } let straight = length(at) / length(p); return vec4f(s.xy, max(s.z * min(t, straight * 1.6), 0.0501), s.w);
 }
 
 struct BonesShade { lit: BonesLit, lobe: BonesLobe, flat_n: vec3f, coat: bool };  // `coat`: the lobe is that of the clear coat, and only it is wanted
@@ -213,7 +229,8 @@ struct Store {
     sent_profiles: u64 = 0
     sent_pictures: u64 = 0
 }
-fn Light.shaped(l: Light) -> bool { l.form != .Lamp || l.inner > 0.0 || l.profile != 0 || l.picture != 0 || l.groups != 0 || l.contact > 0.0 }
+/// Whether a light belongs to the second list. A spot with an `inner` cone does only while it may cast shadows, which are softer here than those of plain lamps.
+fn Light.shaped(l: Light) -> bool { l.form != .Lamp || (l.inner > 0.0 && l.spot && l.shadow) || l.profile != 0 || l.picture != 0 || l.groups != 0 || l.contact > 0.0 }
 /// Whether one shadow view covers all it lights, as for a spot. The others take the six of a point.
 fn Light.one_view(l: Light) -> bool { match l.form { .Lamp => l.spot, .Tube => false, .Rect => !l.two_sided, .Disc => !l.two_sided } }
 

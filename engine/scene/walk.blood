@@ -76,7 +76,7 @@ pub fn Walk.build(solids: [Solid], ground: |f32, f32| -> f32 from {}, lo: math.V
             floors.push(high[k.to_u64()])
             k = next[k.to_u64()]
         }
-        floors.sort_by { a, b => if a < b { std.Ordering.Less } else if a > b { std.Ordering.Greater } else { std.Ordering.Equal } }
+        sorting.by(mut floors) { a, b => if a < b { std.Ordering.Less } else if a > b { std.Ordering.Greater } else { std.Ordering.Equal } }
         let last = -std.f32.MAX
         for f in floors {
             if f < base - 0.001 || f - last < 0.02 { continue }

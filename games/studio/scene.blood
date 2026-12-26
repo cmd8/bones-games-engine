@@ -28,7 +28,8 @@ fn open_set(path: str) -> Option<Set> needs { std.sys.Env, std.sys.Fs, std.sys.S
     .Some(o)
 }
 /// Measures every model file the scene names.
-fn Set.measure(mut o: Set) needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } {
+fn Set.measure(mut o: Set) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } {
+    let top = home()
     for i in o.editor.doc.flatten(o.schemas).items { for b in i.blocks {
         if !b.has("file") { continue }
         let f = b.raw("file").to_owned()
@@ -46,15 +47,17 @@ fn Set.measure(mut o: Set) needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } 
         }
         if f.ends_with(".txt") {
             let with = b.raw("with").to_owned()
-            let (name, files) = model.read_recipe("${o.folder}/$f", o.folder, model.Words {}, [with.clone()])
-            let k = model.build_files(name, files, with) catch { model.Bad { text } => {
+            // As a scene reads them, so that what is right here is right there.
+            let files = model.collect(f, model.Words {}, [with.clone()]) { n => model.File { name: n.clone(), bytes: asset(top, o.folder, n) } }
+            let styles = [model.File { name: n.clone(), bytes: asset(top, o.folder, n) } for n in model.style_files(files)]
+            let k = try { model.build_files(f, files, with, model.choice_of(styles)?)? } catch { model.Bad { text } => {
                 say("$f: $text")
                 continue
             } }
             o.boxes.push((f, k.bounds()))
         } else {
-            let m = (gltf.read_any(f, std.sys.Fs.read("${o.folder}/$f") ?? [], gltf.Options {}) catch { gltf.Error { .. } => {
-                say("$f cannot be read")
+            let m = (gltf.read_any(f, std.sys.Fs.read("${o.folder}/$f") ?? [], gltf.Options {}) catch { e => {
+                say("$f cannot be read: ${e.message}")
                 continue
             } }).model
             gltf.turn(mut m)
