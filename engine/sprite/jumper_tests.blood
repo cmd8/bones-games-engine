@@ -11,6 +11,7 @@ fn side(rows: [str]) -> gen.Level {
     } }
     l
 }
+fn jumps(presses: [u8]) -> u64 { [p for p in presses if p & gen.JUMP != 0].len() }
 test "the reach of a hero is measured by letting it jump" {
     let r = gen.Reach.measure(mut hero())
     assert r.high == 3 && r.gap(0) >= 4 && r.gap(0) <= 6 && r.gap(3) < r.gap(0) && r.gap(-4) > r.gap(0) && r.gap(4) == 0 && !r.double
@@ -25,6 +26,11 @@ test "a level from the side is proved by playing it" {
     let again = hero()
     assert l.replay(mut again, p.presses)
     assert p.stuck.is_empty()
+    // It runs where one can run: one jump over the gap, one over the thorns, no more.
+    assert jumps(p.presses) == 2 && jumps(side(["............", "@...........", "#####......>", "############"]).play(mut hero(), false).presses) == 0
+    assert jumps(side(["............", "...........>", "@....#######", "############"]).play(mut hero(), false).presses) == 1
+    // Also to the left, where the goal lies behind it.
+    assert jumps(side(["............", ">..........@", "####..######", "####..######"]).play(mut hero(), false).presses) == 1
     // Too wide for this hero, not for one that jumps farther.
     let far = side(["..............", "..............", "@............>", "###........###"])
     let q = far.play(mut hero(), false)
@@ -49,6 +55,7 @@ test "platform levels are made for this hero, and each can be played" {
         assert l.ok && l.left_out.is_empty()
         // A fresh hero, who knows nothing but the presses, gets to the goal.
         assert l.replay(mut hero(), l.proof.presses)
+        assert jumps(l.proof.presses) * 60 < l.proof.presses.len()
         for s in l.spots {
             assert l.open(s.x, s.y)
             if s.name == "coin" { assert l.proof.reached[(s.y * l.w + s.x).to_u64()] }

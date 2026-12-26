@@ -167,7 +167,7 @@ a.main { text-decoration: none; }
 .play .kinds code { color: #c3cbb2; } .play .copy, .many .copy, .learn .copy, .grafts .copy { background: #0b0f0ab8; }
 /* Sand: games in 2D */
 .flat { --ground: #d8c8a2; color: var(--ink); overflow-x: clip; }
-.two-more { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 1.5rem clamp(1.5rem, 4vw, 4rem); align-items: end; margin-top: clamp(2.5rem, 5vw, 4rem); } .two-more .begin { margin-top: 0; } .two-more .kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 0; } @media (max-width: 760px) { .two-more { grid-template-columns: minmax(0, 1fr); } }
+.two-more { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 1.5rem clamp(1.5rem, 4vw, 4rem); align-items: start; margin-top: clamp(2.5rem, 5vw, 4rem); } .two-more .begin { margin-top: 0; } .two-more .kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 0; } @media (max-width: 760px) { .two-more { grid-template-columns: minmax(0, 1fr); } }
 .flat .demo .size { color: #574a2a; } .flat .still { background: #b8a77e; }
 @media (max-width: 760px) {
   .trio { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.8rem .9rem; } .trio h3 { font-size: 1.2rem; } .trio br { display: none; } .trio p { font-size: .9375rem; line-height: 1.4; } .trio .reel { margin-bottom: .7rem; } .trio .main { right: .5rem; bottom: .5rem; }

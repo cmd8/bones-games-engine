@@ -96,3 +96,26 @@ test "a word too many is a fault that names the keys of its line, not something 
     assert bad.contains("'24' has no meaning in a line `ground`") && bad.contains("depth=")
     assert !why("$base  ground # depth=24\n").contains("no meaning")
 }
+/// "" when a text has this fault and no other.
+fn one(t: str, says: str) -> str { let e = why(t); if e.split("\n").len() == 1 && e.contains(says) { "" } else { "[$t] says [$e] not only [$says]" } }
+fn ways(more: str) -> str { why("level a size=40x40\nkind # wall solid\nkind . floor\npick mood\n  3 dry\n  1 wet\n  0 never\npick size\n  1 small\n  1 large\nplan\n  start in\n  goal out\n$more") }
+test "what leads nowhere is told in the same round as what cannot be read, and nothing that only follows from another fault" {
+    // A key and a word, a room and a pick: four slips, four lines.
+    let e = why(small("room way sise=4x4\nroom valut size=4x4\nplace foe rat 3 if=flood\nprove gaol"))
+    assert e.split("\n").len() == 4 && e.contains("no 'sise='") && e.contains("'valut'") && e.contains("no pick has the word 'flood'") && e.contains("one can prove")
+    // A kind, a pick, a block or a piece with a slip in it: what asks for its names is not called wrong as well.
+    assert one(small("kind ~ water sloww\nfill\n  blobs ~ share=0.1\nplace item reed 3 near=water:2"), "a kind is not 'sloww'").is_empty()
+    assert one(small("kin ~ water slow\nfill\n  blobs ~ share=0.1 on=.~"), "did you mean 'kind'?").is_empty()
+    assert one(small("pick mood\n  x flooded\nplace foe rat 3 if=flooded"), "a pick lists a weight").is_empty()
+    assert one(small("pik mood\n  3 dry\n  1 flooded\nplace foe rat 3 if=flooded"), "did you mean 'pick'?").is_empty()
+    assert one(small("piece vault for=way wieght=2\n  ####\n  #$.#\n  ####\nplace item coin 1 on=$ in=vault"), "did you mean 'weight'?").is_empty()
+    assert one(small("  brunch 2 ends=vault\nroom vault size=4x4"), "did you mean 'branch'?").is_empty()
+    assert one("level a veiw=side size=60x20\nkind . air\nkind # ground solid\nplan\n  start a\n  goal b\n  way start -> goal\nplace coin coin 3 on=jump_arc\njoin touch", "did you mean 'view'?").is_empty()
+    assert one("level a size=20x20\nkind # wall solid\nkind . floor\npln\n  start in\n  goal out", "did you mean 'plan'?").is_empty()
+}
+test "when every way waits for a word, each word that can be picked has one" {
+    let e = ways("  way start -> goal rooms=2 if=dry")
+    assert e == "line 14: no way leads to the goal when `pick mood` says 'wet': add one with if=wet, or one without if="
+    assert ways("  way start -> goal rooms=2 if=dry\n  way start -> goal rooms=3 if=small").contains("says 'wet'")
+    for good in ["  way start -> goal", "  way start -> goal rooms=2 if=dry\n  way start -> goal rooms=5 if=wet", "  way start -> goal rooms=2 if=dry\n  way start -> goal", "  way start -> goal rooms=1 if=dry\n  way start -> goal rooms=2 if=small\n  way start -> goal rooms=3 if=large"] { assert ways(good).is_empty() }
+}
