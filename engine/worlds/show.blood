@@ -14,6 +14,9 @@ fn grain() -> geo.Image {
     } }
     geo.Image { w: 256, h: 256, pixels: px }
 }
+/// What a step may take, from what the last ones took: soon as much as the worst, and slowly less again. One that the system held up for a while counts little,
+/// or a single stop would make the land come slower for a hundred frames.
+fn dearest(was: f64, took: f64) -> f64 { (was * 0.97).max(took.min(was * 1.3 + 0.05)) }
 /// Keeps the land round the eye: call it once in every frame. It takes at most `slice` milliseconds, and no more than the frame has left for such work;
 /// give it a `par.Share.whole()` before the first picture, and all in sight is there. The land stays in the batch until it is out of sight, so there is nothing else to draw.
 pub fn Endless.follow(mut w: Endless, mut b: gfx.Batch, eye: math.Vec3, mut s: par.Share) needs { rhi.Host, plat.Plat } { w.follow_all(mut b, [eye], mut s) }
@@ -29,12 +32,15 @@ pub fn Endless.follow_all(mut w: Endless, mut b: gfx.Batch, eyes: [math.Vec3], m
         let t = plat.Plat.now_ms()
         let took = t - last
         last = t
-        w.dear = (w.dear * 0.97).max(took)
+        w.dear = dearest(w.dear, took)
         if !all { w.worst = w.worst.max(took) }
-        // Stops while there is still room for a step like the worst of late.
-        all || t - began + w.dear < w.slice
+        // Stops while there is still room for a step like the worst of late, and for `arrange`.
+        all || t - began + w.dear + w.tidy < w.slice
     }
-    if w.stale { w.arrange(mut b) }
+    if w.stale {
+        w.arrange(mut b)
+        if !all { w.tidy = dearest(w.tidy, plat.Plat.now_ms() - last) }
+    }
 }
 /// The new tiles go to the card, those of one change all at once.
 fn Endless.load_tiles(mut w: Endless, mut b: gfx.Batch) needs { rhi.Host } {

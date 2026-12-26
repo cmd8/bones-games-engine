@@ -167,7 +167,7 @@ pub fn Ways.follow(mut n: Ways, w: Endless, at: math.Vec3, mut s: par.Share) nee
     while s.open() && (all || first || last - began + n.dear < n.slice) {
         let more = n.mesh.update_some(n.world, at)
         let t = plat.Plat.now_ms()
-        n.dear = (n.dear * 0.97).max(t - last)
+        n.dear = dearest(n.dear, t - last)
         s.spend(t - last)
         last = t
         first = false

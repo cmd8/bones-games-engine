@@ -119,12 +119,20 @@ fn middle(v: Vec<f64>, share: f64) -> str {
     "${(x * 100.0).round() / 100.0}"
 }
 fn row(name: str, v: Vec<f64>) needs { plat.Plat } { app.log("$name: middle ${middle(v, 0.5)} ms, one in a hundred ${middle(v, 0.99)}, one in a thousand ${middle(v, 0.999)}, worst ${middle(v, 1.0)}") }
+/// Milliseconds that this thread has stood in line for a processor since it began, as Linux counts them; 0 elsewhere. On a full machine a clock alone measures the neighbours.
+fn queued() -> f64 needs { std.sys.Fs } {
+    let t = std.sys.Fs.read_text("/proc/thread-self/schedstat") catch { std.sys.IoError { .. } => return 0.0, std.Malformed { .. } => return 0.0 }
+    let w = t.split(" ")
+    let n: Option<u64> = if w.len() > 1 { try std.num.parse_u64(w[1]) } else { .None }
+    (n ?? 0).to_f64() * 0.000001
+}
 /// `WALK=600`: so many seconds along the roads towards the east, or straight where there is none, with changes on the way, then the same way home.
 fn walk(seconds: u32) needs { rhi.Host, plat.Plat, std.tasks.Tasks, std.sys.Fs } {
     let g = init()
     g.w.watch = true
     let pace = count(app.env("PACE"), 6).to_f32()
     let (land, ways, foot, whole, digs, lawn): (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) = ([], [], [], [], [], [])
+    let (land_own, ways_own): (Vec<f64>, Vec<f64>) = ([], [])
     let trail: Vec<math.Vec3> = [g.hero.pos]
     let (n, late, cuts, far, stuck, lost, near, fell): (u32, u32, u32, f32, u32, u32, u32, u32) = (seconds * 60, 0, 0, 0.0, 0, 0, 0, 0)
     let turn: f32 = 0.0
@@ -171,21 +179,28 @@ fn walk(seconds: u32) needs { rhi.Host, plat.Plat, std.tasks.Tasks, std.sys.Fs }
             digs.push(now() - t)
         }
         g.yaw = std.f32.atan2(-go.x, -go.z)
+        let q3 = queued()
         let t3 = now()
         g.w.follow(mut g.k.batch, g.eye, mut spare)
         let t4 = now()
+        let q4 = queued()
+        let t4b = now()
         g.ways.follow(g.w, g.hero.pos, mut spare)
         let t5 = now()
+        let q5 = queued()
+        let t5b = now()
         land.push(t4 - t3)
-        ways.push(t5 - t4)
+        ways.push(t5 - t4b)
+        land_own.push((t4 - t3 - (q4 - q3)).max(0.0))
+        ways_own.push((t5 - t4b - (q5 - q4)).max(0.0))
         if g.w.meadow(g.eye) is .Some(m) { g.k.grows(m.land, m.look, "meadow") }
         let t6 = now()
-        lawn.push(t6 - t5)
+        lawn.push(t6 - t5b)
         // Without a window the card lets nobody go before it has drawn: less pictures, or it would be the card that is measured.
         if f % 4 == 0 { g.draw() }
         let t7 = now()
         if f % 4 != 0 { whole.push(t7 - t0) }
-        if f % 4 != 0 && t7 - t0 > 5.0 { app.log("slow $f: begin ${t1 - t0} tick ${t2 - t1} land ${t4 - t3} ways ${t5 - t4} grass ${t6 - t5}; made ${g.w.made}, waiting ${g.w.waiting()}") }
+        if f % 4 != 0 && t7 - t0 > 5.0 { app.log("slow $f: begin ${t1 - t0} tick ${t2 - t1} land ${t4 - t3} ways ${t5 - t4b} grass ${t6 - t5b}; made ${g.w.made}, waiting ${g.w.waiting()}") }
         if f > 120 && g.w.late > 0 { late += 1 }
         size = std.num.max(size, g.w.waiting())
         if f % 3600 == 0 {
@@ -197,6 +212,8 @@ fn walk(seconds: u32) needs { rhi.Host, plat.Plat, std.tasks.Tasks, std.sys.Fs }
     }
     row("land", land)
     row("ways", ways)
+    row("land without standing in line", land_own)
+    row("ways without standing in line", ways_own)
     row("grass", lawn)
     row("body, foe and their ground", foot)
     row("all of it but drawing", whole)

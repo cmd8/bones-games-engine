@@ -45,9 +45,11 @@ pub struct Endless {
     age: u32 = 0
     /// Milliseconds that a step took lately at worst, and at worst of all.
     dear: f64 = 0.0
+    /// The same for `arrange`, which comes after the steps.
+    tidy: f64 = 0.0
     pub worst: f64 = 0.0
     /// Most milliseconds of one frame, however much the `Share` still has.
-    pub slice: f64 = 1.9
+    pub slice: f64 = 1.8
     /// How many tiles or plantings were made, and how many tiles stand in now for finer ones that are not ready.
     pub made: u32 = 0
     pub late: u32 = 0

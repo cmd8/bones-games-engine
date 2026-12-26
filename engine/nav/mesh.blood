@@ -148,6 +148,8 @@ pub fn Mesh.update(mut m: Mesh, w: World) -> u32 needs { std.tasks.Tasks } {
 }
 fn Mesh.grid(m: Mesh) -> Grid { Grid { ox: m.ox, oz: m.oz, side: m.side, pad: padding(m.bake).to_f32() * m.bake.cell } }
 
+/// So many tiles are joined by the caller alone: one and those round it.
+const FEW: u64 = 9
 struct Job { at: u64, tile: Tile = Tile {}, join: Joins = Joins {} }
 fn Mesh.rebuild(mut m: Mesh, w: World, r: Span2) needs { std.tasks.Tasks } {
     m.epoch += 1
@@ -156,7 +158,10 @@ fn Mesh.rebuild(mut m: Mesh, w: World, r: Span2) needs { std.tasks.Tasks } {
     let (d, ox, oz, side) = (m.bake, m.ox, m.oz, m.side)
     let jobs: Vec<Job> = [Job { at: k } for k in 0..((r.x1 - r.x0) * (r.z1 - r.z0)).to_u64()]
     let across = (r.x1 - r.x0).to_u64()
-    par.chunks(mut jobs, 1) { k, mut c => c[0].tile = build_tile(w, soup, k, ox + (r.x0 + (k % across).to_i32()).to_f32() * side, oz + (r.z0 + (k / across).to_i32()).to_f32() * side, d) }
+    // One tile is made here: waking threads for it, and waiting for one that the system holds back, takes longer than it does.
+    if jobs.len() == 1 { jobs[0].tile = build_tile(w, soup, 0, ox + r.x0.to_f32() * side, oz + r.z0.to_f32() * side, d) } else {
+        par.chunks(mut jobs, 1) { k, mut c => c[0].tile = build_tile(w, soup, k, ox + (r.x0 + (k % across).to_i32()).to_f32() * side, oz + (r.z0 + (k / across).to_i32()).to_f32() * side, d) }
+    }
     for j in mut jobs {
         let at = m.slot(r.x0 + (j.at % across).to_i32(), r.z0 + (j.at / across).to_i32())
         std.mem.swap(mut m.tiles[at], mut j.tile)
@@ -183,7 +188,7 @@ fn Mesh.rebuild(mut m: Mesh, w: World, r: Span2) needs { std.tasks.Tasks } {
             } }
         }
     }
-    par.chunks(mut links, 1) { _, mut c => c[0].join = join_tile(m, w, c[0].at) }
+    if links.len() <= FEW { for j in mut links { j.join = join_tile(m, w, j.at) } } else { par.chunks(mut links, 1) { _, mut c => c[0].join = join_tile(m, w, c[0].at) } }
     for j in mut links {
         std.mem.swap(mut m.joins[j.at], mut j.join)
         m.stamp[j.at] = m.epoch
