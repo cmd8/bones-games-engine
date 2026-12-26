@@ -53,7 +53,7 @@ export function kindOf({ text, before = '', open }) {
   if (/^(colours|body) \w+=/.test(first) && /^\s*body \w+=/m.test(text)) return 'person'
   if (/^\d+(\.\d+)?\s+[a-z_]/.test(first) && /[;\n]\s*\d+(\.\d+)?\s+[a-z_]/.test(text)) return 'move'
 }
-const FILES = { '.land': 'terrain', '.sfx': 'sound', '.vfx': 'effect', '.mat': 'material', '.scene': 'scene' }
+const FILES = { '.land': 'terrain', '.sfx': 'sound', '.vfx': 'effect', '.mat': 'material', '.scene': 'scene', '.level': 'level', '.pieces': 'pieces', '.style': 'style' }
 const walk = d => { try { return readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]) } catch { return [] } }
 /// Everything of a game that is a recipe: { kind, text, at(line) }. Tests are left out: they write mistakes on purpose.
 export function recipesOf(g) {
@@ -71,7 +71,7 @@ export async function misread(ctx, g) {
   const all = recipesOf(g); if (!all.length) return { count: 0, wrong: [] }
   const file = ctx.session.path('work', `recipes-${process.pid}.txt`), scene = all.find(r => r.scene)?.scene
   writeFileSync(file, all.map(r => `\u0001${r.kind}\n${r.text}`).join('')); let r; try { r = await program(ctx, 'studio', ['recipes', file], scene ? await blocksOf(ctx, scene) : {}) } finally { rmSync(file, { force: true }) }
-  const wrong = r.text.split('\n').map(l => /^(\d+)\t(.*)$/.exec(l)).filter(Boolean).map(([, i, why]) => { const x = all[+i], n = +(/\bline (\d+)/.exec(why)?.[1] ?? 0); const at = x.at(n), told = at !== x.at(0) || n === 1 && !/ words$/.test(x.kind); return `${at} ${x.kind}: ${told && why.match(/\bline \d+/g).length === 1 ? why.replace(/^line \d+(, |: )/, '') : why}` })
+  const wrong = r.text.split('\n').map(l => /^(\d+)\t(.*)$/.exec(l)).filter(Boolean).map(([, i, why]) => { const x = all[+i], n = +(/\bline (\d+)/i.exec(why)?.[1] ?? 0); const at = x.at(n), told = at !== x.at(0) || n === 1 && !/ words$/.test(x.kind); return `${at} ${x.kind}: ${told && why.match(/\bline \d+/gi).length === 1 ? why.replace(/^line \d+(, |: )/i, '') : why}` })
   if (r.sig || r.code && !wrong.length) wrong.push(`the recipes could not be read: ${r.text.slice(-400)}`)
   return { count: all.length, wrong }
 }
