@@ -437,11 +437,11 @@ The package READMEs name further limits.
 
 ## Packages
 
-73 packages under `engine/`. Most depend only on the foundation ones and take plain data from the others. `stage`, `cast`, `kit` and `theatre` are built from several.
+74 packages under `engine/`. Most depend only on the foundation ones and take plain data from the others. `stage`, `cast`, `kit` and `theatre` are built from several.
 
 | Group | Packages |
 | --- | --- |
-| Foundation | `rhi` graphics card · `plat` window, input, files, sound, network · `app` main loop · `input` keys, fingers, pads · `geo` meshes, ground, rays · `par` threads · `gfx` renderer · `held` what a browser build leaves out · `kept` results from an earlier run |
+| Foundation | `rhi` graphics card · `plat` window, input, files, sound, network · `app` main loop · `input` keys, fingers, pads · `geo` meshes, ground, rays · `fewer` meshes with fewer triangles · `par` threads · `gfx` renderer · `held` what a browser build leaves out · `kept` results from an earlier run |
 | Look | `sky` `gi` `rays` `mat` `press` `vgeo` `vfx` `wgsl` |
 | World | `globe` `stage` `terrain` `voxel` `foliage` `town` `dungeon` `plans` `floorplan` `city` `water` `scene` |
 | Motion | `phys` `vehicle` `cloth` `ruin` `fluid` `anim` `cast` `figure` |

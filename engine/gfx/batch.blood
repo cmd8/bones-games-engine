@@ -282,8 +282,9 @@ struct Part {
     /// is drawn with it, for nothing can be left out then, and the order may be one that hides much early. `outline` has the order of the heaps.
     heaped: bool = false
     heap_ib: rhi.Buffer = rhi.Buffer {}
-    /// Coarser meshes for a processor that draws, finest first; see thin.blood.
+    /// Coarser meshes, finest first; see thin.blood and levels.blood. `asked`: nobody needs to make any, for they were made or it is no use.
     thin: Vec<Thin> = []
+    asked: bool = false
 }
 /// What a model holds besides its parts: its first material and how many, its first skeleton and how many, its texture layers
 /// (size, whether colour, layer), and the models that are its levels.
@@ -298,7 +299,8 @@ struct Morphs { first: u32, vertices: u32, reach: Vec<f32>, rest: Vec<f32> }
 /// `stand` is the same for `Lot.stands`, where the mesh is closed and no copy a mirror image.
 @derive(Copy) struct Run { part: u32, first: u32, count: u32, chunk: u64, ball: Option<u64> = Option.None, stand: Option<u64> = Option.None }
 /// Instances on the GPU, sorted by part, with a bounding ball for every CHUNK of a run.
-struct Lot { buf: rhi.Buffer = rhi.Buffer {}, room: u64 = 0, group: rhi.Group = rhi.Group {}, runs: Vec<Run> = [], chunks: Vec<Ball> = [], glass: Vec<Pane> = [], herds: Vec<Herd> = [], balls: Vec<Ball> = [], live: bool = true, words: Vec<u32> = [], model: u32 = 0, copies: u32 = 0, seal: u64 = 0, top: f32 = -1.0e9, stands: Vec<Stand> = [] }
+/// `sizes` has the radius of the smallest and of the largest copy of each chunk.
+struct Lot { buf: rhi.Buffer = rhi.Buffer {}, room: u64 = 0, group: rhi.Group = rhi.Group {}, runs: Vec<Run> = [], chunks: Vec<Ball> = [], sizes: Vec<(f32, f32)> = [], glass: Vec<Pane> = [], herds: Vec<Herd> = [], balls: Vec<Ball> = [], live: bool = true, words: Vec<u32> = [], model: u32 = 0, copies: u32 = 0, seal: u64 = 0, top: f32 = -1.0e9, stands: Vec<Stand> = [] }
 /// A see-through part. When its model has levels: herd, instance and step, to be drawn only where that step is chosen.
 @derive(Copy) struct Pane { part: u32, slot: u32, ball: Ball, herd: u32 = NONE, who: u32 = 0, step: u8 = 0 }
 
@@ -384,6 +386,12 @@ pub struct Batch {
     keys: Vec<(u64, u32)> = []
     /// New colours for the next `upload`, see `painted`.
     dyed: Vec<Vec<(u32, u32, Vec<u32>)>> = []
+    /// Models that are drawn in great numbers get coarser meshes by themselves, shown where nobody can tell: see levels.blood. False: none are made from now on, and
+    /// those that are there rest.
+    pub thins: bool = true
+    /// Uploads so far, and the mesh that is being thinned out, if any.
+    turns: u64 = 0
+    thinning: Vec<Thinning> = []
     /// Models that are still being made, see `reserve`.
     awaited: Vec<Awaited> = []
 }
@@ -407,7 +415,7 @@ pub fn Batch.new(f: Frame) -> Batch needs { rhi.Host } {
 pub fn Batch.free(move b: Batch) needs { rhi.Host } {
     for p in b.parts { {
         for x in [p.vb, p.skin, p.ib, p.outline, p.heap_ib] { if x.id != 0 { rhi.destroy_buffer(x) } }
-        for x in p.thin { rhi.destroy_buffer(x.ib) }
+        for x in p.thin { x.free() }
     } }
     for l in b.lots {
         if l.buf.id != 0 { rhi.destroy_buffer(l.buf) }
@@ -883,7 +891,9 @@ fn Batch.part(mut b: Batch, m: geo.Mesh, mats: [geo.Material], shelves: [u64], b
     // What bends has no fixed place, and what is seen through is drawn whole, in its order.
     let heaped = kind == RIGID && look < 2 && m.triangle_count() >= DRAW_WORTH.to_u64() * 2
     let (sorted, heaps): (Vec<u32>, Vec<geo.Heap>) = if heaped { m.heaps(DRAW_WORTH.to_u64()) } else { ([], []) }
-    let ib = index_buffer(m.idx, short)
+    // A mesh that may get levels is read back for that.
+    let level = kind == RIGID && levels_suit(m.triangle_count(), n, k, look) && !rhi.caps().software
+    let ib = if level { rhi.buffer_u32(if short { pack_short(m.idx) } else { m.idx.clone() }, rhi.BUF_INDEX | rhi.BUF_COPY_SRC) } else { index_buffer(m.idx, short) }
     let living = k.paint is .Off && (k.skin != 0.0 || k.strands > 0.0)
     let pane = look == 3 && n > 0 && clear_pane(k, box.max.sub(box.min).mul(math.Vec3.new(local.x_axis.truncate().length(), local.y_axis.truncate().length(), local.z_axis.truncate().length())))
     b.prepare(look, kind, living, pane)
@@ -896,11 +906,11 @@ fn Batch.part(mut b: Batch, m: geo.Mesh, mats: [geo.Material], shelves: [u64], b
     let thin: Vec<Thin> = []
     if rhi.caps().software && look < 2 { for q in thinned(m, centre, shelves[which] != 0) {
         tight = tight && seamless(q.0, first)
-        thin.push(Thin { ib: index_buffer(q.0, short), count: q.0.len().to_u32(), cell: q.1 })
+        thin.push(Thin { ib: index_buffer(q.0, short), count: q.0.len().to_u32(), short, pixel: q.1 / THIN_PIXELS, texel: q.1 / THIN_PIXELS * CASTING })
     } }
     let scale = largest_scale(local)
     let glass = if n == 0 { 0 } else if k.alpha is .Blend { half2(0.03 * scale * std.f32.min(box.max.x - box.min.x, std.f32.min(box.max.y - box.min.y, box.max.z - box.min.z)) + 0.0001, 0.0) } else { glass_bits(box.max.sub(box.min).scale(scale)) }
-    let id = b.keep_part(Part { vb: rhi.buffer_u32(v, rhi.BUF_VERTEX), words: v.len(), skin, ib, outline, count: m.idx.len().to_u32(), short, look, casts: k.casts, material: base + which.to_u32(), shelf: shelves[which], local, centre, radius, half: if n == 0 { math.Vec3.ZERO } else { box.max.sub(box.min).scale(0.5) }, glass, pane, vertices: n.to_u32(), heaped, heap_ib: if heaped { index_buffer(sorted, short) } else { rhi.Buffer {} }, thin, stamp: b.changed + 1, kind, morph, lit: k.emissive_tex < 0 && std.num.max(k.emissive.x, std.num.max(k.emissive.y, k.emissive.z)) >= 0.5, paint, ink: paint && k.contour > 0.0, living, seamless: tight })
+    let id = b.keep_part(Part { vb: rhi.buffer_u32(v, if level { rhi.BUF_VERTEX | rhi.BUF_COPY_SRC } else { rhi.BUF_VERTEX }), asked: !level, words: v.len(), skin, ib, outline, count: m.idx.len().to_u32(), short, look, casts: k.casts, material: base + which.to_u32(), shelf: shelves[which], local, centre, radius, half: if n == 0 { math.Vec3.ZERO } else { box.max.sub(box.min).scale(0.5) }, glass, pane, vertices: n.to_u32(), heaped, heap_ib: if heaped { index_buffer(sorted, short) } else { rhi.Buffer {} }, thin, stamp: b.changed + 1, kind, morph, lit: k.emissive_tex < 0 && std.num.max(k.emissive.x, std.num.max(k.emissive.y, k.emissive.z)) >= 0.5, paint, ink: paint && k.contour > 0.0, living, seamless: tight })
     if tight { b.sifts.push(Sift.of(id, b.parts[id.to_u64()].stamp, m.idx, v, first)) }
     if heaped {
         while b.heaps.len() <= id.to_u64() { b.heaps.push([]) }
@@ -919,8 +929,9 @@ fn Batch.drop_heaps(mut b: Batch, part: u64) needs { rhi.Host } {
     b.parts[part].heap_ib = rhi.Buffer {}
     b.parts[part].heaped = false
     if part < b.heaps.len() { b.heaps[part] = [] }
-    for x in b.parts[part].thin { rhi.destroy_buffer(x.ib) }
+    for x in b.parts[part].thin { x.free() }
     b.parts[part].thin = []
+    b.parts[part].asked = true
 }
 fn eleven(x: f32, most: f32) -> u32 { ((x.clamp(-2.0, 2.0) + 2.0) * 0.25 * most).round().to_u32() }
 fn Batch.keep_morphs(mut b: Batch, m: geo.Mesh) -> u32 {
@@ -1241,8 +1252,14 @@ fn Lot.add_chunks(mut l: Lot, balls: [Ball], from: u64, end: u64) {
         for k in i..to { mid = mid.add(balls[k].at) }
         mid = mid.scale(1.0 / (to - i).to_f32())
         let radius: f32 = 0.0
-        for k in i..to { radius = std.f32.max(radius, balls[k].at.distance(mid) + balls[k].radius) }
+        let (least, most) = (balls[i].radius, balls[i].radius)
+        for k in i..to {
+            radius = std.f32.max(radius, balls[k].at.distance(mid) + balls[k].radius)
+            least = std.f32.min(least, balls[k].radius)
+            most = std.f32.max(most, balls[k].radius)
+        }
         l.chunks.push(Ball { at: mid, radius })
+        l.sizes.push((least, most))
         i = to
     }
 }
@@ -1377,6 +1394,7 @@ pub fn Batch.upload(mut b: Batch) needs { rhi.Host } {
     }
     b.lots[0].runs.clear()
     b.lots[0].chunks.clear()
+    b.lots[0].sizes.clear()
     b.lots[0].glass.clear()
     b.lots[0].herds.clear()
     b.lots[0].balls.clear()
@@ -1401,6 +1419,7 @@ pub fn Batch.upload(mut b: Batch) needs { rhi.Host } {
     if n > 0 { rhi.write_u32(b.lots[0].buf, 0, b.sorted[0..n * 16]) }
     b.sync()
     if b.palette.len() > 0 { rhi.write_f32(b.pal_buf, 0, b.palette) }
+    b.make_levels()
 }
 /// Makes room for materials and joints, sends new materials, and binds whatever changed.
 fn Batch.sync(mut b: Batch) needs { rhi.Host } {
@@ -1444,20 +1463,39 @@ fn Batch.bind(b: Batch, mut c: rhi.Cmd, p: Part, outline: bool) {
     p.indices(mut c, if outline { p.outline } else { p.ib })
 }
 fn Part.indices(p: Part, mut c: rhi.Cmd, ib: rhi.Buffer) { if p.short { c.indices_u16(ib) } else { c.indices(ib) } }
-/// What the pass being recorded has bound. `picks` asks for the indices sorted into heaps, `sorted` tells that they are bound; `step` and `bound` are the same for the meshes in `Part.thin`.
-struct Pen { pipe: u32 = 0, lot: u32 = NONE, part: u32 = NONE, casting: bool = false, from: u32 = 0, to: u32 = 0, picks: bool = false, sorted: bool = false, step: u64 = 0, bound: u64 = 0 }
+/// What the pass being recorded has bound. `picks` asks for the indices sorted into heaps, `sorted` tells that they are bound; `step` and `bound` are the same for the meshes in `Part.thin`,
+/// `extra` the corners that copies in this call have too many because they came along with finer ones.
+struct Pen { pipe: u32 = 0, lot: u32 = NONE, part: u32 = NONE, casting: bool = false, from: u32 = 0, to: u32 = 0, picks: bool = false, sorted: bool = false, step: u64 = 0, bound: u64 = 0, extra: u64 = 0 }
 /// Draws what `span` has gathered: copies of one part, in slots that follow each other.
 fn Batch.flush(b: Batch, mut c: rhi.Cmd, mut pen: Pen, lot: u64, part: u32, pipe: rhi.Pipeline) {
     if pen.to > pen.from {
         b.ink(mut c, mut pen, lot, part, pipe)
-        c.draw_indexed(if pen.step == 0 { b.parts[part.to_u64()].count } else { b.parts[part.to_u64()].thin[pen.step - 1].count }, pen.to - pen.from, 0, 0, pen.from)
+        c.draw_indexed(b.parts[part.to_u64()].corners(pen.step), pen.to - pen.from, 0, 0, pen.from)
     }
     pen.from = 0
     pen.to = 0
+    pen.extra = 0
+}
+/// The next `n` copies want the mesh `step`. Between finer ones they come along with these while that is cheaper than a call of their own. `pipe` becomes what draws them:
+/// `plain`, or where the eye is outside of them all (`away`) and the mesh is closed, what leaves out the far sides.
+fn Batch.turn_to(b: Batch, mut c: rhi.Cmd, mut pen: Pen, lot: u64, part: u32, mut pipe: rhi.Pipeline, away: bool, plain: rhi.Pipeline, step: u64, n: u32) {
+    let p = b.parts[part.to_u64()]
+    if step != pen.step {
+        let extra = if step > pen.step && pen.to > pen.from { pen.extra + (p.corners(pen.step) - p.corners(step)).to_u64() * n.to_u64() } else { DRAW_WORTH.to_u64() * 4 }
+        if extra <= DRAW_WORTH.to_u64() * 3 { pen.extra = extra } else {
+            b.flush(mut c, mut pen, lot, part, pipe)
+            pen.step = step
+        }
+    }
+    let best = if away && p.closed(pen.step) { b.shut_pipe(p) } else { plain }
+    if best.id != pipe.id {
+        b.flush(mut c, mut pen, lot, part, pipe)
+        pipe = best
+    }
 }
 /// Gathers `n` copies from slot `at`. Copies between them and those before that are not worth a call of their own come along, if `join`: they are out of sight.
 fn Batch.span(b: Batch, mut c: rhi.Cmd, mut pen: Pen, lot: u64, part: u32, pipe: rhi.Pipeline, at: u32, n: u32, join: bool) {
-    if pen.to > pen.from && (at == pen.to || (join && (at - pen.to).to_u64() * b.parts[part.to_u64()].count.to_u64() <= DRAW_WORTH.to_u64() * 3)) {
+    if pen.to > pen.from && (at == pen.to || (join && (at - pen.to).to_u64() * b.parts[part.to_u64()].corners(pen.step).to_u64() <= DRAW_WORTH.to_u64() * 3)) {
         pen.to = at + n
         return
     }
@@ -1524,7 +1562,13 @@ fn Batch.ink(b: Batch, mut c: rhi.Cmd, mut pen: Pen, lot: u64, part: u32, pipe: 
     }
     if pen.step != pen.bound {
         let p = b.parts[part.to_u64()]
-        p.indices(mut c, if pen.step > 0 { p.thin[pen.step - 1].ib } else if pen.casting && p.outline.id != 0 { p.outline } else { p.ib })
+        let (was, now) = (p.corner_buffer(pen.bound), p.corner_buffer(pen.step))
+        if now.id != was.id { c.vertices(0, now, 0) }
+        if pen.step == 0 { p.indices(mut c, if pen.casting && p.outline.id != 0 { p.outline } else { p.ib }) } else {
+            let t = p.thin[pen.step - 1]
+            let ib = if pen.casting && t.outline.id != 0 { t.outline } else { t.ib }
+            if t.short { c.indices_u16(ib) } else { c.indices(ib) }
+        }
         pen.bound = pen.step
         pen.sorted = false
     }
@@ -1584,30 +1628,31 @@ fn Batch.record_run(b: Batch, mut c: rhi.Cmd, mut pen: Pen, l: u64, r: u64, look
         if !v.sees(whole.at, whole.radius) { continue }
         let from = k * CHUNK
         let to = std.num.min(from + CHUNK, run.count.to_u64())
-        if pipe == 0 && part.shut && run.stand is .Some(s) {
-            let best = if b.lots[l].outside(v, whole, s + from, s + to) { b.shut_pipe(part) } else { plain }
-            if best.id != with.id {
-                b.flush(mut c, mut pen, l, run.part, with)
-                with = best
-            }
+        let away = pipe == 0 && part.shut && if run.stand is .Some(s) { b.lots[l].outside(v, whole, s + from, s + to) } else { false }
+        // The mesh for the nearest and largest copy that may be in the chunk, and that for the farthest and smallest.
+        let (fine, coarse): (u64, u64) = (0, 0)
+        if part.thin.len() > 0 && b.thins {
+            let (least, most) = b.lots[l].sizes[run.chunk + k]
+            fine = part.step(v, whole.at, whole.radius, most, b.detail)
+            coarse = part.step(v, whole.at, 0.0 - whole.radius, least, b.detail)
         }
-        if run.ball is .Some(ball) && (part.thin.len() > 0 || !(v.holds(whole.at, whole.radius) is .Whole)) {
+        let alike = (part.corners(fine) - part.corners(coarse)).to_u64() * (to - from) <= DRAW_WORTH.to_u64() * 3
+        if run.ball is .Some(ball) && (!alike || !(v.holds(whole.at, whole.radius) is .Whole)) {
             for i in from..to {
                 let (one, slot) = (b.lots[l].balls[ball + i], run.first + i.to_u32())
                 let held = v.holds(one.at, one.radius)
                 if held is .Out { continue }
-                let step = part.step(v, one)
-                if step != pen.step {
-                    b.flush(mut c, mut pen, l, run.part, with)
-                    pen.step = step
-                }
+                b.turn_to(mut c, mut pen, l, run.part, mut with, away, plain, if alike { fine } else { part.step(v, one.at, one.radius, one.radius, b.detail) }, 1)
                 match held {
                     .Out => {}
-                    .Partly => if part.heaped && step == 0 { b.pick(mut c, mut pen, l, run.part, with, slot, v) } else { b.span(mut c, mut pen, l, run.part, with, slot, 1, true) }
+                    .Partly => if part.heaped && pen.step == 0 { b.pick(mut c, mut pen, l, run.part, with, slot, v) } else { b.span(mut c, mut pen, l, run.part, with, slot, 1, true) }
                     .Whole => b.span(mut c, mut pen, l, run.part, with, slot, 1, true)
                 }
             }
-        } else { b.span(mut c, mut pen, l, run.part, with, run.first + from.to_u32(), (to - from).to_u32(), true) }
+        } else {
+            b.turn_to(mut c, mut pen, l, run.part, mut with, away, plain, fine, (to - from).to_u32())
+            b.span(mut c, mut pen, l, run.part, with, run.first + from.to_u32(), (to - from).to_u32(), true)
+        }
     }
     b.flush(mut c, mut pen, l, run.part, with)
     pen.step = 0

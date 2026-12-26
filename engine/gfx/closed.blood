@@ -26,6 +26,8 @@ namespace gfx
 struct Sift {
     part: u32
     stamp: u32
+    /// Which of its meshes, as `Part.step` counts them.
+    step: u64 = 0
     /// Places alone, 3 a corner: across the line twice, then along it.
     at: Vec<f32> = []
     idx: Vec<u32>
@@ -157,7 +159,8 @@ fn Batch.sift(mut b: Batch) {
         // Its place may have gone to another by now.
         let known: Option<bool> = if b.parts[part].stamp == b.sifts[k].stamp { b.sifts[k].step(left) } else { .Some(false) }
         if known is .Some(sound) {
-            if b.parts[part].stamp == b.sifts[k].stamp { b.parts[part].shut = sound }
+            let step = b.sifts[k].step
+            if b.parts[part].stamp == b.sifts[k].stamp { if step == 0 { b.parts[part].shut = sound } else { b.parts[part].thin[step - 1].shut = sound } }
             b.sifts.truncate(k)
         }
         left -= std.num.min(left, n)
