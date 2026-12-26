@@ -304,7 +304,7 @@ fn Casting.fill(m: Casting, c: Clay, mut b: Block) {
     let far = [c.lump(i, mid) * m.scale[i] for i in 0..c.lumps.len()]
     let best = std.f32.MAX
     for i in 0..far.len() { if c.lumps[i].mode is .Add { best = fmin(best, far[i]) } }
-    let near = [i.to_u32() for i in 0..far.len() if m.sure || far[i] < best + radius * 3.0 + c.lumps[i].blend || c.lumps[i].form is .Ball || c.lumps[i].mode is .Keep]
+    let near = [i.to_u32() for i in 0..far.len() if m.sure || far[i] < best + radius * 3.0 + c.lumps[i].blend || c.lumps[i].form is .Ball || !(c.lumps[i].mode is .Add)]
     b.value = c.field(mid, near, m.scale).0
     b.asked = far.len() + near.len()
     if !m.sure && b.value.abs() > radius * 2.0 + c.rough.abs() { return }

@@ -45,3 +45,14 @@ fn shells(s: Solid) -> u64 {
     } }
     [true for i in 0..up.len() if root(up, i) == i].len()
 }
+test "a hole deep in a thick body is not forgotten" {
+    provide { std.tasks.PoolTasks } {
+        let c = Clay {}
+        c.add(Lump { form: .Box, size: v3(1.0, 1.0, 1.0) })
+        c.add(Lump { mode: .Carve, ..Lump.limb(v3(-0.3, 0.0, 0.0), v3(0.3, 0.1, 0.0), 0.12, 0.12) })
+        for cell in [0.06f32, 0.03, 0.02] {
+            let s = c.mesh(cell)
+            assert sound(s) && shells(s) == 2 && s.volume() < 7.98
+        }
+    }
+}
