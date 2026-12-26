@@ -2,7 +2,7 @@ namespace kit
 
 const NONE: u32 = 0xffffffff
 /// How levels finish model recipes: a tenth of the work of `model.Bake {}`, so that a browser opens a level in seconds.
-pub const BAKE: model.Bake = model.Bake { ao_rays: 12, refine: false, texture: 128 }
+pub const BAKE: model.Bake = model.LEVEL_BAKE
 /// Corners of the convex solids that physics takes for the parts of a recipe.
 const HULL: u32 = 24
 

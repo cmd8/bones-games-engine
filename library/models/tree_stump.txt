@@ -12,7 +12,7 @@ repeat i 5
   ring1: torus 0.045+i*0.042 0.0035 at=(0.012,0.4155,0) mat=oak color=#9a6a38
 crack: box (0.006,0.008,0.17) at=(0.06,0.414,0.1) rot=(0,-24,0) mat=walnut
 repeat i 5
-  shroom: lathe [(0.004,0.006),(0.03,0.0),(0.026,0.014),(0.012,0.022),(0,0.024)] smooth=3 scale=rand(0.8,1.5) at=(at([-0.26,-0.3,-0.24,-0.3,-0.27],i),0.13+i*0.035,at([-0.13,-0.06,-0.17,0.03,-0.1],i)) rot=(0,0,20) mat=enamel color=#d98a3a
+  shroom: lathe [(0.004,0.006),(0.03,0.0),(0.026,0.014),(0.012,0.022),(0,0.024)] smooth=3 scale=rand(0.8,1.5) on=body.surface(-1,at([0,0.12,0.35,-0.02,0.3],i),at([-0.45,-0.15,-0.62,0.12,-0.35],i)) sink=0.004 mat=enamel color=#d98a3a
 repeat i 9
   let a = i*47
-  tuft: rock (rand(0.05,0.1),0.03,rand(0.05,0.1)) at=(cos(a)*rand(0.3,0.44),0.07,sin(a)*rand(0.3,0.44)) mat=moss color=#6f9a3a
+  tuft: rock (rand(0.05,0.1),0.03,rand(0.05,0.1)) at=(cos(a)*rand(0.42,0.6),0.006,sin(a)*rand(0.42,0.6)) mat=moss color=#6f9a3a

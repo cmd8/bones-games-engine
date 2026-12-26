@@ -205,6 +205,8 @@ fn Values.does(v: Values, u: Use) -> (Vec<str>, Vec<str>) {
     if v.sides > 0 { baked.push("sides") }
     if v.rough_low > 0.0 || v.rough_high < 1.0 || v.metal_low > 0.0 || v.metal_high < 1.0 { baked.push("roughness") }
     if v.pattern < 1.0 { baked.push("plain materials") }
+    if v.wear != 1.0 || v.uneven != 1.0 { baked.push("wear") }
+    if v.within > 0.0 { baked.push("rounder curves") }
     let light: Vec<str> = []
     if v.steps > 0 { light.push("light steps") }
     if v.line > 0.0 { light.push("silhouette line") }

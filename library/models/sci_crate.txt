@@ -7,8 +7,8 @@ style mat=shell1
 core: box s*0.9 at=(0,s/2,0) mat=dark1 bevel=0.02
 repeat k 4
   group face at=(0,s/2,0) rot=(0,k*90,0)
-    panel: box (s*0.66,s*0.66,s*0.04) at=(0,0,-s*0.46) bevel=(s*0.03,1)
-    inset: box (s*0.46,s*0.2,s*0.02) at=(0,s*0.13,-s*0.481) mat=dark1 bevel=s*0.012
+    panel: box (s*0.66,s*0.66,s*0.04) at=(0,0,-s*0.46) bevel=(s*0.02,1)
+    inset: box (s*0.46,s*0.2,s*0.02) at=(0,s*0.13,-s*0.481) mat=dark1 bevel=s*0.01
     strip: box (s*0.4,s*0.018,s*0.012) at=(0,s*0.03,-s*0.492) mat=lamp
     repeat i 5
       vent: box (s*0.05,s*0.14,s*0.012) at=((i-2)*s*0.08,s*0.13,-s*0.49) rot=(0,0,-18) mat=shell1 bevel=s*0.004
@@ -20,7 +20,7 @@ repeat k 4
       latch: box (s*0.05,s*0.14,s*0.05) at=(s*0.36,0,-s*0.455) mat=dark1 bevel=s*0.01
 mirror x
   mirror z
-    post: box (s*0.13,s*0.78,s*0.13) at=(s*0.435,s/2,s*0.435) bevel=(s*0.03,1)
+    post: box (s*0.13,s*0.78,s*0.13) at=(s*0.435,s/2,s*0.435) bevel=(s*0.02,1)
     top: box (s*0.2,s*0.12,s*0.2) at=(s*0.4,s*0.94,s*0.4) bevel=(s*0.035,1)
     foot: box (s*0.2,s*0.12,s*0.2) at=(s*0.4,s*0.06,s*0.4) bevel=(s*0.035,1)
     bolt: cylinder s*0.022 s*0.02 at=(s*0.4,s*1.0,s*0.4) sides=6 mat=dark1

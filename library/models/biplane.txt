@@ -5,7 +5,6 @@ material wood1 = walnut
 style mat=skin1
 body: loft [(-1.75,0.62,0.66,0),(-1.2,0.8,0.86,0),(-0.2,0.78,0.92,0.02),(0.8,0.6,0.74,0.04),(2.2,0.28,0.4,0.1),(3.1,0.08,0.24,0.14)] square=2.8 smooth=5 sides=32
 cowl: lathe [(0.24,0),(0.4,0.02),(0.47,0.14),(0.47,0.5),(0.43,0.52)] smooth=4 rot=(90,0,0) at=(0,0,-2.18) mat=steel sides=32
-nosecap: cylinder 0.3 0.05 at=(0,0,-2.1) rot=(90,0,0) mat=gunmetal
 ring i 7 axis=z
   jug: cylinder 0.06 0.2 at=(0.24,0,-2.12) rot=(0,0,90) mat=gunmetal
   pipe1: cylinder 0.02 0.2 at=(0.33,0,-2.16) rot=(90,0,0) mat=copper
@@ -37,7 +36,7 @@ mirror x
   wheelin: cylinder 0.2 0.05 rot=(0,0,90) at=(0.8,-1.0,-1.15) mat=cream1
   gun: cylinder 0.03 0.7 at=(0.14,0.5,-1.3) rot=(90,0,0) mat=gunmetal
   exhaust: pipe [(0.4,-0.12,-1.7),(0.5,-0.18,-1.45),(0.46,-0.2,-0.7)] r=0.035 mat=copper
-  stripe: loft [(1.2,0.605,0.51,0.075),(1.5,0.52,0.46,0.085)] square=2.8 smooth=0 mat=cream1
+stripe: loft [(1.2,0.605,0.51,0.075),(1.5,0.52,0.46,0.085)] square=2.8 smooth=0 mat=cream1
 axle: cylinder 0.03 1.6 at=(0,-1.0,-1.15) rot=(0,0,90) mat=steel
 seat: ball (0.25,0.12,0.3) at=(0,0.42,0.05) mat=black
 rim: torus 0.27 0.04 scale=(1,1,1.25) at=(0,0.465,0.05) mat=leather

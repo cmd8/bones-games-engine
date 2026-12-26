@@ -29,7 +29,7 @@ tools/bones assets sheet models               # all of a kind in one picture
 ## Models
 
 ```sh
-build/model_demo guide recipes                # the language; topics: recipes shapes changes place materials prints blobs rig drawing quality example variants ink
+build/model_demo guide                        # the language on one page; topics, one or several with commas: recipes shapes changes place materials prints blobs rig drawing quality example variants ink
 build/model_demo look stool.txt               # checks it and writes build/look.png: four or more sides
 build/model_demo look stool.txt out.png size=2   # with a parameter changed
 build/model_demo compare stool.txt photo.png  # says where the picture differs, in words
@@ -48,7 +48,7 @@ For a drawn look: `tools/bones model view stool.txt --ink "steps=3 line=3 inner=
 
 Cards, boards, signs and labels carry your own pictures: `card: box (0.063,0.001,0.088) mat=ivory print=cards.json#king face=top print=back.png face=bottom`. Read `guide prints`: it tells which way is up on each side. Look with `--view above`, where north is up. The picture is stretched to the side; `uv=whole` or `uv=fill` keeps its shape.
 
-`look` also checks: `sound: closed, facing out, nothing floating, no flicker`, or each fault with its line and what to add to `at=`, and names the parts with the most triangles; `--lods 0.4,0.15` lists every part in every level of detail and the bytes of its textures. While you try things out, `--draft` gives a rougher picture in half the time. When small round parts are the heaviest, `look` names a line such as `style curve=0.002`: every round shape then gets the sides that its size needs. Rims, rings and inlays that break in a coarse level get the mark `keep` on their line. Metres and degrees, +Y up, front is -Z. Read `guide example` before the first model. Work in this order:
+`look` also checks: `sound: closed, facing out, nothing floating, no flicker`, or each fault with its line and what to add to `at=`, and names the parts with the most triangles; `--lods 0.4,0.15` lists every part in every level of detail and the bytes of its textures. While you try things out, `--draft` gives a rougher picture in half the time; `--large` gives 1680 instead of 1120 pixels, for small detail. When small round parts are the heaviest, `look` names a line such as `style curve=0.002`: every round shape then gets the sides that its size needs. Rims, rings and inlays that break in a coarse level get the mark `keep` on their line. Metres and degrees, +Y up, front is -Z. Read `guide example` before the first model. Work in this order:
 big shapes and proportions, silhouette from every side, second shapes, edges and materials, small detail. Look after each. 31 finished recipes are in `games/model_demo/assets`.
 
 The entries of a `loft` are `(place along axis, width, height, lift, square)`, not points in space; `pipe` follows points. A mistake is answered with its line and a way out. Look at the picture after every new part.

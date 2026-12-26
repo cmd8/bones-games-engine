@@ -52,7 +52,7 @@ const shot = (ctx, name, out) => out ? output(out, '.png') : ctx.session.path('s
 const number = (re, t, what) => { const m = re.exec(t); if (!m) throw new Refusal(`${what} cannot be measured`, `the tool said:\n${t.slice(-600)}`); return m }
 /// Draws one entry and measures it. Effects go through `effects` below, several at a time.
 const DRAW = {
-  models: async (ctx, name, to) => { const r = await program(ctx, 'studio', ['model', 'thumb', file('models', name), to, '192']), m = number(/size (\S+) (\S+) (\S+) triangles (\d+)/, r.text, name); return { size: [+m[1], +m[2], +m[3]], triangles: +m[4] } },
+  models: async (ctx, name, to) => { const r = await program(ctx, 'model_demo', ['thumb', file('models', name), to, '192']), m = number(/size (\S+) (\S+) (\S+) triangles (\d+)/, r.text, name); return { size: [+m[1], +m[2], +m[3]], triangles: +m[4] } },
   materials: async (ctx, name, to) => { const r = await program(ctx, 'studio', ['mat', 'show', file('materials', name), '', to, '', '512', '192']); return { size: +number(/([\d.]+) m a tile/, r.text, name)[1] } },
   decals: async (ctx, name, to) => { const r = await program(ctx, 'studio', ['mat', 'show', file('decals', name), '', to, '', '384', 'decal']); return { size: +number(/([\d.]+) m a tile/, r.text, name)[1] } },
   sounds: async (ctx, name, to) => {
@@ -87,7 +87,7 @@ async function reindex(ctx, only) {
   }
   const jobs = [], fx = work.filter(e => e.kind === 'effects'); for (const e of work) if (e.kind !== 'effects') jobs.push([e]); for (let i = 0; i < fx.length; i += 4) jobs.push(fx.slice(i, i + 4))
   // One build each before three processes use the programs.
-  if (jobs.length) { await build(ctx, 'studio', false); if (fx.length) await build(ctx, 'vfx_demo', false) }
+  if (jobs.length) { if (work.some(e => e.kind === 'models')) await build(ctx, 'model_demo', false); if (work.some(e => e.kind !== 'models')) await build(ctx, 'studio', false); if (fx.length) await build(ctx, 'vfx_demo', false) }
   let done = 0, gpu = Promise.resolve(); const wrong = []
   const one = async l => {
     try { if (l[0].kind === 'effects') { const turn = gpu.then(() => effects(ctx, l.map(e => e.name))); gpu = turn.catch(() => {}); (await turn).forEach((m, i) => Object.assign(l[i], m)) } else Object.assign(l[0], await DRAW[l[0].kind](ctx, l[0].name, thumb(l[0].kind, l[0].name))); for (const e of l) squeeze(thumb(e.kind, e.name)) } catch (e) { if (!e.refusal) throw e; if (ctx.signal?.aborted) throw e; wrong.push(e.message); for (const x of l) entries.splice(entries.indexOf(x), 1) }

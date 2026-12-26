@@ -566,7 +566,10 @@ fn Builder.combine(mut b: Builder, l: Line) needs { std.tasks.Tasks } fails { Ba
     let given = a.has("mat") || a.has("color")
     for i in a.items { if i.0.is_empty() { if i.1 is .Word { v } { if b.finish_of(v) is .Some(_) || b.colour_of(v) is .Some(_) { given = true } } } }
     let look = if given { b.look(mut a)? } else { b.plain(b.kit.parts[t].body.mat[0]) }
+    let noted = b.kit.slips.len()
     let (s, line_up) = b.make(mut a)?
+    // A tool may be as long and as round as it likes.
+    if l.verb != "join" { b.kit.slips.truncate(noted) }
     s.paint(look)
     let smooth: f32 = 0.0
     b.change(mut a, mut s, mut smooth)?
@@ -591,6 +594,11 @@ fn Builder.combine(mut b: Builder, l: Line) needs { std.tasks.Tasks } fails { Ba
         r = c.mesh(box.max.sub(box.min).length() / 90.0)
         r.paint(m)
     }
+    if l.verb == "cut" {
+        let (all, tool, left) = (b.kit.parts[t].body.volume(), s.volume().abs(), r.volume())
+        let gone = (all - left).abs()
+        b.slip(.Cut, l.no, t, 0.0, if gone > all.abs() * 0.00001 || gone > tool * 0.001 { 1.0 } else { 0.0 })
+    }
     b.kit.parts[t].body = move r
 }
 fn Builder.edit(mut b: Builder, l: Line) needs { std.tasks.Tasks } fails { Bad } {
@@ -604,7 +612,10 @@ fn Builder.edit(mut b: Builder, l: Line) needs { std.tasks.Tasks } fails { Bad }
         s.transform(b.to_logic[i])
         let smooth = b.kit.parts[i].smooth
         if a.has("remesh") && b.print_slots(s).len() > 0 { fail fault(l.no, "remesh melts the surface away under the print; print after it") }
+        let cut = b.kit.slips.any({ q => q.what is .Cut && q.part.to_u64() == i }) && a.items.any({ q => q.0 == "bevel" || q.0 == "round" })
+        let folds = if cut { s.folds() } else { 0 }
         b.change(mut a, mut s, mut smooth)?
+        if cut && s.folds() > folds { b.slip(.Torn, l.no, i, 0.0, 0.0) }
         b.refit(s)
         if a.has("mat") || a.has("color") {
             let look = b.look(mut a)?
