@@ -86,6 +86,7 @@ So:
 
 - **A dispatch whose size the GPU counts** is only worth it when more than about 1,000 workgroups would find nothing. Else dispatch the most there can be, and let the shader return at once behind the end, as `vfx` does in its sort.
 - **`Cmd`** leaves out a bind group that is bound already. Pipelines and vertex buffers are set twice too seldom to look for.
+- **What stands behind everything** goes to `Cmd.at_last`: it is drawn at the end of the pass, or right before the first pipeline that is not `solid`. `gfx` draws its plain sky so.
 - **Passes that repeat** word for word become render bundles, in `host.js` (`body`, `packs`): one is recorded when the calls of a pass that came again add up to 400, and dropped when any handle is given back or 256 submits went by without it. What the shaders read may change all the while. Passes with a viewport or a scissor, and those under 12 calls, stay as they are. `BONES_BUNDLES=0` switches it off, to compare. Safari has none, for nobody has tried it there, nor has WebGL2.
 - **The submits of a frame** wait in `sheaf` and go together, with the reading of the timers, but never past a write, a destroyed buffer or texture, or a wait for the graphics card. `Frame.begin` sends its own first, and each of several views its own, for they write the same buffers.
 - **What the last passes of a frame read** goes through a `Relay`: a write into a buffer that the frame before still reads keeps an Apple GPU from beginning the next frame meanwhile.

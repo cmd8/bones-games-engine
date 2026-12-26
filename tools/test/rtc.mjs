@@ -8,8 +8,10 @@ import { join } from 'node:path'
 import { networkInterfaces } from 'node:os'
 import { launch } from '../browser.mjs'
 
-const exe = process.argv.slice(2).find(a => !a.startsWith('--')) || 'build/rtc_echo', t0 = performance.now(), kids = new Set(); let bad = 0
+const exe = process.argv.slice(2).find(a => !a.startsWith('--')) || 'build/rtc_echo', t0 = performance.now(), kids = new Set(); let bad = 0, slow = 0
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) bad++ }
+/** What must happen soon. On a busy machine it may take longer: exit code 75 when nothing else is wrong, and tools/test.mjs tries once more, alone. */
+const soon = (ok, what) => { console.log(`${ok ? 'ok  ' : 'SLOW'} ${what}`); if (!ok) slow++ }
 const until = async (done, ms) => { for (const t = performance.now(); !done();) { if (performance.now() - t > ms) return false; await new Promise(r => setTimeout(r, 20)) } return true }
 /** Starts an echo; on another port when the first is taken. */
 async function start(...places) {
@@ -59,8 +61,8 @@ async function talk(echo, offers) {
   check(!firm.bad && firm.back === firm.sent, `${who}: ${firm.back} of ${firm.sent} reliable messages came back in order in ${firm.ms} ms`)
   if (offers) {
     await p.evaluate(() => c.ws.send('close')); const gone = await p.waitForFunction(() => c.loose.readyState === 'closed', null, { timeout: 3000 }).then(() => true, () => false)
-    check(gone, `${who}: it notices at once that the game has left`)
-  } else { await p.evaluate(() => c.pc.close()); check(await until(() => said().some(l => /closed/.test(l)), 2000), `${who}: the game notices at once that the page has left: ${said().at(-1)}`) }
+    soon(gone, `${who}: it notices at once that the game has left`)
+  } else { await p.evaluate(() => c.pc.close()); soon(await until(() => said().some(l => /closed/.test(l)), 2000), `${who}: the game notices at once that the page has left: ${said().at(-1)}`) }
   await p.close()
 }
 async function killed() {
@@ -76,4 +78,4 @@ async function deserted() {
 }
 try { const echo = await start(); await Promise.all([talk(echo, true).then(() => talk(echo, false)), killed(), deserted()]) } catch (e) { check(false, e.message) }
 finally { await browser.close(); site.close(); for (const p of kids) p.kill('SIGKILL') }
-console.log(`${bad ? `${bad} failed` : 'all passed'} in ${((performance.now() - t0) / 1000).toFixed(1)} s`); process.exit(bad ? 1 : 0)
+console.log(`${bad ? `${bad} failed` : slow ? `${slow} too slow` : 'all passed'} in ${((performance.now() - t0) / 1000).toFixed(1)} s`); process.exit(bad ? 1 : slow ? 75 : 0)

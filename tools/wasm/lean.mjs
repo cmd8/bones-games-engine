@@ -1,11 +1,14 @@
 // Takes the comments out of the shaders in a finished browser build: blanks take their place, so lines and columns in messages stay, and a server's gzip makes nothing of them.
 //   node tools/wasm/lean.mjs FILE MAP     changes FILE, which wasm-ld wrote beside the map MAP. BONES_SOUGHT names a file with what --sought printed
 //   node tools/wasm/lean.mjs --sought GAME  prints, as JSON, what the code of GAME and of the engine looks for in texts. A comment that holds one of these stays
-// A text is a shader when it says so itself (`shader`). `//#later` and its kind, which engine/rhi/web/host.js reads, stay. BONES_COMMENTS=1 leaves every comment in.
+// A text is a shader when it says so itself (`shader`). `//#later` and its kind, which engine/rhi/web/host.js reads, stay, and so do the notes of parameters (`note`). BONES_COMMENTS=1 leaves every comment in.
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs'; import { join, dirname } from 'node:path'; import { fileURLToPath } from 'node:url'; import { sources } from './held.mjs'
 
 /** Whether a text is WGSL: an attribute only WGSL has, or a function with types only WGSL has whose lines end in semicolons. Blood has no semicolons. */
 export const shader = t => /@(vertex|fragment|compute|group|binding|builtin|location|workgroup_size)\b/.test(t) || /\bfn\s+\w+\s*\([^{}]*\{[^}]*;/.test(t) && /\b(vec[234]([fuih]\b|<)|mat[234]x[234]|[fui]32\b)/.test(t)
+
+/** What `annotate` in engine/mat/shade.blood reads from the comment behind a parameter: without it every value is held between 0 and 1. */
+const note = /[\s/]@(range|default|color)\b/
 
 /** The text with blanks for its comments, as long as before. A comment that ends the text stays: the linker lets a text that ends like another live in the end of that one, and
  * its last words may be a text of their own. */
@@ -14,7 +17,7 @@ export const lean = (t, sought = []) => { let out = '', at = 0
     let end = t.indexOf('\n', m.index)
     if (m[0] === '/*') { let deep = 0; const mark = /\/\*|\*\//g; mark.lastIndex = m.index; end = -1; for (let k; (k = mark.exec(t));) if (!(deep += k[0] === '/*' ? 1 : -1)) { end = mark.lastIndex; break } }
     if (end < 0) return out + t.slice(at)
-    const c = t.slice(m.index, end), stays = c.startsWith('//#') || sought.some(s => c.includes(s))
+    const c = t.slice(m.index, end), stays = c.startsWith('//#') || note.test(c) || sought.some(s => c.includes(s))
     out += t.slice(at, m.index) + (stays ? c : c.replace(/[^\n]/g, ' ')); at = end } }
 
 /** What a file of Blood looks for in texts, as far as it stands there in one line: what it hands to `replace` and `split`, itself or by a name, with `wide` also

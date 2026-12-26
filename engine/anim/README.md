@@ -55,7 +55,7 @@ c.rig.nodes(world, c.model)                                             // a mat
 | `face` | `Face`: weights of `SHAPE_NAMES`. `Face.of(mood)`, `Face.named("happy+brow_up:0.4")`, `Face.of_move("punch")`, `blinking`, `saccade`, `speak(text, 14.0)` with lips that close on m, b, p and brows that rise on stressed words. `FaceRig.new(rig)` finds the joints of any face by name, `FaceRig.pose` puts a face and a gaze on them; a rig may lack what it does not need; `FaceRig.smile` gives each face a smile of its own |
 | `talk` | `Talk`: the body of who speaks a line: a nod or two on the words that matter, weight from leg to leg, one hand after the other |
 | `shapes` | `Shapes` (weight tracks), `Fit`, `morph_mesh` (places and normals), `Character.with_shapes` (a generated face as morph targets) |
-| `crowd` | `Crowd.tick` with `par`: members beyond `near` metres refresh every 2nd, 4th, 8th tick and move evenly in between |
+| `crowd` | `Crowd.tick` with `par`: members beyond `near` metres refresh every 2nd, 4th, 8th tick and move evenly in between; ticks shorter than a 60th of a second count together, so at 500 pictures a second those near get 120 poses, not 500 |
 
 Look at moves with `tools/bones character film WHO --move walk`. [`anim_demo`](https://github.com/spacemandev-git/bones-games-engine/tree/v0.4.0/games/anim_demo) of v0.4.0 has a scene for each part: hills, a crowd, animals, faces, morphs, a ragdoll.
 

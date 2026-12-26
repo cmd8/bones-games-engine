@@ -244,6 +244,10 @@ test "a folder that others may read is no place for a world" {
         let at = "${std.sys.Env.var("TMPDIR") ?? "/tmp"}/realm-rude-${std.sys.Process.pid()}"
         std.sys.Fs.create_dir_mode(at, 0o755)?
         defer { let _ = (try std.sys.Fs.remove_tree(at)).is_ok() }
+        // Where new files are kept from others anyway (umask 077), the folder is not open yet. Windows has no `chmod` and needs none.
+        let open = std.sys.command("chmod")
+        open.args = ["755", at.clone()]
+        let _ = (try std.sys.Process.run_status(open)).is_ok()
         let went = try Disk.open(at)
         match move went {
             .Ok(disk) => {

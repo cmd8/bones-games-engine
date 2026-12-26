@@ -35,7 +35,7 @@ Each frame: `paint.clear(); paint.push(mesh, stone, matrix); paint.upload()`, `f
   `mat.blended(top, under, amount)` joins two recipes by height.
 - **Shaders**: `mat.surface_names()` toon, hologram, dissolve, force field, triplanar, parallax, interior, puddles, flag, hair.
   Add `displace` or `cutout` functions to move or cut the mesh (shadows follow), and `// @blend` to draw over the scene.
-  `shader_file(path)` with `reload()` follows edits natively. A refused shader draws a magenta checker, a refused edit keeps
+  `shader_file(path)` with `reload()` follows edits natively. A refused shader draws a magenta checker (in a browser its things are missing for the few pictures until the answer comes), a refused edit keeps
   the last good version.
 - **Effects**: `mat.effect_names()` film grain, chromatic aberration, crt, toon outline, pixelate, underwater, heat haze,
   colour blind (simulate or correct), vignette.
