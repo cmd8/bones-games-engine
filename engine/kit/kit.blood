@@ -633,7 +633,7 @@ pub fn Kit.lay_aside(mut k: Kit, on: bool) {
 }
 /// Ends the round and shows a closing screen with 0 to 3 stars. Its main button starts the next round, with Enter too: "Play again", or "Try again" without a star.
 pub fn Kit.over(mut k: Kit, title: str, stars: u32, rows: [ui.Score]) { k.end_round(title, "", .Some(stars), stars > 0, rows) }
-/// The same without stars, with a sentence that says what happened: `k.ended("Home by dawn", "All nine sheep are in the fold.", true, [])`.
+/// Ends the round with a sentence that says what happened, for a game that gives no stars. It says how to go on, and Enter does: `k.ended("Home by dawn", "All nine sheep are in the fold.", true, [])`.
 pub fn Kit.ended(mut k: Kit, title: str, words: str, won: bool, rows: [ui.Score]) { k.end_round(title, words, .None, won, rows) }
 fn Kit.end_round(mut k: Kit, title: str, words: str, stars: Option<u32>, won: bool, rows: [ui.Score]) {
     if k.menu != .Play { return }

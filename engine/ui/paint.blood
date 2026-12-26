@@ -420,7 +420,7 @@ fn Ui.paint_button(mut u: Ui, i: u64) {
     u.wrote(i, if off || label.is_empty() { CLEAR } else { ink }, if paper.a > 0.0 { .Some(paper.alpha(1.0)) } else { .None })
     let cap = u.nodes[i].more.clone()
     if !cap.is_empty() {
-        // The key that takes it sits at the right end, and the words keep the middle of what is left.
+        // The key that takes it sits at the right end; the words keep the middle, or that of what is left where they would touch it.
         let small = cap_style(st)
         let w = std.f32.max(u.canvas.measure(cap, small, 0.0).0 + CAP_PAD, small.size * 1.7)
         let k = rect(face.right() - w - 10.0, face.cy() - small.size * 0.85 + dy, w, small.size * 1.7)
@@ -428,7 +428,7 @@ fn Ui.paint_button(mut u: Ui, i: u64) {
             u.canvas.rect(k, Paint { fill: st.color.alpha(0.13 * fade), radius: 6.0, border: 1.2, border_color: st.color.alpha(0.5 * fade) })
             u.line_in(i, cap, k, small)
         }
-        face.w -= w + 6.0
+        if u.canvas.measure(label, st, 0.0).0 > face.w - 2.0 * (w + 18.0) { face.w -= w + 6.0 }
     }
     if icon is .None {
         u.line_in(i, label, face.shift(0.0, dy).inset(8.0), st)

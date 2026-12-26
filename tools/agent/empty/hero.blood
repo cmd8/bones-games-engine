@@ -4,7 +4,7 @@
 /// - A thing in the world: an `entity` in assets/world.scene. Save it while the game runs. `bones scene blocks` tells what it can be.
 /// - What happens in it: `Game.step`, 60 times a second. `level.find("name")` says where an entity is.
 /// - A button: `k.bind` in `init`, then `k.actions.pressed("name")`. A sound: `k.sound` from words, then `k.hear`.
-/// - What stands on the picture: `Game.hud`. The last screen: `k.over(title, stars, rows)`.
+/// - What stands on the picture: `Game.hud`. The last screen: `k.over(title, stars, rows)`, or `k.ended(title, sentence, won, rows)`.
 /// - Try it: `bones test NAME` plays the rules, `bones playtest NAME` the game, `bones screenshot NAME` shows it.
 namespace NAME
 
