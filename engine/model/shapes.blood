@@ -380,7 +380,7 @@ fn Solid.join_groups(mut s: Solid, id: [u32], count: u32) {
                 o.add(ids, m)
                 continue
             }
-            let t = facets(q, ends)
+            let t = facets([p2(v) for v in q], ends)
             for k in 0..t.len() / 3 { o.tri(ids[t[k * 3].to_u64()], ids[t[k * 3 + 1].to_u64()], ids[t[k * 3 + 2].to_u64()], m) }
         }
     }
@@ -504,7 +504,7 @@ pub fn extrude(o: Outline, e: Extrude) -> Solid {
                 }
                 ends.push(ids.len().to_u32())
             }
-            let t = facets(q, ends)
+            let t = facets([p2(v) for v in q], ends)
             for k in 0..t.len() / 3 {
                 let (a, b, c) = (ids[t[k * 3].to_u64()], ids[t[k * 3 + 1].to_u64()], ids[t[k * 3 + 2].to_u64()])
                 if back { s.tri(a, c, b, 0) } else { s.tri(a, b, c, 0) }

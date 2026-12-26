@@ -238,11 +238,11 @@ fn relax_edges(p: [P2], mut t: Vec<u32>) {
 const FROZEN: u32 = 0xfffffffe
 @inline fn after3(c: u64) -> u64 { if c % 3 == 2 { c - 2 } else { c + 1 } }
 
-/// Triangles of a flat face, as numbers of its corners. `q` holds its loops one after the other, `ends` where each ends: outlines run
+/// Triangles of a flat face, as numbers of its corners. `p` holds its loops one after the other, `ends` where each ends: outlines run
 /// counter-clockwise, holes clockwise, and each hole belongs to the smallest outline around it.
-fn facets(q: [math.Vec2], ends: [u32]) -> Vec<u32> {
-    let p = [p2(v) for v in q]
-    let r = Rings { p: p.clone() }
+fn facets(p: [P2], ends: [u32]) -> Vec<u32> {
+
+    let r = Rings { p: p.to_vec() }
     let area: Vec<f64> = []
     let begin: u32 = 0
     for e in ends {

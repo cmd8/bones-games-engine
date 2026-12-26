@@ -32,7 +32,7 @@ fn joined(q: [math.Vec2], ends: [u32], t: [u32]) -> bool {
     good && rims.len() == q.len()
 }
 fn right(q: [math.Vec2], ends: [u32]) -> bool {
-    let t = facets(q, ends)
+    let t = facets([p2(v) for v in q], ends)
     let (sum, wrong) = covered(q, t)
     let want = wanted(q, ends)
     (sum - want).abs() <= want * 0.000001 && wrong == 0.0 && t.len() / 3 == q.len() + ends.len() * 2 - 4 && (q.len() > 500 || joined(q, ends, t))
@@ -98,18 +98,18 @@ test "flat faces of any outline are covered once" {
     if wanted(coil, [400]) < 0.0 { coil.reverse() }
     assert right(coil, [400])
     let kiss = [v2(0.0, 0.0), v2(4.0, 0.0), v2(4.0, 4.0), v2(0.0, 4.0), v2(0.0, 2.0), v2(0.0, 2.0), v2(1.0, 3.0), v2(1.0, 1.0)]
-    let t = facets(kiss, [5, 8])
+    let t = facets([p2(v) for v in kiss], [5, 8])
     assert covered(kiss, t).1 == 0.0 && (covered(kiss, t).0 - wanted(kiss, [5, 8])).abs() < 0.0001
 }
 test "an outline that crosses itself still gives closed triangles" {
     let q = [v2(0.0, 0.0), v2(2.0, 2.0), v2(2.0, 0.0), v2(0.0, 2.0), v2(-1.0, 1.0), v2(1.5, 1.0)]
-    assert facets(q, [6]).len() == 12 && joined(q, [6], facets(q, [6]))
+    assert facets([p2(v) for v in q], [6]).len() == 12 && joined(q, [6], facets([p2(v) for v in q], [6]))
     let line = [v2(0.0, 0.0), v2(1.0, 0.0), v2(2.0, 0.0), v2(1.5, 0.0)]
-    assert joined(line, [4], facets(line, [4]))
+    assert joined(line, [4], facets([p2(v) for v in line], [4]))
 }
 test "no triangle of a pierced plate is thinner than it has to be" {
     let (q, ends) = pierced(6, 24, false)
-    let t = facets(q, ends)
+    let t = facets([p2(v) for v in q], ends)
     let thin: u64 = 0
     for k in 0..t.len() / 3 {
         let (a, b, c) = (q[t[k * 3].to_u64()], q[t[k * 3 + 1].to_u64()], q[t[k * 3 + 2].to_u64()])
