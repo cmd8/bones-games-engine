@@ -9,6 +9,8 @@ namespace kit
     pub scale: f32 = 40.0
     pub flat: f32 = 0.0
     pub seed: u32 = 1
+    /// Metres a side of the flat facets the ground is made of; 0 for a smooth one.
+    pub facets: f32 = 0.0
 }
 /// A stretch of trodden path: from, to, width.
 @derive(Copy, Eq) struct Trail { a: math.Vec3, b: math.Vec3, width: f32 }
@@ -16,7 +18,7 @@ namespace kit
 /// The `terrain` block of a scene, or none.
 pub fn land_of(f: scene.Flat, s: scene.Schemas) -> Land {
     for i in f.items {
-        if i.block("terrain") is .Some(b) { return Land { on: true, at: i.pos(), size: s.num(b, "size"), relief: s.num(b, "relief"), scale: s.num(b, "scale"), flat: s.num(b, "flat"), seed: s.num(b, "seed").to_u32() } }
+        if i.block("terrain") is .Some(b) { return Land { on: true, at: i.pos(), size: s.num(b, "size"), relief: s.num(b, "relief"), scale: s.num(b, "scale"), flat: s.num(b, "flat"), seed: s.num(b, "seed").to_u32(), facets: s.num(b, "facets") } }
     }
     Land {}
 }
@@ -68,11 +70,11 @@ fn Trail.off(t: Trail, p: math.Vec3) -> f32 {
     (dx * dx + dz * dz).sqrt()
 }
 /// The ground `m` in two, cut along the middle of the paths' soft edges: what grows over, and what is trodden. Both keep colours and normals, and meet without a gap.
-fn part_paths(m: geo.Mesh, trails: [Trail]) -> (geo.Mesh, geo.Mesh) {
+fn part_paths(m: geo.Mesh, trails: [Trail], ragged: f32 = 0.7) -> (geo.Mesh, geo.Mesh) {
     let off: Vec<f32> = Vec.filled(m.vertex_count(), 1.0e9)
     for i in 0..off.len() {
         let p = m.at(i)
-        for t in trails { off[i] = off[i].min(t.off(p) + (noise(p.x * 1.3, p.z * 1.3, 79) - 0.5) * 0.7 - t.width * 0.425 - 0.175) }
+        for t in trails { off[i] = off[i].min(t.off(p) + (noise(p.x * 1.3, p.z * 1.3, 79) - 0.5) * ragged - t.width * 0.425 - 0.175) }
     }
     (one_side(m, off, 1.0), one_side(m, off, -1.0))
 }
@@ -125,15 +127,18 @@ fn ground_mesh(g: geo.Heights, a: math.Vec3, b: math.Vec3, trails: [Trail]) -> g
     let m = g.mesh()
     m.color = Vec.filled(m.vertex_count() * 4, 1.0f32)
     for i in 0..m.vertex_count() {
-        let p = m.at(i)
-        let k = std.f32.smoothstep(0.45, 0.75, noise(p.x * 0.35, p.z * 0.35, 77) * 0.6 + noise(p.x * 1.7, p.z * 1.7, 78) * 0.4)
-        k = k.max(std.f32.smoothstep(0.80, 0.62, m.normal_at(i).y))
-        for t in trails {
-            let edge = t.off(p) + (noise(p.x * 1.3, p.z * 1.3, 79) - 0.5) * 0.7
-            k = k.max(1.0 - std.f32.smoothstep(t.width * 0.35, t.width * 0.5 + 0.35, edge))
-        }
-        let c = a.mix(b, k).scale(0.82 + 0.36 * noise(p.x * 2.9, p.z * 2.9, 80))
+        let c = ground_color(m.at(i), m.normal_at(i), a, b, trails)
         for (x, v) in [(0u64, c.x), (1u64, c.y), (2u64, c.z)] { m.color[i * 4 + x] = v }
     }
     m
+}
+/// The colour at a place whose normal is `n`.
+fn ground_color(p: math.Vec3, n: math.Vec3, a: math.Vec3, b: math.Vec3, trails: [Trail]) -> math.Vec3 {
+    let k = std.f32.smoothstep(0.45, 0.75, noise(p.x * 0.35, p.z * 0.35, 77) * 0.6 + noise(p.x * 1.7, p.z * 1.7, 78) * 0.4)
+    k = k.max(std.f32.smoothstep(0.80, 0.62, n.y))
+    for t in trails {
+        let edge = t.off(p) + (noise(p.x * 1.3, p.z * 1.3, 79) - 0.5) * 0.7
+        k = k.max(1.0 - std.f32.smoothstep(t.width * 0.35, t.width * 0.5 + 0.35, edge))
+    }
+    a.mix(b, k).scale(0.82 + 0.36 * noise(p.x * 2.9, p.z * 2.9, 80))
 }

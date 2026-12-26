@@ -280,6 +280,23 @@ export const MAKE = {
       const r = await filmed(ctx, 'pieces_tool', env, out, 40, a.do === 'sheet' ? '1600x1000' : undefined); if (/^fault|^cannot read/m.test(r.text)) r.code ||= 1; return answer(r, [out])
     }
   },
+  level: {
+    about: 'Levels for 2D games from a short text and a seed, seen from above (roguelike, dungeon, cave, farm, island) or from the side (platformer), each proved by playing it: guide (how to write one), new (a text to begin from: crypt, cave, farm, isle, ridge, drawn), check (faults with line and closest word, then the first levels), show (one level: letters with row and column, what stands where, what was left out, how it is won, and a picture with that way), many (over many seeds: how long, how full, how different, which failed and why).',
+    args: { do: act(['guide', 'new', 'check', 'show', 'many'], 'what to do'), what: what('a .level file; for new: crypt cave farm isle ridge drawn'), seed: { type: 'string', about: 'for show: a number or words, default 1' }, seeds: { type: 'number', about: 'for many: how many, default 200' }, hero: { type: 'string', about: 'from the side: the numbers of your sprite.Feel and sprite.Walker, "speed=105 jump=52 w=10 h=14 cell=16"; or keep them in the text, in a line // hero: speed=105 …' }, pick: { type: 'string', about: 'decides picks of the text, as a game may with rules.choose: "mood:flooded", several with commas' }, game: { type: 'string', about: 'for new: the game whose assets get the text' }, save: { ...SAVE, about: SAVE.about + ', .level, for new' }, out: OUT },
+    run: async (ctx, a) => {
+      if (a.do === 'guide') return { text: readFileSync(join(ROOT, 'engine/gen/README.md'), 'utf8').trim() }
+      const w = need(a, 'what', a.do === 'new' ? 'crypt, cave, farm, isle, ridge or drawn' : 'a .level file')
+      if (a.do === 'new') {
+        if (a.game && a.save) throw new Refusal('choose one of --game and --save')
+        if (a.game) game(a.game); const to = a.game ? join(ROOT, 'games', a.game, 'assets', `${w}.level`) : a.save && saving(a.save, '.level'); if (to && existsSync(to)) throw new Refusal(`${rel(to)} is there already`, 'name another file with --save')
+        const r = await program(ctx, 'sprite_tool', ['level', 'text', w]); if (r.code || !to) return answer(r)
+        mkdirSync(dirname(to), { recursive: true }); writeFileSync(to, r.text + '\n'); r.text = `next: change it, then bones level check ${rel(to)}; how a game reads it: bones guide levels`; return answer(r, [], to)
+      }
+      const f = source('', /[/\\]/.test(w) ? w : `./${w}`), more = [...a.hero ? [`hero=${a.hero}`] : [], ...a.pick ? [`pick=${a.pick}`] : []]
+      if (a.do === 'show') { const out = shot(ctx, 'level', a.out), r = await program(ctx, 'sprite_tool', ['level', 'show', f, `seed=${a.seed ?? 1}`, ...more, `out=${out}`]); return answer(r, [out]) }
+      return answer(await program(ctx, 'sprite_tool', ['level', a.do, f, ...a.do === 'many' ? [`seeds=${a.seeds ?? 200}`] : [], ...more]))
+    }
+  },
   scene: {
     about: 'Scene files: check (rules of layout, reachability, missing files), map, outline, near (what is around an entity), view (real picture), bake (static indirect light to --save FILE.bgi), export (the whole scene to --save FILE.glb for other programs: names, pivots, parents, materials, lamps; --light in fewer bytes), edit (--say with lines such as "move crate by 1,0,0"), fix (applies the critic\'s advice), undo, redo, blocks (everything a scene may contain; name a game to see its organs\' blocks too), guide (edit and place commands). A running game follows the file.',
     args: { do: act(['check', 'map', 'outline', 'near', 'view', 'bake', 'export', 'edit', 'fix', 'undo', 'redo', 'blocks', 'guide'], 'what to do'), what: what('.scene file, or a game: then its first scene'), say: { type: 'string', about: 'for edit: one command a line or separated by ;' }, name: { type: 'string', about: 'the entity for near' }, radius: { type: 'number', about: 'metres for near, default 3' }, camera: { type: 'string', about: 'for view: eyeX,eyeY,eyeZ,targetX,targetY,targetZ' }, out: OUT,

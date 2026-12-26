@@ -49,6 +49,10 @@ The demo at 1920x1080 on an M4, quickest frames while two dozen other programs s
 late pass (lake, marks, dust, dial) between 0.1 and 2.8 ms, post 0.1 ms; the engine does not time shadows. CPU per frame: simulation of six cars with
 their collisions 0.17 ms, preparing the drawing 1.1 ms.
 
+**Looks.** `vehicle.car_model(d, vehicle.Paint { body, second, glass: 0.6, gloss: 1.0 })`: `glass` above 0 makes the windows clear, 0.3 tinted and 1 like new, and puts seats, wheel,
+dashboard and lining behind them; `gloss` takes the haze off the paint. Both are 0 unless asked, and then a car is the one of before, to the bit. Clear windows are drawn in the
+late pass, as all glass is. Truck, bus and motorcycle keep their dark panes. In a scene: `vehicle name="sports car" glass=0.6 gloss=1`; with the kit: `kit.Ride.painted`.
+
 ## Limits
 One ray under each wheel: a tyre does not feel a kerb's face, and wheels have no mass of their own beside spin. Ground velocity under a wheel is
 taken as zero. Suspension is a spring and damper, not linkages. Hulls touch the ground by corner points; vehicle against vehicle is left to the physics

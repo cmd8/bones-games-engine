@@ -130,7 +130,13 @@ fn level_of(kinds: [f32], k: u64, d: f32) -> u32 {
     for j in 0..3u64 { if d < kinds[k + 8 + j] { return j.to_u32() } }
     3
 }
-/// `PLANT_DRAW` where a shader cannot say which samples it fills: the share of them goes out as alpha, and the card picks as many.
+/// `PLANT_DRAW` where a shader cannot say which samples it fills: the share of them goes out as alpha, and the card picks as many. Two levels of a plant that change
+/// over would both get the same ones, and the sky would show through the others; so each pixel belongs to one of the two altogether.
 fn shared_cover(s: str) -> str {
-    s.replace("struct Kept { @builtin(sample_mask) m: u32 };", "struct Kept { @location(0) c: vec4f };\nfn f_share(m: u32) -> Kept { if (m == 0u) { discard; } return Kept(vec4f(0, 0, 0, f32((m & 1u) + ((m >> 1u) & 1u) + ((m >> 2u) & 1u) + (m >> 3u)) * 0.25)); }").replace("return Kept(f_keep", "return f_share(f_keep")
+    s.replace("struct Kept { @builtin(sample_mask) m: u32 };", "struct Kept { @location(0) c: vec4f };\nfn f_share(m: u32) -> Kept { if (m == 0u) { discard; } return Kept(vec4f(0, 0, 0, f32((m & 1u) + ((m >> 1u) & 1u) + ((m >> 2u) & 1u) + (m >> 3u)) * 0.25)); }\nfn f_one(e: u32, p: vec2f) -> u32 { return (f_keep(e, p) & 1u) * 15u; }").replace("return Kept(f_keep", "return f_share(f_one")
+}
+test "without a sample mask a pixel goes to one of two levels as a whole" {
+    let s = shared_cover(PLANT_DRAW)
+    assert !s.contains("sample_mask") && !s.contains("Kept(f_keep") && s.split("return f_share(f_one(i.e, i.p.xy) & f_cover(").len() == PLANT_DRAW.split("return Kept(f_keep(i.e, i.p.xy) & f_cover(").len()
+    assert PLANT_DRAW.split("return Kept(f_keep(i.e, i.p.xy) & f_cover(").len() > 2
 }

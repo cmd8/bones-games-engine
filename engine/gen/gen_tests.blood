@@ -90,3 +90,9 @@ test "nothing can be too much for the proof" {
     assert !drawn(rows).prove().ok || drawn(rows).doors.is_empty()
     assert !Level.drawn([], ["", ""]).prove().ok
 }
+test "a word too many is a fault that names the keys of its line, not something to pass over" {
+    let base = "level a view=side size=60x20\nkind . air\nkind # ground solid\nplan\n  start a\n  goal a\n  way start -> goal\npiece a once\n  a.\n  ##\njoin touch\nfill\n"
+    let bad = why("$base  ground # 24\n")
+    assert bad.contains("'24' has no meaning in a line `ground`") && bad.contains("depth=")
+    assert !why("$base  ground # depth=24\n").contains("no meaning")
+}

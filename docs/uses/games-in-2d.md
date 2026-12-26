@@ -9,6 +9,10 @@ Pixel art or smooth sprites, tile maps, lights that throw shadows, and platform 
 **You need** a working checkout: [README, Quick start](../../README.md#quick-start), steps 1 and 2. Run everything from its folder.
 **No graphics card?** Skip the windows and the pictures, those with `--web` too, and add `--draw=false` to `playtest`.
 
+## Levels that are new every time
+
+`tools/bones new my_crypt --kind rogue` is a roguelike seen from above, `tools/bones new my_ridge --kind platform` a platformer. Both make their levels from a short text in `assets` and a number, and each level is proved: it can be won. `tools/bones guide levels` says how to change the text and how to look at a hundred levels at once.
+
 ## From nothing to a game you can play
 
 **1. Make it.** `tiles` is a small complete game: cross three islands at night, gather fallen stars, light the beacon.

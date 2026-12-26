@@ -27,6 +27,9 @@ struct BonesFrame {
   roof: vec4f, roof_look: vec4f,              // middle x and z, 1 / width, top; 1 / depth, how much roofs keep out, unused, unused
   prev_inv: mat4x4f,                          // undoes prev_vp; only while something looks at the last picture
   decals: vec4u,                              // decals in view, the row of `bones_clusters` where their lists begin, and the bits of the exposure that `bones_weigh` weighs with
+//#hues
+  fog_near: vec4f, fog_far: vec4f,            // colours of thin and of thick fog, near.w = 1 while `Environment.fog_hues` is on
+//#end
 };
 struct BonesLight { pos: vec3f, range: f32, color: vec3f, kind: f32, dir: vec3f, cone: f32 };  // kind 0 point, 1 spot, up to 1.5 a spot with a rim of its own, see bones_rim; cone = cos(outer); 2 and up see shaped.blood
 @group(0) @binding(0) var<uniform> bones: BonesFrame;
@@ -498,6 +501,9 @@ fn bones_plain_haze(d: vec3f, len: f32) -> vec4f { return bones_haze_from(bones.
 fn bones_haze_from(eye: vec3f, d: vec3f, len: f32) -> vec4f {
   let k = bones.fog.y; let y0 = (eye.y - bones.fog.z) * k; let dy = d.y * k;
   let path = select(exp(-y0) * (1.0 - exp(-dy)) / dy, exp(-y0), abs(dy) < 1e-3); let a = min(1.0 - exp(-bones.fog.x * len * path), bones.fog.w); let e = d / max(len, 1e-4);
+//#hues
+  if (bones.fog_near.w > 0.0) { return vec4f(mix(bones.fog_near.rgb, bones.fog_far.rgb, a), a); }
+//#end
   let glow = bones.sun_color.rgb * bones.sun_dir.w * 0.06 * pow(saturate(dot(e, bones.sun_dir.xyz)), 8.0); return vec4f(textureSampleLevel(bones_env, bones_linear, vec3f(e.x, max(e.y, 0.05), e.z), 2.5).rgb + glow, a);
 }
 /// Fog between the eye and a point: colour, and opacity in w. For blended surfaces of opacity `a` use

@@ -1,15 +1,21 @@
 namespace model
 
 /// Repeating surface detail drawn into textures.
-@derive(Copy, Eq) pub enum Pattern { Plain, Wood, Brushed, Brick, Weave, Leather, Stone, Speckle, Scales, Planks, Marble, Tiles }
+@derive(Copy, Eq) pub enum Pattern { Plain, Wood, Brushed, Brick, Weave, Leather, Stone, Speckle, Scales, Planks, Marble, Tiles,
+    /// The second edition: metal with hairlines, then plaster, concrete and stone, which are laid in patches.
+    Hairline, Render, Cast, Hewn }
 
 /// How a part looks: the engine material plus what the modeller adds on top.
 pub struct Finish {
     pub name: str
     pub mat: geo.Material
     pub pattern: Pattern = Pattern.Plain
-    /// Metres one repeat of the pattern covers.
+    /// Metres one repeat of the pattern covers. For `Render`, `Cast` and `Hewn` the side of one of their patches, or 0: as suits each part.
     pub metres: f32 = 0.5
+    /// How many of the patches that may have a crack do have one, 0 to 1. Only those three patterns have patches.
+    pub cracks: f32 = 0.0
+    /// Another number lays the patches anew.
+    pub seed: u32 = 0
     /// Worn, lighter edges: 0 none, 1 strong.
     pub wear: f32 = 0.3
     /// Uneven colour from place to place: 0 none, 1 strong.
@@ -89,6 +95,19 @@ coal #1c1b1d 0.75 0 stone 0.4 0.3 0.2
 wax #f0e2b8 0.45 0 plain 1 0.1 0.06 translucency=0.6
 gem #c01830 0.05 0 plain 1 0.1 0 clearcoat=1 translucency=0.5
 """
+/// What `materials=2` puts in the place of the lines above: walls at the size of a room, metal that is no wood. The number behind `cracks=` is their share.
+const SECOND: str = """
+steel #b9bec6 0.38 1 hairline 0.24 0.4 0.03
+aluminium #ccd0d4 0.44 1 hairline 0.24 0.25 0.02
+gunmetal #2c3036 0.42 1 hairline 0.2 0.6 0.04
+brass #d9a441 0.38 1 hairline 0.24 0.35 0.04
+copper #cf7a4c 0.38 1 hairline 0.24 0.35 0.05
+stone #8b8a84 0.88 0 hewn 0 0.4 0.2 cracks=0.6
+darkstone #55565a 0.85 0 hewn 0 0.45 0.2 cracks=0.6
+sandstone #c9a878 0.9 0 hewn 0 0.35 0.2 cracks=0.4
+concrete #a3a19b 0.92 0 cast 0 0.25 0.1 cracks=0.4
+plaster #ece2cc 0.93 0 render 0 0.12 0.06 cracks=0.35
+"""
 /// Plain colour words for `color=`.
 const COLOURS: str = "white f2f2ee black 17171a grey 808488 gray 808488 lightgrey b8bcc0 darkgrey 3c4046 red c4242b darkred 7d1620 orange e6761f yellow f0c02e gold e8b030 green 3f9a45 darkgreen 1f5a34 lime 8cc63f teal 1f8f8a cyan 38b6d8 blue 2a62c0 navy 1a2c5a sky 7db8e8 purple 6b3fa0 violet 8a5ad0 pink e88aa8 magenta c0307a brown 6e4526 tan c8a270 beige e2d4b4 cream f4ead0 ivory f2ead6 olive 6f7a34"
 
@@ -110,21 +129,28 @@ pub fn colour(text: str) -> Option<math.Vec3> {
 fn num(s: str) -> f32 { (std.num.parse_f64(s) ?? 0.0).to_f32() }
 pub fn finish_names() -> Vec<str> { [l.split(" ")[0].clone() for l in FINISHES.lines() if l.len() > 0] }
 /// A preset by name: steel, oak, brick, fabric, glass, gold and some sixty more; see `guide("materials")`.
-pub fn finish(name: str) -> Option<Finish> {
-    for line in FINISHES.lines() {
+pub fn finish(name: str) -> Option<Finish> { finish_in(FINISHES, name) }
+/// The same in an edition of the materials: 1, or 2 as `model NAME materials=2` asks for it.
+pub fn finish_of(name: str, edition: u32) -> Option<Finish> {
+    if edition > 1 { if finish_in(SECOND, name) is .Some(f) { return .Some(f.clone()) } }
+    finish(name)
+}
+fn finish_in(list: str, name: str) -> Option<Finish> {
+    for line in list.lines() {
         let w = line.split(" ")
         if w.len() < 8 || w[0] != name { continue }
+        let cracks: f32 = 0.0
         let m = geo.Material { albedo: colour(w[1]) ?? math.Vec3.ONE, rough: num(w[2]), metal: num(w[3]) }
         for x in w[8..w.len()] {
             let k = x.split("=")
             let v = num(k[1])
-            if k[0] == "clearcoat" { m.clearcoat = v } else if k[0] == "sheen" { m.sheen = v } else if k[0] == "translucency" { m.translucency = v } else if k[0] == "transmission" { m.transmission = v } else if k[0] == "emissive" { m.emissive = m.albedo.scale(v) } else if k[0] == "casts" { m.casts = v > 0.0 } else {
+            if k[0] == "clearcoat" { m.clearcoat = v } else if k[0] == "sheen" { m.sheen = v } else if k[0] == "translucency" { m.translucency = v } else if k[0] == "transmission" { m.transmission = v } else if k[0] == "emissive" { m.emissive = m.albedo.scale(v) } else if k[0] == "casts" { m.casts = v > 0.0 } else if k[0] == "cracks" { cracks = v } else {
                 m.opacity = v
                 m.alpha = .Blend
             }
         }
-        let p: Pattern = if w[4] == "wood" { .Wood } else if w[4] == "brushed" { .Brushed } else if w[4] == "brick" { .Brick } else if w[4] == "weave" { .Weave } else if w[4] == "leather" { .Leather } else if w[4] == "stone" { .Stone } else if w[4] == "speckle" { .Speckle } else if w[4] == "scales" { .Scales } else if w[4] == "planks" { .Planks } else if w[4] == "marble" { .Marble } else if w[4] == "tiles" { .Tiles } else { .Plain }
-        return .Some(Finish { name: name.clone(), mat: m, pattern: p, metres: num(w[5]), wear: num(w[6]), uneven: num(w[7]) })
+        let p: Pattern = if w[4] == "wood" { .Wood } else if w[4] == "brushed" { .Brushed } else if w[4] == "brick" { .Brick } else if w[4] == "weave" { .Weave } else if w[4] == "leather" { .Leather } else if w[4] == "stone" { .Stone } else if w[4] == "speckle" { .Speckle } else if w[4] == "scales" { .Scales } else if w[4] == "planks" { .Planks } else if w[4] == "marble" { .Marble } else if w[4] == "tiles" { .Tiles } else if w[4] == "hairline" { .Hairline } else if w[4] == "render" { .Render } else if w[4] == "cast" { .Cast } else if w[4] == "hewn" { .Hewn } else { .Plain }
+        return .Some(Finish { name: name.clone(), mat: m, pattern: p, metres: num(w[5]), wear: num(w[6]), uneven: num(w[7]), cracks })
     }
     .None
 }
@@ -163,6 +189,13 @@ fn tile_cells(u: f32, v: f32, n: i32, seed: u32) -> (f32, f32) {
 }
 /// Brightness 0..1, height in texture widths and extra roughness of a pattern at a point of its tile.
 fn Pattern.at(p: Pattern, u: f32, v: f32) -> (f32, f32, f32) {
+    if p.patched() { return p.patch(u, v) }
+    if p is .Hairline {
+        // Lines as fine as a pixel along the metal. They show in the shine, hardly in the colour, and not in the shape: bent light would look like grain of wood.
+        let f = tile_noise(u, v, 3, 128, 3) * 0.6 + tile_noise(u, v, 7, 101, 4) * 0.4
+        let smear = tile_fractal(u, v, 2, 4, 5) - 0.5
+        return (0.965 + (f - 0.5) * 0.05, 0.0, (f - 0.5) * 0.10 + smear * 0.06)
+    }
     if p is .Wood || p is .Planks {
         let (row, across, gap) = if p is .Planks { ((v * 6.0).floor(), v * 6.0 - (v * 6.0).floor(), 1.0f32) } else { (0.0f32, 0.5f32, 0.0f32) }
         let k = row.to_i32()

@@ -401,7 +401,7 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   const SLOT = 0xfffff, gen = Array.from({ length: 9 }, () => [])
   let fated = 0; const put = (k, v) => { const i = fated || (free[k].length ? free[k].pop() : T[k].length); if (i > SLOT) { fail('too many objects of kind ' + k); throw 0 } T[k][i] = v; return i | (gen[k][i] ??= 0) << 20 }
   const get = (k, i) => { i >>>= 0; const s = i & SLOT, v = T[k][s]; if (!v || (gen[k][s] ?? 0) !== i >>> 20) { fail(`bad handle: ${['', 'buffer', 'texture', 'view', 'sampler', 'shader', 'layout', 'group', 'pipeline'][k]} ${i}${i ? ' is gone, or never was' : ', which stands for none: it was not made, or making it failed'}`); throw 0 } return v }
-  const safe = (f, bad = 0) => (...a) => { try { return f(...a) } catch (e) { if (e !== 0) fail(String(e)); return bad } }
+  const safe = (f, bad = 0) => (...a) => { try { return f(...a) } catch (e) { if (e?.halt) throw e; if (e !== 0) fail(String(e)); return bad } }
   const keep = (list, v) => { let i = list.indexOf(null, 1); if (i < 0) i = Math.max(1, list.length); list[i] = v; return i } // tickets start at 1 and are used again
   // When a helper has made the memory larger, this thread may still hold the shorter view of it.
   const all = end => { if (end > mem.buffer.byteLength) mem.grow(0); return mem.buffer }
@@ -570,7 +570,7 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   // three are always on their way. Frames that still build something at the start are not held back. Nothing here waits: the next picture of the page asks again. Browsers hold back WebGL2 themselves.
   const flown = [], landed = () => { flown.shift() }, fly = () => { if (D.webgl) return; flown.push(performance.now()); Q.onSubmittedWorkDone().then(landed, landed) }, crowded = () => flown.length > 2 && performance.now() - flown[0] > 40
   const show = (cover = loads) => { if (!due) return; due = false; soonest(() => { if (cover) coming = false; else if (!shown) { shown = true; stood = performance.now(); setTimeout(fill, 710) } fill() }); step(steps.has('first picture') ? 'last picture' : 'first picture'); if (!stale) { const E = D.createCommandEncoder(); E.copyTextureToTexture({ texture: T[TEX][1].t }, { texture: glass().getCurrentTexture() }, [W, H]); post(E) } send(); fly() }
-  let fence = null, refusals = 0
+  let fence = null, refusals = 0, again = 0; const way = new Map
   // Whether a name stays below the fence: first by its letters, then by what the browser makes of it, which drops tabs, line breaks and
   // leading spaces from an address. Words like `con` are devices on Windows, with any ending, and no game shall work on one system only.
   const DEVICE = /(^|\/)(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[0-9¹²³]) *(\.[^/]*)?(\/|$)/i, address = n => new URL(n, page.base).href
@@ -734,14 +734,15 @@ const play = async (wasmUrl, canvas, stopped, page) => {
     // Until the page has had a gesture the queue reports full, so games do not build up a backlog.
     audio_queued: () => node && heard ? pushed - Atomics.load(played, 0) | 0 : 48000, audio_push: (p, n) => { if (node && heard) push(f32(p, n)) },
     log: (p, n) => console.log(str(p, n)),
+    // `way`: files that were let go of before they came, as `app.load_now` does; who asks again gets the same one, or it would never be there.
     // A fence for names that stand in files of strangers: see file_fence in plat/plat.blood. The native host has the same rules.
     file_fence: (p, n, on) => { fence = on ? str(p, n) : null },
-    file_open: (p, n, local = false) => { const f = { n: -1 }, name = str(p, n); if (fence !== null && !below(name, fence) || local && !below(name, '')) { if (refusals++ < 20) console.log("[bones] not opened, because it does not lie in the game's folder: " + name.slice(0, 200)); f.n = -2; return keep(files, f) } const r = over.get(name) ?? ready.get(name); if (r) return keep(files, { n: r.length, b: r }); fetching++; page.fetch(name, local || fence !== null ? { redirect: 'error' } : undefined).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => { f.b = new Uint8Array(b); f.n = f.b.length }).catch(() => f.n = -2).then(() => { fetching--; arrived?.() }); return keep(files, f) },
+    file_open: (p, n, local = false) => { const f = { n: -1 }, name = str(p, n); if (fence !== null && !below(name, fence) || local && !below(name, '')) { if (refusals++ < 20) console.log("[bones] not opened, because it does not lie in the game's folder: " + name.slice(0, 200)); f.n = -2; return keep(files, f) } const r = over.get(name) ?? ready.get(name); if (r) return keep(files, { n: r.length, b: r }); const w = !local && fence === null && way.get(name); if (w) { way.delete(name); if (w.n === -1 && !again++) queueMicrotask(() => again = 0); if (again > 20000) way.set(name, w); if (again > 20000) throw Object.assign(Error(`[bones] the game asks for ${name.slice(0, 200)} over and over without letting go of the frame, and a browser brings no file meanwhile: load it with asset, or ask once a frame`), { halt: true }); return keep(files, w) } if (!local && fence === null) f.name = name; fetching++; page.fetch(name, local || fence !== null ? { redirect: 'error' } : undefined).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => { f.b = new Uint8Array(b); f.n = f.b.length }).catch(() => f.n = -2).then(() => { fetching--; arrived?.() }); return keep(files, f) },
     asset_start: (p, n) => plat.file_open(p, n, true), asset_time: () => -1,
     file_start: (p, n) => plat.file_open(p, n), file_time: () => -1,
     file_put: (p, n, v, vn) => { if (vn) over.set(str(p, n), u8(v, vn).slice()); else over.delete(str(p, n)) }, dir_list: () => -1,
     dropped: (p, n) => drops.length ? out(drops.shift(), p, n) : -1,
-    file_size: t => files[t]?.n ?? -2, file_read: (t, p, n) => { const f = files[t]; if (!f) return 0; files[t] = null; if (!f.b) return 0; taken = true; const b = f.b.subarray(0, n >>> 0); u8(p, n).set(b); return b.length },
+    file_size: t => files[t]?.n ?? -2, file_read: (t, p, n) => { const f = files[t]; if (!f) return 0; files[t] = null; if (f.n === -1 && f.name) way.set(f.name, f); if (!f.b) return 0; taken = true; const b = f.b.subarray(0, n >>> 0); u8(p, n).set(b); return b.length },
     file_write: (p, n, d, dn) => { page.save(str(p, n).split('/').pop(), u8(d, dn).slice()); return 0 },
     store_set: (k, kn, p, n) => { try { let s = ''; for (const b of u8(p, n)) s += String.fromCharCode(b); page.keep(str(k, kn), btoa(s)); return 0 } catch { return -1 } },
     store_get: (k, kn, p, n) => { try { const s = page.kept(str(k, kn)); if (s === null) return -1; const b = Uint8Array.from(atob(s), c => c.charCodeAt(0)); if (n >= b.length) u8(p, n).set(b); return b.length } catch { return -1 } },

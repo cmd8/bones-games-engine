@@ -70,3 +70,13 @@ test('the display face a game names goes into its build, with its licence, and n
   const r = await exec('node', ['tools/web-fonts.mjs', 'start_race', `${dir}/out`]); assert.equal(r.code, 0, r.all)
   assert.deepEqual(readdirSync(at('out/fonts')).sort(), ['OFL-faces.txt', 'racing.ttf']); assert.equal(readFileSync(at('out/host.js'), 'utf8'), 'const FONTS = ["racing.ttf"]')
 })
+test('every face a game asks for by name goes along; those drawn for Bones need no licence of others', async () => {
+  const fonts = async code => {
+    rmSync(at('out'), { recursive: true, force: true }); mkdirSync(at('out'), { recursive: true }); mkdirSync('games/zz_faces', { recursive: true })
+    try { writeFileSync('games/zz_faces/zz_faces.blood', code); const r = await exec('node', ['tools/web-fonts.mjs', 'zz_faces', `${dir}/out`]); assert.equal(r.code, 0, r.all) } finally { rmSync('games/zz_faces', { recursive: true, force: true }) }
+    return existsSync(at('out/fonts')) ? readdirSync(at('out/fonts')).sort() : []
+  }
+  assert.deepEqual(await fonts('let a = c.face("pixel5")\nlet b = u.canvas.face("seven")'), ['pixel5.ttf', 'seven.ttf'])
+  assert.deepEqual(await fonts('let a = c.face("comic")\nlet b = c.face("terminal")'), ['OFL-faces.txt', 'comic.ttf', 'terminal.ttf'])
+  assert.deepEqual(await fonts('hero.face(to)\nlet t = "pixel5"'), [])
+})

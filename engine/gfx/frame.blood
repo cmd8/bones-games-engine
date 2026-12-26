@@ -38,6 +38,11 @@ pub const MAX_LIGHTS: u64 = 4096
     pub fog_base: f32 = 0.0
     /// The most that fog hides, 0..1.
     pub fog_max: f32 = 1.0
+    /// Gives the fog two colours of your own: `fog_near` where it is thin, going over into `fog_far` where it hides everything. The sky ends in the same fog,
+    /// so that land and sky meet without an edge. Without a sky system these are the colours you see; with one its sun and sky light them.
+    pub fog_hues: bool = false
+    pub fog_near: math.Vec3 = math.Vec3 { x: 0.9, y: 0.75, z: 0.6 }
+    pub fog_far: math.Vec3 = math.Vec3 { x: 0.35, y: 0.5, z: 0.75 }
     /// Metres per second.
     pub wind: math.Vec3 = math.Vec3 { x: 3.0, y: 0.0, z: 1.0 }
     /// How much the wind comes in gusts, 0..1.
@@ -221,6 +226,7 @@ pub struct Frame {
     shapes: bool = false
     contacts: bool = false
     mirrored: bool = false
+    hues: bool = false
     /// The same for wet ground and for roofs that keep the sky out.
     wet: bool = false
     roofed: bool = false
@@ -269,7 +275,8 @@ pub struct Frame {
 /// A sun cascade as last drawn. `centre` is in light space.
 @derive(Copy) struct Cascade { vp: math.Mat4 = math.Mat4.IDENTITY, centre: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }, sun: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }, size: f32 = 1.0, depth: f32 = 1.0, drawn: u32 = 0 }
 
-const UNIFORM_BYTES: u64 = 2864
+const UNIFORM_BYTES: u64 = 2896
+const HUES_AT: u64 = 2864
 const PAST_AT: u64 = 2784
 const DECALS_AT: u64 = 2848
 const WEIGHT_AT: u64 = 2856
@@ -744,6 +751,10 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, given: Camera, env: 
         rhi.part_gently("wet")
         f.wet = true
     }
+    if !f.hues && env.fog_hues {
+        rhi.part_gently("hues")
+        f.hues = true
+    }
     if !f.roofed && env.roofs > 0.0 {
         rhi.part_gently("roofs")
         f.roofed = true
@@ -785,6 +796,12 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, given: Camera, env: 
     for c in f.cascades { u.push(c.size) }
     for c in f.cascades { u.push(c.depth) }
     rhi.write_f32(f.uni, 0, u)
+    if f.hues {
+        let v: Vec<f32> = []
+        push4(mut v, env.fog_near, if env.fog_hues { 1.0 } else { 0.0 })
+        push4(mut v, env.fog_far, 0.0)
+        rhi.write_f32(f.uni, HUES_AT, v)
+    }
     rhi.write_u32(f.uni, DECALS_AT, [marks, CLUSTER_H + f.store.rows])
     let sent = f.send_lights(lights, n, lit)
     if env.contact > 0.0 || env.mirror > 0.0 || shaped > 0 {

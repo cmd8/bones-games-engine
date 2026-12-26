@@ -3,6 +3,7 @@
 Levels under a roof from a few lines or a sentence: rooms, corridors and stairs on one to six storeys, locked doors whose keys can always be had, foes, chests and lamps,
 furnished in five styles: `crypt` `sewer` `mine` `bunker` `station`. Rooms you draw by hand stand among them, a gate leads in from outside, and it can be made in steps while a game
 goes on. The result is plain data; pictures and collision are asked for separately.
+A dungeon of a 2D game, seen from above, comes from `gen`: `tools/bones guide levels`, `tools/bones new my_crypt --kind rogue`.
 
 ```blood
 let r = dungeon.Recipe.describe("a small dark crypt on two storeys with three locked doors")   // never fails; r.unknown lists words it did not know

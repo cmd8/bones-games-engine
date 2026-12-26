@@ -254,3 +254,19 @@ test "parallel: a drawn look has its lines and its light where a lens at the sam
         f.wear(.None)
     }
 }
+test "parallel: land that ends far off goes over into the sky in fog of two colours" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let f = plain()
+        let b = gfx.Batch.new(f)
+        // It ends 300 m behind the target, which is 45 m up in a picture that shows 60 up and down: far above the horizon of a lens.
+        b.push(b.add_mesh(geo.box(math.Vec3.new(900.0, 1.0, 600.0)), geo.Material { rough: 1.0, albedo: math.Vec3.splat(0.01) }), placed_at(0.0, -0.5, 0.0))
+        let px = shoot_from(mut f, mut b, gfx.parallel(math.Vec3.ZERO, math.Vec3.new(0.0, 0.15, 1.0), 120.0), gfx.Environment { fog_density: 0.05, ..foggy(true) }, [])
+        for y in 2..SIDE / 2 {
+            let (p, q) = (pixel(px, 20, y), pixel(px, 20, y + 1))
+            assert (p.r - q.r).abs() < 6 && (p.g - q.g).abs() < 6 && (p.b - q.b).abs() < 6
+        }
+        let far = pixel(px, 20, 2)
+        assert far.b > far.r + 60
+    }
+}

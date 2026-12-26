@@ -1,6 +1,6 @@
 // tools/web-fonts.mjs GAME OUT: puts the font packs a game's texts need into OUT/fonts, with their licence, and their names into OUT/host.js if
 // that is there: `tools/build-web.sh` calls it for a page, `tools/pack.sh` for the folder of a native game.
-// The display face it names, `letters: "comic"` or `wear("comic")`, goes along: engine/ui/faces.blood says which face belongs to which theme and art style.
+// The faces it names, `letters: "comic"`, `wear("comic")` or `face("pixel5")`, go along: engine/ui/faces.blood says which face belongs to which theme and art style.
 // A game that never calls `speak` gets no packs. BONES_FONTS=all or "arabic thai" adds packs for what players may type; without them
 // letters no text of the game has are drawn with the browser's own fonts. A font of the game's own stays, and its licence, when a pack has the same name.
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, copyFileSync, existsSync, statSync } from 'node:fs'
@@ -16,7 +16,9 @@ if (texts.some(t => /\.speak\(\)/.test(t))) for (const t of texts) for (const c 
 if (texts.some(t => /\.speak\(\)/.test(t)) && texts.some(t => /[\u0964\u0965]/.test(t)) && !['devanagari', 'bengali', 'gurmukhi', 'gujarati', 'tamil', 'telugu', 'kannada', 'malayalam', 'sinhala'].some(k => need.has(k))) need.add('devanagari')
 // Display faces.
 const FACES = readFileSync('engine/ui/faces.blood', 'utf8').match(/FACES: str = """\n([^"]*)/)[1].trim().split('\n').map(l => l.split(' '))
-const worn = new Set(texts.flatMap(t => [...t.matchAll(/(?:\bletters:\s*|\.wear\()"([^"]+)"/g)]).map(m => FACES.find(f => f.includes(m[1]))?.[0]).filter(Boolean))
+// Drawn for Bones, under its licence.
+const OWN = ['pixel5', 'pixel8', 'terminal', 'typewriter', 'seven', 'fourteen']
+const worn = new Set(texts.flatMap(t => [...t.matchAll(/(?:\bletters:\s*|\.(?:wear|face)\()"([^"]+)"/g)]).map(m => FACES.find(f => f.includes(m[1]))?.[0]).filter(Boolean))
 // A file that is no font, or is cut off, is said and left out; the pack of its name takes its place.
 const sound = b => b.length > 12 && [0x00010000, 0x4f54544f, 0x74727565, 0x74746366].includes(b.readUInt32BE(0)) && (b.readUInt32BE(0) === 0x74746366 || Array.from({ length: b.readUInt16BE(4) }, (_, i) => 12 + i * 16).every(r => r + 16 <= b.length && b.readUInt32BE(r + 8) + b.readUInt32BE(r + 12) <= b.length))
 const own = files(`${out}/fonts`).map(f => f.slice(out.length + 7)).filter(f => /\.(ttf|otf)$/.test(f)).filter(f => { if (sound(readFileSync(`${out}/fonts/${f}`))) return true; const k = f.slice(0, -4), pack = f.endsWith('.ttf') && RANGES[k]; console.error(`games/${game}/assets/fonts/${f} is no font, or cut off: ${pack ? "the engine's pack takes its place" : 'it is left out'}`); if (pack) need.add(k); return false })
@@ -29,6 +31,6 @@ if (taken.length) copyFileSync(`${packs}/OFL.txt`, existsSync(theirs) && !readFi
 const kept = ['serif', 'heavy'].filter(k => (process.env.BONES_WITHOUT ?? '').split(/\s+/).includes(k)).map(k => { mkdirSync(`${out}/fonts`, { recursive: true })
   writeFileSync(`${out}/fonts/bones-${k}.ttf`, Buffer.from(/: str = "([^"]+)"/.exec(readFileSync(`engine/ui/font_${k}.blood`, 'utf8'))[1], 'base64')); copyFileSync('engine/ui/fonts/OFL.txt', `${out}/fonts/OFL-bones.txt`); return `bones-${k}.ttf` })
 const faces = [...worn].filter(k => !own.includes(k + '.ttf'))
-if (faces.length) { mkdirSync(`${out}/fonts`, { recursive: true }); for (const k of faces) copyFileSync(`${packs}/${k}.ttf`, `${out}/fonts/${k}.ttf`); copyFileSync(`${packs}/OFL-faces.txt`, `${out}/fonts/OFL-faces.txt`) }
+if (faces.length) { mkdirSync(`${out}/fonts`, { recursive: true }); for (const k of faces) copyFileSync(`${packs}/${k}.ttf`, `${out}/fonts/${k}.ttf`); if (faces.some(k => !OWN.includes(k))) copyFileSync(`${packs}/OFL-faces.txt`, `${out}/fonts/OFL-faces.txt`) }
 const list = [...new Set([...own, ...[...need, ...faces].map(k => k + '.ttf'), ...kept])].sort()
 if (list.length) { if (existsSync(`${out}/host.js`)) writeFileSync(`${out}/host.js`, readFileSync(`${out}/host.js`, 'utf8').replace('const FONTS = []', `const FONTS = ${JSON.stringify(list)}`)); console.log(`fonts, each loaded when a text first needs it: ${list.join(' ')}`) }

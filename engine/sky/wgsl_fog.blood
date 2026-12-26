@@ -29,6 +29,9 @@ fn solid_shade(p: vec3f, depth: f32) -> f32 {
 /// Density per metre of fog, and its colour.
 fn fog_at(p: vec3f, dist: f32) -> vec4f {
   var d = k.fog.x * exp(-max(p.y - k.fog.z, 0.0) * k.fog.y); var c = k.fog_c.rgb * d;
+//#hues
+  if (bones.fog_near.w > 0.0) { c = mix(bones.fog_near.rgb, bones.fog_far.rgb, 1.0 - exp(-k.fog.x * dist)) * d; }
+//#end
   if (d > 1e-6 && dist < 1500.0) { let q = p + k.star_z.w * vec3f(1.2, 0.05, 0.5); let n = textureSampleLevel(fine_tex, tiled, q * vec3f(0.0045, 0.012, 0.0045), 0.0); let v = mix(0.35 + 1.3 * n.b, 1.0, smoothstep(500.0, 1500.0, dist)); d *= v; c *= v; }
   for (var i = 0; i < i32(k.slope.z); i++) { let b = k.boxes[i]; let o = abs(p - b.p.xyz) - b.h.xyz; let e = max(o.x, max(o.y, o.z)); if (e < 0.0) {
     let n = textureSampleLevel(fine_tex, tiled, (p + k.star_z.w * vec3f(0.5, 0.1, 0.2)) * 0.03, 0.0); let v = b.p.w * clamp(-e / max(b.h.w, 0.01), 0.0, 1.0) * (0.3 + 1.4 * n.b); d += v; c += b.c.rgb * v; } }

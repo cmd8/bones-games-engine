@@ -94,10 +94,11 @@ fn Finishing.of(k: Kit, b: Bake, size: f32) -> Finishing {
     }
     if k.bones.len() > 0 { f.m.skeletons.push(move skel) }
     f.fit = Vec.filled(f.shared.first.len(), math.Vec4.new(0.0, 0.0, 1.0, 1.0))
+    let ground = k.grounds()
     if k.prints.len() > 0 { for i in 0..f.fit.len() {
         let q = k.finishes[f.shared.first[i].to_u64()]
         if q.print < 0 { continue }
-        let (w, h) = k.print_size(q, b.texture)
+        let (w, h) = k.print_size(q, ground[f.shared.first[i].to_u64()], b.texture)
         f.fit[i] = math.Vec4.new(RIM / (w + RIM * 2.0), RIM / (h + RIM * 2.0), w / (w + RIM * 2.0), h / (h + RIM * 2.0))
     } }
     f
@@ -218,8 +219,8 @@ fn Finishing.look(mut f: Finishing, k: Kit, done: Shade, mut woven: Weaves, whol
         return false
     }
     if f.b.texture == 0 || q.pattern is .Plain || (f.b.apart && !f.m.meshes.any({ g => g.material.to_u64() == i })) { return false }
-    if woven.draw(q.pattern, f.b.texture, whole) { return true }
-    let (c, n, r) = woven.dye(q.pattern, f.b.texture, mut f.m.materials[i])
+    if woven.draw(q.pattern, q.pattern.pixels(f.b.texture), whole) { return true }
+    let (c, n, r) = woven.dye(q.pattern, q.pattern.pixels(f.b.texture), mut f.m.materials[i])
     f.m.materials[i].albedo_tex = f.m.textures.len().to_i32()
     f.m.materials[i].normal_tex = f.m.textures.len().to_i32() + 1
     f.m.materials[i].orm_tex = f.m.textures.len().to_i32() + 2

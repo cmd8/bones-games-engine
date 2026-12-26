@@ -4,6 +4,10 @@ namespace vehicle
 @derive(Copy) pub struct Paint {
     pub body: math.Vec3 = math.Vec3 { x: 0.55, y: 0.03, z: 0.03 }
     pub second: math.Vec3 = math.Vec3 { x: 0.75, y: 0.75, z: 0.72 }
+    /// How clear the windows of a passenger car are: 0 dark ones that hide what is inside, 1 clear, with seats, dashboard and wheel behind them; 0.3 is tinted.
+    pub glass: f32 = 0.0
+    /// 0 paint with a little haze and metal in it, 1 a deep, even gloss.
+    pub gloss: f32 = 0.0
 }
 // Material slots of every kit below.
 const BODY: u32 = 0
@@ -20,8 +24,8 @@ const EARTH: u32 = 10
 const HOLE: u32 = 255
 
 fn palette(p: Paint) -> Vec<geo.Material> {
-    [
-        geo.Material { albedo: p.body, rough: 0.38, metal: 0.15, clearcoat: 1.0 },
+    let m = [
+        glossy(p),
         geo.Material { albedo: p.second, rough: 0.4, clearcoat: 0.6 },
         geo.Material { albedo: v3(0.012, 0.015, 0.018), rough: 0.05, ior: 2.1, clearcoat: 0.4 },
         geo.Material { albedo: v3(0.018, 0.018, 0.02), rough: 0.65 },
@@ -33,6 +37,8 @@ fn palette(p: Paint) -> Vec<geo.Material> {
         geo.Material { albedo: v3(0.42, 0.43, 0.45), rough: 0.35, metal: 0.9 },
         geo.Material { albedo: v3(0.26, 0.185, 0.11), rough: 0.98 },
     ]
+    if p.glass > 0.0 { for q in glazing(p) { m.push(q) } }
+    m
 }
 
 //# Models to draw
@@ -94,6 +100,9 @@ fn mirror(half: [(f32, f32)], z: f32) -> Vec<math.Vec3> {
 const ROUND: f32 = 0.09
 /// Shell and cabin of a passenger car. `trim` is the height of dark plastic along the sills.
 fn shell(mut k: Kit, d: CarDesc, l: Lines, trim: f32) {
+    let clear = k.model.materials.len() > PANE.to_u64()
+    // Clear windows show more of the opening below the cabin.
+    let gap: u64 = if clear { 5 } else { 6 }
     let len = d.size.z
     let half = d.size.x * 0.5
     let stations: u64 = 104
@@ -124,7 +133,7 @@ fn shell(mut k: Kit, d: CarDesc, l: Lines, trim: f32) {
     let last = rings[0].len() - 2
     k.loft(rings, false) { i, j =>
         let t = i.to_f32() / stations.to_f32()
-        if (j == 0 || j == last) && trim > 0.0 { BLACK } else if t > l.roof[0].0 + 0.01 && t < l.roof[l.roof.len() - 1].0 - 0.03 && j >= 6 && j <= last - 6 { HOLE } else { BODY }
+        if (j == 0 || j == last) && trim > 0.0 { BLACK } else if t > l.roof[0].0 + 0.01 && t < l.roof[l.roof.len() - 1].0 - 0.03 && j >= gap && j <= last - gap { HOLE } else { BODY }
     }
     k.loft(floor, false) { _i, _j => BLACK }
     // Nose and tail curl in to a flat face.
@@ -158,11 +167,15 @@ fn shell(mut k: Kit, d: CarDesc, l: Lines, trim: f32) {
     }
     let edge = cabin[0].len() - 2
     k.loft(cabin, false) { i, j =>
-        let t = z0 + (z1 - z0) * (i.to_f32() + 0.5) / cuts.to_f32()
-        let side = std.num.min(j, edge - j)
-        let post = (t - l.pillar).abs() < 0.010
-        if t > l.skin.0 && t < l.skin.1 { if side >= 3 { BODY } else if side == 2 { BLACK } else if post { BLACK } else { GLASS } } else if side == 3 || side == 2 { BODY } else { GLASS }
+        let m = cabin_skin(l, z0 + (z1 - z0) * (i.to_f32() + 0.5) / cuts.to_f32(), std.num.min(j, edge - j))
+        if clear && m == GLASS { HOLE } else { m }
     }
+    if clear { inside(mut k, d, l, cabin) { i, j => cabin_skin(l, z0 + (z1 - z0) * (i.to_f32() + 0.5) / cuts.to_f32(), std.num.min(j, edge - j)) == GLASS } }
+}
+/// What the cabin is made of at `t` along the car, `side` steps up from the waist.
+fn cabin_skin(l: Lines, t: f32, side: u64) -> u32 {
+    let post = (t - l.pillar).abs() < 0.010
+    if t > l.skin.0 && t < l.skin.1 { if side >= 3 { BODY } else if side == 2 { BLACK } else if post { BLACK } else { GLASS } } else if side == 3 || side == 2 { BODY } else { GLASS }
 }
 /// Lamps, bumpers, mirrors and exhausts shared by the passenger cars.
 fn dress(mut k: Kit, d: CarDesc, l: Lines, lamp: math.Vec3) {
@@ -227,8 +240,8 @@ pub fn car_model(d: CarDesc, p: Paint) -> geo.Model {
         shell(mut k, d, l, 0.0)
         dress(mut k, d, l, v3(0.125, 0.10, 0.10))
         let len = d.size.z
-        // Engine lid slats and a small wing.
-        for i in 0..5u32 { k.box(BLACK, v3(0.0, along(l.roof, 0.78 + i.to_f32() * 0.022) + 0.004, (0.28 + i.to_f32() * 0.022) * len), v3(0.62, 0.012, 0.05), 0.005) }
+        // Engine lid slats and a small wing; behind clear glass there are seats and no engine.
+        if p.glass <= 0.0 { for i in 0..5u32 { k.box(BLACK, v3(0.0, along(l.roof, 0.78 + i.to_f32() * 0.022) + 0.004, (0.28 + i.to_f32() * 0.022) * len), v3(0.62, 0.012, 0.05), 0.005) } }
         k.box(BODY, v3(0.0, d.clearance + 0.79, 0.445 * len), v3(1.35, 0.03, 0.20), 0.014)
         for s in [-1.0f32, 1.0f32] { k.box(BLACK, v3(s * d.size.x * 0.27, d.clearance + 0.16, -0.497 * len), v3(0.34, 0.12, 0.05), 0.02) }
     } else if d.name == "rally car" {

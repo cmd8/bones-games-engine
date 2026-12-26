@@ -45,7 +45,7 @@ Land: `bones guide terrain`. Villages: `towns`. Your own objects: `models`. Peop
 ## 2d
 packages: sprite, art
 about: games in 2D: sprites, tile maps, lights, platform movement
-`docs/uses/games-in-2d.md` is this path with what each step prints. `tiles` is a finished pixel-art game with menus. A platform game to copy is [a recipe](RECIPES.md#a-platform-game-in-pixels). `side`, `top` and `click` are played flat, in a world modelled in 3D.
+`docs/uses/games-in-2d.md` is this path with what each step prints. `tiles` is a finished pixel-art game with menus. `rogue` and `platform` are two more, whose levels come from a text and a seed (`bones guide levels`). The shortest platform game is [a recipe](RECIPES.md#a-platform-game-in-pixels). `side`, `top` and `click` are played flat, in a world modelled in 3D.
 ```
 bones new my_tiles --kind tiles
 bones screenshot my_tiles --play "hold D 1s"
@@ -55,6 +55,34 @@ The level is text in the code, a sign for each cell. Rules live in a struct with
 Your own art, from .png, .aseprite or Tiled maps: `bones sprite show FILE` pictures every clip, `bones sprite check GAME` says what is wrong; `art.Shelf` plays it and follows the files while the game runs.
 Cards, icons and other stills in one sheet: `bones sprite pack A.png,B.png --with static --save games/NAME/assets/cards.png`. Without `static`, `ruby-1` and `ruby-3` become a clip `ruby`.
 Cards, badges, icons and tiles from a text recipe: `bones guide drawings`.
+
+## levels
+packages: gen
+about: levels made anew from a text and a seed: roguelike, dungeon, platformer, cave, farm, island
+Two small complete games to copy, or with `--empty` the same with nothing of theirs in it. `rogue`: seen from above, five floors, keys and gates, foes, chests. `platform`: seen from the side, four stages made for the jump of its own hero, checkpoints.
+```
+bones new my_crypt --kind rogue                       its levels: assets/crypt.level
+bones new my_ridge --kind platform                    its levels: assets/ridge.level
+bones level check games/my_crypt/assets/crypt.level   faults with line and closest word, then the first levels
+bones level show FILE --seed 3                        one level: letters, what stands where, the way that wins it, a picture
+bones level many FILE                                 hundreds of seeds: which failed, how long, how different
+bones level new cave --game my_game                   a text to begin from, for a game that you have: crypt, cave, farm, isle, ridge, drawn
+bones level guide                                     what a line can say
+```
+How a game reads it:
+```blood
+text: scene.Watch                                               // in Game; in init: scene.Watch.new(k.path("crypt.level"))
+if g.text.poll() is .Some(t) { let r = gen.parse(t)?; … }       // in frame: when the file is there, and again after each edit
+let level = r.make(seed.Seed.new(run).of("floor", n))           // the same run and floor make the same level on every machine
+let level = r.make_for(s, sprite.Jumper.new(24.0, 24.0, FEEL, BODY))   // from the side, for this very hero
+r.choose("depth", "deep")                                       // before make: the game decides a `pick` of the text itself
+let map = sprite.Tiles.solids_of(level, 24.0, 24.0)             // where one can stand, for `sprite.Walker`; draw by `level.at(x, y)`
+for s in level.spots { … }                                      // foes, chests, coins: what they are is up to your rules
+```
+- **Save** the seed, the number of the level and the `id`s of the spots that are gone: `Kept` in both games.
+- **No hitch**: make the next level while this one is played, `r.builder(s)` and some `b.step()` a frame: `Game.dig` in both.
+- **A bot for tests**: from above walk `level.way_back(level.steps([level.goal]), x, y)`; from the side press `level.proof.presses`, a byte a tick, once the hero stands. So `bones playtest` wins the levels of any seed.
+- Something else than one of these: levels you build by hand in 3D are scenes (`bones guide scenes`); under a roof in 3D: `bones guide dungeon`; only a random number: `logic.Rng`, or `seed` for one that many places share.
 
 ## drawings
 packages: draw

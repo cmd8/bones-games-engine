@@ -29,6 +29,9 @@ pub struct Font {
     pictures_len: u64 = 0
     spots: u64 = 0
     spots_end: u64 = 0
+    /// Points to an em of a face drawn in squares, and the glyph with every bar of a display; 0 for all other faces. From the table `Bone`.
+    grid: u32 = 0
+    bars: u32 = 0
 }
 @derive(Copy) priv struct Affine { a: f32 = 1.0, b: f32 = 0.0, c: f32 = 0.0, d: f32 = 1.0, x: f32 = 0.0, y: f32 = 0.0 }
 /// Closed contours as straight lines in em units, y up. Contour `i` ends before point `ends[i]`.
@@ -68,6 +71,7 @@ fn Font.read(name: str, move data: Vec<u8>, pictures: bool) -> Result<Font, str>
         if t == 0x6b65726e { f.kern = o }
         if t == 0x47504f53 { gpos = o }
         if t == 0x43464620 { cff = o }
+        if t == 0x426f6e65 { if b8(f.data, o + 1) == 1 { f.grid = std.num.min(b16(f.data, o + 2), 64) } else { f.bars = b16(f.data, o + 2) } }
         if t == CBLC && pictures && o <= f.data.len() {
             f.spots = o
             f.spots_end = o + std.num.min(at32(f.data, r + 12), f.data.len() - o)
