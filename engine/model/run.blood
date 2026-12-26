@@ -97,12 +97,24 @@ fn Builder.line(mut b: Builder, l: Line) needs { std.tasks.Tasks } fails { Bad }
     }
     if v == "edit" { return b.edit(l)? }
     if v == "bone" { return b.bone(l)? }
+    if v == "must" {
+        b.promise(l)
+        return
+    }
     if v == "anim" { return b.anim(l)? }
     if v == "blob" { return b.blob(l)? }
     let keep = b.save()
     let r = try { b.copies(l)? }
     b.back(move keep)
     if r is .Err(e) { fail e }
+}
+/// Keeps what has to be so, with the values that its words have here. Nothing is worked out, so that a model is the same with it and without.
+fn Builder.promise(mut b: Builder, l: Line) {
+    let words: Vec<str> = []
+    for a in l.args { names_in(a.value, mut words) }
+    let vars: Vec<(str, Value)> = []
+    for w in words { if b.known(w, file_of(l.no)) is .Some(i) { vars.push((w.clone(), b.vars[i].1.clone())) } }
+    b.kit.promises.push(Promise { line: l.clone(), file: if file_of(l.no) > 0 { b.files[file_of(l.no).to_u64()].name.clone() } else { "" }, suffix: b.suffix.clone(), within: b.parent, vars })
 }
 fn Builder.style(b: Builder) -> Style { Style { soft: b.soft, detail: b.detail, curve: b.curve, seed: b.seed, mat: b.mat.clone(), tone: b.tone.clone() } }
 fn Builder.wear(mut b: Builder, s: Style) {
@@ -151,6 +163,7 @@ fn Builder.copies(mut b: Builder, l: Line) needs { std.tasks.Tasks } fails { Bad
             b.soft = soft
             b.fuse(i.to_u64() + 1)
         } else { b.run(l.body) }
+        b.kit.parts[i.to_u64()].until = b.kit.parts.len().to_u32()
         return
     }
     if v == "mirror" {
@@ -499,6 +512,7 @@ fn Builder.instance(mut b: Builder, def: Line, name: str, mut a: Args) needs { s
     b.parent = i.to_i32()
     for v in move set { b.vars.push((v.0.clone(), v.1.clone(), file_of(def.no))) }
     b.run(def.body)
+    b.kit.parts[i.to_u64()].until = b.kit.parts.len().to_u32()
 }
 /// The solid of a blob, from memory when the same clay was meshed before.
 fn Builder.fire(mut b: Builder, move c: Clay, cell: f32, loose: f32) -> Solid needs { std.tasks.Tasks } fails { Bad } {
