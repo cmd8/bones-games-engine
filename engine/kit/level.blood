@@ -204,7 +204,7 @@ pub fn Level.follow(mut l: Level, mut k: Kit) -> bool needs { rhi.Host, plat.Pla
     for t in l.lib_text { d.link(scene.parse(t, l.schemas)) }
     if !l.fetch(mut k, d) { return l.wait(mut k) }
     l.waiting = false
-    for p in d.problems { app.log("${l.path}: ${p.text()}") }
+    for p in d.problems { if p.severity == .Note { app.log("${l.path}: ${p.text()}") } else { app.mistake("${l.path}: ${p.text()}") } }
     let old = l.editor.take()
     if !reload && old is .Some(e0) && !(std.os.target() is .Wasm) {
         // The file moved on: take over what changed as one step of its author.

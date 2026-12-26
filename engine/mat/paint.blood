@@ -127,16 +127,17 @@ fn mesh_vertices() -> Vec<rhi.VertexBuffer> { [rhi.VertexBuffer { stride: 32, at
 /// Makes the pipelines of an accepted shader that are missing. Compiling takes tens of milliseconds, so the late one waits
 /// until a clear material asks for it.
 fn Painter.build(mut p: Painter, i: u64, late: bool) needs { rhi.Host } {
+    // Asked for every run in every picture, so what is there already must cost nothing.
+    if late && p.shaders[i].clear.id != 0 || !late && p.shaders[i].solid.id != 0 { return }
     let s = p.shaders[i].draw_mod
     let k = p.shaders[i].cast_mod
     let cuts = p.shaders[i].checked.cuts
     let buffers = mesh_vertices()
     let layouts: Vec<rhi.Layout> = [p.scene, p.skin_layout, p.item_layout]
     if late {
-        if p.shaders[i].clear.id == 0 { p.shaders[i].clear = rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, vs_entry: "mat_vs", fs_entry: "mat_late", layouts, cull: .Back, depth_format: gfx.DEPTH, depth_write: false, samples: gfx.SAMPLES, targets: [rhi.Target { format: gfx.HDR, blend: .Premul }], buffers }) }
+        p.shaders[i].clear = rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, vs_entry: "mat_vs", fs_entry: "mat_late", layouts, cull: .Back, depth_format: gfx.DEPTH, depth_write: false, samples: gfx.SAMPLES, targets: [rhi.Target { format: gfx.HDR, blend: .Premul }], buffers })
         return
     }
-    if p.shaders[i].solid.id != 0 { return }
     p.shaders[i].solid = rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, vs_entry: "mat_vs", fs_entry: "mat_opaque", layouts, cull: .None, depth_format: gfx.DEPTH, samples: gfx.SAMPLES, targets: [rhi.Target { format: gfx.HDR }], buffers: buffers.clone() })
     p.shaders[i].cast = rhi.pipeline(rhi.PipelineDesc { vs: k, fs: if cuts { k } else { rhi.Shader {} }, vs_entry: "mat_vs", fs_entry: "mat_cut", layouts: [p.cast_scene, p.skin_layout, p.item_layout], cull: .None, depth_format: gfx.DEPTH, depth_cmp: .Less, depth_bias: 2, depth_slope: 2.0, buffers })
 }

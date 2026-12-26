@@ -1,0 +1,57 @@
+namespace studio
+
+/// `recipes FILE`: reads the recipes that a game holds as text, each after a line `\u{1}KIND`, and says of each that has a mistake `NUMBER<tab>what is wrong`, with the words that exist.
+/// Nothing is drawn. Which texts of a game are recipes, tools/agent/recipes.mjs decides.
+fn recipes(a: [str]) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } {
+    let blocks = words()
+    let parts = read(a[1]).split("\u{1}")
+    let bad = false
+    // The first is what stands before the first mark: nothing.
+    for i in 1..parts.len() {
+        let end = parts[i].find("\n") ?? parts[i].len()
+        let text = parts[i][std.num.min(end + 1, parts[i].len())..parts[i].len()].clone()
+        let why = fault_in(parts[i][0..end].clone(), text, blocks)
+        if why.is_empty() { continue }
+        bad = true
+        say("${i - 1}\t${why.trim().replace("\n", "; ")}")
+    }
+    if bad { 1 } else { 0 }
+}
+/// What is wrong with a recipe of a kind, or nothing.
+fn fault_in(kind: str, text: str, blocks: scene.Schemas) -> str needs { std.tasks.Tasks } {
+    match kind {
+        "terrain" => {
+            let _ = terrain.Recipe.parse(text) catch { terrain.Bad { why } => return why }
+        }
+        "model" => {
+            let _ = model.build_text(text, "") catch { model.Bad { text: why } => return why }
+        }
+        "scene" => return scene.problems_text(scene.parse(text, blocks).problems)
+        "effect" => return vfx.parse(text).errors
+        "sound" => match mixer.Recipe.parse(text) {
+            .Ok(_) => {}
+            .Err(why) => return why
+        }
+        "material" => {
+            let _ = mat.compile(text, [], 1) catch { b => return b.text() }
+        }
+        "person" => {
+            let _ = cast.from_text("person", text, cast.Options {}) catch { cast.Bad { why } => return why }
+        }
+        "actor" => {
+            let _ = cast.recipe(text) catch { cast.Bad { why } => return why }
+        }
+        "puppet" => {
+            let _ = puppet.figure(text) catch { puppet.Bad { why } => return why }
+        }
+        "move" => {
+            let _ = anim.Recipe.parse(text) catch { anim.Bad { why } => return why }
+        }
+        // Words, not recipes: a sound and an effect come out of any, so only what was not understood tells.
+        "sound words" => if mixer.Sfx.preset(text, 1).is_none() { return lost(mixer.Sfx.unknown(text)) }
+        "effect words" => if vfx.preset(text).is_none() { return lost(vfx.Effect.describe(text).unknown) }
+        _ => return "studio reads no recipes of the kind $kind"
+    }
+    ""
+}
+fn lost(words: Vec<str>) -> str { if words.is_empty() { "" } else { "not understood: ${std.text.join(words, ", ")}" } }

@@ -32,6 +32,8 @@ struct Pipes {
     sort_move_wide: rhi.Pipeline = rhi.Pipeline {}
     sort_few: rhi.Pipeline = rhi.Pipeline {}
     late: Late = Late {}
+    /// Draws the sprites instead of `late.sprite` while all of them only add light. Made when such an effect is known.
+    glow: rhi.Pipeline = rhi.Pipeline {}
     mesh: rhi.Pipeline = rhi.Pipeline {}
     cast: rhi.Pipeline = rhi.Pipeline {}
     veil: rhi.Pipeline = rhi.Pipeline {}
@@ -132,6 +134,10 @@ pub struct Vfx {
     run_shown: u32 = 0
     /// Sprites that can be alive after the last tick, at most.
     most: u32 = 0
+    /// One of them hides what is behind it, or bends it: they are drawn from far to near then. See `Layer.hides`.
+    layered: bool = false
+    /// One of them needs all of the shader `SPRITE`. See `Layer.adds`.
+    mixed: bool = false
     shade_free: Vec<i32>
     /// How many smoke grids the last `compute` filled.
     veils: u32 = 0
@@ -377,7 +383,7 @@ pub fn Vfx.equip(mut v: Vfx) needs { rhi.Host } {
 fn Late.new(scene: rhi.Layout, own: rhi.Layout, side: str) -> Late needs { rhi.Host } {
     let s = "${gfx.PRELUDE}${COMMON}${LOOK}${side}"
     Late {
-        sprite: late_pipe(scene, own, rhi.shader("//#later\n$s${SPRITE}"), .TriangleStrip, .GreaterEqual, .None)
+        sprite: late_pipe(scene, own, rhi.shader("//#later\n$s${CORNER}${SPRITE}"), .TriangleStrip, .GreaterEqual, .None)
         trail: late_pipe(scene, own, rhi.shader("//#later\n$s${TRAIL}"), .TriangleStrip, .GreaterEqual, .None)
         strip: late_pipe(scene, own, rhi.shader("//#later\n$s${STRIP}"), .TriangleStrip, .GreaterEqual, .None)
         decal: late_pipe(scene, own, rhi.shader("//#later\n$s${DECAL}"), .Triangles, .Always, .Front)
@@ -420,6 +426,8 @@ pub fn Vfx.clear(mut v: Vfx) {
     v.trails = Pool { free: [(0, trails)] }
     v.run_free = [MAX_RUNS - 1 - i for i in 0..MAX_RUNS]
     v.most = 0
+    v.layered = false
+    v.mixed = false
     v.shade_free = [(SHADE_SLOTS - 1 - i).to_i32() for i in 0..SHADE_SLOTS]
     v.changed = true
     v.ticks.clear()
@@ -639,6 +647,8 @@ pub fn Vfx.tick(mut v: Vfx) -> bool {
     if v.changed { v.relist() }
     let words: Vec<f32> = Vec.filled(v.run_top.to_u64() * RUN_FLOATS, 0.0f32)
     v.most = 0
+    v.layered = false
+    v.mixed = false
     let clouds: u32 = 0
     for i in v.all { if i.live && i.smoky { clouds += 1 } }
     for i in 0..v.all.len() { if v.all[i].live {
@@ -731,6 +741,8 @@ fn Vfx.emit(mut v: Vfx, i: u64, mut words: Vec<f32>) {
         let l = v.known[known].effect.layers[r.layer]
         let born = if r.parent >= 0 || v.all[i].dying { r.born } else { std.num.max(born_by(l, r.steady, t, end), r.born) }
         if l.kind is .Sprites {
+            v.layered = v.layered || l.hides()
+            v.mixed = v.mixed || !l.adds()
             v.most += std.num.min(if r.parent >= 0 || r.late || v.all[i].dying { r.cap } else { alive_by(l, r.steady, t, end) }, r.cap)
         }
         // Older births than slots would only overwrite each other.
@@ -788,6 +800,11 @@ pub fn Vfx.upload(mut v: Vfx) needs { rhi.Host } {
     if v.def_sent < v.def_count {
         rhi.write_f32(v.b.defs, 0, v.def_words)
         v.def_sent = v.def_count
+        let adds = false
+        for k in v.known { adds = adds || k.effect.adds() }
+        if adds && v.can && v.p.glow.id == 0 {
+            v.p.glow = late_pipe(v.l.scene, v.l.draw, rhi.shader("//#later\n${gfx.PRELUDE}${COMMON}${LOOK}${WHOLE}${CORNER}${GLOW}"), .TriangleStrip, .GreaterEqual, .None)
+        }
     }
     v.fit()
     v.join_looks()
@@ -914,6 +931,8 @@ pub fn Vfx.compute(mut v: Vfx, f: gfx.Frame, mut c: rhi.Cmd, draw: bool) {
     c.group(1, v.g.gather)
     c.dispatch(top, 1, 1)
     c.end()
+    // Unsorted, the keys name the sprites as they lie.
+    if !v.layered { return }
     c.compute(slot_of(v.timer, 2))
     let blocks = v.sort_blocks()
     if blocks == 1 {
@@ -1032,7 +1051,7 @@ fn Vfx.record(v: Vfx, mut c: rhi.Cmd, p: Late) {
         c.draw(36, v.mark_count)
     }
     if v.most > 0 {
-        c.pipeline(p.sprite)
+        c.pipeline(if v.mixed || v.parted || v.p.glow.id == 0 { p.sprite } else { v.p.glow })
         c.group(1, v.g.sprite)
         c.draw_indirect(v.b.args, 0)
     }
