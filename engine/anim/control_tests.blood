@@ -238,6 +238,106 @@ test "distant members move evenly and stay close to the full rate" {
         assert near.1 < 0.00001
     }
 }
+test "very fast pictures pose nobody more often than the eye can tell" {
+    let r = HumanDesc { detail: 0 }.make().rig
+    let clips = few(r)?
+    // The first has a new pose in every tick, whatever it costs.
+    let (a, b) = (Crowd.new(r, CrowdDesc { near: 1.0e9, smooth: false }), Crowd.new(r, CrowdDesc { near: 10.0 }))
+    for i in 0..40u32 {
+        let m = Member { at: v3(1.0, 0.0, 0.0), clip: i % 5, time: i.to_f32() * 0.17 }
+        let _ = a.add(m)
+        let _ = b.add(m)
+    }
+    let at: Vec<math.Vec3> = [r.world[j.to_u64()].p.add(v3(0.06, 0.06, 0.06)) for j in r.skin]
+    let (sum, worst, n, posed, all) = (0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32)
+    provide { std.tasks.PoolTasks } {
+        for t in 0..600u32 {
+            // Two milliseconds, never quite the same, a hitch now and then, and slow pictures at the end.
+            let dt: f32 = if t > 560 { 1.0 / 60.0 } else if t % 97 == 96 { 0.05 } else { 0.0016 + 0.0008 * (t * 7 % 5).to_f32() / 4.0 }
+            if t == 300 { for i in 0..40u64 { a.play(i, (i.to_u32() + 1) % 5, 0.2); b.play(i, (i.to_u32() + 1) % 5, 0.2) } }
+            a.tick(r, clips, math.Vec3.ZERO, dt)
+            b.tick(r, clips, math.Vec3.ZERO, dt)
+            if t <= 560 { for m in b.members { all += 1.0; if m.due { posed += 1.0 } } }
+            for i in 0..a.palette.len() {
+                let p = at[i % at.len()]
+                let gap = b.palette[i].transform_point3(p).distance(a.palette[i].transform_point3(p))
+                sum += gap
+                worst = std.f32.max(worst, gap)
+                n += 1.0
+            }
+        }
+    }
+    // The worst is a running foot as it strikes the ground: it stops 8 ms late.
+    assert posed < all * 0.6 && sum / n < 0.0001 && worst < 0.015
+}
+test "people who only play a clip share kept poses, close to the full rate" {
+    let r = HumanDesc { detail: 0 }.make().rig
+    let clips = few(r)?
+    let (a, b) = (Crowd.new(r, CrowdDesc { near: 1.0e9, smooth: false }), Crowd.new(r, CrowdDesc { near: 2.0 }))
+    for i in 0..60u32 {
+        // Every third is near, and stays out of it.
+        let m = Member { at: v3(if i % 3 == 0 { 0.5 } else { 8.0 }, 0.0, 0.0), clip: i % 5, time: i.to_f32() * 0.17, rate: if i % 10 == 7 { 0.3 } else { 0.8 + (i % 7).to_f32() * 0.06 } }
+        let _ = a.add(m)
+        let _ = b.add(m)
+    }
+    let at: Vec<math.Vec3> = [r.world[j.to_u64()].p.add(v3(0.06, 0.06, 0.06)) for j in r.skin]
+    let (kept, sum, n) = (0u32, 0.0f32, 0.0f32)
+    provide { std.tasks.PoolTasks } {
+        for t in 0..400u32 {
+            if t == 150 { for i in 0..20u64 { a.play(i, 1, 0.2); b.play(i, 1, 0.2) } }
+            // The camera comes to them and leaves again.
+            let eye = if t > 200 && t < 300 { v3(8.0, 0.0, 0.0) } else { math.Vec3.ZERO }
+            a.tick(r, clips, eye, 1.0 / 60.0)
+            b.tick(r, clips, eye, 1.0 / 60.0)
+            for i in 0..b.members.len() {
+                let (seen, worked) = (b.skin(i), a.skin(i))
+                let marked = seen[0].x_axis.w != 0.0
+                if marked { kept += 1 }
+                assert marked == (b.aims[i].next != NO_POSE) && seen[1].x_axis.w == 0.0 && seen[0].w_axis.w == 1.0
+                if t > 200 && t < 300 && i % 3 != 0 { assert !marked }
+                for j in 0..b.per {
+                    let gap = seen[j].transform_point3(at[j]).sub(worked[j].transform_point3(at[j]))
+                    // 2.1 ms of a running foot are 25 mm. Those that are neither near nor kept, in a fade or in slow motion, move evenly between poses as ever.
+                    if marked {
+                        assert gap.length() < 0.03
+                        sum += gap.length()
+                        n += 1.0
+                    }
+                }
+            }
+        }
+    }
+    assert kept > 60 * 400 / 4 && sum / n < 0.002
+    // No more poses than there are, however long they play.
+    let most: u64 = 0
+    for c in clips { most += (c.duration * REEL_RATE).to_u64() + 2 }
+    assert b.reels.poses.len() <= most * b.per
+}
+test "a clip that changes is worked out anew, and too many poses make way" {
+    let r = HumanDesc { detail: 0 }.make().rig
+    let clips = few(r)?
+    let c = Crowd.new(r, CrowdDesc { near: 1.0 })
+    for i in 0..40u32 { let _ = c.add(Member { at: v3(5.0, 0.0, 0.0), clip: 1, time: i.to_f32() * 0.05 }) }
+    provide { std.tasks.PoolTasks } {
+        for _t in 0..30 { c.tick(r, clips, math.Vec3.ZERO, 1.0 / 60.0) }
+        let was = c.reels.all[1].mark
+        clips[1] = clips[2].clone()
+        c.tick(r, clips, math.Vec3.ZERO, 1.0 / 60.0)
+        assert c.reels.all[1].mark != was && c.reels.all[1].mark == c.reels.all[2].mark
+        let world = r.rest.clone()
+        let pose = r.rest.clone()
+        clips[2].sample(c.members[3].time, mut pose)
+        to_world(r, pose, mut world)
+        let skin: Vec<math.Mat4> = Vec.filled(c.per, math.Mat4.IDENTITY)
+        r.palette(world, mut skin)
+        for j in 0..c.per { assert skin[j].w_axis.truncate().distance(c.skin(3)[j].w_axis.truncate()) < 0.05 }
+        // As if nothing had fitted in for long.
+        c.reels.short = REEL_PATIENCE + 1
+        let before = c.reels.poses.len()
+        c.tick(r, clips, math.Vec3.ZERO, 1.0 / 60.0)
+        assert c.reels.poses.len() < before && c.reels.short == 0 && c.skin(3)[0].x_axis.w != 0.0
+    }
+}
 test "a ragdoll weighs what it should and its targets hold the pose" {
     let r = HumanDesc { detail: 0 }.make().rig
     let bones = ragdoll(r, 80.0)?

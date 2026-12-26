@@ -27,9 +27,13 @@ c.tick(m)                                           // 60 a second; then c.pos, 
 let v = nav.Volume.bake(w, nav.Flyer {}) { _, y, _ => y < 0.0 }   // swimmers; `=> true` for flyers
 v.path(mut s, a, b); v.steer(way, mut turn, pos, vel, speed, accel)
 m.drive(mut s, pose, goal, nav.Car { turn_radius: 5.0 }, f); nav.pursue(way, mut at, pose, 4.0)
+let k = nav.Walker.of(hero.body.d.stride(), hero.run)  // ways for this very body: radius, height, step, slope, how high and far it leaps
+w.finer(door_at, half, 3)                           // voxels a third as wide in the tiles this box touches: doors, stairs, narrow bridges
 m.report(); m.overlay()                             // a line of text; a coloured mesh for a blended material
 ```
 Gaps to jump and ledges to drop from are found by themselves; ladders, doors and zones are given. `nav.problem_of(w, bake)` says in a sentence what is wrong with a world. A `Spot` is good until the next `update`.
+
+**The ground is the ground of `phys`.** A `geo.Heights` is read as the flat triangles that bodies stand on (`Heights.facet`), and a bank fills every voxel it touches, as a wall does. Take the walker from the body with `Walker.of`: the settings a `Walker {}` and a `phys.CharacterDesc {}` begin with are not the same (step 0.40 and 0.35 m, slope 0.80 and 0.85). Tried in `games/together`: 400 rough lands with slopes near the limit, 4,565 ways, all walked to their end by a body; before 0.8 one in ten was not. The islands of `games/trial_isle`, 86 seeds: 59 of 82 ways there and back before, 83 of 83 now.
 
 In a game: [enemies that find their way round walls](../../docs/RECIPES.md#enemies-that-find-their-way-round-walls). [`nav_demo`](https://github.com/spacemandev-git/bones-games-engine/tree/v0.4.0/games/nav_demo) of v0.4.0 has an arena of 10 000.
 
@@ -48,7 +52,14 @@ Building and 60 ticks of `nav` in `games/same`, before and after the work on 0.5
 
 Against a 10 cm grid of any-angle paths: mean length 1.003, worst 1.10; routes 1.002. Demo at 1080p, least seen on a shared GPU: town 2 ms opaque, 0.3 late; arena 2.9 opaque, 0.1 late.
 
+Taking the ground as triangles, one core of an Intel Core Ultra 9 285K (Linux, shared machine), before → after: `games/same`'s town 10.1 → 9.0 ms, the arena 118 → 117, a valley of 512 m with voxels of 0.3 m 311 → 334 (3 % more polygons). Memory within 1 %, `height` and a crowd's tick as before.
+
+`finer` in ten places of that valley: 1 % more time with `times` 2, 4 % with 3, and 65 or 173 KB for each tile. The whole valley twice as fine: 2.8 times the time, 3.7 times the memory, and `height` takes 3 times as long there.
+
 ## Limits
+- Voxels wider than the radius make ways that bodies cannot follow: about half the radius is right, and up to 0.85 of it was tried.
+- A land given as a triangle mesh (`add`, `place`) instead of `ground` is a little looser: a voxel counts as walkable when any triangle in it is, so that kerbs and stairs stay whole. With voxels of 0.2 m 8 ways in 1,000 led up a bank.
+- `finer` works by whole tiles, so a small box makes up to four tiles finer. A tile has at most 144 voxels a side.
 - Walkers on one mesh share its size; bake one per size. Baked polygons keep `Walker.radius` from walls, so bigger bodies scrape.
 - Agents squeeze by up to a quarter of their radius in a jam. A gap 2 m wide lets fewer than two people a second through.
 - A path to a goal that is cut off searches all the ground it can reach.

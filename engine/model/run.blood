@@ -361,7 +361,7 @@ fn Builder.fuse(mut b: Builder, first: u64) {
     let line: Vec<Vec<u32>> = []
     for a in 0..3u32 {
         let v = [(axis_of(all.p[i], a), i) for i in 0..all.p.len()]
-        v.sort_by() { x, y => if x.0 < y.0 { .Less } else if x.0 > y.0 { .Greater } else { .Equal } }
+        sorting.by(mut v) { x, y => if x.0 < y.0 { .Less } else if x.0 > y.0 { .Greater } else { .Equal } }
         let to: Vec<u32> = Vec.filled(v.len(), 0u32)
         let n: u32 = 0
         for i in 1..v.len() {
