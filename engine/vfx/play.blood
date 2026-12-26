@@ -179,6 +179,18 @@ fn cycles(l: Layer, t: f32, end: f64, seed: u32) -> Vec<(u32, f32, f32)> {
 fn put(mut o: Vec<f32>, at: u64, v: [f32]) { for i in 0..v.len() { o[at + i] = v[i] } }
 /// Whether it shows which of two particles lies in front. Light that is only added comes out the same in any order, but for the last bit of a sum.
 fn Layer.hides(l: Layer) -> bool { l.cover.peak() > 0.0 || l.sees_through() }
+/// Whether the shader `GLOW` draws it: light that is only added, in one colour over the whole sprite.
+fn Layer.adds(l: Layer) -> bool { !l.hides() && l.ramp == 0.0 }
+/// Whether everything it draws as sprites does.
+fn Effect.adds(e: Effect) -> bool {
+    let any = false
+    for l in e.layers {
+        if !(l.kind is .Sprites) { continue }
+        if !l.adds() { return false }
+        any = true
+    }
+    any
+}
 /// Drops, films of water, heat and rings that bend light show the scene through themselves: the looks whose shader reads its picture.
 fn Layer.sees_through(l: Layer) -> bool { l.look is .Drop | .Splash | .Heat | .Shock }
 /// The definition record the shaders read; see `COMMON`.
