@@ -5,7 +5,7 @@ namespace model
 // (Lawson 1977). How a hole finds its bridge follows earcut (ISC licence, see THIRD_PARTY.md). Whatever the outline is like, every edge of it
 // ends up in exactly one triangle, so a closed solid stays closed.
 
-@derive(Copy) priv struct P2 { x: f64, y: f64 }
+@derive(Copy) struct P2 { x: f64, y: f64 }
 fn p2(q: math.Vec2) -> P2 { P2 { x: q.x.to_f64(), y: q.y.to_f64() } }
 /// Twice the area of a triangle, above zero when it runs counter-clockwise. For points in `f32` it is as good as exact.
 @inline fn turn(a: P2, b: P2, c: P2) -> f64 { (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) }

@@ -1,0 +1,137 @@
+namespace model
+
+// Hollow solids. Every corner moves inwards, and that is the inner wall. Where this wall would pass through itself or the outer one, as behind a
+// cut near an edge, the inside is worked out instead: what is left of the solid when all that lies less than the wall behind a face is taken off.
+
+/// Hollows the solid with walls `thick` metres inwards. Faces looking along `open` are left out; zero keeps it shut. Where such walls leave no
+/// room inside the solid stays as it is; `roominess` says what fits.
+pub fn Solid.shell(mut s: Solid, thick: f32, open: math.Vec3) {
+    if s.hollowed(thick, open) is .Some(o) { s = o.clone() }
+}
+fn Solid.hollowed(s: Solid, thick: f32, open: math.Vec3) -> Option<Solid> {
+    if thick <= 0.0 { return .None }
+    let o = s.walls(thick, open)
+    // A surface with holes, or one that passes through itself already, cannot be judged.
+    if s.open_edges() > 0 || o.whole() || !s.whole() { return .Some(move o) }
+    let inner = s.inside(thick, open)
+    if inner.faces() == 0 { return .None }
+    let r = boolean(s, inner, .Cut)
+    if r.whole() { .Some(move r) } else { .None }
+}
+/// Whether a solid is closed, faces out and nowhere passes through itself.
+fn Solid.whole(s: Solid) -> bool {
+    if s.open_edges() > 0 { return false }
+    let t = s.clone()
+    t.triangulate()
+    t.flaw(t.tree(), true) is .None
+}
+fn along_open(n: math.Vec3, open: math.Vec3) -> bool { open.length_sq() > 0.5 && n.dot(open) > 0.8 }
+/// The solid with its faces once more, moved inwards and turned.
+fn Solid.walls(s: Solid, thick: f32, open: math.Vec3) -> Solid {
+    let n = s.p.len().to_u32()
+    let d = open.normalize_or_zero()
+    let wall = Solid { p: s.p.clone() }
+    for f in 0..s.faces() { if d.length_sq() < 0.5 || s.normal(f).dot(d) <= 0.8 { wall.add(s.face(f), 0) } }
+    let off = wall.offsets()
+    let o = Solid { p: s.p.clone(), tint: s.tint.clone() }
+    for i in 0..s.p.len() {
+        let _ = o.point(s.p[i].sub(off[i].scale(thick)))
+        if s.tint.len() > 0 { o.tint.push(s.tint[i]) }
+    }
+    for f in 0..s.faces() {
+        if d.length_sq() > 0.5 && s.normal(f).dot(d) > 0.8 { continue }
+        let v = s.face(f)
+        let back = [v[v.len() - 1 - i] + n for i in 0..v.len()]
+        o.add(v, s.mat[f])
+        o.add(back, s.mat[f])
+    }
+    let l = o.links()
+    let count = o.idx.len()
+    for c in 0..count {
+        if l.twin[c] != NONE || o.idx[c] >= n { continue }
+        let (a, b) = (o.idx[c], o.idx[l.next[c].to_u64()])
+        o.quad(b, a, a + n, b + n, o.mat[l.face[c].to_u64()])
+    }
+    o.clean()
+    o
+}
+/// The room that walls of this thickness leave.
+fn Solid.inside(s: Solid, thick: f32, open: math.Vec3) -> Solid {
+    let d = open.normalize_or_zero()
+    let wall = Solid { p: s.p.clone() }
+    for f in 0..s.faces() { if !along_open(s.normal(f), d) { wall.add(s.face(f), s.mat[f]) } }
+    let off = wall.offsets()
+    // Behind each flat piece a block as deep as the wall, its sides slanted so that it meets those of its neighbours.
+    let rows: Vec<Solid> = []
+    for f in 0..wall.faces() {
+        let n = wall.normal(f)
+        if n.length_sq() < 0.5 { continue }
+        let v = wall.face(f)
+        let t = wall.cut_face(f)
+        let pieces: Vec<Vec<u32>> = if wall.convex(f) { [v.to_vec()] } else { [[v[t[k * 3].to_u64()], v[t[k * 3 + 1].to_u64()], v[t[k * 3 + 2].to_u64()]] for k in 0..t.len() / 3] }
+        for q in pieces {
+            let p: Vec<math.Vec3> = []
+            for c in q {
+                let (at, o) = (s.p[c.to_u64()], off[c.to_u64()])
+                p.push(at)
+                p.push(at.sub(o.add(n.scale(1.0 - o.dot(n))).scale(thick)))
+            }
+            let b = hull(p, 0)
+            if b.faces() == 0 { continue }
+            b.paint(wall.mat[f])
+            rows.push(move b)
+        }
+    }
+    // Neighbours are joined first, then pairs of pairs: so each is touched only a few times.
+    while rows.len() > 1 {
+        let next: Vec<Solid> = []
+        for i in 0..(rows.len() + 1) / 2 { next.push(if i * 2 + 1 < rows.len() { boolean_two(rows[i * 2], rows[i * 2 + 1], .Union) } else { rows[i * 2].clone() }) }
+        rows = move next
+    }
+    if rows.len() == 0 { return Solid {} }
+    boolean_two(s, rows[0], .Cut)
+}
+fn Solid.convex(s: Solid, f: u64) -> bool {
+    if s.bent(f) { return false }
+    let q = s.flat(f)
+    let n = q.len()
+    for i in 0..n { if cross2(q[i], q[(i + 1) % n], q[(i + 2) % n]) < 0.0 { return false } }
+    true
+}
+/// The thickest wall that leaves some room in the solid, about: how far its deepest place lies behind the faces that get a wall.
+pub fn Solid.roominess(s: Solid, open: math.Vec3) -> f32 {
+    let t = s.clone()
+    t.triangulate()
+    let d = open.normalize_or_zero()
+    let w = Solid { p: t.p.clone() }
+    for f in 0..t.faces() { if !along_open(t.normal(f), d) { w.add(t.face(f), 0) } }
+    if w.faces() == 0 { return 0.0 }
+    let (all, wall) = (t.tree(), w.tree())
+    let b = s.bounds()
+    let size = b.max.sub(b.min)
+    let far = size.length() * 2.0
+    // The best of a coarse grid, then steps away from it that get smaller.
+    let (best, at) = (0.0f32, b.min)
+    for i in 0..1000u32 {
+        let p = b.min.add(size.mul(v3((i % 10).to_f32() + 0.5, (i / 10 % 10).to_f32() + 0.5, (i / 100).to_f32() + 0.5).scale(0.1)))
+        let h = depth_of(all, wall, p, far)
+        if h > best {
+            best = h
+            at = p
+        }
+    }
+    let step = size.scale(0.05)
+    for _i in 0..12 {
+        for k in 0..6u32 {
+            let p = at.add(axis_unit(k / 2).mul(step).scale(if k % 2 == 0 { 1.0 } else { -1.0 }))
+            let h = depth_of(all, wall, p, far)
+            if h > best {
+                best = h
+                at = p
+            }
+        }
+        step = step.scale(0.7)
+    }
+    best
+}
+fn depth_of(all: Bvh, wall: Bvh, p: math.Vec3, far: f32) -> f32 { if all.inside(p) { wall.nearest(p, far).0 } else { 0.0 } }

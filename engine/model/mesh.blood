@@ -191,6 +191,58 @@ fn Solid.links(s: Solid) -> Links {
     l
 }
 
+/// The same, and where more than two faces share an edge each has its neighbour too. Pieces that only touch in a point or an edge get corners of
+/// their own there.
+fn Solid.linked(mut s: Solid) -> Links {
+    let l = s.links()
+    let rest: Vec<(u64, u32)> = [(edge_key(s.idx[c], s.idx[l.next[c].to_u64()]), c.to_u32()) for c in 0..s.idx.len() if l.twin[c] == NONE]
+    rest.sort_by() { (a: (u64, u32), b: (u64, u32)) -> Ordering => if a.0 != b.0 { a.0.cmp(b.0) } else { a.1.cmp(b.1) } }
+    let from: u64 = 0
+    while from < rest.len() {
+        let to = from
+        let (u, w) = ((rest[from].0 >> 32).to_u32(), (rest[from].0 & 0xffffffff).to_u32())
+        let way = d3(s.p[w.to_u64()]).sub(d3(s.p[u.to_u64()]))
+        let ring: Vec<Fin> = []
+        while to < rest.len() && rest[to].0 == rest[from].0 {
+            let c = rest[to].1
+            let along = s.idx[c.to_u64()] == u
+            let f = l.face[c.to_u64()]
+            ring.push(Fin { h: c, along, face: f, into: d3(s.normal(f.to_u64())).cross(if along { way } else { way.scale(-1.0) }) })
+            to += 1
+        }
+        from = to
+        if ring.len() > 1 { pair_fins(ring, way, mut l.twin) }
+    }
+    // Walks around each point: what it does not come by hangs on another piece.
+    let named: Vec<bool> = Vec.filled(s.idx.len(), false)
+    let used: Vec<bool> = Vec.filled(s.p.len(), false)
+    for c0 in 0..s.idx.len() {
+        if named[c0] { continue }
+        let v = s.idx[c0]
+        let c = c0.to_u32()
+        while true {
+            let t = l.twin[c.to_u64()]
+            if t == NONE || l.next[t.to_u64()] == c0.to_u32() { break }
+            c = l.next[t.to_u64()]
+        }
+        // From one open edge to the other, or once around.
+        let first = c
+        let own = v
+        if used[v.to_u64()] {
+            own = s.point(s.p[v.to_u64()])
+            if s.tint.len() > 0 { s.tint.push(s.tint[v.to_u64()]) }
+        }
+        used[v.to_u64()] = true
+        while true {
+            named[c.to_u64()] = true
+            s.idx[c.to_u64()] = own
+            c = l.twin[l.prev[c.to_u64()].to_u64()]
+            if c == NONE || c == first { break }
+        }
+    }
+    l
+}
+
 /// Joins points closer than `eps`, then drops collapsed faces and unused points.
 pub fn Solid.weld(mut s: Solid, eps: f32) {
     let n = s.p.len()
@@ -404,35 +456,6 @@ fn Solid.rims(s: Solid) -> Vec<(u32, u32, u32)> {
         }
     }
     open
-}
-/// Closes cracks narrower than `width`.
-fn Solid.close_cracks(mut s: Solid, width: f32) {
-    let rims = s.rims()
-    if rims.len() == 0 { return }
-    // The missing face runs against the edges that lack it.
-    let after = Keys.new(rims.len())
-    for r in rims { after.put(r.1.to_u64(), r.0) }
-    for r in rims {
-        let v: Vec<u32> = []
-        let e = r.1
-        while v.len() <= rims.len() && !v.contains(e) {
-            v.push(e)
-            let n = after.find(e.to_u64())
-            if n == NONE { break }
-            after.put(e.to_u64(), NONE)
-            e = n
-        }
-        if v.len() < 3 || e != v[0] { continue }
-        let long: f32 = 0.0
-        for i in 0..v.len() { long = fmax(long, s.p[v[i].to_u64()].distance(s.p[v[(i + 1) % v.len()].to_u64()])) }
-        s.add(v, s.mat[r.2.to_u64()])
-        if s.area_normal(s.faces() - 1).length() > width * long {
-            let n = s.at[s.faces() - 1].to_u64()
-            s.idx.truncate(n)
-            let _ = s.at.try_pop()
-            let _ = s.mat.try_pop()
-        }
-    }
 }
 /// Splits edges at points that lie on them, so neighbours of different detail share every corner.
 pub fn Solid.stitch(mut s: Solid, eps: f32) {

@@ -9,7 +9,7 @@ namespace model
 
 @derive(Copy, Eq) pub enum Op { Union, Cut, Common }
 
-@derive(Copy) priv struct D3 { x: f64, y: f64, z: f64 }
+@derive(Copy) struct D3 { x: f64, y: f64, z: f64 }
 fn d3(v: math.Vec3) -> D3 { D3 { x: v.x.to_f64(), y: v.y.to_f64(), z: v.z.to_f64() } }
 @inline fn D3.sub(a: D3, b: D3) -> D3 { D3 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
 @inline fn D3.add(a: D3, b: D3) -> D3 { D3 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }
@@ -67,6 +67,39 @@ priv struct Skin {
 @inline fn Skin.leads(s: Skin, h: u32) -> bool { h < s.twin[h.to_u64()] }
 @inline fn Skin.lead(s: Skin, h: u32) -> u32 { std.num.min(h, s.twin[h.to_u64()]) }
 
+/// One of many faces at an edge: its half-edge, whether that runs along the edge, and a way from the edge into the face.
+@derive(Copy) struct Fin { h: u32, along: bool, face: u32, into: D3 }
+/// Finds for each of many faces at one edge its neighbour: those that enclose the same piece of the solid belong together.
+fn pair_fins(ring: [Fin], way: D3, mut twin: Vec<u32>) {
+    let e = way.unit()
+    let there: Vec<(f64, Fin)> = []
+    let x = D3 { x: 0.0, y: 0.0, z: 0.0 }
+    for i in 0..ring.len() {
+        let q = ring[i]
+        // The two sides of a cut within one face belong together.
+        for k in i + 1..ring.len() {
+            let o = ring[k]
+            if twin[q.h.to_u64()] == NONE && twin[o.h.to_u64()] == NONE && o.face == q.face && o.along != q.along {
+                twin[q.h.to_u64()] = o.h
+                twin[o.h.to_u64()] = q.h
+            }
+        }
+        if twin[q.h.to_u64()] != NONE { continue }
+        let d = q.into.sub(e.scale(q.into.dot(e)))
+        if there.len() == 0 { x = d.unit() }
+        there.push((around(d.dot(x), d.dot(e.cross(x))), q))
+    }
+    // Going down from a face that runs along the edge one is inside, up to the next that runs against it.
+    there.sort_by() { (a: (f64, Fin), b: (f64, Fin)) -> Ordering => if a.0 != b.0 { if a.0 > b.0 { Ordering.Less } else { Ordering.Greater } } else { a.1.h.cmp(b.1.h) } }
+    let open: Vec<u32> = []
+    for _twice in 0..2 { for q in there {
+        if twin[q.1.h.to_u64()] != NONE { continue }
+        if q.1.along { if !open.contains(q.1.h) { open.push(q.1.h) } } else if open.try_pop() is .Some(o) {
+            twin[o.to_u64()] = q.1.h
+            twin[q.1.h.to_u64()] = o
+        }
+    } }
+}
 fn Skin.of(s: Solid) -> Skin {
     let k = Skin { sham: s.faces().to_u32() }
     // Corners of the faces that the corners of the triangles are.
@@ -102,48 +135,17 @@ fn Skin.of(s: Solid) -> Skin {
         } else { many.push(h.to_u32()) }
     }
     for h0 in many {
-        // More than two faces at an edge: those that enclose the same piece of the solid belong together.
-        let (u, w) = (k.v[h0.to_u64()], k.v[next3(h0).to_u64()])
-        let h = head.find(edge_key(u, w))
+        // More than two faces at an edge.
+        let h = head.find(edge_key(k.v[h0.to_u64()], k.v[next3(h0).to_u64()]))
         if h == NONE || h < h0 { continue }
-        let e = at[w.to_u64()].sub(at[u.to_u64()]).unit()
-        let x = D3 { x: 0.0, y: 0.0, z: 0.0 }
-        let there: Vec<(f64, u32, bool)> = []
-        let i = h
-        while i != NONE {
-            k.twin[i.to_u64()] = NONE
-            i = chain[i.to_u64()]
-        }
+        let (u, w) = (k.v[h0.to_u64()], k.v[next3(h0).to_u64()])
+        let ring: Vec<Fin> = []
         while h != NONE {
-            // The two sides of a cut within one face belong together.
-            i = chain[h.to_u64()]
-            while i != NONE && k.twin[h.to_u64()] == NONE {
-                if k.twin[i.to_u64()] == NONE && k.face[i.to_u64() / 3] == k.face[h.to_u64() / 3] && k.v[i.to_u64()] != k.v[h.to_u64()] {
-                    k.twin[h.to_u64()] = i
-                    k.twin[i.to_u64()] = h
-                }
-                i = chain[i.to_u64()]
-            }
-            if k.twin[h.to_u64()] != NONE {
-                h = chain[h.to_u64()]
-                continue
-            }
-            let d = at[k.v[prev3(h).to_u64()].to_u64()].sub(at[u.to_u64()])
-            d = d.sub(e.scale(d.dot(e)))
-            if there.len() == 0 { x = d.unit() }
-            there.push((around(d.dot(x), d.dot(e.cross(x))), h, k.v[h.to_u64()] == u))
+            k.twin[h.to_u64()] = NONE
+            ring.push(Fin { h, along: k.v[h.to_u64()] == u, face: k.face[h.to_u64() / 3], into: at[k.v[prev3(h).to_u64()].to_u64()].sub(at[u.to_u64()]) })
             h = chain[h.to_u64()]
         }
-        // Going down from a face that runs along the edge one is inside, up to the next that runs against it.
-        there.sort_by() { (a: (f64, u32, bool), b: (f64, u32, bool)) -> Ordering => if a.0 != b.0 { if a.0 > b.0 { Ordering.Less } else { Ordering.Greater } } else { a.1.cmp(b.1) } }
-        let open: Vec<u32> = []
-        for _twice in 0..2 { for q in there {
-            if k.twin[q.1.to_u64()] != NONE { continue }
-            if q.2 { if !open.contains(q.1) { open.push(q.1) } } else if open.try_pop() is .Some(o) {
-                k.twin[o.to_u64()] = q.1
-                k.twin[q.1.to_u64()] = o
-            }
-        } }
+        pair_fins(ring, at[w.to_u64()].sub(at[u.to_u64()]), mut k.twin)
     }
     // A surface with open edges gets a back, sewn on there: that has no inside, and the back is left out in the end.
     if k.twin.contains(NONE) {
@@ -722,7 +724,7 @@ fn Joining.close(mut j: Joining, a: Solid, b: Solid, m: Meeting, np: u32) -> Sol
             for c in v { ids.push(c) }
             ends.push(ids.len().to_u32())
         }
-        let (x, y) = j.plane(g)
+        let (x, y) = flat_ways(j.ways[g])
         let zero = j.p[ids[0].to_u64()]
         let t = facets([P2 { x: j.p[c.to_u64()].sub(zero).dot(x), y: j.p[c.to_u64()].sub(zero).dot(y) } for c in ids], ends)
         for i in 0..t.len() / 3 { o.tri(ids[t[i * 3].to_u64()], ids[t[i * 3 + 1].to_u64()], ids[t[i * 3 + 2].to_u64()], j.look[g]) }
@@ -789,10 +791,9 @@ fn Joining.straight(j: Joining, a: u32, b: u32, c: u32, tol: f64) -> bool {
     let d = j.p[c.to_u64()].sub(j.p[a.to_u64()])
     u.dot(w) > 0.0 && x.dot(x) < tol * tol * 4.0 * d.dot(d) && x.dot(x) < 0.0001 * u.dot(u) * w.dot(w)
 }
-/// Two directions in the plane of a group.
-fn Joining.plane(j: Joining, g: u64) -> (D3, D3) {
+/// Two directions in the plane at right angles to `n`.
+fn flat_ways(n: D3) -> (D3, D3) {
     // Seen along the axis it faces most, so that corners in one line stay in one line.
-    let n = j.ways[g]
     let (x, y, z) = (n.x.abs(), n.y.abs(), n.z.abs())
     let (ex, ey, ez) = (D3 { x: 1.0, y: 0.0, z: 0.0 }, D3 { x: 0.0, y: 1.0, z: 0.0 }, D3 { x: 0.0, y: 0.0, z: 1.0 })
     let u = if x >= y && x >= z { ey } else if y >= z { ez } else { ex }
@@ -818,7 +819,7 @@ fn Joining.walk(j: Joining, g: u32, rims: [(u32, u32)], mut loops: Vec<(u32, Vec
             k += 1
         }
     }
-    let (x, y) = j.plane(g.to_u64())
+    let (x, y) = flat_ways(j.ways[g.to_u64()])
     for i in 0..e.len() {
         if gone[i] { continue }
         let v: Vec<u32> = []

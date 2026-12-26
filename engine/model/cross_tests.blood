@@ -1,0 +1,35 @@
+namespace model
+
+fn flaw_of(s: Solid) -> Option<Flaw> {
+    let t = s.clone()
+    t.triangulate()
+    t.flaw(t.tree(), s.open_edges() == 0)
+}
+test "a solid that passes through itself is found, and one that only touches itself is not" {
+    let b = box(v3(1.0, 1.0, 1.0), 0.0, 0)
+    assert flaw_of(b) is .None
+    // Two boxes in one solid: apart, with a common wall, and one in the other.
+    for q in [(1.5f32, false), (1.0f32, false), (0.6f32, true)] {
+        let s = b.clone()
+        let o = b.clone()
+        o.translate(v3(q.0, 0.3, 0.2))
+        s.append(o)
+        assert flaw_of(s) is .Some(_) == q.1
+    }
+    // A wall as thick as this comes out on the other side of the middle.
+    let s = b.walls(0.7, math.Vec3.ZERO)
+    let .Some(f) = flaw_of(s) else { assert false }
+    assert f.count == 0
+    assert flaw_of(b.walls(0.2, math.Vec3.ZERO)) is .None && flaw_of(b.walls(0.2, math.Vec3.Y)) is .None
+    // Inside out.
+    b.flip()
+    assert flaw_of(b) is .Some(_)
+}
+test "check names a part that passes through itself, with its line" {
+    provide { std.tasks.PoolTasks } {
+        let r = faults_of("style soft=0\na: pipe [(0,0,0),(0,0.5,0),(0.1,0,0)] r=0.12 smooth=0")
+        assert r.contains("passes through itself: `a` (line 2) near (")
+        // Parts that sink into each other are meant.
+        assert !faults_of("a: box 1 at=(0,0.5,0)\nb: box 1 at=(0.6,0.5,0.1)").contains("passes through")
+    }
+}
