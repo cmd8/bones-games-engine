@@ -8,7 +8,7 @@ sprite pack OUT.png IN... [-- WORDS] many pictures and .aseprite files into one 
 sprite draw RECIPE "KEY=VALUE …" [bare | draft] [variants=LIST] out=PICTURE.png save=SHEET.png     draws a text recipe, or each variant of a list; the sheet has its .json beside it
 sprite guide [TOPIC]                 how to write such a recipe
 WORDS say how to read: 32x32, gap=1, margin=1, whole, static, pivot=0.5,1, only=LAYER, without=LAYER, split
-CRAFT looks at pixel art point by point: palette=NAME (handheld, 8-bit, home-computer, 16-bit, dusk, …), palette=#14261e,#3c6446 or palette=FILE.png, size=16x24 for one picture of a sheet, screen for a picture of the screen
+CRAFT looks at pixel art point by point: palette=NAME (handheld, 8-bit, home-computer, 16-bit, dusk, …), palette=#14261e,#3c6446 or palette=FILE.png, size=16x24 for one picture of a sheet, lonely=3 when up to 3 in 100 points may stand alone (leaves, stars), screen for a picture of the screen
 """
 fn say(s: str) needs { std.sys.Stdio } { std.sys.Stdio.write_out("$s\n") catch { std.sys.IoError { .. } => std.sys.Stdio.eprintln("cannot write to the output") } }
 fn load(path: str) -> Vec<u8> needs { std.sys.Fs } fails { Failed } { std.sys.Fs.read(path) catch { std.sys.IoError { .. } => fail Failed { why: "cannot read $path" } } }
@@ -177,6 +177,7 @@ fn craft_of(words: str) -> (sprite.Craft, bool) needs { std.sys.Fs, std.sys.Stdi
                 c.w = number(q[0])?
                 c.h = number(q[1])?
             }
+            "lonely" => c.lonely = number(v)?.to_f32()
             "palette" => {
                 if v.contains(".") {
                     let p = sprite.Palette { name: v.clone() }

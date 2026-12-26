@@ -56,7 +56,7 @@ The same bytes: `tools/same.sh pixels` hashes every painter, water, flames, grou
 
 ## Weak, and not done
 
-- Crowns of trees are made of tufts, and the check counts their points as lonely (2 % of picture 04). For pictures with much foliage give `lonely=3`.
+- Crowns of trees are made of tufts, and the check counts their points as lonely (2 % of picture 04). For pictures with much foliage: `--with "screen lonely=3"`.
 - Figures below 20 points: a drawing in text is clearer than a `Doll`.
 - `Doll` has no hand that holds something towards the eye, no face with an expression, and no four-legged animals.
 - Ramps within a palette of few colours can miss their hue; `Art.to_palette` with a pattern helps.
