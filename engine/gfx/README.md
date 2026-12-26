@@ -151,6 +151,13 @@ Sorting them into cells takes 0.02 ms, 0.15 with 787. The CPU spends about 0.01 
 
 Limits of these: 4096 in view and 64 in a cell of the view (32 x 18 x 24), the ones on top are kept, and in such a heap the straight edge of a cell can show. Not on water, glass and other things of the late pass, grass, hair or `fluid`; not in reflections of what is off the screen, nor in bounced light. A decal has no thickness: moss does not stand out against the sky. Boxes can be turned and evenly scaled, not sheared. With `Environment.mirror` their pictures are read without filtering between mips, a little coarser far away. All pictures together fill at most 8192 x 8192: 128 of side 512, or 512 of 256. More than that show the first one.
 
+## A drawn look
+
+`f.wear(.Some(gfx.Ink { name, code, set, … }))` draws everything by the light and the page of a look, `f.wear(.None)` brings back the renderer's own, to the bit. `kit` does it for a game from a file of `library/styles/`; [how a look is made](../style/README.md#making-a-look). Until the first `wear` its parts of the shaders are left out.
+- `b.hold(f.beat(time))` before `b.upload()` keeps figures in their pose for as long as the look's `beat` says. Where they stand goes on.
+- `b.is_ground(model)` says that a model is the ground of a place.
+- A shader of your own that does not go through `bones_light` says what it draws between `//#ink` and `//#end`: `bones_what = BONES_GRASS;`, `bones_pixel = i.p.xy;`, as `engine/foliage/grass.blood` does.
+
 ## Several cameras
 ```
 f.expect([main, other])                       // the cameras of this moment: the first draws lamp shadows and captures the sky for all

@@ -171,6 +171,9 @@ A shader with a line `//#later` holds what a picture can do without for a moment
 
 In Chrome the pipelines come in this order: what a submit cannot do without, at once; what it can; the others, when the first picture stands; and the marked ones that nothing asked for, when the game runs. A game that builds its world in one long frame gets the others during it. The page remembers which pipelines the first picture needed (`~drawn` in the storage of the game), and on the next visit it makes those as soon as the game names them and the others only when the picture stands. A list that no longer fits changes the order and nothing else.
 
+## Other light for every shader
+`rhi.dress(wgsl)` puts a text into every shader with the light of `gfx.PRELUDE`, those of packages and games too, and opens their parts `//#ink`. A function `fn bones_NAME(` in it takes the place of the shader's own, which goes on as `bones_NAME_true`. Pipelines are made anew when they are next used, natively a hitch, in a browser a moment before the next picture. `rhi.dress("")` takes it off again. `gfx.Frame.wear` is what a game calls.
+
 ## Windows
 [docs/WINDOWS.md](../../docs/WINDOWS.md) tells how a game is built for Windows, what a player needs, and what was tried. For work on this package:
 
