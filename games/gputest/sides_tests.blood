@@ -201,3 +201,40 @@ test "sides: a painter's material shows front sides only when it is told so" {
         assert painted_card(.Front, [turned(), aside.mul(mirrored())]) && !painted_card(.Front, [turned(), aside])
     }
 }
+/// A closed box whose wall towards the camera is green and whose far one is red.
+fn two_walls() -> geo.Mesh {
+    let m = geo.box(math.Vec3.new(1.0, 1.0, 1.0))
+    m.color = Vec.filled(m.vertex_count() * 4, 1.0f32)
+    for i in 0..m.vertex_count() {
+        let near = m.normal_at(i).z > 0.5
+        let far = m.normal_at(i).z < -0.5
+        for (k, x) in [(0u64, if far { 1.0f32 } else { 0.0 }), (1u64, if near { 1.0f32 } else { 0.0 }), (2u64, 0.0f32)] { m.color[i * 4 + k] = x }
+    }
+    m
+}
+test "sides: a closed model that is repainted with its corners elsewhere gets its far sides back" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        for placed in [false, true] {
+            let f = plain()
+            let b = gfx.Batch.new(f)
+            let m = geo.Model { meshes: [two_walls()], materials: [geo.Material { emissive: math.Vec3.splat(0.2) }] }
+            let id = b.add(m)
+            if placed { let _ = b.place(id, [math.Mat4.IDENTITY], []) }
+            for mirror in [false, true] {
+                if mirror {
+                    // The mirror image is inside out: what was the near side of a triangle is its far one.
+                    for i in 0..m.meshes[0].vertex_count() { m.meshes[0].pos[i * 3] = -m.meshes[0].pos[i * 3] }
+                    b.repaint(id, m)
+                }
+                for _ in 0..3u32 {
+                    if !placed { b.push(id, math.Mat4.IDENTITY) }
+                    let px = middle(shoot(mut f, mut b, day(), []))
+                    assert px.g > px.r + 20
+                }
+            }
+            gfx.Batch.free(move b)
+        }
+        assert rhi.take_error() == ""
+    }
+}
