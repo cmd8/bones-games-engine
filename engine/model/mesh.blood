@@ -243,6 +243,69 @@ fn Solid.linked(mut s: Solid) -> Links {
     l
 }
 
+/// Sees to it that every edge has two triangles, when the faces are cut up too. Where walls touch along an edge four faces share it: each pair gets
+/// corners of its own, and one in the middle where the ends are common to both. The same where a face is cut along such a line.
+fn Solid.part_walls(mut s: Solid) { for _round in 0..4 {
+    let l = s.linked()
+    let own = Keys.new(s.idx.len())
+    let mid: Vec<u32> = Vec.filled(s.idx.len(), NONE)
+    for c in 0..s.idx.len() {
+        let t = l.twin[c]
+        if t == NONE || t < c.to_u32() { continue }
+        let k = edge_key(s.idx[c], s.idx[l.next[c].to_u64()])
+        if own.find(k) == NONE { own.put(k, c.to_u32()) } else { s.halve(l, c, mut mid) }
+    }
+    // Lines along which faces are cut: on an edge of others that edge gives way, and of two on one line the second face stays in pieces.
+    let cuts = Keys.new(s.idx.len())
+    let split: Vec<bool> = Vec.filled(s.faces(), false)
+    for f in 0..s.faces() {
+        let v = s.face(f).to_vec()
+        if v.len() < 4 { continue }
+        let t = s.cut_face(f)
+        for i in 0..t.len() {
+            let (x, y) = (t[i].to_u64(), t[after3(i)].to_u64())
+            if x > y || y - x == 1 || (x == 0 && y == v.len() - 1) { continue }
+            let k = edge_key(v[x], v[y])
+            let c = own.find(k)
+            if c != NONE { s.halve(l, c.to_u64(), mut mid) } else if cuts.find(k) != NONE { split[f] = true }
+            cuts.put(k, 1)
+        }
+    }
+    if split.contains(true) {
+        // The corners on edges come in the next round, when these have their edges.
+        let o = Solid {}
+        for f in 0..s.faces() { if split[f] { s.cut_into(f, s.mat[f], mut o) } else { o.add(s.face(f), s.mat[f]) } }
+        s.idx = move o.idx
+        s.at = move o.at
+        s.mat = move o.mat
+        continue
+    }
+    if !mid.any({ q => q != NONE }) { return }
+    s.with_corners(mid, l.twin)
+} }
+/// Puts a corner in the middle of the edge at corner c.
+fn Solid.halve(mut s: Solid, l: Links, c: u64, mut mid: Vec<u32>) {
+    let (a, b) = (s.idx[c].to_u64(), s.idx[l.next[c].to_u64()].to_u64())
+    if mid[c] != NONE { return }
+    mid[c] = s.point(s.p[a].mix(s.p[b], 0.5))
+    if s.tint.len() > 0 { s.tint.push(s.tint[a].mix(s.tint[b], 0.5)) }
+}
+/// Puts corners on edges, for both faces there: `mid` has them by the corner where the edge begins.
+fn Solid.with_corners(mut s: Solid, mid: [u32], twin: [u32]) {
+    let o = Solid {}
+    for f in 0..s.faces() {
+        for c in s.at[f]..s.at[f + 1] {
+            o.idx.push(s.idx[c.to_u64()])
+            if mid[c.to_u64()] != NONE { o.idx.push(mid[c.to_u64()]) }
+            let t = twin[c.to_u64()]
+            if t != NONE && mid[t.to_u64()] != NONE { o.idx.push(mid[t.to_u64()]) }
+        }
+        o.at.push(o.idx.len().to_u32())
+    }
+    s.idx = move o.idx
+    s.at = move o.at
+}
+
 /// Joins points closer than `eps`, then drops collapsed faces and unused points.
 pub fn Solid.weld(mut s: Solid, eps: f32) {
     let n = s.p.len()

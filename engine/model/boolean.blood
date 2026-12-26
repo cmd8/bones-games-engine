@@ -456,7 +456,9 @@ priv struct Joining { p: Vec<D3> = [], first: [Vec<u32>; 2], count: [Vec<i32>; 2
 pub fn boolean(a: Solid, b: Solid, op: Op) -> Solid {
     // Pieces of one tool that lie in each other count twice: they are joined first.
     let tool = b.single()
-    if op is .Union { boolean_two(a.single(), tool, op) } else { boolean_two(a, tool, op) }
+    let s = if op is .Union { boolean_two(a.single(), tool, op) } else { boolean_two(a, tool, op) }
+    s.part_walls()
+    s
 }
 /// The solid with overlapping pieces joined.
 fn Solid.single(s: Solid) -> Solid {
@@ -697,6 +699,7 @@ fn Joining.close(mut j: Joining, a: Solid, b: Solid, m: Meeting, np: u32) -> Sol
         }
     }
     j.spikes(mut loops, mut whole, hair)
+    leaves(mut loops)
     // Corners in the middle of a straight edge between two faces go from both.
     let uses: Vec<u32> = Vec.filled(j.p.len(), 0u32)
     let bent: Vec<bool> = Vec.filled(j.p.len(), false)
@@ -734,6 +737,30 @@ fn Joining.close(mut j: Joining, a: Solid, b: Solid, m: Meeting, np: u32) -> Sol
     }
     o.clean()
     o
+}
+/// Takes away faces that lie back to back, with nothing between them.
+fn leaves(mut loops: Vec<(u32, Vec<u32>)>) {
+    let seen = Keys.new(loops.len())
+    for i in 0..loops.len() {
+        let n = loops[i].1.len()
+        let k: u64 = 0
+        for c in 1..n { if loops[i].1[c] < loops[i].1[k] { k = c } }
+        // The least corner and its neighbours: the back of this face has them the other way around.
+        let (c, after, before) = (loops[i].1[k], loops[i].1[(k + 1) % n], loops[i].1[(k + n - 1) % n])
+        let o = seen.find(hash64(pair(before, after)) ^ c.to_u64()).to_u64()
+        if o < loops.len() && loops[o].1.len() == n {
+            let first: u64 = 0
+            while first < n && loops[o].1[first] != c { first += 1 }
+            let same = first < n
+            for q in 0..n { if same && loops[o].1[(first + q) % n] != loops[i].1[(k + n - q) % n] { same = false } }
+            if same {
+                loops[o].1.clear()
+                loops[i].1.clear()
+                continue
+            }
+        }
+        seen.put(hash64(pair(after, before)) ^ c.to_u64(), i.to_u32())
+    }
 }
 /// A face that runs along an edge and back over it: the way back is taken off, and the face on the other side of it gets the corner where they part.
 fn Joining.spikes(j: Joining, mut loops: Vec<(u32, Vec<u32>)>, mut whole: Vec<(u32, Vec<u32>)>, hair: f64) {

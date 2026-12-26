@@ -342,18 +342,7 @@ fn Edges.ease(mut e: Edges, width: f32, mut slack: Vec<f32>) -> bool {
         any = true
     }
     if !any { return false }
-    let o = Solid {}
-    for f in 0..e.s.faces() {
-        for c in e.s.at[f]..e.s.at[f + 1] {
-            o.idx.push(e.s.idx[c.to_u64()])
-            if extra[c.to_u64()] != NONE { o.idx.push(extra[c.to_u64()]) }
-            let t = e.l.twin[c.to_u64()]
-            if t != NONE && extra[t.to_u64()] != NONE { o.idx.push(extra[t.to_u64()]) }
-        }
-        o.at.push(o.idx.len().to_u32())
-    }
-    e.s.idx = move o.idx
-    e.s.at = move o.at
+    e.s.with_corners(extra, e.l.twin)
     true
 }
 /// The rounded solid without what lost its size.
