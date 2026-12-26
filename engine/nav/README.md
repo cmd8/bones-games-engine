@@ -65,7 +65,7 @@ Taking the ground as triangles, one core of an Intel Core Ultra 9 285K (Linux, s
 - Agents squeeze by up to a quarter of their radius in a jam. A gap 2 m wide lets fewer than two people a second through.
 - A path to a goal that is cut off searches all the ground it can reach.
 - Drivers and flyers do not avoid each other or the crowd. `Mesh.drive` searches over poses and is the dearest call here: plan once, then `pursue`.
-- A mesh from `Mesh.open` knows what lies inside its window. Paths lead no farther, and whoever is left outside has no ground until it is set down again. `worlds.Ways` keeps one filled.
+- A mesh from `Mesh.open` knows what lies inside its window. Paths lead no farther, and whoever is left outside has no ground until it is set down again. Where the land is dug or heaped under somebody, they stand on the new ground, and slide to the nearest walkable place within 24 m. `worlds.Ways` keeps one filled.
 - Moving platforms are no ground: use a door zone and an authored link.
 - There is no snapshot in bytes: for rollback keep a `clone()` of the crowd, and of the world and mesh if doors or things move.
 - After a door or tile changes, `Crowd.tick` rebuilds one shared route per tick. Agents wait for their route, and `route_left` reports infinity until it is ready. Crowding updates are due every 120 ticks and yield to changes in the mesh.

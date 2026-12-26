@@ -50,6 +50,8 @@ Rules are plain data: a game in a browser can keep them, and `Rules.mark` is one
 - Size of a game in the browser: 4.48 MB with the land, 4.16 without; packed 1,736 KB and 1,615, so 121 KB for it.
 - `games/same`: one hash natively with 1, 3 and all threads, as wasm, saved half way and rolled back.
 
+**Digging under somebody.** Earth that is heaped comes up 18 m a second for `phys`, and carries crates, heroes and whoever follows by `nav`; one sees it at once. A hole lets them fall. Whoever ends on a side too steep for `nav` slides to the nearest ground where one can walk, up to 24 m off.
+
 ## Two players far apart
 
 `follow_all` and `attend` take several eyes: pieces are made and kept round each, those they share once. Two who are more than 6 km apart cost twice the memory and twice the work; the slice stays, so each gets new land half as fast. Bodies: `Footing.follow` takes all walkers. `nav`: one `Ways` for each. Over a net only the seed and the log need to go, and then each change as one line; the land itself never. Who changes the same spot at the same time must be put in one order by the host, for digs add up.

@@ -28,3 +28,28 @@ test "ground that is laid before one's feet from three pieces in turn: no edge h
     // Thirty seconds at 3 m a second, less what the slopes take.
     assert c.pos.x > 80.0 && off < 5 && w.pool.shapes.len() == count
 }
+test "earth that comes up carries a stack of crates and a character, and does not bury them" {
+    let w = World.new()
+    let g = geo.Heights.flat(33, 1.0)
+    let shape = w.heights(g)
+    let ground = w.add(BodyDesc { shape, kind: .Static })
+    let cube = w.box(v3(1.0, 1.0, 1.0))
+    let stack = [w.add(BodyDesc { shape: cube, kind: .Dynamic, pos: v3(0.0, 0.5 + k.to_f32(), 0.0) }) for k in 0..3u32]
+    let c = w.character(CharacterDesc { pos: v3(4.0, 0.1, 0.0) })
+    let high = geo.Heights.flat(33, 1.0)
+    for i in 0..high.h.len() { high.h[i] = 12.0 }
+    let (ticks, there) = (0u32, false)
+    provide { std.tasks.PoolTasks } {
+        walk(mut c, mut w, Walk {}, 30)
+        while !there && ticks < 100 {
+            w.remove(ground)
+            there = w.raise(shape, high, 0.3)
+            ground = w.add(BodyDesc { shape, kind: .Static })
+            walk(mut c, mut w, Walk {}, 1)
+            ticks += 1
+        }
+        walk(mut c, mut w, Walk {}, 60)
+    }
+    assert ticks == 40 && c.grounded && (c.pos.y - 12.0).abs() < 0.1
+    for k in 0..3u32 { assert w.position(stack[k.to_u64()]).distance(v3(0.0, 12.5 + k.to_f32(), 0.0)) < 0.1 }
+}

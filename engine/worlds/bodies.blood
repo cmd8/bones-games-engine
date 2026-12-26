@@ -4,6 +4,8 @@ namespace worlds
 /// Metres round a walker in which the ground and what stands on it is solid.
 const SOLID: f32 = 40.0
 const STRIDE: f32 = 6.0
+/// Metres that heaped earth comes up in a tick under those who stand there: 20 m, the most of one `dig`, take a second.
+const RISE: f32 = 0.3
 
 /// A body, with the age of the piece it was made from and the look in which it was last wanted.
 @derive(Copy) struct Built { body: u32, shape: u32, age: u32, seen: u32 }
@@ -13,6 +15,8 @@ pub struct Footing {
     /// By the cell of the plant or of the piece of furniture, and which of its blocks.
     posts: Map<i64, Built>
     free: Vec<u32> = []
+    /// Pieces whose earth is still coming up.
+    rising: Vec<i64> = []
     at: Vec<math.Vec3> = []
     age: u32 = 0
     looks: u32 = 0
@@ -25,6 +29,7 @@ pub struct Footing {
 pub fn Footing.new() -> Footing { Footing { ground: Map.new(), posts: Map.new() } }
 /// Call it in every tick, before the characters step, with everybody who walks. Where nothing changed it costs nothing.
 pub fn Footing.follow(mut f: Footing, mut w: Endless, mut p: phys.World, walkers: [math.Vec3]) {
+    for id in std.mem.take(mut f.rising) { if w.have.get_view(id) is .Some(h) { if h.heights is .Some(g) { if f.ground.remove(id) is .Some(b) { f.lay(mut p, id, .Some(b), g, b.age, b.seen) } } } }
     let same = f.age == w.age && f.at.len() == walkers.len()
     if same { for k in 0..walkers.len() { if (walkers[k].x - f.at[k].x).abs() + (walkers[k].z - f.at[k].z).abs() > STRIDE { same = false } } }
     if same { return }
@@ -50,14 +55,7 @@ pub fn Footing.follow(mut f: Footing, mut w: Endless, mut p: phys.World, walkers
                 f.ground.insert(id, Built { seen: f.looks, ..b })
                 continue
             }
-            let g = h.heights ?? geo.Heights.flat(2, 1.0)
-            if old is .Some(b) {
-                p.remove(b.body)
-                f.free.push(b.shape)
-            }
-            let shape = f.free.pop() ?? phys.NONE
-            if shape == phys.NONE || !p.reheight(shape, g) { shape = p.heights(g) }
-            f.ground.insert(id, Built { body: p.add(phys.BodyDesc { shape, kind: .Static, friction: 0.9, layer: f.layer, mask: f.mask }), shape, age: h.age, seen: f.looks })
+            f.lay(mut p, id, old, h.heights ?? geo.Heights.flat(2, 1.0), h.age, f.looks)
         }
     }
     let old = [k for k in f.ground.keys_view() if (f.ground.lookup(k) ?? Built { body: 0, shape: 0, age: 0, seen: 0 }).seen != f.looks]
@@ -88,6 +86,19 @@ pub fn Footing.follow(mut f: Footing, mut w: Endless, mut p: phys.World, walkers
     for k in old { if f.posts.remove(k) is .Some(b) { p.remove(b.body) } }
     // Ground that was made just now counts as seen.
     f.age = w.age
+}
+/// Lays a piece of ground, in the place of what it was before if there was something: then earth comes up step by step, and carries those on it.
+fn Footing.lay(mut f: Footing, mut p: phys.World, id: i64, old: Option<Built>, g: geo.Heights, age: u32, seen: u32) {
+    let shape = phys.NONE
+    if old is .Some(b) {
+        p.remove(b.body)
+        shape = b.shape
+        if !p.raise(shape, g, RISE) { f.rising.push(id) }
+    } else {
+        shape = f.free.pop() ?? phys.NONE
+        if shape == phys.NONE || !p.reheight(shape, g) { shape = p.heights(g) }
+    }
+    f.ground.insert(id, Built { body: p.add(phys.BodyDesc { shape, kind: .Static, friction: 0.9, layer: f.layer, mask: f.mask }), shape, age, seen })
 }
 fn close(walkers: [math.Vec3], at: math.Vec3) -> bool {
     for e in walkers { if (e.x - at.x).abs() < SOLID && (e.z - at.z).abs() < SOLID { return true } }
