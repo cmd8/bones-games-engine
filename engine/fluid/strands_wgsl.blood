@@ -87,7 +87,7 @@ const STRAND_DRAW: str = """
 @group(1) @binding(3) var lit: texture_3d<f32>;
 struct O { @builtin(position) p: vec4f, @location(0) w: vec3f, @location(1) t: vec3f, @location(2) c: vec4f, @location(3) k: vec3f };
 @vertex fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) j: u32) -> O {
-  let i = shuffled(j); let c = curve(v, i); let to = normalize(bones.eye.xyz - c.p); let side = normalize(cross(c.t, to)); let clip = bones.vp * vec4f(c.p, 1); let px = clip.w / (bones.proj[1][1] * bones.screen.y * 0.5); let w = max(c.w * 0.5, px * 0.55); let r = roots[i]; var o: O;
+  let i = shuffled(j); let c = curve(v, i); let to = bones_to_eye(c.p); let side = normalize(cross(c.t, to)); let clip = bones.vp * vec4f(c.p, 1); let px = clip.w / (bones.proj[1][1] * bones.screen.y * 0.5); let w = max(c.w * 0.5, px * 0.55); let r = roots[i]; var o: O;
   o.w = c.p + side * c.side * w; o.p = bones.vp * vec4f(o.w, 1); o.t = c.t; let h = fract(r.seed * 57.31); o.c = vec4f(mix(S.color_root, S.color_tip, smoothstep(0.1, 1.0, c.s)) * r.c.rgb * (1.0 + (h - 0.5) * S.vary), min(c.w * 0.5 / w, 1.0)); o.k = vec3f(c.s, r.seed, c.side); return o;
 }
 fn bell(x: f32, b: f32) -> f32 { return exp(-0.5 * x * x / (b * b)) / (2.5066 * b); }
@@ -101,7 +101,7 @@ fn strand(col: vec3f, t: vec3f, v: vec3f, l: vec3f, h: f32, open: f32) -> vec3f 
   let n = normalize(v - t * sv + vec3f(1e-5)); let wrap = saturate((dot(n, l) + 1.0) * 0.25) / 3.1416 * 1.6; let lum = max(dot(col, vec3f(0.3, 0.6, 0.1)), 1e-3); return (c * cl + sqrt(col) * wrap * pow(max(col / lum, vec3f(0.05)), vec3f(1.0 - open)) * 0.8 * mix(0.6, 1.0, cl)) * open;
 }
 @fragment fn fs(i: O) -> @location(0) vec4f {
-  let n21 = fract(52.9829189 * fract(dot(i.p.xy, vec2f(0.06711056, 0.00583715))) + i.k.y * 7.0); let v = normalize(bones.eye.xyz - i.w); let t = normalize(i.t); let g = textureSampleLevel(lit, bones_linear, (i.w - S.lo) / S.size, 0.0); let col = i.c.rgb;
+  let n21 = fract(52.9829189 * fract(dot(i.p.xy, vec2f(0.06711056, 0.00583715))) + i.k.y * 7.0); let v = bones_to_eye(i.w); let t = normalize(i.t); let g = textureSampleLevel(lit, bones_linear, (i.w - S.lo) / S.size, 0.0); let col = i.c.rgb;
   let skin = mix(0.35, 1.0, smoothstep(0.0, 0.55, i.k.x)); var c = vec3f(0);
   if (bones.sun_dir.w > 0.0) { let open = exp(-g.x) * bones_shadow(i.w + bones.sun_dir.xyz * S.reach, vec3f(0)) * mix(0.7, 1.0, skin); c += strand(col, t, v, bones.sun_dir.xyz, i.k.z, open) * bones.sun_color.rgb; }
   for (var k = 0u; k < bones.counts.x; k++) { let q = bones_lights[k]; let d = q.pos - i.w; let r2 = dot(d, d); if (r2 > q.range * q.range) { continue; } let l = d / sqrt(max(r2, 1e-6)); let w = saturate(1.0 - pow(r2 / (q.range * q.range), 2.0)); var a = w * w / max(r2, 0.01); if (q.kind > 0.5) { a *= bones_rim(q.kind, q.cone, dot(-l, q.dir)); } c += strand(col, t, v, l, i.k.z, skin * exp(-g.y * 0.7)) * q.color * a; }

@@ -112,7 +112,7 @@ const GRID_D: u32 = 16
 
 /// Prepended to every fullscreen pass and user effect. `src` is the picture so far.
 const POST_IO: str = """
-struct Look { size: vec4f, out: vec4f, meter: vec4f, local: vec4f, bloom: vec4f, white: vec4f, lift: vec4f, gamma: vec4f, gain: vec4f, lens: vec4f, ao: vec4f, reproject: mat4x4f, step: vec4f, more: vec4f };  // more: x as written, y the marks of `bones_written` lie in depth_map
+struct Look { size: vec4f, out: vec4f, meter: vec4f, local: vec4f, bloom: vec4f, white: vec4f, lift: vec4f, gamma: vec4f, gain: vec4f, lens: vec4f, ao: vec4f, reproject: mat4x4f, step: vec4f, more: vec4f };  // step: w the reach of a parallel camera; more: x as written, y the marks of `bones_written` lie in depth_map, zw where a parallel camera ends and how much its depth holds
 @group(0) @binding(0) var<uniform> look: Look;
 @group(0) @binding(1) var lin: sampler;
 @group(0) @binding(2) var src: texture_2d<f32>;
@@ -128,7 +128,21 @@ fn noise(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.06711
 fn light_at(uv: vec2f) -> vec3f { let s = textureSampleLevel(src, lin, uv, 0.0); return s.rgb / select(1.0, max(s.a, 1e-5), look.step.z > 0.5); }
 fn src_at(uv: vec2f) -> vec3f { return textureSampleLevel(src, lin, uv, 0.0).rgb; }
 /// Metres from the eye plane; the sky is very far.
-fn depth_at(uv: vec2f) -> f32 { let d = vec2f(textureDimensions(depth_map)); return look.ao.w / max(textureLoad(depth_map, vec2i(clamp(uv * d, vec2f(0), d - 1.0)), 0).x, 1e-6); }
+fn depth_at(uv: vec2f) -> f32 { let d = vec2f(textureDimensions(depth_map)); return deep_of(textureLoad(depth_map, vec2i(clamp(uv * d, vec2f(0), d - 1.0)), 0).x); }
+/// Metres from a depth; those of a parallel camera (parallel.blood) grow evenly, and may lie behind its eye.
+fn deep_of(z: f32) -> f32 {
+//#parallel
+  if (look.step.w > 0.0) { return look.more.z - z * look.more.w; }
+//#end
+  return look.ao.w / max(z, 1e-6);
+}
+/// At how many metres a lens sees things as large as they are where the depth is `deep`.
+fn scale_of(deep: f32) -> f32 {
+//#parallel
+  if (look.step.w > 0.0) { return look.step.w; }
+//#end
+  return deep;
+}
 """
 
 const RESOLVE_WGSL: str = """
@@ -188,12 +202,15 @@ const POST_WGSL: str = """
 @fragment fn copy(i: O) -> @location(0) vec4f { return vec4f(light_at(i.uv), 1); }
 
 // Ambient occlusion by horizons (Jimenez and others 2016), for one pixel in every `look.step` across and down. Writes open fraction and view depth.
-fn view_of(p: vec2f) -> vec3f { let d = vec2f(textureDimensions(depth_map)); let t = clamp(floor(p), vec2f(0), d - 1.0); let z = look.ao.w / max(textureLoad(depth_map, vec2i(t), 0).x, 1e-6); return vec3f(((t + 0.5) / d * vec2f(2, -2) + vec2f(-1, 1)) * look.lens.zw * z, -z); }
+fn view_of(p: vec2f) -> vec3f { let d = vec2f(textureDimensions(depth_map)); let t = clamp(floor(p), vec2f(0), d - 1.0); let z = deep_of(textureLoad(depth_map, vec2i(t), 0).x); return vec3f(((t + 0.5) / d * vec2f(2, -2) + vec2f(-1, 1)) * look.lens.zw * scale_of(z), -z); }
 @fragment fn occlude(i: O) -> @location(0) vec4f {
   let at = floor(i.p.xy * look.step.xy - 0.25) + 0.5; let p = view_of(at); let z = -p.z; if (z > 300.0) { return vec4f(1, z, 0, 0); }
   let r = view_of(at + vec2f(1, 0)); let l = view_of(at - vec2f(1, 0)); let u = view_of(at - vec2f(0, 1)); let d = view_of(at + vec2f(0, 1));
-  let dx = select(p - l, r - p, abs(r.z - p.z) < abs(l.z - p.z)); let dy = select(p - d, u - p, abs(u.z - p.z) < abs(d.z - p.z)); let n = normalize(cross(dx, dy)); let v = normalize(-p);
-  let reach = min(look.ao.x / (z * look.lens.w * 2.0), 0.15) * f32(textureDimensions(depth_map).y); let turn = fract(noise(i.p.xy) + look.ao.z * 2.5); let jitter = fract(noise(i.p.yx + 37.0) + 0.5 + look.ao.z * 4.045); var open = 0.0;
+  let dx = select(p - l, r - p, abs(r.z - p.z) < abs(l.z - p.z)); let dy = select(p - d, u - p, abs(u.z - p.z) < abs(d.z - p.z)); let n = normalize(cross(dx, dy)); var v = normalize(-p); let far = scale_of(z);
+//#parallel
+  if (look.step.w > 0.0) { v = vec3f(0, 0, 1); }
+//#end
+  let reach = min(look.ao.x / (far * look.lens.w * 2.0), 0.15) * f32(textureDimensions(depth_map).y); let turn = fract(noise(i.p.xy) + look.ao.z * 2.5); let jitter = fract(noise(i.p.yx + 37.0) + 0.5 + look.ao.z * 4.045); var open = 0.0;
   for (var s = 0; s < 2; s++) {
     let a = (f32(s) + turn) * 1.5707963; let dir = vec3f(cos(a), sin(a), 0); let step = vec2f(dir.x, -dir.y); let across = normalize(cross(dir, v)); let flat_n = n - across * dot(n, across); let len = max(length(flat_n), 1e-4);
     let tangent = dir - v * dot(dir, v); let g = sign(dot(tangent, flat_n)) * acos(clamp(dot(flat_n, v) / len, -1.0, 1.0)); var h = vec2f(cos(g - 1.5707963), cos(g + 1.5707963));
@@ -206,11 +223,11 @@ fn view_of(p: vec2f) -> vec3f { let d = vec2f(textureDimensions(depth_map)); let
 }
 @fragment fn soften(i: O) -> @location(0) vec4f {
   let c = vec2i(i.p.xy); let m = vec2i(textureDimensions(src)) - 1; let a = textureLoad(src, c, 0).xy; var s = 0.0; var t = 0.0;
-  for (var y = -2; y <= 2; y++) { for (var x = -2; x <= 2; x++) { let b = textureLoad(src, clamp(c + vec2i(x, y), vec2i(0), m), 0).xy; let w = saturate(1.0 - abs(b.y - a.y) / (0.03 * a.y + 0.02)) + 1e-4; s += b.x * w; t += w; } } return vec4f(s / t, a.y, 0, 0);
+  for (var y = -2; y <= 2; y++) { for (var x = -2; x <= 2; x++) { let b = textureLoad(src, clamp(c + vec2i(x, y), vec2i(0), m), 0).xy; let w = saturate(1.0 - abs(b.y - a.y) / (0.03 * scale_of(a.y) + 0.02)) + 1e-4; s += b.x * w; t += w; } } return vec4f(s / t, a.y, 0, 0);
 }
 
 // Depth of field: one gather over a disc. A sample counts where its own blur reaches this pixel.
-fn blur_of(z: f32) -> f32 { return min(look.lens.x * abs(1.0 / look.lens.y - 1.0 / z) / look.lens.w * 0.5, 0.018); }
+fn blur_of(z: f32) -> f32 { return min(look.lens.x * abs(1.0 / look.lens.y - 1.0 / max(z, 1e-3)) / look.lens.w * 0.5, 0.018); }
 @fragment fn defocus(i: O) -> @location(0) vec4f {
 //#written
   if (mark_at(i.uv) > 0.0) { return kept(i.uv); }

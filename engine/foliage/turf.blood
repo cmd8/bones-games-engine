@@ -63,7 +63,7 @@ fn rise_of(q: vec2f, e: f32) -> vec2f {
   return k.x * (a + (a.x + a.y) * bend.xy * (6.0 / 7.0)) + k.y * fw_slope(q * 19.0).xy + k.z * fw_slope(q * 41.0).xy;
 }
 @fragment fn fs(i: O) -> @location(0) vec4f {
-  let d = distance(i.w, bones.eye.xyz); let px = d * 2.0 / (bones.proj[1][1] * bones.screen.y); let q = i.w.xz; let off = max(abs(q.x - turf.origin.x - turf.size * 0.5), abs(q.y - turf.origin.y - turf.size * 0.5)) - turf.size * 0.5;
+  let d = bones_range(i.w); let px = d * 2.0 / (bones.proj[1][1] * bones.screen.y); let q = i.w.xz; let off = max(abs(q.x - turf.origin.x - turf.size * 0.5), abs(q.y - turf.origin.y - turf.size * 0.5)) - turf.size * 0.5;
   var m = turf_mask(q); if (off > 0.0) { m = mix(turf_mask(turf_mirror(q)), vec4f(turf.n.zw, 0, 0), smoothstep(0.2, 1.5, off / turf.size)); } var c = turf_albedo(q, m, px);
   let fine = saturate(0.06 / px - 1.0); var bump = vec2f(0); if (!SOFTWARE && fine > 0.0) { bump = 2.0 * fine * rise_of(q, 0.03 + px); }
   let trod = turf.dirt.a * smoothstep(0.45, 0.75, m.b);

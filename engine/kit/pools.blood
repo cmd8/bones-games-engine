@@ -20,7 +20,7 @@ fn slope(p: vec2f) -> vec2f { let i = floor(p); let f = fract(p); let u = f * f 
     crest = w.z * 0.4 + slope(d * 0.05 + t * 0.03).x * 0.9; roll = (w.xy * 0.55 + (slope(d * 0.23 + t * 0.12) + slope(d * 0.09 - t * 0.07)) * 0.12) * sea * min(g.size.w * 9.0, 2.0) * (0.55 + 0.45 * slope(d * 0.013).y) / (1.0 + far * 0.008);
   }
   s += roll;
-  let n = normalize(vec3f(s.x, 1.0, s.y)); let v = normalize(bones.eye.xyz - i.w); let uv = i.p.xy * bones.screen.zw;
+  let n = normalize(vec3f(s.x, 1.0, s.y)); let v = bones_to_eye(i.w); let uv = i.p.xy * bones.screen.zw;
   let z0 = textureLoad(bones_scene_depth, vec2i(i.p.xy), 0).r; let bed = bones_world_from_depth(uv, z0); let deep0 = length(bed - i.w);
   let uv2 = clamp(uv + n.xz * 0.06 * min(deep0, 1.0), vec2f(0.001), vec2f(0.999)); let z = textureLoad(bones_scene_depth, vec2i(uv2 * bones.screen.xy), 0).r;
   let ok = z < i.p.z; let deep = select(deep0, length(bones_world_from_depth(uv2, z) - i.w), ok); let under = textureSampleLevel(bones_scene_color, bones_linear, select(uv, uv2, ok), 0).rgb;

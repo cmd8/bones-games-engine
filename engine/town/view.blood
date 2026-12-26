@@ -414,7 +414,7 @@ struct Part { @location(0) c: vec4f, @builtin(sample_mask) mask: u32 };
 }
 /// Clear glass and water in one go: what it reflects, and a little of its own colour over what lies behind.
 @fragment fn fs_glass(i: V, @builtin(front_facing) front: bool) -> @location(0) vec4f {
-  let n = normalize(i.n) * select(-1.0, 1.0, front); bones_flat_normal = n; let v = normalize(bones.eye.xyz - i.world); let f = 0.04 + 0.96 * pow(1.0 - saturate(dot(n, v)), 5.0); let a = min(0.32 + f, 1.0);
+  let n = normalize(i.n) * select(-1.0, 1.0, front); bones_flat_normal = n; let v = bones_to_eye(i.world); let f = 0.04 + 0.96 * pow(1.0 - saturate(dot(n, v)), 5.0); let a = min(0.32 + f, 1.0);
   let c = bones_light(bones_surface(i.c * 0.32, n, 0.06, 0.0), i.world, i.p.xy); let h = bones_haze(i.world); return vec4f(mix(c, h.rgb * a, h.a), a);
 }
 """

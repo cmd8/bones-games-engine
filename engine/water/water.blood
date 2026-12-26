@@ -521,6 +521,8 @@ fn Water.send(mut w: Water, cam: gfx.Camera, width: u32, height: u32) needs { rh
         w.sea.wake()
         above = cam.eye.y - w.sea.height(cam.eye.x, cam.eye.z, w.sea.time)
     }
+    // A parallel camera has no lens that could be under water, but a side view shows the sea cut open: see `glass_of`.
+    if w.ocean && cam.wide > 0.0 { above = glass_of(cam, 1.0).0.y - cam.wide * 0.5 - w.sea.level }
     if !w.again && w.twin is .None { w.mist() }
     let pool = w.inland.pool(cam.eye)
     let look = if pool is .Some(q) { q.1 } else { w.look }
@@ -549,12 +551,10 @@ fn Water.send(mut w: Water, cam: gfx.Camera, width: u32, height: u32) needs { rh
     push4(mut u, if w.near { 1.0 } else { 0.0 }, mirror, w.frame.to_f32(), w.detail)
     push4(mut u, if pool is .Some(q) { q.0 } else { 0.0 }, if pool is .Some(_) { 1.0 } else { 0.0 }, s.steepness(2), s.steepness(3))
     // The lens, a little in front of the near plane.
-    let ahead = cam.target.sub(cam.eye).normalize_or_zero()
-    let right = ahead.cross(cam.up).normalize_or_zero()
-    let (far, tall) = (cam.near * 1.04, (cam.fov * 0.5).tan())
+    let glass = glass_of(cam, width.to_f32() / height.to_f32())
     let stirred: f32 = if w.stirred > 0.0 || w.hulls.len() + w.splashes.len() > 0 { 1.0 } else { 0.0 }
     let low = if w.ocean && w.inland_count == 0 { w.sea.level } else { -1000000.0 }
-    for v in [(cam.eye.add(ahead.scale(far)), low), (right.scale(far * tall * width.to_f32() / height.to_f32()), stirred), (right.cross(ahead).scale(far * tall), 0.0)] { push4(mut u, v.0.x, v.0.y, v.0.z, v.1) }
+    for v in [(glass.0, low), (glass.1, stirred), (glass.2, 0.0)] { push4(mut u, v.0.x, v.0.y, v.0.z, v.1) }
     for i in 0..8u64 {
         if i < w.hulls.len() {
             let h = w.hulls[i]
@@ -593,8 +593,16 @@ fn push4(mut u: Vec<f32>, a: f32, b: f32, c: f32, d: f32) {
     u.push(d)
 }
 
-/// The view frustum as four side planes through the eye.
-@derive(Copy) priv struct Sides { eye: math.Vec3, n: [math.Vec3; 4] }
+/// The middle of the glass before a camera, and from there to its right and upper edge. That of a parallel camera is where it begins to see, as large as its picture: far above the sea as
+/// soon as it looks down, and across the waterline when it looks level.
+fn glass_of(cam: gfx.Camera, aspect: f32) -> (math.Vec3, math.Vec3, math.Vec3) {
+    let ahead = cam.target.sub(cam.eye).normalize_or_zero()
+    let right = ahead.cross(cam.up).normalize_or_zero()
+    let (far, tall) = if cam.wide > 0.0 { (std.f32.min(cam.near, 0.0), cam.wide * 0.5) } else { (cam.near * 1.04, cam.near * 1.04 * (cam.fov * 0.5).tan()) }
+    (cam.eye.add(ahead.scale(far)), right.scale(tall * aspect), right.cross(ahead).scale(tall))
+}
+/// The view frustum as four side planes through the eye, or as far from it as `off` for a parallel camera.
+@derive(Copy) priv struct Sides { eye: math.Vec3, n: [math.Vec3; 4], off: f32 = 0.0 }
 /// Picks patches of 16 x 16 cells whose size grows with distance (after Strugar 2009), skipping what the camera cannot see.
 fn Water.choose_nodes(mut w: Water, cam: gfx.Camera, aspect: f32) {
     let f = cam.target.sub(cam.eye).normalize_or_zero()
@@ -602,6 +610,11 @@ fn Water.choose_nodes(mut w: Water, cam: gfx.Camera, aspect: f32) {
     let up = r.cross(f)
     let (ty, tx) = ((cam.fov * 0.5).tan(), (cam.fov * 0.5).tan() * aspect)
     let v = Sides { eye: cam.eye, n: [f.scale(tx).add(r), f.scale(tx).sub(r), f.scale(ty).add(up), f.scale(ty).sub(up)] }
+    if cam.wide > 0.0 {
+        // All four as far from the eye: the sides are drawn in by what the picture is wider than high.
+        v.n = [r.scale(1.0 / aspect), r.scale(-1.0 / aspect), up, up.neg()]
+        v.off = cam.wide * 0.5
+    }
     let top = LEVELS - 1
     let size = 16.0 * CELL * (1u32 << top).to_f32()
     let (cx, cz) = ((cam.eye.x / size).floor(), (cam.eye.z / size).floor())
@@ -614,7 +627,7 @@ fn Water.node(mut w: Water, v: Sides, x: f32, z: f32, size: f32, level: u32, swe
         // The box corner furthest along the plane.
         let n = v.n[i]
         let c = math.Vec3.new(if n.x > 0.0 { x + size + swell } else { x - swell }, if n.y > 0.0 { y + swell } else { y - swell }, if n.z > 0.0 { z + size + swell } else { z - swell })
-        if c.sub(v.eye).dot(n) < 0.0 { return }
+        if c.sub(v.eye).dot(n) + v.off < 0.0 { return }
     }
     let gx = std.f32.max(std.f32.max(x - v.eye.x, v.eye.x - x - size), 0.0)
     let gz = std.f32.max(std.f32.max(z - v.eye.z, v.eye.z - z - size), 0.0)

@@ -14,12 +14,14 @@ priv struct Hand {
     count: u32 = 0
     /// Where the eye was when the list was made, and with what else.
     eye: math.Vec3 = math.Vec3 { x: 1.0e9, y: 0.0, z: 0.0 }
+    wide: f32 = 0.0
     loose: bool = true
     /// Raises the error that is allowed until everything has room.
     strain: f32 = 1.0
 }
-/// `weigh` of the shaders: the error in pixels over the error that is allowed.
+/// `weigh` of the shaders: the error in pixels over the error that is allowed. `near` below 0 is the reach of a parallel camera: there it is the same everywhere.
 fn loudness(lod: math.Vec4, err: f32, at: math.Mat4, step: f32, eye: math.Vec3, near: f32, unit: f32) -> f32 {
+    if near < 0.0 { return err * step * unit / -near }
     let d = eye.distance(at.transform_point3(math.Vec3.new(lod.x, lod.y, lod.z))) - lod.w * step
     err * step * unit / std.f32.max(d, near)
 }
@@ -35,10 +37,10 @@ fn Vgeo.copy_at(v: Vgeo, i: u64) -> (math.Mat4, f32) {
 fn Vgeo.choose(mut v: Vgeo, f: gfx.Frame) -> Vec<u32> needs { rhi.Host } {
     let eye = f.camera.eye
     // A tenth of a metre changes no error that anyone could see, except right before the eye.
-    if !v.hand.loose && eye.distance(v.hand.eye) < 0.1 { return [] }
+    if !v.hand.loose && eye.distance(v.hand.eye) < 0.1 && f.camera.wide == v.hand.wide { return [] }
     let unit = 1.0 / (f.camera.fov * 0.5).tan() * f.h.to_f32() * 0.5 / (v.desc.pixels * v.hand.strain)
     let (uses, seen, index, total): (Vec<u32>, Vec<u32>, Vec<u32>, u32) = (Vec.filled(v.shelves.len(), 0u32), [], [], 0u32)
-    let near = std.f32.max(f.camera.near, 0.01)
+    let near = if f.camera.wide > 0.0 { -f.camera.reach() } else { std.f32.max(f.camera.near, 0.01) }
     for i in 0..v.owner.len() {
         if v.owner[i] == NONE { continue }
         let k = v.owner[i].to_u64()
@@ -88,6 +90,7 @@ fn Vgeo.choose(mut v: Vgeo, f: gfx.Frame) -> Vec<u32> needs { rhi.Host } {
     if full > 1.0 { v.hand.strain *= std.f32.min((full / 0.8).sqrt(), 2.0) } else if full < 0.5 { v.hand.strain = std.f32.max(v.hand.strain * std.f32.max((full / 0.7).sqrt(), 0.7), 1.0) }
     v.hand.loose = v.hand.strain != strain
     v.hand.eye = eye
+    v.hand.wide = f.camera.wide
     v.hand.count = index.len().to_u32()
     if index.len() > 0 {
         rhi.write_u32(v.b.seen, 0, seen)

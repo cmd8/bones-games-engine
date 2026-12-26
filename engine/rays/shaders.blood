@@ -102,7 +102,7 @@ fn ray_seen(o: vec3f, d: vec3f, wide: f32, rough: f32) -> vec3f {
 }
 fn bones_reflection(r: vec3f, rough: f32, world: vec3f) -> vec3f {
   let limit = bones_ray_k.rough; if (bones_ray_k.mirror == 0u || rough >= limit) { return bones_reflection_far(r, rough, world); }
-  let v = normalize(bones.eye.xyz - world); var n = normalize(v + r); if (dot(bones_flat_normal, bones_flat_normal) > 0.5) { n = bones_flat_normal; } let o = ray_start(world, n); let a = rough * rough;
+  let v = bones_to_eye(world); var n = normalize(v + r); if (dot(bones_flat_normal, bones_flat_normal) > 0.5) { n = bones_flat_normal; } let o = ray_start(world, n); let a = rough * rough;
   let far = length(bones.eye.xyz - world); let wide = bones_ray_k.cone + a; var c = vec3f(0.0); let rays = select(bones_ray_k.mirror, 1u, rough < 0.1); let t = normalize(cross(select(vec3f(0, 1, 0), vec3f(1, 0, 0), abs(r.y) > 0.9), r)); let u = cross(r, t); let turn = bones_noise(bones_pixel) * 6.2831853;
   for (var i = 0u; i < rays; i++) {
     var d = r; if (rays > 1u) { let x = (f32(i) + 0.5) / f32(rays); let q = min(2.0 * a * sqrt(x / (1.0 - x)), 0.7); let w = f32(i) * 2.3999632 + turn; d = normalize(r + (t * cos(w) + u * sin(w)) * q); d += n * max(0.02 - dot(d, n), 0.0); }
@@ -131,13 +131,30 @@ fn touches(i: u32, lo: vec3f) -> bool { let p = bones_lights[i].pos; return dist
   lamps_out[at] = n; lamps_out[at + 1u] = bitcast<u32>(select(1.0, f32(rest) / f32(max(room, 1u)), thin));
 }
 fn towards(p: vec2f) -> vec3f { let q = bones.inv_vp * vec4f(p.x * bones.screen.z * 2.0 - 1.0, 1.0 - p.y * bones.screen.w * 2.0, 0.5, 1.0); return q.xyz / q.w - bones.eye.xyz; }
+// Where the ray of a pixel starts, and what it sees `deep` metres ahead; `near` is `w` of `towards`.
+fn from_eye(p: vec2f) -> vec3f {
+//#parallel
+  if (bones.proj[3][3] > 0.0) { return bones_world_from_depth(p * bones.screen.zw, bones_depth_at(0.0)); }
+//#end
+  return bones.eye.xyz;
+}
+fn ahead(p: vec2f, deep: f32, near: f32) -> vec3f {
+//#parallel
+  if (bones.proj[3][3] > 0.0) { return bones_world_from_depth(p * bones.screen.zw, bones_depth_at(deep)); }
+//#end
+  return towards(p) * (deep / near);
+}
 @compute @workgroup_size(8, 8) fn look(@builtin(global_invocation_id) g: vec3u) {
-  if (any(g.xy >= textureDimensions(sun_out))) { return; } let ray = towards(vec2f(g.xy) + 0.5); let d = normalize(ray); let far = bones_ray_k.reach; let h = ray_find(bones.eye.xyz, d, far, RAY_ALL); if (h.t < 0.0) { textureStore(sun_out, g.xy, vec4f(1, 0, 0, 0)); return; }
+  if (any(g.xy >= textureDimensions(sun_out))) { return; } let start = from_eye(vec2f(g.xy) + 0.5); let ray = towards(vec2f(g.xy) + 0.5); var d = normalize(ray);
+//#parallel
+  if (bones.proj[3][3] > 0.0) { d = -bones_to_eye(start); }
+//#end
+  let far = bones_ray_k.reach; let h = ray_find(start, d, far, RAY_ALL); if (h.t < 0.0) { textureStore(sun_out, g.xy, vec4f(1, 0, 0, 0)); return; }
   let i = &bones_ray_items[h.item]; let v = ray_corners((*i).m, h.tri); let r = mat3x3f((*i).x.xyz, (*i).y.xyz, (*i).z.xyz); let w = vec3f(1.0 - h.b.x - h.b.y, h.b);
   let p = array(ray_point(v.x) * r, ray_point(v.y) * r, ray_point(v.z) * r); var n = normalize(cross(p[1] - p[0], p[2] - p[0])); if (dot(n, d) > 0.0) { n = -n; }
   // Rays start on the round shape that the normals tell of, or its flat triangles would shade themselves (Hanika 2021).
   let here = p[0] * w.x + p[1] * w.y + p[2] * w.z; var round = vec3f(0.0); var lift = vec3f(0.0); for (var j = 0; j < 3; j++) { var c = ray_bent(v[j], r); if (dot(c, n) < 0.0) { c = -c; } round += c * w[j]; lift += c * (max(dot(p[j] - here, c), 0.0) * w[j]); }
-  let world = bones.eye.xyz + d * h.t; let depth = (bones.vp * vec4f(world, 1.0)).w; let l = bones.sun_dir.xyz; var s = 0.0;
+  let world = start + d * h.t; let depth = bones_ahead(bones.vp * vec4f(world, 1.0)); let l = bones.sun_dir.xyz; var s = 0.0;
   if (dot(round, l) > 0.0 && bones.sun_dir.w > 0.0) {
     let t = normalize(cross(select(vec3f(0, 1, 0), vec3f(1, 0, 0), abs(l.y) > 0.9), l)); let u = cross(l, t); let o = ray_start(world, n) + lift; let k = ((g.x & 1u) << 3u) | (((g.x ^ g.y) & 1u) << 2u) | (g.x & 2u) | (((g.x ^ g.y) & 2u) >> 1u); let many = bones_ray_k.sun;
     for (var j = 0u; j < many; j++) { let q = bones_disc(k + j * 16u, 16.0 * f32(many), 0.4) * bones.look.y * 0.5; s += select(1.0, 0.0, ray_blocked(o, normalize(l + t * q.x + u * q.y), far)); } s /= f32(many);
@@ -146,10 +163,10 @@ fn towards(p: vec2f) -> vec3f { let q = bones.inv_vp * vec4f(p.x * bones.screen.
 }
 @compute @workgroup_size(8, 8) fn soften(@builtin(global_invocation_id) g: vec3u) {
   let size = vec2i(textureDimensions(sun_in)); let at = vec2i(g.xy); if (any(at >= size)) { return; } let c = textureLoad(sun_in, at, 0); if (c.y == 0.0) { textureStore(sun_out, at, c); return; }
-  let n = bones_gi_from_oct(c.zw); let near = (bones.vp * vec4f(bones.eye.xyz + towards(vec2f(at) + 0.5), 1.0)).w; let here = towards(vec2f(at) + 0.5) * (c.y / near); let slack = c.y * 0.002 + 0.002; var s = 0.0; var t = 0.0;
+  let n = bones_gi_from_oct(c.zw); let near = (bones.vp * vec4f(bones.eye.xyz + towards(vec2f(at) + 0.5), 1.0)).w; let here = ahead(vec2f(at) + 0.5, c.y, near); let slack = bones_scale_at(c.y) * 0.002 + 0.002; var s = 0.0; var t = 0.0;
   for (var y = -2; y <= 2; y++) { for (var x = -2; x <= 2; x++) {
     let q = at + vec2i(x, y); if (any(q < vec2i(0)) || any(q >= size)) { continue; } let e = textureLoad(sun_in, q, 0); if (e.y == 0.0) { continue; }
-    let off = dot(towards(vec2f(q) + 0.5) * (e.y / near) - here, n); let w = select(1.0, 0.5, abs(x) == 2) * select(1.0, 0.5, abs(y) == 2) * saturate(1.5 - abs(off) / slack) * saturate(dot(bones_gi_from_oct(e.zw), n) * 4.0 - 2.5); s += e.x * w; t += w;
+    let off = dot(ahead(vec2f(q) + 0.5, e.y, near) - here, n); let w = select(1.0, 0.5, abs(x) == 2) * select(1.0, 0.5, abs(y) == 2) * saturate(1.5 - abs(off) / slack) * saturate(dot(bones_gi_from_oct(e.zw), n) * 4.0 - 2.5); s += e.x * w; t += w;
   } } textureStore(sun_out, at, vec4f(select(c.x, s / t, t > 0.0), c.yzw));
 }
 """
@@ -178,7 +195,7 @@ fn prelude(from: str, mirrors: bool) -> str {
     let hit = piece(from, "fn bones_light(").replace("fn bones_light(", "fn bones_ray_light(").replace(EYE, "bones_ray_view").replace("bones_shadow(world, flat_n)", "ray_sun(world, flat_n)").replace("bones_reflection(", "bones_reflection_far(").replace("bones_lamps(", "ray_lamps(")
     "enable wgpu_ray_query;\n${far}\nvar<private> bones_ray_view: vec3f;\n${hit}\n${TRACE}\n${MIRROR}"
 }
-const EYE: str = "normalize(bones.eye.xyz - world)"
+const EYE: str = "bones_to_eye(world)"
 /// A function of a shader, up to the brace that closes it at the start of a line.
 fn piece(from: str, name: str) -> str {
     let a = from.find(name) catch { std.NotFound => return "" }

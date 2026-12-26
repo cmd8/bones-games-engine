@@ -5,7 +5,7 @@ namespace gfx
 // The past is kept at the size of the screen, so a smaller `Post.scale` is filled up from it.
 const TAA_WGSL: str = """
 const LIGHT_LOW = 0.35; const LIGHT_HIGH = 0.8; const CUBIC = 0.7; const STILL_BOX = 2.0; const MOVE_BOX = 1.0; const STILL_FRAMES = 32.0;
-struct Taa { back: mat4x4f, past: mat4x4f, scene: vec4f, out: vec4f, jitter: vec4f, near: vec4f };  // jitter: xy in scene pixels, 1 to forget the past; near: near plane now and before, how narrow the filter is, frames kept in motion
+struct Taa { back: mat4x4f, past: mat4x4f, scene: vec4f, out: vec4f, jitter: vec4f, near: vec4f, more: vec4f };  // more: for a parallel camera, where it ended and how much its depth held in the frame before, and how much it holds now by what clip w is; jitter: xy in scene pixels, 1 to forget the past; near: near plane now and before, how narrow the filter is, frames kept in motion
 @group(0) @binding(0) var<uniform> taa: Taa;
 @group(0) @binding(1) var lin: sampler;
 @group(0) @binding(2) var now: texture_2d<f32>;  // resolved scene; a = how much of it came from smoke, rain or glass
@@ -44,8 +44,15 @@ fn past(uv: vec2f) -> vec4f {
   }
   let fresh = sum / max(t, 1e-5); late /= max(t, 1e-5); m1 /= 9.0; let dev = sqrt(max(m2 / 9.0 - m1 * m1, vec3f(0)));
   // Where the nearest surface around was in the last frame.
-  let n = i.uv * vec2f(2, -2) + vec2f(-1, 1); let b = taa.back * vec4f(n, z, 1); var before = b.xy / max(b.w, 1e-6) * vec2f(0.5, -0.5) + 0.5; var far = min(taa.near.y * b.w / max(b.z, 1e-12), 1e5); if (b.w <= 0.0) { before = vec2f(-1); }
-  let own = textureLoad(moved, zp, 0); if (own.w > 0.0 && own.w > z * 0.98) { let q = taa.past * vec4f(own.xyz, 1); before = i.uv - (vec2f(zp) + 0.5 - taa.jitter.xy) * taa.scene.zw + q.xy / max(q.w, 1e-6) * vec2f(0.5, -0.5) + 0.5; far = q.w; }
+  let n = i.uv * vec2f(2, -2) + vec2f(-1, 1); let b = taa.back * vec4f(n, z, 1); var before = b.xy / max(b.w, 1e-6) * vec2f(0.5, -0.5) + 0.5; var far = min(taa.near.y * b.w / max(b.z, 1e-12), 1e5); if (b.w <= 0.0) { before = vec2f(-1); } var reach = z * 0.98;
+//#parallel
+  if (taa.more.y > 0.0) { far = taa.more.x - b.z / b.w * taa.more.y; reach = z - 0.02 * taa.more.z; }
+//#end
+  let own = textureLoad(moved, zp, 0); if (own.w > 0.0 && own.w > reach) { let q = taa.past * vec4f(own.xyz, 1); before = i.uv - (vec2f(zp) + 0.5 - taa.jitter.xy) * taa.scene.zw + q.xy / max(q.w, 1e-6) * vec2f(0.5, -0.5) + 0.5; far = q.w;
+//#parallel
+    if (taa.more.y > 0.0) { far = taa.more.x - q.z / q.w * taa.more.y; }
+//#end
+  }
   var keep = taa.jitter.z < 0.5 && all(before >= vec2f(0)) && all(before < vec2f(1));
   if (keep) {
     // It was hidden when nothing around that place was as far away as it is.
@@ -55,6 +62,9 @@ fn past(uv: vec2f) -> vec4f {
 //#end
       deep = max(deep, 1.0 / max(e.x, 1e-7)); was_thin = vec2f(min(was_thin.x, e.y), max(was_thin.y, e.y)); old_late[k] = e.y; }
     keep = min(deep * taa.near.y, 1e5) > far * 0.96 - 0.05;
+//#parallel
+    if (taa.more.y > 0.0) { keep = taa.more.x - taa.more.y / deep > far - 0.05 - 0.04 * taa.more.w; }
+//#end
   }
   var color = fresh; var held = 0.0; var soft = 0.0;
   if (keep) {
@@ -150,19 +160,25 @@ fn halton(i: u32, base: u32) -> f32 {
 fn between_views(a: Camera, b: Camera, aspect: f32) -> math.Mat4 {
     let (ty, tx) = ((a.fov * 0.5).tan(), (a.fov * 0.5).tan() * aspect)
     let lens = math.Mat4.from_cols(math.Vec4.new(tx, 0.0, 0.0, 0.0), math.Vec4.new(0.0, ty, 0.0, 0.0), math.Vec4.new(0.0, 0.0, 0.0, 1.0 / a.near), math.Vec4.new(0.0, 0.0, -1.0, 0.0))
+    if a.wide > 0.0 {
+        let (d, far) = (a.reach(), a.far())
+        let deep = far - a.near
+        lens = math.Mat4.from_cols(math.Vec4.new(tx * d, 0.0, 0.0, 0.0), math.Vec4.new(0.0, ty * d, 0.0, 0.0), math.Vec4.new(a.shift.x * tx * deep, a.shift.y * ty * deep, deep, 0.0), math.Vec4.new(-a.shift.x * tx * far, -a.shift.y * ty * far, -far, 1.0))
+    }
     let turn = math.Mat4.look_at_rh(math.Vec3.ZERO, a.target.sub(a.eye), a.up).transpose()
     let view = math.Mat4.look_at_rh(math.Vec3.ZERO, b.target.sub(b.eye), b.up).mul(math.Mat4.from_translation(a.eye.sub(b.eye))).mul(turn)
-    math.Mat4.perspective_infinite_reverse_rh(b.fov, aspect, b.near).mul(view).mul(lens)
+    (if b.wide > 0.0 { b.lens(aspect) } else { math.Mat4.perspective_infinite_reverse_rh(b.fov, aspect, b.near) }).mul(view).mul(lens)
 }
 /// True when nothing of the last picture can be used again: a cut in a film, a jump to another place, another lens.
 fn is_cut(a: Camera, b: Camera) -> bool {
     let (p, q) = (a.target.sub(a.eye).normalize_or_zero(), b.target.sub(b.eye).normalize_or_zero())
+    if (a.wide > 0.0) != (b.wide > 0.0) || (a.wide > 0.0 && (a.wide / b.wide - 1.0).abs() > 0.25) { return true }
     p.dot(q) < 0.8 || a.eye.distance(b.eye) > 12.0 || (a.fov / b.fov - 1.0).abs() > 0.25
 }
 
 fn Taa.build(mut t: Taa) needs { rhi.Host } {
     let fs = rhi.FRAGMENT
-    t.uni = rhi.buffer(192, rhi.BUF_UNIFORM | rhi.BUF_COPY_DST)
+    t.uni = rhi.buffer(208, rhi.BUF_UNIFORM | rhi.BUF_COPY_DST)
     t.layout = rhi.layout([rhi.Slot.uniform(0, fs), rhi.Slot.sampler(1, fs), rhi.Slot.texture(2, fs, .D2), rhi.Slot.depth(3, fs, .D2).multisampled(), rhi.Slot.texture(4, fs, .D2), rhi.Slot.texture_raw(5, fs, .D2), rhi.Slot.texture_raw(6, fs, .D2), rhi.Slot.read(7, fs)])
     t.settle_io = rhi.layout([rhi.Slot.texture_raw(0, fs, .D2).multisampled(), rhi.Slot.texture_raw(1, fs, .D2), rhi.Slot.read(2, fs), rhi.Slot.depth(3, fs, .D2).multisampled(), rhi.Slot.texture_raw(4, fs, .D2)])
     t.settle = post_pipe(rhi.shader(SETTLE_WGSL), "settle", t.settle_io, HDR, .None)
@@ -218,11 +234,11 @@ fn Frame.send_taa(mut f: Frame, aspect: f32, shift: (f32, f32)) needs { rhi.Host
     let past = if f.track.has { t.was } else { f.camera }
     let forget = !f.track.has || t.fresh || is_cut(f.camera, past)
     let reach = taa_reach(t.w.to_f32() / f.w.to_f32())
-    let u: Vec<f32> = Vec.with_capacity(48)
+    let u: Vec<f32> = Vec.with_capacity(52)
     push_mat(mut u, between_views(f.camera, past, aspect))
     push_mat(mut u, f.track.vp)
     for v in [(f.w, f.h), (t.w, t.h)] { for x in [v.0.to_f32(), v.1.to_f32(), 1.0 / v.0.to_f32(), 1.0 / v.1.to_f32()] { u.push(x) } }
-    for v in [shift.0, shift.1, if forget { 1.0 } else { 0.0 }, 0.0, f.camera.near, past.near, reach.1, reach.2] { u.push(v) }
+    for v in [shift.0, shift.1, if forget { 1.0 } else { 0.0 }, 0.0, f.camera.near, past.near, reach.1, reach.2, past.far(), if past.wide > 0.0 { past.far() - past.near } else { 0.0 }, f.camera.reach() / std.f32.max(f.camera.far() - f.camera.near, 0.001), past.reach()] { u.push(v) }
     rhi.write_f32(t.uni, 0, u)
     t.turn = 1 - t.turn
     t.was = f.camera

@@ -171,7 +171,10 @@ fn Frame.start_track(mut f: Frame, vp: math.Mat4, time: f64) needs { rhi.Host } 
     f.track.turn = 1 - f.track.turn
     let fwd = f.camera.target.sub(f.camera.eye).normalize_or_zero()
     let past = math.Vec3.new(f.track.now.x_axis.w, f.track.now.y_axis.w, f.track.now.z_axis.w)
-    if f.camera.eye.distance(f.track.eye) > CUT_METRES || past.dot(fwd) < 0.0 { f.track.has = false }
+    // A parallel camera has nothing there, but its depth grows the other way.
+    let flat = past == math.Vec3.ZERO
+    if flat { past = math.Vec3.new(-f.track.now.x_axis.z, -f.track.now.y_axis.z, -f.track.now.z_axis.z) }
+    if f.camera.eye.distance(f.track.eye) > CUT_METRES || past.dot(fwd) < 0.0 || flat != (f.camera.wide > 0.0) { f.track.has = false }
     f.book.before = f.track.has
     if !f.track.has {
         f.track.vp = vp

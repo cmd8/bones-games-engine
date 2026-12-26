@@ -11,8 +11,25 @@ const CLUSTER_H: u32 = 432
 const CLUSTER_NEAR: f32 = 1.0
 const CLUSTER_FAR: f32 = 400.0
 
+const SLICES: str = """
+/// Where a slice of the view begins. A parallel camera also sees what lies behind its eye: its first one begins far back there.
+fn slice_z(i: u32) -> f32 {
+//#parallel
+  if (bones.proj[3][3] > 0.0) { return select((f32(i) - bones.slices.y) / bones.slices.x, -1e6, i == 0u); }
+//#end
+  return select(exp2((f32(i) - bones.slices.y) / bones.slices.x), 0.0, i == 0u);
+}
+/// Where the line of sight through a place of the picture, -1..1, is `z` metres ahead, in view space.
+fn corner(q: vec2f, z: f32) -> vec2f {
+  let t = vec2f(1.0 / bones.proj[0][0], 1.0 / bones.proj[1][1]); let m = vec2f(bones.sun_color.w, bones.sky_zenith.w);
+//#parallel
+  if (bones.proj[3][3] > 0.0) { return (q * bones.proj[3][3] - m * z) * t; }
+//#end
+  return (q - m) * t * z;
+}
+"""
 const CLUSTER_TOUCH: str = """
-fn slice_z(i: u32) -> f32 { return select(exp2((f32(i) - bones.slices.y) / bones.slices.x), 0.0, i == 0u); }
+${SLICES}
 fn touches(i: u32, lo: vec3f, hi: vec3f, mid: vec3f, rad: f32) -> bool {
   let g = bones_lights[i]; let p = (bones.view * vec4f(g.pos, 1)).xyz; let d = p - clamp(p, lo, hi); if (dot(d, d) > g.range * g.range) { return false; } if (g.kind <= 0.5) { return true; }
   if (g.kind > 1.5 && g.kind < 5.5) { return g.kind > 3.5 || g.cone > 0.5 || dot((bones.view * vec4f(g.dir, 0)).xyz, mid - p) > -rad; }
@@ -27,8 +44,8 @@ var<workgroup> mask: array<atomic<u32>, 144>;
   let plain = bones.counts.x; let n = plain + bones.counts.w; let near = slice_z(id.z); let far = select(slice_z(id.z + 1u), 1e6, id.z == 23u);
   for (var i = me; i < n; i += 144u) { let z = -(bones.view * vec4f(bones_lights[i].pos, 1)).z; let r = bones_lights[i].range; if (z + r > near && z - r < far) { atomicOr(&mask[i >> 5u], 1u << (i & 31u)); } }
   workgroupBarrier();
-  let t = vec2f(1.0 / bones.proj[0][0], 1.0 / bones.proj[1][1]); let m = vec2f(bones.sun_color.w, bones.sky_zenith.w); let a = (vec2f(id.xy) / vec2f(32, 18) * 2.0 - 1.0 - m) * t; let b = (vec2f(id.xy + 1u) / vec2f(32, 18) * 2.0 - 1.0 - m) * t;
-  let lo = vec3f(min(a * near, a * far), -far); let hi = vec3f(max(b * near, b * far), -near); let mid = (lo + hi) * 0.5; let rad = length(hi - lo) * 0.5;
+  let a = vec2f(id.xy) / vec2f(32, 18) * 2.0 - 1.0; let b = vec2f(id.xy + 1u) / vec2f(32, 18) * 2.0 - 1.0;
+  let lo = vec3f(min(corner(a, near), corner(a, far)), -far); let hi = vec3f(max(corner(b, near), corner(b, far)), -near); let mid = (lo + hi) * 0.5; let rad = length(hi - lo) * 0.5;
   let at = vec2i(i32(id.x) * 17, i32(id.z * 18u + id.y)); var count = 0u; var pack = vec4u(0); var found = 0u; var must = 0u; var usual = 0u;
   for (var w = 0u; w < (n + 31u) / 32u; w++) { var m = atomicLoad(&mask[w]); while (m != 0u) { let i = w * 32u + firstTrailingBit(m); m &= m - 1u; if (touches(i, lo, hi, mid, rad)) { found++; must += u32(i < bones.counts.z || i >= plain); } } }
   let rest = found - must; let room = 128u - min(must, 128u); let thin = rest > room; let few = 0.85 * f32(room) / f32(max(rest, 1u));

@@ -13,8 +13,8 @@ const CLUSTER_TWIN: str = """
   let part = id.x % 17u; let cell = vec3u(id.x / 17u, id.y % 18u, id.y / 18u); if (cell.x >= 32u || cell.z >= 24u) { return; }
   let plain = bones.counts.x; let n = plain + bones.counts.w; if (SOFTWARE) { let all = min(n, 128u); var own = vec4u(min(plain, all), 0x3f800000u, all, 0u); if (part > 0u) { let e = (part - 1u) * 8u; own = vec4u(e, e + 2u, e + 4u, e + 6u) * 65537u + 65536u; } textureStore(cells, vec2i(id.xy), own); return; }
   let near = slice_z(cell.z); let far = select(slice_z(cell.z + 1u), 1e6, cell.z == 23u);
-  let t = vec2f(1.0 / bones.proj[0][0], 1.0 / bones.proj[1][1]); let m = vec2f(bones.sun_color.w, bones.sky_zenith.w); let a = (vec2f(cell.xy) / vec2f(32, 18) * 2.0 - 1.0 - m) * t; let b = (vec2f(cell.xy + 1u) / vec2f(32, 18) * 2.0 - 1.0 - m) * t;
-  let lo = vec3f(min(a * near, a * far), -far); let hi = vec3f(max(b * near, b * far), -near); let mid = (lo + hi) * 0.5; let rad = length(hi - lo) * 0.5;
+  let a = vec2f(cell.xy) / vec2f(32, 18) * 2.0 - 1.0; let b = vec2f(cell.xy + 1u) / vec2f(32, 18) * 2.0 - 1.0;
+  let lo = vec3f(min(corner(a, near), corner(a, far)), -far); let hi = vec3f(max(corner(b, near), corner(b, far)), -near); let mid = (lo + hi) * 0.5; let rad = length(hi - lo) * 0.5;
   var found = 0u; var must = 0u; for (var i = 0u; i < n; i++) { if (touches(i, lo, hi, mid, rad)) { found++; must += u32(i < bones.counts.z || i >= plain); } }
   let rest = found - must; let room = 128u - min(must, 128u); let thin = rest > room; let few = 0.85 * f32(room) / f32(max(rest, 1u)); var count = 0u; var usual = 0u; var pack = vec4u(0);
   for (var i = 0u; i < n; i++) { if (count >= 128u || (part > 0u && count >= part * 8u)) { break; } if ((thin && i >= bones.counts.z && i < plain && bones_lamp_turn(i) >= few) || !touches(i, lo, hi, mid, rad)) { continue; }

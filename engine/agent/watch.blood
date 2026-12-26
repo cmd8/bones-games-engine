@@ -359,7 +359,9 @@ fn push_pose(mut o: str, pose: Option<gfx.CameraPose>) {
     push_list(mut o, "{\"pos\":[", [p.pos.x, p.pos.y, p.pos.z])
     push_list(mut o, "],\"rot\":[", [p.rot.x, p.rot.y, p.rot.z, p.rot.w])
     push_list(mut o, "],\"k\":[", p.k)
-    o.push("],\"near\":${p.near}}")
+    o.push("],\"near\":${p.near}")
+    if p.wide > 0.0 { o.push(",\"wide\":${p.wide}") }
+    o.push("}")
 }
 fn push_list(mut o: str, before: str, list: [f32]) {
     o.push(before)

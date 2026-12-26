@@ -345,6 +345,23 @@ pub fn mirrored(eye: math.Vec3, centre: math.Vec3, right: math.Vec3, up: math.Ve
     // A little before the face, so that neither the mirror nor its wall is in the way.
     .Some(Camera { eye: e, target: e.add(n), up, fov: 2.0 * (h / d).atan(), near: d + 0.005, shift: math.Vec2.new(-x / w, -y / h) })
 }
+/// The same for whoever looks with camera `c`, `aspect` as wide as high: what a parallel one sees in a mirror is seen by another parallel one.
+pub fn mirrored_in(c: Camera, aspect: f32, centre: math.Vec3, right: math.Vec3, up: math.Vec3) -> Option<Camera> {
+    if c.wide <= 0.0 { return mirrored(c.eye, centre, right, up) }
+    let (w, h) = (right.length(), up.length())
+    let n = right.cross(up).normalize_or_zero()
+    let (_, way) = c.ray(0.0, 0.0, aspect)
+    if way.dot(n) > -0.001 || w <= 0.0 || h <= 0.0 { return .None }
+    // The line of sight after the mirror, and how it leans against the mirror's own straight view: one metre ahead it has gone `x` to the side.
+    let go = way.sub(n.scale(way.dot(n) * 2.0))
+    let k = 1.0 / go.dot(n)
+    let (x, y) = (-go.dot(right.scale(1.0 / w)) * k, go.dot(up.scale(1.0 / h)) * k)
+    // The lens it stands for sees as much of the sky in the mirror as in a part of the picture that is as large: it is as far away, too.
+    let t = (c.fov * 0.5).tan() * h * 2.0 / c.wide
+    let far = std.f32.max(centre.sub(c.eye).dot(way), 0.1)
+    let eye = centre.sub(go.scale(far))
+    .Some(Camera { eye, target: eye.add(n.scale(far / k + h)), up, fov: 2.0 * t.atan(), near: far / k + 0.005, shift: math.Vec2.new(-x * h / (t * w), -y / t), wide: h * 2.0 })
+}
 /// A rectangle that faces +Z and shows the picture of an eye: `turned` for a mirror, else for a monitor or a map.
 pub fn face(w: f32, h: f32, turned: bool) -> geo.Mesh {
     let m = geo.Mesh {}

@@ -156,7 +156,7 @@ fn Screen.new(f: gfx.Frame, s: Scene, lit: str) -> Screen needs { rhi.Host } {
     let surface_layout = rhi.layout([rhi.Slot.uniform(0, rhi.VERTEX)])
     let trace_layout = rhi.layout([rhi.Slot.uniform(0, c), rhi.Slot.texture_raw(1, c, .D2), rhi.Slot.depth(2, c, .D2), out(3), out(4), out(5), out(6)])
     let filter_layout = rhi.layout([rhi.Slot.uniform(0, c), rhi.Slot.texture_raw(1, c, .D2), rhi.Slot.texture_raw(2, c, .D2), rhi.Slot.texture_raw(3, c, .D2), rhi.Slot.texture(4, c, .D2), rhi.Slot.sampler(5, c), rhi.Slot.texture_raw(6, c, .D2), out(7), out(8)])
-    let surface = text("${RAYS}${SURFACE}")
+    let surface = text("${RAYS}${SCREEN_DATA}${SURFACE}")
     let trace = text("${lit}${SCREEN_DATA}${SCREEN_TRACE}")
     let filter = text("${SCREEN_DATA}${SCREEN_FILTER}")
     Screen {
@@ -357,6 +357,7 @@ pub fn Gi.upload(mut g: Gi, mut f: gfx.Frame) needs { rhi.Host } {
     let inv = f.view_proj.try_inverse() ?? math.Mat4.IDENTITY
     let corner = near_ray(inv, -1.0, 1.0, eye, f.camera.near)
     for ray in [corner, near_ray(inv, 1.0, 1.0, eye, f.camera.near).sub(corner), near_ray(inv, -1.0, -1.0, eye, f.camera.near).sub(corner)] { for x in [ray.x, ray.y, ray.z, 0.0] { eyes.push(x) } }
+    if f.camera.wide > 0.0 { eyes = level_rays(f.camera, inv) }
     if w != g.screen.w || h != g.screen.h || d.quality != g.screen.quality {
         g.screen.resize(w, h, d.quality)
         g.screen.prev = vp.clone()
@@ -370,6 +371,20 @@ pub fn Gi.upload(mut g: Gi, mut f: gfx.Frame) needs { rhi.Host } {
     rhi.write_f32(g.screen.view, 0, v)
     g.screen.prev = vp
     g.screen.prev_eye = eyes
+}
+/// The same of a parallel camera, whose lines of sight begin side by side: see `GiView`.
+fn level_rays(c: gfx.Camera, inv: math.Mat4) -> Vec<f32> {
+    let (far, deep) = (c.far(), c.far() - c.near)
+    // Places on the plane of the eye and one metre ahead of it.
+    let (z0, z1) = (far / deep, (far - 1.0) / deep)
+    let corner = through(inv, math.Vec3.new(-1.0, 1.0, z0))
+    let ahead = through(inv, math.Vec3.new(-1.0, 1.0, z1)).sub(corner)
+    let (right, down) = (through(inv, math.Vec3.new(1.0, 1.0, z0)).sub(corner), through(inv, math.Vec3.new(-1.0, -1.0, z0)).sub(corner))
+    [corner.x, corner.y, corner.z, c.near, ahead.x, ahead.y, ahead.z, c.reach(), right.x, right.y, right.z, far, down.x, down.y, down.z, deep]
+}
+fn through(inv: math.Mat4, at: math.Vec3) -> math.Vec3 {
+    let p = inv.mul_vec4(at.extend(1.0))
+    math.Vec3.new(p.x / p.w, p.y / p.w, p.z / p.w)
 }
 fn near_ray(inv: math.Mat4, x: f32, y: f32, eye: math.Vec3, near: f32) -> math.Vec3 {
     let p = inv.mul_vec4(math.Vec4 { x, y, z: 1.0, w: 1.0 })

@@ -17,7 +17,7 @@ fn unpack(c: u32) -> vec3f { return vec3f(f32(c & 255u), f32((c >> 8u) & 255u), 
 fn grid_cell(g: vec4f, nz: f32, w: vec3f) -> i32 { let q = floor((w.xz - g.xy) / g.z); if (q.x < 0.0 || q.y < 0.0 || q.x >= g.w || q.y >= nz) { return -1; } return i32(q.y * g.w + q.x); }
 /// Light from street lamps and headlights.
 fn city_lamps(s: BonesSurface, w: vec3f) -> vec3f {
-  var c = vec3f(0); let night = city.misc.x; if (night * city.misc.z <= 0.0) { return c; } let v = normalize(bones.eye.xyz - w); let dark = select(0.0, -1.0, s.translucency > 0.0);
+  var c = vec3f(0); let night = city.misc.x; if (night * city.misc.z <= 0.0) { return c; } let v = bones_to_eye(w); let dark = select(0.0, -1.0, s.translucency > 0.0);
   let a = grid_cell(city.sg, city.sh.x, w);
   if (a >= 0) { for (var k = lamps[a]; k < lamps[a + 1]; k++) {
     let o = u32(city.sh.z) + lamps[u32(city.sh.y) + k] * 4u; let d = vec3f(bitcast<f32>(lamps[o]), bitcast<f32>(lamps[o + 1u]), bitcast<f32>(lamps[o + 2u])) - w; let r2 = dot(d, d); let q = r2 / 784.0; if (q >= 1.0) { continue; }
@@ -154,7 +154,7 @@ fn cover_tone(cover: u32, p: vec2f, px: f32, joint: ptr<function, f32>) -> f32 {
   let height = r0.w; let storey = r1.x; let ground = r1.y; let nb = select(max(floor((len - 0.5) / r1.z), 1.0), 0.0, len < 1.6);
   if (kind == 4u || nb == 0.0 || v < 0.0) { if (v < 0.0) { s.albedo = vec3f(0.22, 0.21, 0.20) * (0.7 + 0.5 * grime); } return finish(s, i.w, i.p.xy); }
   // View ray in the wall's frame: along, up, in.
-  let t = cross(n, vec3f(0, 1, 0)); let e = i.w - bones.eye.xyz; let ray = vec3f(dot(e, t), e.y, max(-dot(e, n), 1e-3)); let dir = normalize(ray);
+  let t = cross(n, vec3f(0, 1, 0)); let e = bones_from_eye(i.w); let ray = vec3f(dot(e, t), e.y, max(-dot(e, n), 1e-3)); let dir = normalize(ray);
   let bw = len / nb; let low = v < ground && r3.w == 0.0; let shop = low && ((flags >> 5u) & 1u) == 1u; let house = ((flags >> 7u) & 1u) == 1u;
   var cw = bw; if (shop) { cw = len / max(floor(nb * 0.5), 1.0); }
   let column = floor(u / cw); let x = u - (column + 0.5) * cw; let f = select(floor((v - ground) / storey), -1.0, low); let y = select(v - ground - f * storey, v, low); let floors = floor((height - 0.6 - ground) / storey + 0.05); let room_h = select(storey, ground, low);
@@ -304,7 +304,7 @@ fn lay(v: V) -> O { let mat = u32(v.c.w * 255.0 + 0.5); let q = stride(v.p, mat,
   if (mat == 10u) { let k = v.p.y * 0.12; w += vec3f(sin(bones.eye.w * 1.7 + v.at.x + v.p.x * 2.0), 0.0, cos(bones.eye.w * 1.4 + v.at.z + v.p.z * 2.0)) * 0.03 * k * min(length(bones.wind.xz), 6.0) * 0.3; }
   let n = turn(v.n.xyz / max(v.scale.xyz, vec3f(1e-3)), v.at.w, v.scale.w); return O(bones.vp * vec4f(w, 1), w, n, v.c.rgb * v.c.rgb, mat, v.tint.rgb * v.tint.rgb, v.state, v.p); }
 @fragment fn fs(i: O) -> @location(0) vec4f {
-  var n = normalize(i.n); if (i.mat == 0u && dot(n, bones.eye.xyz - i.w) < 0.0) { n = -n; } let px = max(length(fwidth(i.w)) * 0.7, 1e-4); let night = city.misc.x; var s = bones_surface(i.c, n, 0.75, 0.0); let bits = u32(max(i.state, 0.0)); s.ao = 0.9; let blink = step(0.5, fract(bones.eye.w * 1.4));
+  var n = normalize(i.n); if (i.mat == 0u && dot(n, bones_from_eye(i.w)) > 0.0) { n = -n; } let px = max(length(fwidth(i.w)) * 0.7, 1e-4); let night = city.misc.x; var s = bones_surface(i.c, n, 0.75, 0.0); let bits = u32(max(i.state, 0.0)); s.ao = 0.9; let blink = step(0.5, fract(bones.eye.w * 1.4));
   switch (i.mat) {
     case 1u: { s.albedo = i.c * i.tint; s.rough = 0.38; s.clearcoat = 1.0; }
     case 2u: { s.metal = 0.7; s.rough = 0.45; }
@@ -345,7 +345,7 @@ const PROP_LABEL: str = """
 fn known(v: V, k: u32) -> O { var o = lay(v); o.state = f32(kind_at(k)); return o; }
 @vertex fn known_near(v: V, @builtin(vertex_index) k: u32) -> O { return known(v, k); }
 @vertex fn known_away(v: V, @builtin(vertex_index) k: u32) -> O { if (distance(v.at.xyz, bones.eye.xyz) < 60.0) { var o: O; o.p = vec4f(0, 0, -1, 1); return o; } return known(v, k); }
-fn told(i: O, stands: f32) -> BonesLabel { var n = normalize(i.n); if (i.mat == 0u && dot(n, bones.eye.xyz - i.w) < 0.0) { n = -n; } let kind = u32(i.state + 0.5); return bones_label(i.p, n, kind, kind, vec4f(i.w * stands, stands)); }
+fn told(i: O, stands: f32) -> BonesLabel { var n = normalize(i.n); if (i.mat == 0u && dot(n, bones_from_eye(i.w)) > 0.0) { n = -n; } let kind = u32(i.state + 0.5); return bones_label(i.p, n, kind, kind, vec4f(i.w * stands, stands)); }
 @fragment fn known_prop(i: O) -> BonesLabel { return told(i, 0.0); }
 @fragment fn known_far(i: O) -> BonesLabel { return told(i, select(1.0, 0.0, i.mat == 10u)); }
 """
@@ -362,7 +362,7 @@ fn quad(k: u32) -> vec2f { return array<vec2f, 6>(vec2f(-1, -1), vec2f(1, -1), v
 /// Never smaller than a pixel and a half, dimming instead, so distant streets stay strings of light.
 fn glow(w: vec3f, k: u32, size: f32, c: vec3f) -> O {
   if (max(c.x, max(c.y, c.z)) < 0.004) { return O(vec4f(0, 0, -1, 1), vec2f(0), vec3f(0)); }
-  let e = w - bones.eye.xyz; let d = length(e); let near = w - e / max(d, 0.1) * min(0.5, d * 0.5); let q = quad(k); let p = bones.vp * vec4f(near, 1); let least = 1.5 * bones.screen.w * 2.0 * p.w / bones.proj[1][1]; let r = max(size, least); let fade = min(size * size / (r * r) * 24.0, 1.0);
+  let e = bones_from_eye(w); let d = length(e); let near = w - e / max(d, 0.1) * min(0.5, d * 0.5); let q = quad(k); let p = bones.vp * vec4f(near, 1); let least = 1.5 * bones.screen.w * 2.0 * p.w / bones.proj[1][1]; let r = max(size, least); let fade = min(size * size / (r * r) * 24.0, 1.0);
   let right = vec3f(bones.view[0][0], bones.view[1][0], bones.view[2][0]); let up = vec3f(bones.view[0][1], bones.view[1][1], bones.view[2][1]); let fog = exp(-d * bones.fog.x * 0.7);
   return O(bones.vp * vec4f(near + (right * q.x + up * q.y) * r, 1), q, c * fade * fog * city.misc.x);
 }
@@ -371,7 +371,7 @@ fn glow(w: vec3f, k: u32, size: f32, c: vec3f) -> O {
 }
 @vertex fn car(@builtin(vertex_index) k: u32, @location(3) at: vec4f, @location(4) scale: vec4f, @location(6) state: f32) -> O {
   let n = k / 6u; let front = n < 2u; let side = select(-1.0, 1.0, (n & 1u) == 0u); let c = cos(at.w); let s = sin(at.w); let ahead = vec3f(s, 0.0, -c); let right = vec3f(c, 0.0, s); let w = at.xyz + ahead * select(-scale.y, scale.y, front) + right * side * 0.62 + vec3f(0, 0.68, 0);
-  let to_eye = normalize(bones.eye.xyz - w); let facing = dot(to_eye, select(-ahead, ahead, front)); let brake = select(0.7, 2.0, (u32(state) & 1u) != 0u);
+  let to_eye = bones_to_eye(w); let facing = dot(to_eye, select(-ahead, ahead, front)); let brake = select(0.7, 2.0, (u32(state) & 1u) != 0u);
   return glow(w, k % 6u, select(0.30, 0.55, front), select(vec3f(1.0, 0.03, 0.015) * brake, vec3f(1.0, 0.93, 0.80) * 2.2, front) * smoothstep(0.05, 0.75, facing));
 }
 @fragment fn fs(i: O) -> @location(0) vec4f { let r = dot(i.q, i.q); let a = max(1.0 - r, 0.0); return vec4f(i.c * a * (0.10 * a + 0.9 * exp(-r * 14.0)), 1.0); }

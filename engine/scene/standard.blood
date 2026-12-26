@@ -97,6 +97,7 @@ block terrain role=terrain doc="The ground, by recipe."
 block camera role=camera doc="A named view."
   field target vec3 unit=m default=0,1,0 doc="World point it looks at."
   field fov number unit=deg range=5..150 default=50
+  field wide number unit=m range=0..100000 default=0 doc="Above 0: no perspective, and this many metres from the bottom to the top of the picture, as in an isometric game."
 block path role=path doc="A line to walk or to place things along."
   field points points unit=m required=yes doc="x,z or x,y,z points, relative to the entity, separated by ;"
   field width number unit=m range=0..100 default=1

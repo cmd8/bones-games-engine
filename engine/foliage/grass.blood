@@ -143,8 +143,8 @@ ${CURVE}
 fn blade(v: u32, i: u32, last: u32) -> O {
   let b = blades[i]; let k = G.kinds[b.k & 255u]; let fh = unpack2x16float(b.a); let wl = unpack2x16float(b.b); let d = unpack4x8unorm(b.d); let r = fract(fh.x * 97.0); var t = f32(v / 2u) / f32(last); if (last == 3u && k.b.y > 0.0) { t = array<f32, 4>(0.0, 0.64, 0.84, 1.0)[v / 2u]; } let s = select(f32(v & 1u) * 2.0 - 1.0, 0.0, v == last * 2u);
   let f = vec2f(cos(fh.x), sin(fh.x)); let c = curve(b.p, fh.y, f * wl.y + unpack2x16float(b.c) + shake(r, d.z, bones.eye.w), t);
-  let away = normalize(b.p - bones.eye.xyz); let view_side = normalize(cross(away, vec3f(0, 1, 0))); var side = vec3f(-f.y, 0, f.x); side *= sign(dot(side, view_side) + 1e-4); side = normalize(mix(side, view_side, 0.45)); let dist = distance(b.p, bones.eye.xyz);
-  let head = smoothstep(0.62, 0.78, t) * step(0.01, k.b.y); let shape = mix(1.0 - t * t * 0.85, k.b.y * (1.0 - abs(t - 0.84) * 4.0), head * step(0.62, t)); let px = dist * 2.0 / (bones.proj[1][1] * bones.screen.y); let wide = max(wl.x * max(shape, 0.12), px * 0.55 * (1.0 - t * 0.6)); let w = c.p + side * s * wide;
+  let away = (-bones_to_eye(b.p)); let view_side = normalize(cross(away, vec3f(0, 1, 0))); var side = vec3f(-f.y, 0, f.x); side *= sign(dot(side, view_side) + 1e-4); side = normalize(mix(side, view_side, 0.45)); let dist = distance(b.p, bones.eye.xyz);
+  let head = smoothstep(0.62, 0.78, t) * step(0.01, k.b.y); let shape = mix(1.0 - t * t * 0.85, k.b.y * (1.0 - abs(t - 0.84) * 4.0), head * step(0.62, t)); let px = bones_range(b.p) * 2.0 / (bones.proj[1][1] * bones.screen.y); let wide = max(wl.x * max(shape, 0.12), px * 0.55 * (1.0 - t * 0.6)); let w = c.p + side * s * wide;
   var n = normalize(cross(side, c.d)); if (dot(n, away) > 0.0) { n = -n; } n = normalize(n + side * s * 0.55); let gn = unpack4x8snorm(b.k).yz; let ground = vec3f(gn.x, sqrt(max(1.0 - dot(gn, gn), 0.0)), gn.y); n = normalize(mix(n, ground, 0.45 + 0.5 * d.y));
   let hue = mix(vec3f(0.82, 0.90, 0.85), vec3f(1.28, 1.10, 0.90), d.w); var col = mix(k.base.rgb, k.tip.rgb, t * (0.55 + 0.45 * t)) * hue * (0.85 + 0.3 * r); col = mix(col, mix(turf.grass.rgb, turf.dry.rgb, f32(b.k >> 24u) / 255.0) * mix(0.75, 1.25, t), d.y * 0.9) * (0.85 + 0.70 * d.z * t);
   return grown(w, n, ground, col, mix(0.28 + 0.2 * d.y, 1.0, t) * mix(1.0, 0.5, d.x), 0.65 * (0.3 + 0.7 * t), mix(0.72, 0.95, d.y));
@@ -155,7 +155,7 @@ fn blade(v: u32, i: u32, last: u32) -> O {
 // From vertex 100 on, for those farther off: a stem of one triangle and three petals of one each.
 fn bloom(v: u32, i: u32) -> O {
   let b = blades[i]; let k = G.flowers[b.k & 255u]; let fh = unpack2x16float(b.a); let wl = unpack2x16float(b.b); let d = unpack4x8unorm(b.d); let r = fract(fh.x * 97.0); let f = vec2f(cos(fh.x), sin(fh.x)); let q = bones.eye.w * (3.0 + 2.0 * r) + r * 40.0; let over = f * wl.y + unpack2x16float(b.c) + (0.03 + 0.05 * d.z) * vec2f(sin(q), cos(q * 0.8));
-  let away = normalize(b.p - bones.eye.xyz); let side = normalize(cross(away, vec3f(0, 1, 0))); let px = distance(b.p, bones.eye.xyz) * 2.0 / (bones.proj[1][1] * bones.screen.y); var w: vec3f; var n: vec3f; var col: vec3f; var x = vec3f(1, 0.6, 0.7);
+  let away = (-bones_to_eye(b.p)); let side = normalize(cross(away, vec3f(0, 1, 0))); let px = bones_range(b.p) * 2.0 / (bones.proj[1][1] * bones.screen.y); var w: vec3f; var n: vec3f; var col: vec3f; var x = vec3f(1, 0.6, 0.7);
   if (v >= 100u) {
     let up = normalize(vec3f(0, 1, 0) + bones.sun_dir.xyz * 0.4); let e = (v - 100u) % 3u; let top = curve(b.p, fh.y, over, 1.0).p;
     if (v < 103u) { w = select(b.p + side * (f32(e) - 0.5) * max(0.0032, px * 0.9), top, e == 2u); n = normalize(-away + vec3f(0, 0.6, 0)); col = mix(vec3f(0.04, 0.07, 0.015), vec3f(0.09, 0.15, 0.035), f32(e / 2u)); x.x = mix(0.3, 1.0, f32(e / 2u)); }
@@ -173,8 +173,12 @@ fn bloom(v: u32, i: u32) -> O {
 const GRASS_PIXELS: str = """
 @fragment fn fs(i: O) -> @location(0) vec4f {
   if (bones.counts.x == 0u) { return bones_weigh(i.c.rgb); }
-  let at = (i.p.xy * bones.screen.zw * vec2f(2, -2) + vec2f(-1, 1)) / vec2f(bones.proj[0][0], bones.proj[1][1]); let w = bones.eye.xyz + (vec4f(at, -1, 0) * bones.view).xyz / i.p.w;
-  bones_pixel = i.p.xy; let a = unpack4x8unorm(i.k.x); var s = bones_surface(a.rgb * a.rgb, normalize(unpack4x8snorm(i.k.y).xyz), 0.8, 0.0); s.translucency = a.a * 1.4; return bones_weigh(i.c.rgb + bones_lamps(s, normalize(bones.eye.xyz - w), w) * i.c.a);
+  let at = (i.p.xy * bones.screen.zw * vec2f(2, -2) + vec2f(-1, 1)) / vec2f(bones.proj[0][0], bones.proj[1][1]); var w = bones.eye.xyz + (vec4f(at, -1, 0) * bones.view).xyz / i.p.w;
+//#parallel
+  if (bones.proj[3][3] > 0.0) { w = bones_world_from_depth(i.p.xy * bones.screen.zw, i.p.z); }
+//#end
+
+  bones_pixel = i.p.xy; let a = unpack4x8unorm(i.k.x); var s = bones_surface(a.rgb * a.rgb, normalize(unpack4x8snorm(i.k.y).xyz), 0.8, 0.0); s.translucency = a.a * 1.4; return bones_weigh(i.c.rgb + bones_lamps(s, bones_to_eye(w), w) * i.c.a);
 }
 """
 /// Blades told once more for `gfx.twin`: bent as the wind of the picture before had them. How hard it blew then is worked out

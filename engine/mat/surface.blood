@@ -131,7 +131,7 @@ struct MatOut { @builtin(position) p: vec4f, @location(0) world: vec3f, @locatio
   let w = t.m * vec4f(p, 1); let g = mat3x3f(cross(t.m[1].xyz, t.m[2].xyz), cross(t.m[2].xyz, t.m[0].xyz), cross(t.m[0].xyz, t.m[1].xyz)) * n; return MatOut(bones.vp * w, w.xyz, g, v.uv * t.uv.xy + t.uv.zw, p * vec3f(length(t.m[0].xyz), length(t.m[1].xyz), length(t.m[2].xyz)), t.tint * v.c, v.i);
 }
 fn mat_in(i: MatOut, front: bool) -> SurfaceIn {
-  let n = normalize(select(-i.n, i.n, front)); mat_begin(i.world, i.local, i.uv, n, mat_items[i.i].m); return SurfaceIn(i.world, n, i.uv, i.local, normalize(bones.eye.xyz - i.world), i.p.xy, bones.eye.w, mat_items[i.i].k.x, i.tint.rgb, front);
+  let n = normalize(select(-i.n, i.n, front)); mat_begin(i.world, i.local, i.uv, n, mat_items[i.i].m); return SurfaceIn(i.world, n, i.uv, i.local, bones_to_eye(i.world), i.p.xy, bones.eye.w, mat_items[i.i].k.x, i.tint.rgb, front);
 }
 @fragment fn mat_opaque(i: MatOut, @builtin(front_facing) front: bool) -> @location(0) vec4f { MAT_INIT let in = mat_in(i, front); let s = surface(in); if (s.alpha < 0.5) { discard; }
 //#if written(

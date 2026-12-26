@@ -27,7 +27,7 @@ fn paint_rich(c: vec3f, k: f32) -> vec3f { let l = dot(c, vec3f(0.30, 0.59, 0.11
 //#wet
   if (bones.look.x > 0.0 && !bones_own_rain) { s = bones_wet(s, i.w, bones.look.x); }
 //#end
-  let foot = max(length(dpdx(i.mid.xyz)), length(dpdy(i.mid.xyz))); let v = normalize(bones.eye.xyz - i.w); let nv = saturate(dot(n, v)); let sun = bones.sun_dir.xyz; let crease = saturate(i.c.a);
+  let foot = max(length(dpdx(i.mid.xyz)), length(dpdy(i.mid.xyz))); let v = bones_to_eye(i.w); let nv = saturate(dot(n, v)); let sun = bones.sun_dir.xyz; let crease = saturate(i.c.a);
   // Hair falls: the way down over the surface is smooth from triangle to triangle, unlike one from texture coordinates.
   let t = normalize(vec3f(1e-3, -1.0, 1e-3) + n * n.y + vec3f(n.z, 0.0, -n.x) * 0.25);
   var dab = paint_dabs(i.local, foot);
@@ -87,7 +87,7 @@ fn paint_rich(c: vec3f, k: f32) -> vec3f { let l = dot(c, vec3f(0.30, 0.59, 0.11
 fn inked(o: O) -> O {
   var r = o; let m = materials[o.k.x]; let clip = bones.vp * vec4f(o.n, 0); let d = clip.xy * bones.screen.xy; let len = max(length(d), 1e-5); let wide = m.t.w * bones.screen.y / 1080.0;
   // Never wider than 3 mm, so that small and far figures are not drowned in ink.
-  let most = 0.003 * bones.proj[1][1] * bones.screen.y * 0.5 / max(o.p.w, 1e-3); let px = min(wide, most); r.p = vec4f(o.p.xy + d / len * px * 2.0 * bones.screen.zw * o.p.w, o.p.z * o.p.w / (o.p.w + 0.006), o.p.w); return r;
+  let most = 0.003 * bones.proj[1][1] * bones.screen.y * 0.5 / max(o.p.w, 1e-3); let px = min(wide, most); r.p = bones_pushed(vec4f(o.p.xy + d / len * px * 2.0 * bones.screen.zw * o.p.w, o.p.zw), 0.006); return r;
 }
 @vertex fn vs_ink(v: V) -> O { return inked(out_of(v, v.p, unfold(v.n))); }
 @vertex fn vs_ink_skin(v: V, s: Skin) -> O { let m = skin_of(items[v.i], s); return inked(out_of(v, vec4f(v.p, 1) * m, vec4f(unfold(v.n), 0) * m)); }

@@ -50,7 +50,7 @@ fn c_ground(xz: vec2f) -> CGround {
 fn c_dice(h: ptr<function, u32>) -> f32 { *h = *h * 747796405u + 2891336453u; var x = ((*h >> ((*h >> 28u) + 4u)) ^ *h) * 277803737u; x = (x >> 22u) ^ x; return f32(x >> 8u) / 16777216.0; }
 // Sun and sky at a corner: things this small need no more, and what falls on the ground falls on them. Lamps are left to the pixels.
 fn c_lit(color: vec3f, w: vec3f, root: vec3f, n: vec3f, ao: f32) -> O {
-  let p = bones.vp * vec4f(w, 1.0); bones_pixel = (p.xy / p.w * vec2f(0.5, -0.5) + 0.5) * bones.screen.xy; let v = normalize(bones.eye.xyz - w); let sun = bones.sun_dir.xyz; var s = bones_surface(color, n, 0.95, 0.0);
+  let p = bones.vp * vec4f(w, 1.0); bones_pixel = (p.xy / p.w * vec2f(0.5, -0.5) + 0.5) * bones.screen.xy; let v = bones_to_eye(w); let sun = bones.sun_dir.xyz; var s = bones_surface(color, n, 0.95, 0.0);
   if (bones.look.x > 0.0) { s.albedo *= mix(vec3f(1), 0.35 + 0.45 * color, bones.look.x); } var c = s.albedo * ao * bones_irradiance(n, w);
   if (bones.sun_dir.w > 0.0) { let k = bones_cascade(root); var lit = 1.0;
     if (k.x < 4.0) { let i = u32(k.x); let texel = bones.cascade_size[i] / f32(textureDimensions(bones_shadow_map).x); let q = bones.cascade_vp[i] * vec4f(root + vec3f(0, texel, 0), 1.0); lit = textureSampleCompareLevel(bones_shadow_map, bones_shadow_cmp, q.xy * vec2f(0.5, -0.5) + 0.5, i, q.z - texel * 1.5 / bones.cascade_depth[i]); }
@@ -72,8 +72,8 @@ fn c_blade(v: u32, cell: vec2f, ring: u32) -> O {
   let push = c_push(g.p, r2); let tall = C.blade.x * (0.55 + 0.75 * clump) * (0.7 + 0.6 * r3) * smoothstep(0.0, 0.25, (alive - r1) / alive + 0.05) * here * (1.0 - 0.65 * push.z) * mix(0.6, 1.0, g.grows);
   let steps = array<vec2f, 9>(vec2f(-1, 0), vec2f(1, 0), vec2f(-1, 1), vec2f(-1, 1), vec2f(1, 0), vec2f(1, 1), vec2f(-1, 1), vec2f(1, 1), vec2f(0, 2)); let e = select(array<vec2f, 3>(vec2f(-1, 0), vec2f(1, 0), vec2f(0, 2))[v % 3u], steps[v % 9u], ring == 0u); let t = e.y * 0.5;
   let turn = r2 * 6.2831853; let face = vec2f(cos(turn), sin(turn)); let lean = face * (0.20 + 0.35 * r3) + push.xy; let much = length(lean); let over = lean / max(much, 1e-4) * min(much, 1.6) / sqrt(1.0 + much * much);
-  let away = normalize(g.p - bones.eye.xyz + vec3f(1e-4, 0, 0)); let across = normalize(vec3f(-away.z, 0, away.x) + vec3f(-face.y, 0, face.x) * 0.6 * sign(dot(vec2f(-away.z, away.x), vec2f(-face.y, face.x)) + 1e-4));
-  let px = far * 2.0 / (bones.proj[1][1] * bones.screen.y); let wide = max(C.blade.y * row.x / 0.11 * mix(1.0, 0.75, f32(ring) * 0.5) * (0.7 + 0.6 * r1 / max(alive, 0.01)) / sqrt(C.more.y), px * 0.6) * (1.0 - 0.35 * t);
+  let away = normalize(bones_from_eye(g.p) + vec3f(1e-4, 0, 0)); let across = normalize(vec3f(-away.z, 0, away.x) + vec3f(-face.y, 0, face.x) * 0.6 * sign(dot(vec2f(-away.z, away.x), vec2f(-face.y, face.x)) + 1e-4));
+  let px = bones_range(g.p) * 2.0 / (bones.proj[1][1] * bones.screen.y); let wide = max(C.blade.y * row.x / 0.11 * mix(1.0, 0.75, f32(ring) * 0.5) * (0.7 + 0.6 * r1 / max(alive, 0.01)) / sqrt(C.more.y), px * 0.6) * (1.0 - 0.35 * t);
   let w = g.p + vec3f(0, -0.02, 0) + vec3f(over.x * t * t, t * sqrt(max(1.0 - dot(over, over) * 0.8, 0.05)), over.y * t * t) * tall + across * e.x * wide;
   let hue = mix(0.82, 1.22, fw_noise(xz * 0.35 + 31.0) * 0.5 + r2 * 0.5); let bright = max(g.color.r, max(g.color.g, g.color.b)); let ripe = C.tip.rgb * mix(1.0, bright / 0.3, 0.6); let color = mix(g.color, mix(g.color * 1.25, ripe, C.tip.w), t * mix(1.0, 0.5, f32(ring) * 0.5)) * mix(1.0, hue, t);
   return c_lit(color, w, g.p, normalize(mix(g.n, vec3f(face.x, 0.6, face.y), 0.35 * t)), mix(0.62, 1.0, t));
@@ -97,8 +97,8 @@ fn c_other(v: u32, cell: vec2f) -> O {
     return c_lit(mix(g.color * 0.75, mix(g.color, C.tip.rgb, 0.5) * 1.1, f32(e) * 0.5), g.p + q, g.p, normalize(vec3f(d.x * 0.5, 1.0, d.z * 0.5)), 0.55 + 0.225 * f32(e));
   }
   // A flower: a stem, six petals and an eye.
-  let tall = C.blade.x * (0.95 + 0.5 * r3) * here * (1.0 - 0.6 * push.z); let head = g.p + vec3f(push.x * 0.5 * tall, tall, push.y * 0.5 * tall); let size = (0.035 + 0.022 * r2) * here; let px = far * 2.0 / (bones.proj[1][1] * bones.screen.y); let kind = u32(fw_noise(xz * 0.11 + 80.0) * 5.9 + r1 * 0.8) % 3u; let n = normalize(vec3f(push.x * 0.5 + (r1 - 0.5) * 0.6, 1.0, push.y * 0.5 + (r2 - 0.5) * 0.6));
-  let across = normalize(vec3f(-(head.z - bones.eye.z), 0, head.x - bones.eye.x) + vec3f(1e-4, 0, 0)); if (tri == 0u) { return c_lit(g.color * 0.9, select(g.p + across * (f32(e) - 0.5) * max(0.010, px), head, e == 2u), g.p, n, 0.8); }
+  let tall = C.blade.x * (0.95 + 0.5 * r3) * here * (1.0 - 0.6 * push.z); let head = g.p + vec3f(push.x * 0.5 * tall, tall, push.y * 0.5 * tall); let size = (0.035 + 0.022 * r2) * here; let px = bones_range(g.p) * 2.0 / (bones.proj[1][1] * bones.screen.y); let kind = u32(fw_noise(xz * 0.11 + 80.0) * 5.9 + r1 * 0.8) % 3u; let n = normalize(vec3f(push.x * 0.5 + (r1 - 0.5) * 0.6, 1.0, push.y * 0.5 + (r2 - 0.5) * 0.6));
+  let across = normalize(vec3f(-bones_from_eye(head).z, 0, bones_from_eye(head).x) + vec3f(1e-4, 0, 0)); if (tri == 0u) { return c_lit(g.color * 0.9, select(g.p + across * (f32(e) - 0.5) * max(0.010, px), head, e == 2u), g.p, n, 0.8); }
   let x = normalize(cross(n, vec3f(sin(turn), 0, cos(turn)))); let z = cross(n, x); if (tri == 7u) { let a = f32(e) * 2.0943951 + turn; return c_lit(C.bloom[kind].rgb * vec3f(0.6, 0.35, 0.1) + vec3f(0.35, 0.2, 0.01), head + n * 0.008 + (x * cos(a) + z * sin(a)) * size * 0.42, g.p, n, 1.0); }
   let a = f32(tri) * 1.0471976 + (f32(e) - 1.0) * 0.42; let reach = select(size, 0.0, e == 1u); return c_lit(C.bloom[kind].rgb * (0.85 + 0.3 * r3), head + (x * cos(a) + z * sin(a)) * reach + n * reach * 0.25, g.p, n, select(1.0, 0.7, e == 1u));
 }
@@ -107,7 +107,7 @@ fn c_other(v: u32, cell: vec2f) -> O {
   let n = select(3u, 9u, ring == 0u); let k = v / n; return c_blade(v % n, t.xy + vec2f(f32(k & 15u), f32(k >> 4u)), ring);
 }
 @fragment fn fs(i: O) -> @location(0) vec4f {
-  if (bones.counts.x == 0u) { return bones_weigh(i.c.rgb); } bones_pixel = i.p.xy; return bones_weigh(i.c.rgb + bones_lamps(bones_surface(i.a, normalize(i.n), 0.95, 0.0), normalize(bones.eye.xyz - i.w), i.w) * i.c.a);
+  if (bones.counts.x == 0u) { return bones_weigh(i.c.rgb); } bones_pixel = i.p.xy; return bones_weigh(i.c.rgb + bones_lamps(bones_surface(i.a, normalize(i.n), 0.95, 0.0), bones_to_eye(i.w), i.w) * i.c.a);
 }
 """
 const COVER_LABEL: str = """

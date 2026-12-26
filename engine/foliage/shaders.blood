@@ -48,7 +48,7 @@ fn f_sun(w: vec3f, n: vec3f, clear: f32, fine: f32) -> f32 {
 fn f_day(s: BonesSurface, w: vec3f, sunny: f32) -> vec3f {
   if (SOFTWARE) { let nl = dot(s.normal, bones.sun_dir.xyz); var c = vec3f(0); let through = sqrt(s.albedo) * s.translucency; let k = s.albedo * (max(nl, 0.0) + max(-nl, 0.0) * 0.75 * through) * 0.31831;
     if (bones.sun_dir.w > 0.0) { var lit = sunny; if (lit < 0.0) { lit = f_sun(w, s.normal, 0.0, 0.0) * bones_cloud_shadow(w); } c = k * bones.sun_color.rgb * (bones.sun_dir.w * lit); } return c + s.albedo * (1.0 + through * 0.5) * s.ao * bones_irradiance(s.normal, w); }
-  let v = normalize(bones.eye.xyz - w); let sun = bones.sun_dir.xyz; let front = dot(s.normal, sun) > 0.0; var c = vec3f(0);
+  let v = bones_to_eye(w); let sun = bones.sun_dir.xyz; let front = dot(s.normal, sun) > 0.0; var c = vec3f(0);
   if (bones.sun_dir.w > 0.0) { if (front) { c = bones_brdf_front(s, v, sun); } else { c = bones_brdf_through(s, v, sun); } if (sunny >= 0.0) { c *= sunny; } else if (front || s.translucency > 0.0) { c *= f_sun(w, s.normal, select(12.0 / s.translucency, 0.0, front), 30.0) * bones_cloud_shadow(w); } c *= bones.sun_color.rgb * bones.sun_dir.w; }
   var amb = bones_irradiance(s.normal, w); if (s.translucency > 0.0) { amb += sqrt(s.albedo) * s.translucency * 0.5 * bones_irradiance(-s.normal, w); }
   let f = (s.ior - 1.0) / (s.ior + 1.0); let o = s.ao; let bounce = max(vec3f(o), ((o * (2.0404 * s.albedo - 0.3324) - (4.7951 * s.albedo - 0.6417)) * o + (2.7552 * s.albedo + 0.6903)) * o);
@@ -147,7 +147,7 @@ fn f_tint(k: u32) -> vec3f { let t = f32(k >> 26u) / 63.0; let u = fract(t * 7.0
 fn f_snow(c: vec3f, k: u32, up: f32, w: vec3f) -> vec3f { let s = -f_kinds[k & 31u].more.z; if (s <= 0.0) { return c; } return mix(c, vec3f(0.80, 0.84, 0.90), saturate(s * 1.3) * smoothstep(0.55, 0.85, up + (fw_noise(w.xz * 5.0 + w.y * 3.7) - 0.5) * 0.5 + 0.35 * s)); }
 fn f_crowd(k: u32, h: f32) -> f32 { return mix(1.0, 0.25 + 0.75 * smoothstep(0.15, 1.0, h), f32((k >> 21u) & 31u) / 31.0); }
 fn f_shade(albedo: vec3f, soft: vec3f, w: vec3f, at: vec3f, pixel: vec2f, open: f32, leafy: f32, k: u32, h: f32) -> vec3f {
-  let v = normalize(bones.eye.xyz - w); let n = normalize(soft + v * max(0.35 - dot(soft, v), 0.0) * leafy); // leaves on the far side of a crown still face us
+  let v = bones_to_eye(w); let n = normalize(soft + v * max(0.35 - dot(soft, v), 0.0) * leafy); // leaves on the far side of a crown still face us
   let far = smoothstep(0.75, 1.0, distance(w, bones.eye.xyz) / bones.cascade_far.w); let crowd = f_crowd(k, h); let through = f_kinds[k & 31u].leaf.w * leafy;
   let back = saturate(-dot(n, bones.sun_dir.xyz)); var s = bones_surface(albedo * mix(vec3f(1), vec3f(1.25, 1.12, 0.55), back * through) * mix(1.0, crowd * (0.45 + 0.55 * open), far), n, mix(0.9, mix(0.78, 1.0, smoothstep(20.0, 90.0, distance(w, bones.eye.xyz))), leafy), 0.0);
   let wet = max(f_kinds[k & 31u].more.z, 0.0) * leafy; s.rough = mix(s.rough, mix(0.26, 0.62, smoothstep(4.0, 60.0, distance(w, bones.eye.xyz))), wet);
@@ -159,7 +159,7 @@ struct Kept { @builtin(sample_mask) m: u32 };
 @fragment fn pre(i: P) -> Kept {
   let k = i.k & 31u; let leafy = i.m == 1u; var a = f_sharp(textureSample(f_pictures, f_repeat, i.uv, k * 4u + select(0u, 2u, leafy)).a * f_mip_alpha(i.uv, F_PICTURE), 0.42);
   // A card seen edge-on is a streak, not a twig.
-  let face = normalize(cross(dpdx(i.w), dpdy(i.w))); if (leafy) { a *= mix(1.0, smoothstep(0.06, 0.32, abs(dot(face, normalize(bones.eye.xyz - i.w)))), f_kinds[k].more.w); }
+  let face = normalize(cross(dpdx(i.w), dpdy(i.w))); if (leafy) { a *= mix(1.0, smoothstep(0.06, 0.32, abs(dot(face, bones_to_eye(i.w)))), f_kinds[k].more.w); }
   return Kept(f_keep(i.e, i.p.xy) & f_cover(select(a, 1.0, i.m == 2u) * f_open_view(i.w), i.p.xy, distance(i.w, bones.eye.xyz) > F_WHOLE));
 }
 @fragment fn fs(i: O) -> @location(0) vec4f {
@@ -174,7 +174,7 @@ struct Kept { @builtin(sample_mask) m: u32 };
     var t = textureSampleGrad(f_pictures, f_repeat, i.uv, layer + 1u, du1, du2).xyz * 2.0 - 1.0; let p2 = cross(dp2, g); let p1 = cross(g, dp1); let tx = p2 * du1.x + p1 * du2.x; let ty = p2 * du1.y + p1 * du2.y; let inv = inverseSqrt(max(max(dot(tx, tx), dot(ty, ty)), 1e-20));
     if (F_DEEP && i.m == 0u && f_bark(k) > 0.0) {
       // Bark with depth: the eye's ray is followed down to the heights beside the normals.
-      let det = dot(dp1, p2); let v = normalize(bones.eye.xyz - i.w); let slope = vec2f(dot(tx, v), dot(ty, v)) / select(-max(abs(det), 1e-12), max(abs(det), 1e-12), det > 0.0) / max(dot(g, v), 0.22) * f_bark(k) * f_scale(i.k);
+      let det = dot(dp1, p2); let v = bones_to_eye(i.w); let slope = vec2f(dot(tx, v), dot(ty, v)) / select(-max(abs(det), 1e-12), max(abs(det), 1e-12), det > 0.0) / max(dot(g, v), 0.22) * f_bark(k) * f_scale(i.k);
       var last = 1.0; var above = 1.0; var s = 0.0; for (var j = 0; j < 40; j++) { let y = 1.0 - f32(j) / 40.0; let gap = y - textureSampleGrad(f_pictures, f_repeat, i.uv - slope * (0.7 - y), layer + 1u, du1, du2).a; if (gap <= 0.0) { s = mix(y, last, -gap / max(above - gap, 1e-4)); break; } last = y; above = gap; }
       let uv = i.uv - slope * (0.7 - s); var c = textureSampleGrad(f_pictures, f_repeat, uv, layer, du1, du2).rgb; t = textureSampleGrad(f_pictures, f_repeat, uv, layer + 1u, du1, du2).xyz * 2.0 - 1.0;
       // Moss climbs a little way up from the ground.
@@ -185,7 +185,11 @@ struct Kept { @builtin(sample_mask) m: u32 };
   if (i.m > 0u) { albedo *= f_tint(i.k); } albedo = f_snow(albedo, i.k, select(n.y, 0.45 + 0.3 * n.y, i.m > 0u), i.w); return bones_weigh(f_shade(albedo, n, i.w, i.w, i.p.xy, i.open, select(0.0, 1.0, i.m > 0u), i.k, i.h));
 }
 @vertex fn far_vs(@builtin(vertex_index) v: u32, @location(0) slot: u32) -> FFar {
-  var o = f_far(v, slot, bones.eye.xyz, false, 0.0, vec4f(0), bones.screen.y * 0.5 * bones.proj[1][1]); let s = f_plants[slot & 0xffffffu]; let k = f_kinds[s.k & 31u]; let c = f_scale(s.k);
+  var flat_ = false; var way = vec4f(0);
+//#parallel
+  if (bones.proj[3][3] > 0.0) { flat_ = true; way = vec4f(bones_to_eye(vec3f(0)), 0); }
+//#end
+  var o = f_far(v, slot, bones.eye.xyz, flat_, 0.0, way, bones.screen.y * 0.5 * bones.proj[1][1]); let s = f_plants[slot & 0xffffffu]; let k = f_kinds[s.k & 31u]; let c = f_scale(s.k);
   // Farther off the sway is under a pixel.
   if (distance(s.p, bones.eye.xyz) < 250.0) { let a = fw_wind(s.p.xz, bones.eye.w, bones.wind.xz, bones.wind.y); o.w += fw_sway(max(o.w - s.p, vec3f(0)), s.p.xz, k.more.x * c, k.more.y * c, k.size.w, vec3f(0.3 * o.h, 0.5, 0), bones.eye.w, a); }
   o.p = bones.vp * vec4f(o.w, 1); return o;
@@ -198,7 +202,7 @@ fn f_around(uv: vec2f, f: u32, k: u32, wide: f32) -> vec2f { let at = f_far_at(u
   if (SOFTWARE && (f_sharp(c.a * lift, 0.40) < 0.5 || (f_keep(i.e, i.p.xy) & 1u) == 0u)) { discard; }
   let q = f_views(i, level); var g = vec4f(0);
   if (q.one >= 0) { g = textureSampleLevel(f_far_normal, f_clamp, f_far_at(q.uv[q.one], i.f[q.one]), k, level); } else { for (var j = 0; j < 3; j++) { if (q.w[j] > 0.001) { g += textureSampleLevel(f_far_normal, f_clamp, f_far_at(q.uv[j], i.f[j]), k, level) * q.w[j]; } } }
-  let a = max(c.a, 0.004); let raw = pow(c.rgb / a, vec3f(2.2)); let e = g / a; let leafy = smoothstep(0.42, 0.56, e.w); let open = saturate(select(e.w, e.w - 0.52, e.w > 0.5) / 0.48); let deep = (e.z - 0.5) / 0.49 * length(f_kinds[k].size.xy) * f_scale(i.k); let n = f_turn(f_unoct(clamp(e.xy * 2.0 - 1.0, vec2f(-1), vec2f(1))), f_yaw(i.k)); let v = normalize(bones.eye.xyz - i.w);
+  let a = max(c.a, 0.004); let raw = pow(c.rgb / a, vec3f(2.2)); let e = g / a; let leafy = smoothstep(0.42, 0.56, e.w); let open = saturate(select(e.w, e.w - 0.52, e.w > 0.5) / 0.48); let deep = (e.z - 0.5) / 0.49 * length(f_kinds[k].size.xy) * f_scale(i.k); let n = f_turn(f_unoct(clamp(e.xy * 2.0 - 1.0, vec2f(-1), vec2f(1))), f_yaw(i.k)); let v = bones_to_eye(i.w);
   // Hollows between branches lie deeper than their surroundings: the light a shadow map would keep out of them.
   // All three views count by weight: taking the strongest alone makes the whole crown jump when another takes over.
   let wide = 2.5 + lift * 4.0 - 4.0; var around = vec2f(0);
@@ -221,12 +225,16 @@ struct T { @builtin(position) p: vec4f, @location(0) w: vec3f, @location(1) n: v
 fn f_whole(e: u32) -> bool { let k = e >> 24u; if (k == 0u) { return true; } let c = f32(k & 127u) / 127.0; return select((c < 0.5), (c >= 0.5), (k < 128u)); }
 @fragment fn known_fs(i: T) -> BonesLabel {
   let k = i.k & 31u; let leafy = i.m == 1u; var a = f_sharp(textureSample(f_pictures, f_repeat, i.uv, k * 4u + select(0u, 2u, leafy)).a * f_mip_alpha(i.uv, f32(textureDimensions(f_pictures).x)), 0.42);
-  let face = normalize(cross(dpdx(i.w), dpdy(i.w))); if (leafy) { a *= mix(1.0, smoothstep(0.06, 0.32, abs(dot(face, normalize(bones.eye.xyz - i.w)))), f_kinds[k].more.w); }
+  let face = normalize(cross(dpdx(i.w), dpdy(i.w))); if (leafy) { a *= mix(1.0, smoothstep(0.06, 0.32, abs(dot(face, bones_to_eye(i.w)))), f_kinds[k].more.w); }
   if (!f_whole(i.e) || select(a, 1.0, i.m == 2u) * f_open_view(i.w) < 0.5) { discard; } return bones_label(i.p, i.n + vec3f(0, 1e-6, 0), BONES_PLANT, BONES_PLANT, vec4f(i.was, 1));
 }
 struct TFar { @builtin(position) p: vec4f, @location(0) w: vec3f, @location(1) a: vec4f, @location(2) b: vec4f, @location(3) @interpolate(flat) f: vec3u, @location(4) @interpolate(flat) e: u32, @location(5) @interpolate(flat) k: u32, @location(6) was: vec3f };
 @vertex fn known_far_vs(@builtin(vertex_index) v: u32, @location(0) slot: u32) -> TFar {
-  var o = f_far(v, slot, bones.eye.xyz, false, 0.0, vec4f(0), bones.screen.y * 0.5 * bones.proj[1][1]); let s = f_plants[slot & 0xffffffu]; let k = f_kinds[s.k & 31u]; let c = f_scale(s.k); var was = o.w;
+  var flat_ = false; var way = vec4f(0);
+//#parallel
+  if (bones.proj[3][3] > 0.0) { flat_ = true; way = vec4f(bones_to_eye(vec3f(0)), 0); }
+//#end
+  var o = f_far(v, slot, bones.eye.xyz, flat_, 0.0, way, bones.screen.y * 0.5 * bones.proj[1][1]); let s = f_plants[slot & 0xffffffu]; let k = f_kinds[s.k & 31u]; let c = f_scale(s.k); var was = o.w;
   if (distance(s.p, bones.eye.xyz) < 250.0) {
     let a = fw_wind(s.p.xz, bones.eye.w, bones.wind.xz, bones.wind.y); let b = fw_wind(s.p.xz, bones_before.eye.w, bones_before.wind.xz, bones_before.wind.y); let q = max(o.w - s.p, vec3f(0)); let l = vec3f(0.3 * o.h, 0.5, 0);
     was += fw_sway(q, s.p.xz, k.more.x * c, k.more.y * c, k.size.w, l, bones_before.eye.w, b); o.w += fw_sway(q, s.p.xz, k.more.x * c, k.more.y * c, k.size.w, l, bones.eye.w, a);
@@ -319,8 +327,11 @@ fn too_near() -> f32 { let e = bones.prev_vp * vec4f(bones.eye.xyz, 1); return l
   for (var i = 0; i < 64; i++) { let z = textureLoad(bones_ao_map, min(o + vec2i(i & 7, i >> 3u), dim - 1), 0).y; far = max(far, select(z, 1e9, z < least)); } textureStore(deep_out, vec2i(g.xy), vec4f(far, 0, 0, 1));
 }
 fn hidden(c: vec3f, wide: f32, tall: f32) -> bool {
+//#parallel
+  if (bones.proj[3][3] > 0.0) { return false; }  // the pyramid below is one of a lens
+//#end
   if (bones.look.z <= 0.0) { return false; } let p = bones.prev_vp * vec4f(c, 1); let near = p.w - wide * 1.1 - 0.5; if (near < 15.0) { return false; } let dim = vec2f(textureDimensions(bones_ao_map));
-  let mid = (p.xy / p.w * vec2f(0.5, -0.5) + 0.5) * dim; let h = vec2f(wide * bones.proj[0][0], (tall + wide * abs(normalize(c - bones.eye.xyz).y)) * bones.proj[1][1]) / near * dim * 0.5 + 4.0; let a = mid - h; let b = mid + h; if (any(a < vec2f(0)) || any(b >= dim)) { return false; }
+  let mid = (p.xy / p.w * vec2f(0.5, -0.5) + 0.5) * dim; let h = vec2f(wide * bones.proj[0][0], (tall + wide * abs((-bones_to_eye(c)).y)) * bones.proj[1][1]) / near * dim * 0.5 + 4.0; let a = mid - h; let b = mid + h; if (any(a < vec2f(0)) || any(b >= dim)) { return false; }
   let lo = vec2i(a) / 8; let hi = vec2i(b) / 8; let n = hi - lo + 1; if (n.x * n.y > 80 || any(hi >= vec2i(textureDimensions(deep)))) { return false; }
   for (var y = lo.y; y <= hi.y; y++) { for (var x = lo.x; x <= hi.x; x++) { if (textureLoad(deep, vec2i(x, y), 0).x >= near) { return false; } } } return true;
 }

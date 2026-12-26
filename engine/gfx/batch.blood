@@ -155,10 +155,10 @@ fn shade(i: O, front: bool) -> Shade {
     let g = cross(py, base); let h = cross(base, px); let det = dot(px, g); let slope = (g * dot(f.slope, lx) + h * dot(f.slope, ly)) * sign(det) / max(abs(det), 1e-12); let steep = min(length(slope), 0.6) / max(length(slope), 1e-4);
     s.normal = normalize(base - slope * steep); s.rough = clamp(s.rough * f.rough * mix(1.20, 0.62, shine), 0.2, 1.0); if (m.t.z == KIND_FACE) { let open = smoothstep(0.02, 0.45, i.uv.y); s.ior = mix(1.0, s.ior, open); s.rough = mix(1.0, s.rough, open); if (i.uv.y < 0.1) { bones_skin = 0.0; } }  // nothing glints inside a mouth, nor does light come through its walls
   } else if (m.t.z == KIND_EYE) {
-    let det = dx.x * dy.y - dy.x * dx.y; let turn = sign(det) / max(abs(det), 1e-12) * bones.ground.w; let b = eyeball(i.c, i.uv, base, normalize(bones.eye.xyz - i.w), (px * dy.y - py * dx.y) * turn, (py * dx.x - px * dy.x) * turn);
+    let det = dx.x * dy.y - dy.x * dx.y; let turn = sign(det) / max(abs(det), 1e-12) * bones.ground.w; let b = eyeball(i.c, i.uv, base, bones_to_eye(i.w), (px * dy.y - py * dx.y) * turn, (py * dx.x - px * dy.x) * turn);
     s.albedo = b.colour; s.rough = b.rough; s.normal = normalize(b.inner);
     // The light every painter puts into an eye: a window high to the left, as bright as the day around.
-    let v = normalize(bones.eye.xyz - i.w); let left = normalize(cross(v, vec3f(0, 1, 0)) + vec3f(1e-5)); let window = normalize(v + vec3f(0, 0.62, 0) + left * 0.42); let q = dot(reflect(-v, base), window);
+    let v = bones_to_eye(i.w); let left = normalize(cross(v, vec3f(0, 1, 0)) + vec3f(1e-5)); let window = normalize(v + vec3f(0, 0.62, 0) + left * 0.42); let q = dot(reflect(-v, base), window);
     s.emissive += bones_irradiance(window, i.w) * 2.2 * smoothstep(0.965, 0.985, q) * i.c.a * smoothstep(1.25, 0.95, length(i.uv));  // on the cornea only: on the white it looks like a notch
   }
 //#end if
@@ -181,7 +181,7 @@ fn shade(i: O, front: bool) -> Shade {
 fn through_of(s: BonesSurface, clear: f32, nv: f32, far: f32) -> vec3f { let r = (s.ior - 1.0) / (s.ior + 1.0); return clear * (1.0 - r * r) * (1.0 - pow(1.0 - nv, 5.0)) * pow(max(s.albedo, vec3f(0.002)), vec3f(far)); }
 /// A flat clear pane (`Part.pane`) colours what lies in the target and adds its own light, so it needs no picture of the scene and every sample keeps its own background.
 @fragment fn fs_pane_tint(i: O, @builtin(front_facing) front: bool) -> @location(0) vec4f {
-  let s = shade(i, front).s; let v = normalize(bones.eye.xyz - i.w); let into = refract(-v, s.normal, 1.0 / max(s.ior, 1.001)); return vec4f(through_of(s, materials[i.k.x].f.z, saturate(dot(s.normal, v)), 1.0 / max(-dot(into, s.normal), 0.05)), 1);
+  let s = shade(i, front).s; let v = bones_to_eye(i.w); let into = refract(-v, s.normal, 1.0 / max(s.ior, 1.001)); return vec4f(through_of(s, materials[i.k.x].f.z, saturate(dot(s.normal, v)), 1.0 / max(-dot(into, s.normal), 0.05)), 1);
 }
 @fragment fn fs_pane_add(i: O, @builtin(front_facing) front: bool) -> @location(0) vec4f { var s = shade(i, front).s; s.albedo *= 1.0 - materials[i.k.x].f.z; return vec4f(bones_light(s, i.w, i.p.xy) * (1.0 - bones_haze(i.w).w), 0); }
 struct Glass { light: vec3f, scale: vec3f };
@@ -193,7 +193,7 @@ fn on_edge(p: vec2i) -> bool {
 /// What arrives through glass from the opaque picture, bent and coloured; and that as a factor on the picture straight
 /// behind. The factor is multiplied onto the target, so other glass behind keeps its own colour.
 fn glass(i: O, s: BonesSurface) -> Glass {
-  let clear = materials[i.k.x].f.z; let v = normalize(bones.eye.xyz - i.w); let n = s.normal; let nv = saturate(dot(n, v)); let size = max(unpack2x16float(i.k.y & 0x7fffu).x, 1e-4); let solid = (i.k.y & 0x8000u) != 0u;
+  let clear = materials[i.k.x].f.z; let v = bones_to_eye(i.w); let n = s.normal; let nv = saturate(dot(n, v)); let size = max(unpack2x16float(i.k.y & 0x7fffu).x, 1e-4); let solid = (i.k.y & 0x8000u) != 0u;
   let into = refract(-v, n, 1.0 / max(s.ior, 1.001)); let deep = max(-dot(into, n), 0.05); let len = select(size / deep, size * deep, solid); let exit = i.w + into * len; let here = vec2i(i.p.xy);
   // A deep piece bends light a second time on leaving, as a ball lens does; a thin one only shifts it.
   var onward = -v; if (solid) { let out = normalize(exit - (i.w - n * size * 0.5)); let o = refract(into, -out, s.ior); onward = select(into, o, dot(o, o) > 0.5); }
@@ -1664,9 +1664,9 @@ fn Batch.nearest_first(b: Batch, view: Option<View>) -> Vec<(u32, u64, u64)> {
             let far: f32 = 1.0e12
             for k in 0..(run.count.to_u64() + CHUNK - 1) / CHUNK {
                 let q = b.lots[l].chunks[run.chunk + k]
-                if v.sees(q.at, q.radius) { far = std.f32.min(far, q.at.distance(v.eye) + q.radius) }
+                if v.sees(q.at, q.radius) { far = std.f32.min(far, v.ahead(q.at) + q.radius) }
             }
-            if far < 1.0e12 { out.push((((std.f32.max(far, 0.01) * 100.0).log2() * 4.0).to_u32(), l, r)) }
+            if far < 1.0e12 { out.push((if v.even > 0.0 { (std.f32.max(far, 0.0) / v.even * 12.0).to_u32() } else { ((std.f32.max(far, 0.01) * 100.0).log2() * 4.0).to_u32() }, l, r)) }
         }
     }
     out.sort()
@@ -1852,7 +1852,7 @@ pub fn Batch.draw_late(b: Batch, mut c: rhi.Cmd) {
             let far: f32 = 0.0
             if view is .Some(v) {
                 if !v.sees(p.ball.at, p.ball.radius) { continue }
-                far = p.ball.at.distance_sq(v.eye)
+                far = if v.even > 0.0 { v.ahead(p.ball.at) } else { p.ball.at.distance_sq(v.eye) }
             }
             order.push((far, l.to_u32(), g.to_u32()))
         }

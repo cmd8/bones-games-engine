@@ -4,7 +4,8 @@ namespace gfx
 @derive(Copy, Eq) pub struct Layers { pub rgb: bool = true, pub depth: bool = false, pub ids: bool = false, pub classes: bool = false, pub normals: bool = false, pub flow: bool = false }
 pub const Layers.ALL: Layers = Layers { rgb: true, depth: true, ids: true, classes: true, normals: true, flow: true }
 /// Where a picture was taken from. `rot` (x, y, z, w) turns camera to world: the camera looks along -Z, X is right, Y up. `k` is fx, fy, cx, cy in pixels of the picture.
-@derive(Copy) pub struct CameraPose { pub pos: math.Vec3, pub rot: math.Quat, pub k: [f32; 4], pub near: f32 }
+/// With `wide` above 0 the camera is a parallel one (`gfx.Camera.wide`): fx and fy are then pixels to a metre, at any depth.
+@derive(Copy) pub struct CameraPose { pub pos: math.Vec3, pub rot: math.Quat, pub k: [f32; 4], pub near: f32, pub wide: f32 = 0.0 }
 /// One frame, all layers of the same moment, a value for the middle of each pixel, rows from the top. Layers not asked for are empty.
 pub struct Shot {
     pub w: u32
@@ -207,7 +208,7 @@ fn LabelBook.number(mut b: LabelBook, mut now: [Seen], was: [u32], mut h: Known,
 }
 
 const PACK_WGSL: str = """
-struct Ask { now: mat4x4f, back: mat4x4f, before: mat4x4f, size: vec4u, to: vec4u, more: vec4u, k: vec4f };  // size: w, h, whether there is a picture before; to and more: first word of each layer, or none, and last whether there is a `plain`; k: near
+struct Ask { now: mat4x4f, back: mat4x4f, before: mat4x4f, size: vec4u, to: vec4u, more: vec4u, k: vec4f };  // size: w, h, whether there is a picture before; to and more: first word of each layer, or none, and last whether there is a `plain`; k: near, and for a parallel camera a metre in depth times its reach, where it ends, and how much its depth holds
 @group(0) @binding(0) var<uniform> ask: Ask;
 @group(0) @binding(1) var what: texture_2d<u32>;
 @group(0) @binding(2) var was: texture_2d<f32>;
@@ -218,17 +219,30 @@ struct Ask { now: mat4x4f, back: mat4x4f, before: mat4x4f, size: vec4u, to: vec4
 @group(0) @binding(7) var shown: texture_2d<f32>;
 @group(0) @binding(8) var<storage, read_write> out: array<u32>;
 const NONE = 0xffffffffu;
+/// What a depth grows by where a lens gets twice as near: how much difference in depth is much.
+fn size_z(z: f32) -> f32 {
+//#parallel
+  if (ask.k.y > 0.0) { return ask.k.y; }
+//#end
+  return z;
+}
+fn metres(z: f32) -> f32 {
+//#parallel
+  if (ask.k.y > 0.0) { return ask.k.z - z * ask.k.w; }
+//#end
+  return ask.k.x / z;
+}
 fn quiet(a: f32, b: f32) -> f32 { return min(abs(a), abs(b)); }
 fn last_z(p: vec2i, id: u32, z: f32) -> f32 { let q = textureLoad(last, clamp(p, vec2i(0), vec2i(ask.size.xy) - 1), 0); return select(1e9, bitcast<f32>(q.x) - z, q.y == id); }
 /// Whether the picture before shows this thing at this depth in the pixel its spot fell into.
 fn seen(q: vec2f, z: f32, id: u32) -> bool {
   let t = vec2i(floor(q)); if (any(t < vec2i(0)) || any(t >= vec2i(ask.size.xy))) { return false; } let a = textureLoad(last, t, 0); if (a.y != id) { return false; } if (id == 0u) { return true; }
-  let d = bitcast<f32>(a.x); let sx = quiet(last_z(t + vec2i(1, 0), id, d), last_z(t - vec2i(1, 0), id, d)); let sy = quiet(last_z(t + vec2i(0, 1), id, d), last_z(t - vec2i(0, 1), id, d)); return abs(d - z) <= 0.002 * z + min(sx, 0.2 * z) + min(sy, 0.2 * z);
+  let d = bitcast<f32>(a.x); let sx = quiet(last_z(t + vec2i(1, 0), id, d), last_z(t - vec2i(1, 0), id, d)); let sy = quiet(last_z(t + vec2i(0, 1), id, d), last_z(t - vec2i(0, 1), id, d)); return abs(d - z) <= 0.002 * size_z(z) + min(sx, 0.2 * size_z(z)) + min(sy, 0.2 * size_z(z));
 }
 struct Told { z: f32, id: u32, look: u32, kind: u32, flow: vec2f, marks: u32 };
 const SPOTS = array<vec2f, 4>(vec2f(0.375, 0.125), vec2f(0.875, 0.375), vec2f(0.125, 0.625), vec2f(0.625, 0.875));
 /// How far the depth beside `p` is from `z`; x: 1 when the same thing is there, y: how far, z: 1 when another thing touches here.
-fn beside(p: vec2i, id: u32, z: f32) -> vec3f { let q = textureLoad(what, clamp(p, vec2i(0), vec2i(ask.size.xy) - 1), 0); let d = abs(bitcast<f32>(q.x) - z); return vec3f(f32(q.y == id), d, f32(q.y != id && q.y != 0u && id != 0u && d < 0.02 * z)); }
+fn beside(p: vec2i, id: u32, z: f32) -> vec3f { let q = textureLoad(what, clamp(p, vec2i(0), vec2i(ask.size.xy) - 1), 0); let d = abs(bitcast<f32>(q.x) - z); return vec3f(f32(q.y == id), d, f32(q.y != id && q.y != 0u && id != 0u && d < 0.02 * size_z(z))); }
 /// What the picture of this pixel holds besides the labelled surface: 1 something see-through, 4 another surface.
 fn mixed(p: vec2u, z: f32, id: u32) -> u32 {
   let real = vec2f(textureDimensions(deep)); let size = vec2f(ask.size.xy); let a = vec2u(floor(vec2f(p) * real / size + 0.01)); let b = min(vec2u(ceil(vec2f(p + 1u) * real / size - 0.01)), vec2u(real));
@@ -238,7 +252,7 @@ fn mixed(p: vec2u, z: f32, id: u32) -> u32 {
   least = select(least, vec2f(0), least == vec2f(1e9)); var without = vec3f(0); var with_ = vec3f(0); var change = vec3f(0); var n = 0.0;
   for (var y = a.y; y < b.y; y++) { for (var x = a.x; x < b.x; x++) { let r = vec2u(x, y); for (var i = 0; i < 4; i++) {
     n += 1.0; if (ask.more.w != 0u) { let f = textureLoad(full, r, i).rgb; let q = textureLoad(plain, r, i).rgb; with_ += f; without += q; change += abs(f - q); }
-    let off = abs((vec2f(r) + SPOTS[i]) * size / real - vec2f(p) - 0.5); let d = abs(textureLoad(deep, r, i) - z); if (d > 0.002 * z + 1.5 * dot(least, off) + min(dot(most, off), 0.02 * z)) { other = true; }
+    let off = abs((vec2f(r) + SPOTS[i]) * size / real - vec2f(p) - 0.5); let d = abs(textureLoad(deep, r, i) - z); if (d > 0.002 * size_z(z) + 1.5 * dot(least, off) + min(dot(most, off), 0.02 * size_z(z))) { other = true; }
   } } }
   return select(0u, 1u, any(change > max(with_, without) * 0.02 + 0.002 * n)) | select(0u, 4u, other);
 }
@@ -250,14 +264,23 @@ fn tell(p: vec2u) -> Told {
   for (var y = r0.y; y <= r1.y; y++) { for (var x = r0.x; x <= r1.x; x++) { for (var i = 0; i < 4; i++) { let z = textureLoad(deep, vec2u(x, y), i); lo = min(lo, z); hi = max(hi, z); } } }
   // Everything here lies before what has a label: a surface that nobody described. Or thin things that cover all four samples but not the middle: then
   // the labels beside this one know them.
-  var unsaid = lo > o.z * 1.0005 + (hi - lo);
-  if (unsaid) { var known = false; for (var k = 0; k < 9 && !known; k++) { let z = bitcast<f32>(textureLoad(what, clamp(vec2i(p) + vec2i(k % 3, k / 3) - 1, vec2i(0), vec2i(ask.size.xy) - 1), 0).x); known = z >= lo * 0.98 && z <= hi * 1.02; } unsaid = !known; }
+  var unsaid = lo > o.z * 1.0005 + (hi - lo); var loose = vec2f(lo * 0.98, hi * 1.02);
+//#parallel
+  if (ask.k.y > 0.0) { unsaid = lo > o.z + 0.0005 * ask.k.y + (hi - lo); loose = vec2f(lo, hi) + vec2f(-0.02, 0.02) * ask.k.y; }
+//#end
+  if (unsaid) { var known = false; for (var k = 0; k < 9 && !known; k++) { let z = bitcast<f32>(textureLoad(what, clamp(vec2i(p) + vec2i(k % 3, k / 3) - 1, vec2i(0), vec2i(ask.size.xy) - 1), 0).x); known = z >= loose.x && z <= loose.y; } unsaid = !known; }
   var there = textureLoad(was, p, 0); if (unsaid) { o.z = textureLoad(deep, r0, 0); o.id = 1u; o.look = 0u; o.kind = 1u; o.marks = 2u; there = vec4f(0); }
   o.marks |= mixed(p, o.z, o.id);
   if (ask.size.z == 0u) { return o; }
   let ndc = vec2f(at.x / size.x * 2.0 - 1.0, 1.0 - at.y / size.y * 2.0); var from_ = vec4f(there.xyz, 1); if (there.w < 0.5) { let far = ask.back * vec4f(ndc, max(o.z, 1e-7), 1); from_ = vec4f(far.xyz / far.w, 1); }
   // The sky is infinitely far, so only the turning of the camera moves it.
-  if (o.id == 0u) { from_ = vec4f((ask.back * vec4f(ndc, 0, 1)).xyz, 0); }
+  if (o.id == 0u) {
+//#parallel
+    // That of a parallel camera is the sky of a lens, whose turning is not told: it counts as still.
+    if (ask.k.y > 0.0) { o.marks |= 8u; return o; }
+//#end
+    from_ = vec4f((ask.back * vec4f(ndc, 0, 1)).xyz, 0);
+  }
   let q = ask.before * from_; if (q.w <= 1e-6) { return o; } let was_at = (q.xy / q.w * vec2f(0.5, -0.5) + 0.5) * size; o.flow = clamp(was_at - at, vec2f(-65504), vec2f(65504)); if ((there.w > 0.5 || o.id == 0u) && !unsaid && seen(was_at, q.z / q.w, o.id)) { o.marks |= 8u; } return o;
 }
 fn colour(p: vec2u) -> vec3u {
@@ -270,7 +293,7 @@ fn colour(p: vec2u) -> vec3u {
   let i = g.x + g.y * 64u * n.x; let all = ask.size.x * ask.size.y; if (i * 4u >= all) { return; } var c: array<vec3u, 4>; var kinds = vec2u(0); var marks = 0u; var e: array<vec3u, 4>;
   for (var k = 0u; k < 4u; k++) {
     let j = i * 4u + k; if (j >= all) { break; } let p = vec2u(j % ask.size.x, j / ask.size.x); if (ask.to.x != NONE) { c[k] = colour(p); } if (ask.size.w == 0u) { continue; }
-    let t = tell(p); if (ask.to.y != NONE) { out[ask.to.y + j] = select(bitcast<u32>(ask.k.x / t.z), 0x7f800000u, t.z <= 0.0); } if (ask.to.z != NONE) { out[ask.to.z + j] = t.id; }
+    let t = tell(p); if (ask.to.y != NONE) { out[ask.to.y + j] = select(bitcast<u32>(metres(t.z)), 0x7f800000u, t.z <= 0.0); } if (ask.to.z != NONE) { out[ask.to.z + j] = t.id; }
     kinds[k / 2u] |= (t.kind & 0xffffu) << ((k & 1u) * 16u); marks |= (t.marks & 7u) << (k * 8u); e[k] = vec3u(t.look & 255u, (t.look >> 8u) & 255u, (t.look >> 16u) & 255u);
     if (ask.more.y != NONE) { out[ask.more.y + j * 3u] = bitcast<u32>(t.flow.x); out[ask.more.y + j * 3u + 1u] = bitcast<u32>(t.flow.y); out[ask.more.y + j * 3u + 2u] = bitcast<u32>(f32((t.marks >> 3u) & 1u)); }
   }
@@ -302,7 +325,8 @@ fn Frame.pack_labels(mut f: Frame, mut c: rhi.Cmd) needs { rhi.Host } {
     push_mat(mut u, f.view_proj.try_inverse() ?? math.Mat4.IDENTITY)
     push_mat(mut u, f.track.vp)
     for v in [w, h, if f.book.before { 1u32 } else { 0 }, if deep { 1 } else { 0 }, to[0], to[1], to[2], to[3], to[4], to[5], to[6], if f.book.late { 1 } else { 0 }] { u.push(f32.from_bits(v)) }
-    push4(mut u, math.Vec3.new(f.camera.near, 0.0, 0.0), 0.0)
+    let room = std.f32.max(f.camera.far() - f.camera.near, 0.001)
+    push4(mut u, math.Vec3.new(f.camera.near, f.camera.reach() / room, f.camera.far()), room)
     rhi.write_f32(f.book.uni, 0, u)
     c.compute(0)
     c.pipeline(f.book.pack)
@@ -340,8 +364,8 @@ fn Frame.pose(f: Frame, w: u32, h: u32) -> CameraPose { f.camera.pose(w, h, f.ou
 pub fn Camera.pose(c: Camera, w: u32, h: u32, aspect: f32) -> CameraPose {
     let back = c.eye.sub(c.target).normalize_or_zero()
     let right = c.up.cross(back).normalize_or_zero()
-    let fy = 0.5 / (c.fov * 0.5).tan()
-    CameraPose { pos: c.eye, rot: turn_of(right, back.cross(right), back), k: [fy * w.to_f32() / aspect, fy * h.to_f32(), w.to_f32() * 0.5, h.to_f32() * 0.5], near: c.near }
+    let fy = if c.wide > 0.0 { 1.0 / c.wide } else { 0.5 / (c.fov * 0.5).tan() }
+    CameraPose { pos: c.eye, rot: turn_of(right, back.cross(right), back), k: [fy * w.to_f32() / aspect, fy * h.to_f32(), w.to_f32() * 0.5, h.to_f32() * 0.5], near: c.near, wide: c.wide }
 }
 /// The rotation whose axes are these.
 fn turn_of(x: math.Vec3, y: math.Vec3, z: math.Vec3) -> math.Quat {

@@ -20,6 +20,9 @@ fn cloud_shade(p: vec3f) -> f32 {
   return mix(t, k.map.w, smoothstep(0.4, 0.5, max(abs(q.x), abs(q.y))));
 }
 fn solid_shade(p: vec3f, depth: f32) -> f32 {
+//#parallel
+  if (bones.proj[3][3] > 0.0) { for (var i = 0u; i < 4u; i++) { let q = bones.cascade_vp[i] * vec4f(p, 1.0); if (max(abs(q.x), abs(q.y)) < 0.98 && q.z > 0.0 && q.z < 1.0) { return textureSampleCompareLevel(bones_shadow_map, bones_shadow_cmp, q.xy * vec2f(0.5, -0.5) + 0.5, i, q.z); } } return 1.0; }
+//#end
   var c = 4u; for (var i = 0u; i < 4u; i++) { if (depth < bones.cascade_far[i]) { c = i; break; } } if (c == 4u) { return 1.0; }
   let q = bones.cascade_vp[c] * vec4f(p, 1.0); return textureSampleCompareLevel(bones_shadow_map, bones_shadow_cmp, q.xy * vec2f(0.5, -0.5) + 0.5, c, q.z);
 }
@@ -34,17 +37,17 @@ fn fog_at(p: vec3f, dist: f32) -> vec4f {
 """
 /// The ray of a column and the light along it, then the light of its cell `z` between `a` and `b`.
 const FOG_RAY: str = """
-  let n = vec3f(textureDimensions(dst)); if (any(id.xy >= vec2u(n.xy))) { return; } let start = fract(ign(vec2f(id.xy)) + floor(k.step.w * 0.5) * 0.61803399); let uv = (vec2f(id.xy) + 0.5) / n.xy; let r = screen_ray(uv);
+  let n = vec3f(textureDimensions(dst)); if (any(id.xy >= vec2u(n.xy))) { return; } let start = fract(ign(vec2f(id.xy)) + floor(k.step.w * 0.5) * 0.61803399); let uv = (vec2f(id.xy) + 0.5) / n.xy; let r = column_ray(uv); let from_ = column_eye(uv);
   let cs = dot(r.xyz, k.sun.xyz); let cm = dot(r.xyz, k.moon.xyz); let ck = dot(r.xyz, k.key.xyz); let ph = vec4f(ray_phase(cs), mix(hg(0.8, cs), hg(-0.3, cs), 0.1), ray_phase(cm), hg(0.8, cm)); let ahead = mix(hg(k.fog.w, ck), 0.0796, 0.35); let sun_key = step(0.99, dot(k.key.xyz, k.sun.xyz));
 """
 const FOG_CELL: str = """
     let b = cell_far((f32(z) + 1.0) / n.z); let at = vec3u(id.xy, z); var now = vec4f(0); var now_fog = vec4f(0); var known = false;
     if (k.vol.w > 0.0) {
-      let q = bones.prev_vp * vec4f(bones.eye.xyz + r.xyz * mix(a, b, 0.5), 1.0); let s = q.xy / q.w * vec2f(0.5, -0.5) + 0.5; known = q.w > 0.0 && all(s > vec2f(0.0)) && all(s < vec2f(1.0));
+      let q = bones.prev_vp * vec4f(from_ + r.xyz * mix(a, b, 0.5), 1.0); let s = q.xy / q.w * vec2f(0.5, -0.5) + 0.5; known = q.w > 0.0 && all(s > vec2f(0.0)) && all(s < vec2f(1.0));
       if (known) { let w = vec3f(s, (f32(z) + 0.5) / n.z); now = textureSampleLevel(last, clamped, w, 0.0); now_fog = textureSampleLevel(last_fog, clamped, w, 0.0); }
     }
     if (!known || ((z + u32(k.step.w)) & 1u) == 0u) {
-      let t = mix(a, b, fract(start + f32(z) * 0.38196601)); let p = bones.eye.xyz + r.xyz * t; let q = vec3f(r.x * t, p.y, r.z * t); let h = altitude(q); let up = normalize(q + vec3f(0.0, RG, 0.0));
+      let t = mix(a, b, fract(start + f32(z) * 0.38196601)); let p = from_ + r.xyz * t; let q = vec3f(r.x * t, p.y, r.z * t); let h = altitude(q); let up = normalize(q + vec3f(0.0, RG, 0.0));
       let m = air_at(h); let fog = fog_at(vec3f(p.x, h, p.z), t); let ms = dot(up, k.sun.xyz); let shade = cloud_shade(p) * solid_shade(p, t / r.w); let u = below_ceiling(h);
       var air = sun_at(h, ms) * k.sun_e.rgb * mix(1.0, shade, sun_key) * (m.ray * ph.x + m.mie * ph.y) + mix(multi_at(h, ms) * k.sun_e.rgb, k.under.rgb, u) * (m.ray + m.mie);
       if (k.air.z > 1.5) { let mm = dot(up, k.moon.xyz); air += (sun_at(h, mm) * mix(shade, 1.0, sun_key) * (m.ray * ph.z + m.mie * ph.w) + multi_at(h, mm) * (1.0 - u) * (m.ray + m.mie)) * k.moon_e.rgb; }
