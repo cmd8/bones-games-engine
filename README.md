@@ -309,6 +309,7 @@ Each name links to a README with the API by example, and with measured costs and
 - **[letters](engine/letters/README.md)**: text shaping, from joined Arabic to Devanagari and Thai, with places for the caret; compared with another shaper word by word in 34 scripts, but not yet looked at by people who read them. Glyphs and places only: it draws nothing.
 - **[lines](engine/lines/README.md)**: the rules around it: which way text runs, where a letter ends, where a line may end, in every language. `ui` uses both. `tools/bones font cut` makes a font small: only the letters your texts need.
 - **[puppet](engine/puppet/README.md)**: figures of bones for 2D games, from a few lines of text or DragonBones files: walks whose feet stay on the ground, clothes that change, tails and cloaks that swing.
+- **[standee](engine/standee/README.md)**: figures of pixel art that stand in a 3D world: hard points, lit, with shadows, seen from the side they show. Hundreds are one draw call; a line in a scene is enough.
 - **[art](engine/art/README.md)**: your own 2D art from the files a painter saves: pictures, `.aseprite` files, packed sheets, Tiled maps. A saved file changes the running game.
 - **[draw](engine/draw/README.md)**: cards, badges, icons and whole sheets of them from a text recipe, as transparent pictures, without a graphics card.
 - **[style](engine/style/README.md)**: one art style for drawings and models, as a small text file: colours by their role, outlines, shadows, faces, light. `low-poly`, `comic-ink` and `cut-paper` come with it, and for models `used` and `real`: no toys, but worn or new things. Change one line of a game's `assets/styles.txt`, make the pictures again, and all its cards look different.
@@ -442,7 +443,7 @@ The package READMEs name further limits.
 
 ## Packages
 
-79 packages under `engine/`. Most depend only on the foundation ones and take plain data from the others. `stage`, `cast`, `kit` and `theatre` are built from several.
+80 packages under `engine/`. Most depend only on the foundation ones and take plain data from the others. `stage`, `cast`, `kit` and `theatre` are built from several.
 
 | Group | Packages |
 | --- | --- |
@@ -451,7 +452,7 @@ The package READMEs name further limits.
 | World | `globe` `stage` `terrain` `voxel` `foliage` `town` `worlds` `pieces` `dungeon` `gen` `plans` `floorplan` `city` `water` `scene` |
 | Motion | `phys` `vehicle` `cloth` `ruin` `fluid` `anim` `cast` `figure` |
 | Play | `kit` `logic` `nav` `net` `lobby` `rtc` `p256` `ws` `realm` `organ` `graft` `nerve` `wasm` `residents` |
-| Senses | `mixer` `ui` `sprite` `art` `draw` `style` `puppet` `letters` `lines` `seq` `theatre` |
+| Senses | `mixer` `ui` `sprite` `art` `draw` `style` `puppet` `standee` `letters` `lines` `seq` `theatre` |
 | Making | `model` `live` `asset` `blocks` `gltf` `agent` `hotload` `episode` `bench` `pilot` `tester` |
 
 How they fit together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Commands for people: `tools/blood check`, `tools/test.sh NAME` (tests of one package; without a name all of them and 34 other suites), `tools/blood lint`.
