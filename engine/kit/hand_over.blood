@@ -17,7 +17,7 @@ const NOT_CARRIED: [(str, str); 8] = [("cover", "grass and flowers"), ("water", 
 pub fn Level.hand_over(mut l: Level, sun: gfx.Environment) -> HandedOver {
     let out = HandedOver { stage: gltf.Stage {} }
     let models: Map<u32, geo.Model> = Map.new()
-    for m in std.mem.take(mut l.originals) { models.insert(m.0, move m.1) }
+    for m in move std.mem.take(mut l.originals) { models.insert(m.0, move m.1) }
     out.problem = l.unfit()
     let .Some(b) = l.built else { return out }
     if !out.problem.is_empty() { return out }

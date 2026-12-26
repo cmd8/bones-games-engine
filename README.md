@@ -125,7 +125,7 @@ Node and `lld` are often older there: [Linux](docs/LINUX.md) says where to get t
 
 ```sh
 # 1. The Blood compiler, in the version this engine is tested with
-curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh && sh install.sh --version 0.0.23
+curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh && sh install.sh --version 0.0.24
 export PATH="$HOME/.blood/bin:$PATH"
 
 # 2. The engine
@@ -175,11 +175,11 @@ tools/blood check
 - **Publish all of `build/web/GAME`**, the new folder `fonts/` too: some letters lie there now and are fetched when they are first drawn.
 - **From 0.6.0 nothing has to change** for a game to build: the compiler and the libraries are the same. Look at lakes wider than 300 m, which are a sea now, and raise `version` in `net.RoomDesc` as said above. A shader of your own that calls `bones_shaped` or `bones_decals` between `//#more` and `//#end` needs `//#shaped` or `//#decals` there now ([why](engine/rhi/README.md#parts-of-a-shader-for-later)).
 - **What your game may have to change** stands under Changed and Removed of each version in the [changelog](CHANGELOG.md), with what to do.
-- **The compiler comes by itself.** `workspace.blood` names Blood 0.0.23, and an older `blood` (0.0.19 or later) fetches it at the first command, into `~/.blood/toolchains` (about 230 MB). It is used in this folder only; your default stays. Tried on macOS and on Linux, x86-64 and arm64.
-- **Without that download**, set `BLOOD_TOOLCHAIN_AUTO=0`. `blood` then stops and names the version it lacks, and `blood toolchain install 0.0.23` fetches it when you want.
-- **One compiler takes one version of Bones.** A checkout of 0.5.0 needs Blood 0.0.22: `BLOOD_TOOLCHAIN=0.0.22 tools/blood check`, if 0.0.23 is your default.
+- **The compiler comes by itself.** `workspace.blood` names Blood 0.0.24, and an older `blood` (0.0.19 or later) fetches it at the first command, into `~/.blood/toolchains` (about 230 MB). It is used in this folder only; your default stays. Tried on macOS and on Linux, x86-64 and arm64.
+- **Without that download**, set `BLOOD_TOOLCHAIN_AUTO=0`. `blood` then stops and names the version it lacks, and `blood toolchain install 0.0.24` fetches it when you want.
+- **One compiler takes one version of Bones.** A checkout of 0.6.0 needs Blood 0.0.23: `BLOOD_TOOLCHAIN=0.0.23 tools/blood check`, if 0.0.24 is your default.
 - **Games made by `tools/bones new`** stand in `games/` and use the compiler and the lock of the checkout.
-- **A project in a folder of its own** has a lock of its own: run `blood toolchain use 0.0.23` there, then `blood pkg lock`. Where its `package.blood` takes packages of Bones by a git tag, write the new tag there first; nothing else changes it.
+- **A project in a folder of its own** has a lock of its own: run `blood toolchain use 0.0.24` there, then `blood pkg lock`. Where its `package.blood` takes packages of Bones by a git tag, write the new tag there first; nothing else changes it.
 
 ## Use it with your agent
 

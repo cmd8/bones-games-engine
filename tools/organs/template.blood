@@ -69,7 +69,7 @@ impl organ.Organ for TYPE {
     }
     fn show(mut m: Self, mut s: organ.Show) {
         for i in 0..s.places.len() {
-            let p = organ.Place { ..s.places[i] }
+            let p = s.places[i].clone()
             if p.word != "NAME_post" { continue }
             let home = math.Mat4.from_translation(p.pos).mul(math.Mat4.from_rotation_y(p.yaw))
             let swing = if i.to_u32() == m.last { 0.6 * (-m.since * 1.1).exp() * (m.since * 7.0).sin() } else { 0.0 }

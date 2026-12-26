@@ -248,7 +248,7 @@ impl organ.Organ for Fishing {
         }
         // The scene may have changed under us, and anglers walk away.
         if f.spot.to_u64() >= w.places.len() { return f.go(.Rest) }
-        let p = organ.Place { ..w.places[f.spot.to_u64()] }
+        let p = w.places[f.spot.to_u64()].clone()
         if f.stage != .Landed && w.feet() is .Some(feet) { if feet.distance(p.pos) > p.num("reach") + 2.0 {
             f.tell("You left the rod")
             return f.go(.Rest)

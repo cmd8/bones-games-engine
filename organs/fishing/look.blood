@@ -55,7 +55,7 @@ fn build(name: str) -> (math.Vec4, f32, f32) {
 }
 fn Fishing.draw_rods(f: Fishing, mut s: organ.Show) {
     for i in 0..s.places.len() {
-        let p = organ.Place { ..s.places[i] }
+        let p = s.places[i].clone()
         if p.word != "fishing_spot" { continue }
         let mine = f.stage != .Rest && f.spot.to_u64() == i
         let t = f.ticks.to_f32() + s.alpha
