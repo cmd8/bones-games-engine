@@ -48,7 +48,7 @@ fn Steady.tick(mut s: Steady, dt: f32, ms: f32, target: f32, low: f32, top: f32)
     s.last = ms
     if s.took < LOOK || s.fresh < 8 && s.took < 1.0 { return s.scale }
     // Three of four frames have to be on time. One that something else held up says nothing.
-    s.seen.sort()
+    sorting.few(mut s.seen)
     let now = s.seen[s.seen.len() * 3 / 4]
     let took = s.took
     s.seen.clear()

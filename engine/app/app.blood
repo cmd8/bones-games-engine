@@ -187,7 +187,7 @@ fn beat_of(own: f32, screen: f32, c: Cost) -> f32 {
 /// Sort once, keeping events of the same frame in the order written.
 fn App.set_script(mut a: App, t: str) {
     a.script = parse_script(t)
-    a.script.sort_by { x, y => x.frame.cmp(y.frame) }
+    sorting.by(mut a.script) { x, y => x.frame.cmp(y.frame) }
     a.next_event = 0
 }
 fn App.next_scripted(mut a: App) -> Option<Event> {

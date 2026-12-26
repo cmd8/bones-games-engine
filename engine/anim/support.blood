@@ -37,7 +37,7 @@ pub fn Rig.set_pads(mut r: Rig, points: [(u32, math.Vec3)]) {
                 }
             }
         }
-        best.sort()
+        sorting.few(mut best)
         let last: i64 = -1
         for b in best {
             if b > last { r.pads.push(Pad { joint: j.to_u32(), at: r.world[j.to_u64()].inverse().mul(Xf { p: points[b.to_u64()].1 }).p }) }

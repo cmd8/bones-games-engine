@@ -3,7 +3,7 @@ namespace art
 /// Unpacks a picture file; `what` names it in errors.
 fn decode(what: str, bytes: [u8], max_pixels: u64) -> sprite.Art fails { Error } {
     let caps = image.Caps { max_pixels: std.num.min(max_pixels, image.MAX_RASTER_PIXELS), max_chunks: 4096 }
-    let m = image.decode(bytes, caps) catch { e => fail no(refusal(what, e)) }
+    let m = held.picture(bytes, caps) catch { e => fail no(if e is .Unsupported && held.unread(bytes) != "" { "$what: ${held.unread(bytes)}" } else { refusal(what, e) }) }
     let image.Image { w, h, pixels } = move m
     sprite.Art { w: w.to_i32(), h: h.to_i32(), px: pixels }
 }
@@ -30,7 +30,7 @@ fn is_gif(b: [u8]) -> bool { b.len() > 6 && b[0] == 'G' && b[1] == 'I' && b[2] =
 
 fn read_picture(name: str, bytes: [u8], o: Options) -> Set fails { Error } {
     let s = Set { name: name.clone() }
-    if is_gif(bytes) {
+    if is_gif(bytes) && held.webp() {
         let r = image.gif_open(bytes, image.Caps { max_pixels: std.num.min(o.max_pixels, image.MAX_RASTER_PIXELS), max_chunks: 100_000 }) catch { e => fail no(refusal(name, e)) }
         let left = o.max_pixels
         loop {

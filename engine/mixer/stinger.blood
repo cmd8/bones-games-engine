@@ -65,7 +65,7 @@ pub fn Stinger.preset(name: str) -> Option<Stinger> {
         n.push(note_of(chord, 0.5, 0, 0.95, .Drums))
         n.push(note_of(chord, 0.5, 2, 0.9, .Drums))
     }
-    n.sort_by { a, b => if a.at < b.at { Ordering.Less } else if a.at > b.at { Ordering.Greater } else { Ordering.Equal } }
+    sorting.by(mut n) { a, b => if a.at < b.at { Ordering.Less } else if a.at > b.at { Ordering.Greater } else { Ordering.Equal } }
     .Some(Stinger { name: name.clone(), notes: n })
 }
 /// How long it lasts, in beats.

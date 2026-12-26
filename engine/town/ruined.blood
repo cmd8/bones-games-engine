@@ -41,7 +41,7 @@ fn Kit.columns(k: Kit, f: Face, len: f32, y: f32, high: [(f32, f32)], gaps: Vec<
         i += 1
         if !marks.any({ m => (m - u).abs() < 0.16 }) && u < len { marks.push(u) }
     }
-    marks.sort_by { a, b => if a < b { .Less } else if a > b { .Greater } else { .Equal } }
+    sorting.by(mut marks) { a, b => if a < b { .Less } else if a > b { .Greater } else { .Equal } }
     let out: Vec<Col> = []
     for i in 0..marks.len() - 1 {
         let (a, b) = (marks[i], marks[i + 1])
