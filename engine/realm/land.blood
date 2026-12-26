@@ -245,13 +245,17 @@ fn secret_in(path: str) -> [u8; 32] needs { std.sys.Fs } fails { std.sys.IoError
 }
 /// All zones answer clients with the same key, which comes from the realm's.
 fn hang_door(folder: str, door: [u8; 32]) needs { std.sys.Fs } fails { std.sys.IoError } {
-    std.sys.Fs.make_dir_all(folder)?
-    let path = std.path.OsPath.from_str("$folder/server.key")
-    if std.sys.Fs.exists_os(path)? { if same(std.sys.Fs.read_os(path)?, door) { return } else { fail std.sys.IoError { kind: .Invalid, path: "$folder belongs to a realm with another key" } } }
-    let fd = std.sys.Fs.open_mode_os(path, .CreateNew, 0o600)?
-    defer std.sys.Fs.close_quiet(move fd)
-    std.sys.Fs.write_all(fd, door)?
-    std.sys.Fs.sync(fd, .Stable)?
+    make_home(folder)?
+    let path = "$folder/server.key"
+    if std.sys.Fs.exists(path)? {
+        let there = std.sys.Fs.read(path)?
+        if same(there, door) { return }
+        // Bones up to 0.6.0 could leave only the beginning of the key, or nothing of it. The whole one is at hand.
+        if there.len() >= 32 || !std.bytes.starts_with(door, there) { fail std.sys.IoError { kind: .Invalid, path: "$folder belongs to a realm with another key" } }
+        std.sys.Fs.remove(path)?
+    }
+    keep_key(folder, door)?
+    std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(folder))?
 }
 /// What waits for the store: the number of a keeper's write, and the round of the store it is in.
 struct Ledger { waiting: Vec<(u64, u64)> = [] }

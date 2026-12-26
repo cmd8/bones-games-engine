@@ -61,10 +61,16 @@ fn make(name: str, game: str) needs { std.sys.Fs, std.sys.Stdio } fails { Stop }
     for d in ["grafts/$name", "games/$name", "engine/$name"] { if there(d) { return stop("the name $name is taken: $d")? } }
     let (dir, api) = api_of(game)?
     let to = "grafts/$name"
-    write("$to/graft.toml", "name = \"$name\"\ngame = \"$game\"\nabout = \"Say here what it does.\"\nversion = \"1.0\"\nauthor = \"\"\nasks = []        # what it may do in the game; bones graft build writes this line\n")?
-    write("$to/package.blood", "/// `$name`: a graft, which is a mod, for `$game`. Build it with: bones graft build $name\nPackage {\n    name: \"$name\"\n    deps: [Dep { name: \"$api\", allow_ffi: true, caps: [.Scheduler] }, Dep { name: \"nerve\", allow_ffi: true }, Dep { name: \"math\", source: .Blood }]\n    ffi: Ffi { symbols: [\"graft_call\"] }\n}\n")?
+    // Made aside: half a graft would have the name, and the next try would refuse it.
+    let aside = "build/grafts/making/$name"
+    write("$aside/graft.toml", "name = \"$name\"\ngame = \"$game\"\nabout = \"Say here what it does.\"\nversion = \"1.0\"\nauthor = \"\"\nasks = []        # what it may do in the game; bones graft build writes this line\n")?
+    write("$aside/package.blood", "/// `$name`: a graft, which is a mod, for `$game`. Build it with: bones graft build $name\nPackage {\n    name: \"$name\"\n    deps: [Dep { name: \"$api\", allow_ffi: true, caps: [.Scheduler] }, Dep { name: \"nerve\", allow_ffi: true }, Dep { name: \"math\", source: .Blood }]\n    ffi: Ffi { symbols: [\"graft_call\"] }\n}\n")?
     let body = if there("$dir/new.txt") { text("$dir/new.txt")? } else { "/// Say here what it does.\nnamespace NAME\n\n/// What the graft remembers. It is kept in saves, and when you build the graft again while the game runs.\n@derive(nerve.Data) pub struct Mine { events: u32 = 0 }\n\nfn on(mut m: Mine, e: $api.Event) needs { $api.World, nerve.Me } {\n    m.events += 1\n    match e { _ => {} }\n}\n" }
-    write("$to/$name.blood", "${body.replace("NAME", name)}@export(\"graft_call\") pub fn graft_call(what: u32, h: u64, n: u32) -> u64 {\n    provide { nerve.Live, $api.World.Graft } { nerve.run<Mine, $api.Event>(what, h, n) { m, e => on(mut m, e) } }\n}\n")?
+    write("$aside/$name.blood", "${body.replace("NAME", name)}@export(\"graft_call\") pub fn graft_call(what: u32, h: u64, n: u32) -> u64 {\n    provide { nerve.Live, $api.World.Graft } { nerve.run<Mine, $api.Event>(what, h, n) { m, e => on(mut m, e) } }\n}\n")?
+    try {
+        std.sys.Fs.make_dir_all("grafts")?
+        std.sys.Fs.rename(aside, to)?
+    } catch { _ => fail Stop { why: "$to cannot be written" } }
     say("made $to\nwhat it can see and do: $dir/api.blood\nnext: edit $to/$name.blood, then\n  bones graft build $name\n  bones graft play $name")
 }
 /// What the source calls, by the names of the game's service.

@@ -309,10 +309,15 @@ fn Shop.begin(s: Shop, name: str) -> str needs { std.sys.Fs } fails { No, std.sy
         (".github/workflows/test.yml", ACTION), (".gitignore", "build/\n.blood/\n")
         ("demo/package.blood", DEMO_PACKAGE), ("demo/${name}_demo.blood", DEMO), ("demo/assets/place.scene", DEMO_SCENE)
     ]
+    // Made aside: half an organ would have the name, and the next try would refuse it.
+    let aside = s.path("build/organs/making/$name")
+    std.sys.Fs.remove_tree(aside)?
     for f in files {
-        let to = s.path("$home/${f.0}")
+        let to = "$aside/${f.0}"
         std.sys.Fs.make_dir_all(parent(to))?
         std.sys.write_text(to, f.1.replace("NAME", name).replace("TYPE", type_of(name)).replace("ENGINE", engine))?
     }
+    std.sys.Fs.make_dir_all(s.path("organs"))?
+    std.sys.Fs.rename(aside, s.path(home))?
     "made $home: an organ that works, with tests and a demo\nnext: tools/blood test $home, then bones organ demo $name and bones screenshot ${name}_demo\nthen change $home/$name.blood; docs/ORGANS.md goes on from here"
 }

@@ -511,7 +511,7 @@ fn Builder.fire(mut b: Builder, move c: Clay, cell: f32, loose: f32) -> Solid ne
             fail b.stop()
         }
         while work.casting.step(c, true) {}
-        let cost = blob_work(work.casting.s.p.len(), c.lumps.len(), c.rough != 0.0)
+        let cost = blob_work(work.casting.asked, if loose > 0.0 { work.casting.s.p.len() } else { 0 })
         while work.step(true) {}
         let m = move work.casting.s
         b.tape.note(m, cost)
@@ -541,12 +541,17 @@ fn Builder.blob(mut b: Builder, l: Line) needs { std.tasks.Tasks } fails { Bad }
         b.clay.rough = bumps[0]
         b.clay.rough_size = if bumps.len() > 1 { bumps[1] } else { bumps[0] * 6.0 }
     }
+    let chips = a.nums("chips")?
+    if chips.len() == 0 { chips = [0.0f32] }
+    if chips.len() == 1 { chips.push(12.0) }
+    if chips[0] < 0.0 || chips[0] > 0.9 || chips[1] < 1.0 || chips[1] > 100.0 { fail fault(l.no, "chips is how deep broken faces go, 0 to 0.9 of half the width, and how many there are, 1 to 100: chips=(0.3,12)") }
     b.run(l.body)
     b.in_clay = false
     b.back(move keep)
     b.no = l.no
     let c = std.mem.replace(mut b.clay, Clay {})
     if c.lumps.len() == 0 { fail fault(l.no, "blob `${brief(l.name)}` has no lumps") }
+    if chips[0] > 0.0 { c.chip(chips[0], chips[1].to_u32()) }
     let box = c.bounds()
     let d = box.max.sub(box.min)
     let cell = a.key("cell", fmax(d.x, fmax(d.y, d.z)) / (if b.v.sides > 0 { fmin(b.v.sides.to_f32() * 1.5, 44.0) } else { 44.0 } * b.detail))?
@@ -555,7 +560,7 @@ fn Builder.blob(mut b: Builder, l: Line) needs { std.tasks.Tasks } fails { Bad }
     let s = b.fire(move c, cell, loose)?
     if s.faces() == 0 { fail fault(l.no, "blob `${brief(l.name)}` comes out empty; are its lumps bigger than cell=${digits(cell)}?") }
     s.paint(look)
-    a.items.push(("smooth", .Num { v: a.key("smooth", 60.0)? }))
+    a.items.push(("smooth", .Num { v: a.key("smooth", if chips[0] > 0.0 { 24.0 } else { 60.0 })? }))
     a.used.push(false)
     b.settle(l.name, mut a, move s, .None)?
 }
@@ -566,7 +571,10 @@ fn Builder.combine(mut b: Builder, l: Line) needs { std.tasks.Tasks } fails { Ba
     let given = a.has("mat") || a.has("color")
     for i in a.items { if i.0.is_empty() { if i.1 is .Word { v } { if b.finish_of(v) is .Some(_) || b.colour_of(v) is .Some(_) { given = true } } } }
     let look = if given { b.look(mut a)? } else { b.plain(b.kit.parts[t].body.mat[0]) }
+    let noted = b.kit.slips.len()
     let (s, line_up) = b.make(mut a)?
+    // A tool may be as long and as round as it likes.
+    if l.verb != "join" { b.kit.slips.truncate(noted) }
     s.paint(look)
     let smooth: f32 = 0.0
     b.change(mut a, mut s, mut smooth)?
@@ -591,6 +599,11 @@ fn Builder.combine(mut b: Builder, l: Line) needs { std.tasks.Tasks } fails { Ba
         r = c.mesh(box.max.sub(box.min).length() / 90.0)
         r.paint(m)
     }
+    if l.verb == "cut" {
+        let (all, tool, left) = (b.kit.parts[t].body.volume(), s.volume().abs(), r.volume())
+        let gone = (all - left).abs()
+        b.slip(.Cut, l.no, t, 0.0, if gone > all.abs() * 0.00001 || gone > tool * 0.001 { 1.0 } else { 0.0 })
+    }
     b.kit.parts[t].body = move r
 }
 fn Builder.edit(mut b: Builder, l: Line) needs { std.tasks.Tasks } fails { Bad } {
@@ -604,7 +617,10 @@ fn Builder.edit(mut b: Builder, l: Line) needs { std.tasks.Tasks } fails { Bad }
         s.transform(b.to_logic[i])
         let smooth = b.kit.parts[i].smooth
         if a.has("remesh") && b.print_slots(s).len() > 0 { fail fault(l.no, "remesh melts the surface away under the print; print after it") }
+        let cut = b.kit.slips.any({ q => q.what is .Cut && q.part.to_u64() == i }) && a.items.any({ q => q.0 == "bevel" || q.0 == "round" })
+        let folds = if cut { s.folds() } else { 0 }
         b.change(mut a, mut s, mut smooth)?
+        if cut && s.folds() > folds { b.slip(.Torn, l.no, i, 0.0, 0.0) }
         b.refit(s)
         if a.has("mat") || a.has("color") {
             let look = b.look(mut a)?

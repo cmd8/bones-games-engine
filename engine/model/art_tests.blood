@@ -34,6 +34,17 @@ test "a style changes faces, edges and materials, and leaves a colour of the rec
     // Sides that a recipe names stay.
     assert made("style art=folded\na: cylinder 0.3 1 sides=24", "").solid().p.len() == 48
 } }
+test "a style takes strong colours back and wears edges, but leaves greys, lamps, roles and the usual look alone" { provide { std.tasks.PoolTasks } {
+    let t = "a: cylinder 0.3 1 mat=oak\nb: box 1 white\nc: box 1 glow\nd: box 1 color=accent\ne: box 1 color=red\nf: box 1 mat=oak wear=1\nmaterial old = oak\ng: box 1 mat=old"
+    let (p, q) = (made("style art=inked\n$t", ""), made("style art=inked worn=(2,2) tone=(0.8,0.4) within=0.0004\n$t", ""))
+    let far = [p.finishes[i].mat.albedo.distance(q.finishes[i].mat.albedo) for i in 0..p.finishes.len()]
+    assert far[0] > 0.1 && far[1] < 0.05 && far[2] == 0.0 && far[3] == 0.0 && far[4] > 0.1 && p.finishes[2].mat.emissive == q.finishes[2].mat.emissive
+    // Taken back once, also through a material of the recipe's own.
+    assert q.finishes[q.finishes.len() - 1].mat.albedo == q.finishes[0].mat.albedo
+    assert q.finishes[0].wear == p.finishes[0].wear * 2.0 && q.finishes[5].wear == 1.2 && q.finishes[0].uneven == p.finishes[0].uneven * 2.0
+    // Rounder, unless the recipe says how round.
+    assert q.solid().faces() > p.solid().faces() && made("style curve=0.01\n$t", "inked within=0.0004").solid().faces() < q.solid().faces()
+} }
 test "roles are colours, what has no look gets the first of them, and settings count last on the command line" { provide { std.tasks.PoolTasks } {
     let k = made("style art=inked main=#00ff00\na: box 1\nb: box 1 color=accent\nc: box 1 color=main\nd: box 1 mat=oak", "")
     let green = colour("#00ff00") ?? math.Vec3.ZERO

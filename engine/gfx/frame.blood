@@ -983,7 +983,7 @@ fn Frame.level_cover(f: Frame, mut c: rhi.Cmd) {
 pub fn Frame.skip_late(f: Frame, mut c: rhi.Cmd) {
     // Nobody will read the mean of the samples that a late pass would have found in `bones_scene_color`.
     if f.weight <= 0.0 && !f.track.on { drop_mean(mut c, f.ms_color.view().id) }
-    draw_to(mut c, f.scene_depth.view(), false, f.chain.depth, f.chain.resolve_group, 0)
+    draw_to(mut c, f.scene_depth.view(), false, f.chain.depth, f.chain.depth_group, 0)
 }
 /// Resolves the scene, then runs the post passes set in `post`, up to the screen.
 pub fn Frame.finish(mut f: Frame, mut c: rhi.Cmd) needs { rhi.Host } {

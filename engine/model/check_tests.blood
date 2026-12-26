@@ -149,3 +149,67 @@ test "the report stays short, and parts without a recipe have their names" {
         assert check(Kit {}).contains("0 parts")
     }
 }
+/// The faults a recipe gets, in one text.
+fn faults_of(t: str) -> str needs { std.tasks.Tasks } {
+    let (_, r) = found_in(t)
+    std.text.join([f.text.clone() for f in r.faults], "\n")
+}
+test "what a line asked for and did not get is said, with its line" {
+    provide { std.tasks.PoolTasks } {
+        // Edges wider than half of the thinnest side, on the line of the part and on a later one.
+        let wide = faults_of("top: box (1,0.04,0.6) at=(0,0.02,0) bevel=0.05")
+        assert wide.contains("no flat side: `top` (line 1), 0.05 m wide where at most 0.02 m fit") && wide.contains("bevel=0.004")
+        assert faults_of("top: box (1,0.04,0.6) at=(0,0.02,0)\nedit top: round=(0.05,3)").contains("line 2, 0.05 m wide where")
+        // Half of the side is all round, and meant.
+        assert faults_of("top: box (1,0.04,0.6) at=(0,0.02,0) round=0.02") == ""
+        assert faults_of("top: cylinder 0.3 0.04 at=(0,0.02,0) round=0.02") == ""
+        // No height.
+        let short = faults_of("post: cylinder 0.05 at=(0,0.5,0)")
+        assert short.contains("no height given, so it is 1 m high: `post` (line 1)") && short.contains("h=1")
+        assert faults_of("post: cylinder 0.05 1 at=(0,0.5,0)\npole: cylinder 0.05 from=(0.05,0,0) to=(0.05,1,0)") == ""
+        assert faults_of("post: cylinder 0.5 scale=(1,0.2,1) at=(0,0.1,0)") == ""
+        // Cuts: beside the part; through it; one of a row through it; and one with a tool that has no height of its own.
+        assert faults_of("a: box 1 at=(0,0.5,0)\ncut a: cylinder 0.2 2 at=(3,0.5,0)").contains("this cut touches nothing: `a` (line 2)")
+        assert faults_of("a: box 1 at=(0,0.5,0)\ncut a: cylinder 0.2 2 at=(0,0.5,0)") == ""
+        assert faults_of("a: box 1 at=(0,0.5,0)\nrepeat i 3\n  cut a: cylinder 0.1 2 at=(i*2,0.5,0)") == ""
+        assert faults_of("a: box 0.5 at=(0,0.25,0)\ncut a: cylinder 0.1 at=(0,0.25,0) round=0.4") == ""
+        // Both of a pair miss: one fault.
+        assert faults_of("a: box 1 at=(0,0.5,0)\nmirror x\n  cut a: ball 0.1 at=(2,0,0)").lines().len() == 1
+    }
+}
+test "a bevel over a cut edge is called torn only when it is" {
+    provide { std.tasks.PoolTasks } {
+        let torn = faults_of("style soft=0\na: box (1,0.1,1) at=(0,0.05,0)\ncut a: cylinder 0.2 1\nedit a: bevel=0.006")
+        assert torn.contains("torn edge: `a` (line 4)") && torn.lines().len() == 1
+        assert !faults_of("a: box (0.6,0.1,0.4) at=(0,0.05,0) bevel=0.02\ncut a: cylinder 0.1 1 at=(0,0.05,0)").contains("torn")
+    }
+}
+test "a part that nobody can ever see is told, and one behind glass or on its way out is not" {
+    provide { std.tasks.PoolTasks } {
+        let deep = faults_of("stone: box 1 at=(0,0.5,0)\ngem: ball 0.1 at=(0,0.5,0)")
+        assert deep.contains("buried: `gem` (line 2) lies wholly inside `stone` (line 1), 0.4 m below its surface")
+        assert faults_of("jar: box 1 at=(0,0.5,0) mat=glass\ngem: ball 0.1 at=(0,0.05,0)") == ""
+        assert faults_of("stone: box 1 at=(0,0.5,0)\ngem: ball 0.1 at=(0,0.95,0)") == ""
+        // Most of the row is in sight: it is meant.
+        assert faults_of("stone: box 1 at=(0,0.5,0)\nrepeat i 3\n  gem: ball 0.1 at=(0,0.5+min(i,1)*0.45,i*0.2)") == ""
+        assert faults_of("stone: box 1 at=(0,0.5,0)\nrepeat i 3\n  gem: ball 0.1 at=(0,0.3+i*0.1,0)").contains("`gem` (line 3) x3")
+        // Half of a row is lost: told, with how many.
+        assert faults_of("stone: box 1 at=(0,0.5,0)\nrepeat i 4\n  gem: ball 0.1 at=(0,0.5+i*0.24,0)").contains("`gem` (line 3), 2 of its 4 copies, lies wholly inside")
+        // Two bodies hide it together; and a beam whose ends and middle lie in others is still in plain view.
+        assert faults_of("a: box 1 at=(-0.4,0.5,0)\nb: box 1 at=(0.4,0.52,0.01)\nrod: box (1.2,0.1,0.1) at=(0,0.5,0)").contains("buried: `rod`")
+        assert faults_of("ring1: pipe [(0.42,0.1,0.42),(0.42,0.1,-0.42),(-0.42,0.1,-0.42),(-0.42,0.1,0.42)] closed=1 smooth=0 r=0.035\nbeam: cylinder 0.03 0.84 at=(0,0.1,0) rot=(0,0,90)\nburner: cylinder 0.15 0.3 at=(0,0.15,0)") == ""
+        // A clip brings it out.
+        assert faults_of("stone: box 1 at=(0,0.5,0)\ngem: ball 0.1 at=(0,0.5,0)\nanim out gem y=1 time=1") == ""
+        // A hole down to it opens the view.
+        assert faults_of("stone: box 1 at=(0,0.5,0)\ncut stone: cylinder 0.2 0.6 at=(0,0.8,0)\ngem: ball 0.1 at=(0,0.55,0)") == ""
+    }
+}
+test "a part that lies twice in one place is told once" {
+    provide { std.tasks.PoolTasks } {
+        assert faults_of("a: box 1 at=(0,0.5,0)\nb: box 1 at=(0,0.5,0)").contains("twice in one place: `b` (line 2) and `a` (line 1); leave one away")
+        // The usual slip: a part in the middle, inside a mirror.
+        let two = faults_of("a: box 1 at=(0,0.5,0)\nmirror x\n  knob: ball 0.1 at=(0,0.5,-0.5)")
+        assert two.contains("`knob` (line 3), two of its copies; leave one away, or take the line out of its mirror") && two.lines().len() == 1
+        assert faults_of("a: box 1 at=(0,0.5,0)\nmirror x\n  knob: ball 0.1 at=(0.2,0.5,-0.5)") == ""
+    }
+}

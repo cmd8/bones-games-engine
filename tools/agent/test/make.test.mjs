@@ -9,6 +9,7 @@ import { ROOT, Session } from '../core.mjs'
 import { build } from '../build.mjs'
 import { named, flickering, faulty } from '../preflight.mjs'
 import { usedBy } from '../library.mjs'
+import { page } from '../make.mjs'
 import { topics } from '../guide.mjs'
 import { decode, encode } from '../png.mjs'
 
@@ -25,6 +26,18 @@ test('every creation loop is a tool with an action', async () => {
   const { tools } = (await ask('tools/list')).result
   for (const n of ['model', 'mat', 'sound', 'vfx', 'terrain', 'town', 'scene', 'seq', 'sprite']) { const t = tools.find(t => t.name === n); assert.ok(t, n); assert.ok(t.inputSchema.properties.do.enum.length, n); assert.deepEqual(t.inputSchema.required, ['do']) }
   for (const n of ['guide', 'preflight']) assert.ok(tools.some(t => t.name === n), n)
+})
+test('one page teaches models, another drawings; the tools carry its beginning, and the library uses few words that it lacks', async () => {
+  const { tools } = (await ask('tools/list')).result, topics = await tool('model', { do: 'guide', what: 'shapes,changes' }); assert.match(topics.text, /torus r tube[\s\S]*taper=0\.5/)
+  for (const [n, few] of [['model', 3600], ['sprite', 2900]]) { const r = await tool(n, { do: 'guide' }); assert.equal(r.text, page(n)); assert.ok(r.text.length < few, `${n}: ${r.text.length} letters are no longer one short page`); assert.ok(tools.find(t => t.name === n).description.includes(page(n, true))) }
+  // What more than a tenth of the recipes write stands on the page: shapes, settings, functions, materials, colours.
+  const has = new Set(page('model').match(/[A-Za-z_]+/g)), d = join(ROOT, 'library/models'), all = readdirSync(d).filter(f => f.endsWith('.txt')), by = {}
+  for (const f of all) {
+    const lines = readFileSync(join(d, f), 'utf8').split('\n').filter(l => !/^\s*#/.test(l)).map(l => l.replace(/\s#\s.*$/, '').replace(/"[^"]*"/g, '')), own = new Set()
+    for (const l of lines) for (const m of [...l.matchAll(/^\s*(?:(?:let|material|shape|group|stack|blob|blocks|bone|anim|repeat|ring|along|scatter|model)\s+)?([a-z_]\w*)/g), ...(/^\s*(param|shape)\b/.test(l) ? l.matchAll(/(\w+)=/g) : [])]) own.add(m[1])
+    for (const w of new Set(lines.flatMap(l => l.match(/(?<![#\w.])[A-Za-z_]\w*/g) ?? []))) if (!own.has(w)) (by[w] ??= []).push(f)
+  }
+  assert.ok(all.length > 80); for (const [w, l] of Object.entries(by)) assert.ok(l.length <= all.length / 10 || has.has(w), `${l.length} recipes write ${w}, such as ${l[0]}, and the page lacks it`)
 })
 test('guides answer by topic, by package and by a common word', async () => {
   for (const [k, t] of Object.entries(topics())) { assert.ok(t.about && t.text.length > 60, k); for (const q of t.packages) assert.ok(existsSync(join(ROOT, 'engine', q)), `${k}: ${q}`) }
@@ -57,10 +70,10 @@ test('a file with another time and the same content builds no program again', as
     writeFileSync(ctx.session.path('stamps', 'model_demo-native'), 'older\nother'); await build(ctx, 'model_demo', false); assert.ok(said > 0)
   } finally { utimesSync(f, was.atime, was.mtime); rmSync(ctx.session.dir, { recursive: true, force: true }) }
 })
-test('look tells what every part costs only when it is asked, and draws a draft', async () => {
-  const f = 'games/start_third/assets/crate.txt', look = more => tool('model', { do: 'look', what: f, ...more }), plain = await look({}), asked = await look({ lods: '0.4' }), draft = await look({ draft: true })
+test('look tells what every part costs only when it is asked, and draws small, as a draft, or large', async () => {
+  const f = 'games/start_third/assets/crate.txt', look = more => tool('model', { do: 'look', what: f, ...more }), plain = await look({}), asked = await look({ lods: '0.4' }), draft = await look({ draft: true }), large = await look({ large: true })
   assert.doesNotMatch(plain.text, /textures/); assert.match(asked.text, /part +triangles +at 0\.4 +textures/); const wide = r => decode(readFileSync(join(ROOT, /\S+\.png/.exec(r.text)[0]))).w
-  assert.equal(wide(plain), 1680); assert.equal(wide(draft), 1120); assert.match((await tool('model', { do: 'check', what: f, draft: true })).text, /makes no draft/)
+  assert.deepEqual([plain, draft, large].map(wide), [1120, 1120, 1680]); assert.match((await tool('model', { do: 'view', what: f, large: true })).text, /has no --large/); assert.match((await tool('model', { do: 'check', what: f, draft: true })).text, /makes no draft/)
 })
 test('a model is checked with the settings it is asked for with', async () => {
   const f = 'build/make-test/fit.txt'; writeFileSync(join(ROOT, f), 'model fit ground=yes\nparam height=0.75\nbase: box (1,0.5,1) at=(0,0.25,0) mat=oak\npeg: box (0.3,0.6,0.3) at=(0,height,0) mat=brass\n')
@@ -139,6 +152,23 @@ test('a scene is checked, edited, and the edit taken back', async () => {
   assert.ok((await tool('scene', { do: 'edit', what, say: 'move nobody by 1,0,0' })).bad); const now = readFileSync(f, 'utf8')
   writeFileSync(f, now + '\n'); const r = await tool('scene', { do: 'undo', what }); assert.ok(r.bad); assert.match(r.text, /changed by somebody else/); writeFileSync(f, now)
   assert.ok(!(await tool('scene', { do: 'undo', what })).bad); assert.equal(readFileSync(f, 'utf8'), text); assert.ok(!(await tool('scene', { do: 'redo', what })).bad); assert.equal(readFileSync(f, 'utf8'), now)
+  // Killed after the file was put back and before that was noted: the next undo goes on, and nothing is stuck behind it.
+  writeFileSync(f, text); const again = await tool('scene', { do: 'undo', what }); assert.ok(!again.bad, again.text); assert.equal(readFileSync(f, 'utf8'), text); assert.ok(!(await tool('scene', { do: 'redo', what })).bad); assert.equal(readFileSync(f, 'utf8'), now)
+})
+/// The JSON of a .glb, and where each of its nodes stands, by name.
+const glb = f => { const b = readFileSync(f), g = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))), up = {}; g.nodes.forEach((n, i) => n.children?.forEach(c => up[c] = i)); return { ...g, up: name => g.nodes[up[g.nodes.findIndex(n => n.name === name)]]?.name, at: name => g.nodes.find(n => n.name === name)?.translation ?? [0, 0, 0] } }
+test('a whole scene goes out as one file, with names, parents, pivots, doors, cars and lamps', async () => {
+  const save = 'build/make-test/yard.glb', file = join(ROOT, save), what = 'games/scene_view/assets/yard.scene', r = await tool('scene', { do: 'export', what, save }); assert.ok(!r.bad, r.text)
+  assert.match(r.text, /reads back the same/); assert.match(r.text, /left out: .*water \(1\).*people \(2\)/); const g = glb(file), names = g.nodes.map(n => n.name)
+  // Every entity is a node, also those that show nothing, at the place the scene file gives.
+  for (const [n, p] of [['start', [0, 0, 12]], ['terrace', [6, 0, -7]], ['rider', [0, .2, 0]], ['lift', [-12, 0, -11]], ['house', [-15, 0, -3]], ['gem', [6, .4, -3.4]]]) assert.ok(g.at(n).every((x, i) => Math.abs(x - p[i]) < 1e-3), `${n} at ${g.at(n)}`)
+  assert.equal(g.up('rider'), 'lift'); assert.equal(g.up('door'), 'house'); assert.equal(g.up('wheel 1'), 'sports car'); for (const n of ['ground', 'path', 'ada']) assert.ok(names.includes(n) || n === 'path', n)
+  const lamps = g.extensions.KHR_lights_punctual.lights; assert.ok(lamps.some(l => l.name === 'sun' && l.type === 'directional')); assert.ok(lamps.some(l => l.name === 'lamp light' && l.type === 'point' && l.range === 9))
+  // Three crates are three nodes and one mesh, or one for each tint.
+  assert.ok(g.meshes.length < g.nodes.filter(n => n.mesh !== undefined).length); assert.equal(new Set(g.materials.map(m => JSON.stringify(m))).size, g.materials.length, 'equal materials are one')
+  const size = statSync(file).size, l = await tool('scene', { do: 'export', what, save: 'build/make-test/light.glb', light: true }); assert.ok(!l.bad, l.text); assert.ok(statSync(join(ROOT, 'build/make-test/light.glb')).size < size * .9)
+  // A scene with an error gives no file, and the one that was there stays.
+  const broken = 'build/make-test/broken.scene'; writeFileSync(join(ROOT, broken), 'scene b\nentity a\n  mesh box\n  place row of 3 every 1 along missing\n'); const bad = await tool('scene', { do: 'export', what: broken, save }); assert.ok(bad.bad, bad.text); assert.equal(statSync(file).size, size)
 })
 test('scene bake validates arguments before rendering', async () => {
   const bake = args => tool('scene', { do: 'bake', what: 'start_first', save: 'build/make-test/test.bgi', ...args })

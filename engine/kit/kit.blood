@@ -134,6 +134,10 @@ pub struct Kit {
     pub regrade: bool = true
     pub actions: logic.Actions
     pub rig: seq.Rig
+    /// The rig that tools were told of last.
+    filmed: seq.RigDesc = seq.RigDesc {}
+    /// The view on the last frame that was only simulated.
+    aimed: seq.View = seq.View {}
     /// What the next picture is seen through. `follow` sets it.
     pub view: seq.View = seq.View {}
     /// The moment of a film being shown, or nothing: its words, bars and fades are drawn over the picture. `Film.show` sets it for a frame.
@@ -657,9 +661,24 @@ pub fn Kit.follow(mut k: Kit, who: [seq.Subject], cast: |math.Vec3, math.Vec3, f
     let before = k.rig.clone()
     let _ = k.rig.tick(who, i, k.app.dt, { from, dir, max => cast(from, dir, max) })
     k.view = k.rig.out()
+    if std.os.target() is .Wasm {} else { if k.agent.on && k.me == 0 && who.len() > 0 { k.told_film(who[0], { from, dir, max => cast(from, dir, max) }) } }
     k.agent.eye(k.view.eye, k.view.rot, k.view.fov, k.app.w.to_f32() / k.app.h.to_f32().max(1.0))
     // Paused, or files are on their way: a picture may show it, but the rig is where it was when time goes on.
     if k.app.dt == 0.0 { k.rig = before }
+}
+/// For `bones playtest`, which reports a camera that jumps, stands behind a wall or loses its player.
+fn Kit.told_film(mut k: Kit, who: seq.Subject, cast: |math.Vec3, math.Vec3, f32| -> Option<geo.Hit> from {}) {
+    let (d, v) = (k.rig.desc, k.rig.view)
+    let cut = d != k.filmed
+    k.filmed = d
+    let shown: Option<agent.Shown> = if k.menu != .Play || d.kind == .First || d.kind == .Fly || d.kind == .Fixed { .None } else {
+        let from: Option<math.Vec3> = if d.radius > 0.0 { .Some(v.eye.add(v.forward().scale(k.rig.boom))) } else { .None }
+        .Some(agent.Shown { eye: v.eye, rot: v.rot, fov: v.fov, aspect: if k.seats.is_empty() { k.app.w.to_f32() / k.app.h.to_f32().max(1.0) } else { k.rig.aspect }, who: who.pos, tall: who.size.y, from, cut })
+    }
+    k.agent.films(shown, { a, b =>
+        let far = a.distance(b)
+        far > 0.1 && cast(a, b.sub(a).scale(1.0 / far), far - 0.05).is_some()
+    })
 }
 /// The ray under the mouse or the first finger that is on no button, into the world as it was last filmed: from, unit direction. For `World.ray`.
 pub fn Kit.pointer(k: Kit) -> (math.Vec3, math.Vec3) {
@@ -755,7 +774,10 @@ pub fn Kit.drawing(mut k: Kit) -> bool needs { rhi.Host, plat.Plat } {
         k.ui.finish()
         k.app.keyboard(k.ui.wants_keyboard())
     }
-    let _ = k.lens()
+    // A game that aims only where it draws has not aimed since: that picture is of long ago, and whoever has left it is not lost.
+    let stale = k.view == k.aimed
+    k.aimed = k.view
+    if !stale || k.agent.recording() || k.agent.senses() { let _ = k.lens() }
     k.listen()
     k.app.end()
     false
@@ -763,6 +785,9 @@ pub fn Kit.drawing(mut k: Kit) -> bool needs { rhi.Host, plat.Plat } {
 /// The camera of this frame, with its shaking and what a recording varies.
 fn Kit.lens(mut k: Kit) -> gfx.Camera {
     let v = k.view
+    // A flat game: nobody has aimed this camera, and it shows nobody.
+    let idle = v == (seq.View {})
+    if std.os.target() is .Wasm {} else { if idle { k.agent.films(.None, { _, _ => false }) } }
     v.eye = v.eye.add(k.fx.shake(v.eye))
     v.fov = k.agent.vary("fov", v.fov)
     v.eye.y += k.agent.vary("eye", 0.0)

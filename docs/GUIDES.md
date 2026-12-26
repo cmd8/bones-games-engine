@@ -61,7 +61,7 @@ packages: draw
 about: transparent 2D pictures and sheets from text recipes: cards, badges, icons
 Write a recipe, draw it, look, read the notes, change one line, draw again. `bones sprite guide example` prints a pack of 52 cards to begin with.
 ```
-bones sprite guide recipes
+bones sprite guide
 bones sprite draw build/card.draw --with "rank=7 size=512"      --draft: a small preview
 bones sprite draw build/card.draw --save games/NAME/assets/card.png
 bones sprite draw build/card.draw --variants build/cards.txt --save games/NAME/assets/cards.png
@@ -79,6 +79,7 @@ bones style sheet --out build/styles.png
 bones sprite draw games/NAME/art/card.draw --style cut-paper
 bones model look games/NAME/art/guard.txt --style "comic-ink main=#2f6fd0"
 ```
+For models that shall be no toys there are `used` (worn, dark, dull) and `real` (new, quiet colours).
 In your recipes, name colours by their role: `ground paper ink main second accent light dark`. What must stay, such as the red of hearts, keeps a colour of its own.
 For the game, write `games/NAME/assets/styles.txt`, then draw and export again with `--save`:
 ```
@@ -114,6 +115,7 @@ A scene file lists entities and their blocks: models, houses, lights, effects, s
 ```
 bones scene check GAME                          layout, reachability, missing files, with a map
 bones scene view GAME --camera 8,6,8,0,1,0      the real picture
+bones scene export GAME --save build/level.glb   all of it for Blender, three.js or another engine
 bones scene near GAME --name well               what stands around it
 bones scene edit GAME --say "move well by 2,0,0; set lamp light.power=8"
 bones scene undo GAME
@@ -137,9 +139,9 @@ For files from elsewhere: `bones assets check|info|convert FILE`, with .fbx, .gl
 ## models
 packages: model
 about: shapes from text recipes
-A recipe is a short text that becomes a mesh with materials. `bones model guide` teaches the language, `bones model guide TOPIC` one part of it.
+A recipe is a short text that becomes a mesh with materials. `bones model guide` prints the one page to begin with, `bones model guide shapes,changes` single topics in full.
 ```
-bones model look games/NAME/assets/chair.txt    turntable and report: open seams, floating parts, triangles; --draft is quicker
+bones model look games/NAME/assets/chair.txt    turntable and report: open seams, floating parts, triangles; --draft is quicker, --large shows small detail
 bones model view FILE --view "35 20" --zoom 2   one closer picture
 bones model compare FILE --ref photo.png        what differs, in words
 bones model check A.txt,B.txt               one line when all are sound, else each fault with its line and the way out; --long: every place

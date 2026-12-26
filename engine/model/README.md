@@ -44,6 +44,7 @@ for pieces on a board, and `--fit each` fits every picture to its own model. In 
 for one camera, `Kit.shade` and `Kit.finish_in` for one shade under many colours.
 In an art style: `bones model look RECIPE --style comic-ink`, or `style art=comic-ink` as a line of the recipe. The [style](../style/README.md)
 gives colours by their role (`color=main`), how round and how rough things are, and the lines of our pictures: `model.build_text_with`, `model.ink_of`.
+Without a style things look a little like toys; `style art=used` makes them worn and dark, `style art=real` new and quiet, both with true curves.
 A .glb holds the shape and the colours, not the lines; its `asset.extras.style` names what a game needs a shader for.
 The same solids are there as functions: `box lathe loft boolean Solid.bevel .shell .subdivide .bend .decimate Clay …`.
 Command line and 31 example recipes: `games/model_demo` (`tools/blood build model_demo.main -o build/model_demo`, then
@@ -69,6 +70,20 @@ not fit is worked out. `model.key_of` is the key to keep them under ([kept](../k
 **A little at a time.** `model.Making.of(recipe, settings, files, bake, 32)` is a model on its way: each `step(mut woven)` does a fraction of a millisecond and says what there is: `.Shape` with colours and
 textures, `.Hulls`, `.Whole`. `model()` gives it. It is the very model of `build_text_with` and `finish`, for those take the same steps in a row. Games have it ready in [live](../live/README.md), as `k.model` and `Stage.build`.
 
+**Wrong lines come back right.** `bones model` ends an error with a line that means the same and was tried: the recipe was built with it, up to
+that line. Your file stays as it is.
+
+```
+line 4: there is no material `wood`
+  write: seat: box (0.5,0.05,0.5) mat=oak
+line 7: write `NAME: SHAPE …`, for example `translate: box (1,1,1)`
+  write: part1: cylinder 0.03 0.4 at=(0.2,0.2,0)
+```
+
+It knows slips of the pen, words of habit (`radius= height= fillet= rotate=`), `for` lines of other languages, a part used before it is made, and
+single lines of OpenSCAD, CadQuery, Blender and three.js; where Z was up there, Y is up here. Without a certain meaning there is no line. In your
+own tool: `model.mended(name, files, settings, choice, bad.text)` after `build_files` failed. A game that does not call it carries none of it.
+
 **What `check` says.** One entry for a fault, with the part as it is written and its line; copies are counted. `report(k).text(true)`, on the
 command line `--long`, lists every place.
 
@@ -77,6 +92,11 @@ size 1.7 x 0.5 x 1 m (x y z), 7 parts, 308 triangles, 3 materials
 ! floating: `arm` (line 4) x2, 0.24 m from `panel` (line 5); add (-0.241,0,0) to its at=
 ! flicker, two colours in one plane: `panel` (line 5) and `stripe` (line 6) x2 at (-0.51,0.23,0.086) -x and (0.51,0.23,-0.086) +x; move one 1 mm out, or cut it
 ```
+
+It also names what a line asked for and did not get, which a picture rarely shows: a `bevel=` or `round=` wider than half of the thinnest side, a
+`cut` that touches nothing (a row of cuts needs one hit), a cylinder, cone, capsule or tube without a height (it is 1 m high then), an edge that
+folds over because it was softened after a cut, a part that lies twice in one place, and one that lies wholly inside others, where nobody can see it. Behind glass, with a hole
+that leads to it, moved out by a clip, or with more than half of the copies of its line in sight, a part is not buried. The mesh stays as it is: `Kit.slips` only notes what happened.
 
 The shift counts as `at=` does on that line, inside `mirror`, `group rot=…` or `on=` too: `at=(0.8,0.3,0)` becomes `at=(-0.241,0,0)+(0.8,0.3,0)`.
 It was tried on all copies of the line before it is told. Where no one shift holds them all, `--long` has one for each. Several files that are all
@@ -113,6 +133,20 @@ either. How the same look could come into a running game: [INK_IN_GAMES.md](INK_
 
 **Layers and blocks**: `stack NAME gap=0.01 to=front` lays its lines on each other, `blocks NAME` fuses equal blocks that share a face and drops the
 faces between them (blocks of different `tint` stay apart). Both keep what `check` can find: a sheet that lies over nothing and a block that touches none.
+
+**Blobs** keep their grid only where the surface is, in bricks of 8 x 8 x 8 places, and in each of these ask only the lumps that can have a share in the seam there: so a blob of a hundred lumps costs
+little more than its surface. `chips=0.3` on a blob breaks flat faces out of it, for rock: up to 0.3 of half its width deep, `chips=(0.3,20)` for 20 of them all round instead of 12. None faces down, bumps stay
+between them, colours stay on them. In code `Clay.chip`. Milliseconds from lumps to a closed mesh, before it is thinned out, one core of an Intel Core Ultra 9 285K, least of three, before and now:
+
+| Library recipe | Lumps | Native | WebAssembly in Node 24 |
+|---|---|---|---|
+| `boulders`, three blobs, without `chips` | 7, 3, 3 | 35 → 8 | 66 → 16 |
+| `tree_stump` | 66 | 235 → 17 | 315 → 25 |
+| `treehouse`, two blobs | 88, 35 | 916 → 77 | 1722 → 161 |
+| `dragon` | 102 | 1012 → 49 | 1534 → 79 |
+
+What is around it stays: `bones model look dragon` takes 392 ms instead of 432 with all 24 cores, for most of that is drawing, `check dragon` 60 instead of 103; a level that `tools/bake.sh` worked out beforehand
+has its blobs already and starts no faster. `start_coop` without that file: 1.7 instead of 2.5 s of code until its first frames, in Node on one thread.
 
 Limits: booleans want closed solids and fall back to a 3D grid (rounded edges) when exact cutting fails. UVs of a plain
 `finish` repeat, so painting details needs `atlas`; it projects along the axes, keeps no texture for skinned or glass
