@@ -287,9 +287,11 @@ pub fn Kit.open(move d: KitDesc) -> Kit needs { rhi.Host, plat.Plat } {
     let q = app.Quality.start()
     // Tools see the same picture on every machine.
     if bot.on { q.fix(2) }
+    let batch = gfx.Batch.new(f)
+    if !bare { batch.expect() }
     let k = Kit {
         quality: q
-        batch: gfx.Batch.new(f), fx: if bare { vfx.Vfx.bare(f, vfx.VfxDesc {}) } else { vfx.Vfx.new(f, vfx.VfxDesc {}) }, mix: mixer.Mixer.new(), ui: u, settings: s, actions: logic.Actions.new(), pools: if bare { Pools.bare(f) } else { Pools.new(f) }, paint: ui.Painter.new(), pad: ui.Pad.new(), pads: app.Pads.new(), shaker: app.Shaker.new(), gyro: app.Gyro.new(), agent: bot
+        batch, fx: if bare { vfx.Vfx.bare(f, vfx.VfxDesc {}) } else { vfx.Vfx.new(f, vfx.VfxDesc {}) }, mix: mixer.Mixer.new(), ui: u, settings: s, actions: logic.Actions.new(), pools: if bare { Pools.bare(f) } else { Pools.new(f) }, paint: ui.Painter.new(), pad: ui.Pad.new(), pads: app.Pads.new(), shaker: app.Shaker.new(), gyro: app.Gyro.new(), agent: bot
         rig, air, app: a, frame: f, desc: d, unequipped: bare
     }
     k.edited = app.env("BONES_HOT").is_some()

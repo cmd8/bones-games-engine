@@ -415,6 +415,9 @@ pub fn Batch.new(f: Frame) -> Batch needs { rhi.Host } {
     let maps = shelf.layout
     Batch { shelf, layout: own, scene: [f.layout, own, maps], shadow: [f.cast_layout, own, maps], pipes: Vec.filled(PIPES * 9, rhi.Pipeline {}), lots: [Lot {}], shot: rhi.layout([rhi.Slot.uniform_dynamic(0, vf)]), traced: rhi.has_rays() }
 }
+/// Asks for what nearly every game in space draws its ground, walls and things with, before the first of them comes. In a browser it is then made while the game still
+/// builds its world, where the first picture would wait for it afterwards. For a batch with a prelude of its own, call it after `extend`. Natively it does nothing.
+pub fn Batch.expect(mut b: Batch) needs { rhi.Host } { if std.os.target() is .Wasm { b.prepare(0, 0, PLAIN, false) } }
 /// Gives back all GPU memory of a batch: models, textures, instances. For viewers and tools that change what they show.
 pub fn Batch.free(move b: Batch) needs { rhi.Host } {
     for p in b.parts { {

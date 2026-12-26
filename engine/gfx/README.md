@@ -51,6 +51,7 @@ f.finish(mut c); let _ = c.submit()
 - **Fog in the opaque pass**: `bones_fog_solid(light, world)` instead of `bones_fog`. The picture is the same there, for the clouds before a thing are drawn later, and the shader is a twentieth quicker to compile. In the late pass (glass, water, particles) it must be `bones_fog`.
 - **Two kinds of light by distance**: give the shader a `fn bones_far_light(s: BonesSurface, v: vec3f, world: vec3f) -> vec3f` with sun and sky in fewer steps, set `bones_far = true` where it will do, and call `bones_light` as ever. Lamps, rain and decals are then compiled once, where two functions with an `if` between them have them twice. `terrain` and `foliage` do this.
 - **Call a large function from one place**, and in a loop if it must be asked twice: `bones_shadow`, `bones_lamps` or a noise of your own is compiled again for every call in the text.
+- **`Batch.expect` asks for the plain scene shader before the first model comes.** In a browser it is then made while the game builds its world, and the first picture does not wait for it. `Kit.open` calls it; with a `Batch` of your own call it yourself, after `extend`.
 - **Call `bones_light` once in a shader.** Branches should fill in the surface and meet at one call. A large shader with a second call ran ten times slower on Apple GPUs, for every pixel, even where the second was never reached.
 
 ## Beauty and speed
