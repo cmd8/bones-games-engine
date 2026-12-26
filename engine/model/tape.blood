@@ -33,7 +33,7 @@ fn Blob.of(move c: Clay, cell: f32, limit: f32) -> Blob {
     Blob { clay: move c, limit, casting: m }
 }
 /// Not worth to stop for: some half a millisecond.
-fn Blob.small(b: Blob) -> bool { b.casting.g.len().to_f32() * b.clay.lumps.len().to_f32() * ASKED < STEP * 2.0 }
+fn Blob.small(b: Blob) -> bool { (b.casting.nx * b.casting.ny * b.casting.nz).to_f32() * b.clay.lumps.len().to_f32() * ASKED < STEP * 2.0 }
 /// The next step, or all of the same kind when `whole`. False once it is done and in `casting.s`.
 fn Blob.step(mut b: Blob, whole: bool) -> bool needs { std.tasks.Tasks } {
     if b.casting.step(b.clay, whole) { return true }
@@ -56,10 +56,11 @@ const BLOB_LEAST: u64 = 200
 
 /// `steps`: boxes and triangles that all rays looked at, `corners` that asked, `grown`: triangles for which a tree was made first.
 fn sky_work(steps: u64, corners: u64, grown: u64) -> f32 { steps.to_f32() * 13.0 + corners.to_f32() * 130.0 + grown.to_f32() * 440.0 }
-/// `points` on the surface before it is thinned out. Bumps cost as much as four lumps.
-fn blob_work(points: u64, lumps: u64, rough: bool) -> f32 { points.to_f32() * (lumps + if rough { 4 } else { 0 }).to_f32() * 1200.0 }
-/// `triangles` of both solids and of what came of them.
-fn cut_work(triangles: u64) -> f32 { triangles.to_f32() * 520.0 }
+/// `asked`: how often a lump of the blob was asked how far away it is, `points`: those on the surface that are thinned out. Measured again when blobs were first
+/// meshed in bricks, on one core of an Intel Core Ultra 9 285K, and brought to the measure of the others by what the old way took on both machines.
+fn blob_work(asked: u64, points: u64) -> f32 { asked.to_f32() * 25.0 + points.to_f32() * 2400.0 }
+/// `triangles` of both solids and of what came of them. Measured again when cuts got exact, on the machine named for blobs and brought over in the same way.
+fn cut_work(triangles: u64) -> f32 { triangles.to_f32() * 220.0 }
 /// Each new corner is looked for among all points, against all faces that there are by then.
 fn hull_work(points: u64, corners: u64) -> f32 { corners.to_f32() * (points.to_f32() * corners.to_f32() + 320.0) }
 

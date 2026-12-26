@@ -107,6 +107,8 @@ pub struct Level {
     assets: Vec<Asset> = []
     /// Offline tools can opt into retaining model data before the first `follow`.
     pub baking: bool = false
+    /// Buildings with `breaks=yes` are built as models that stay whole, for `hand_over`.
+    pub whole: bool = false
     bad_placement: bool = false
     originals: Vec<(u32, geo.Model)> = []
     props: Vec<Prop> = []
@@ -445,6 +447,11 @@ fn Level.shape_ground(mut l: Level, mut k: Kit, f: scene.Flat) -> bool needs { r
             if i.block("material") is .Some(q) {
                 for x in q.args { key.push("${x.key}=${x.value} ") }
                 worn = l.skin(q)
+            } else if i.block("cover") is .Some(c) && l.schemas.value(c, "kind") != "none" {
+                // What grows stands on ground that looks grown over, from afar as well, where the blades end.
+                let kind = l.schemas.value(c, "kind").clone()
+                key.push("sward $kind ")
+                worn = .Some(l.sward(kind))
             }
         }
         if i.block("water") is .Some(w) {
@@ -922,7 +929,7 @@ fn Level.build_house(mut l: Level, mut k: Kit, mut t: Thing, i: scene.Item, g: s
     let bad = h.problem()
     if !bad.is_empty() { return app.log("level: ${i.name}: $bad") }
     let breaks = s.value(g, "breaks")
-    if breaks != "no" && !carried && held.wrecks() && l.build_wreck(mut k, mut t, i, h, breaks == "open") { return }
+    if breaks != "no" && !carried && !l.whole && held.wrecks() && l.build_wreck(mut k, mut t, i, h, breaks == "open") { return }
     let q = h.build()
     q.pack(48.0)
     let ids: Vec<u32> = []

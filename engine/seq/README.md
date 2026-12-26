@@ -12,6 +12,8 @@ let at = view.billboard(hero.pos, math.Vec2.new(1.0, 0.5))   // transform of a u
 rig.shake.add(0.5); rig.kick(0.2)
 switch.want(1, 10); let v = switch.tick([a.out(), b.out()], dt)   // priorities and blends
 ```
+A rig with a `radius` keeps out of walls: rays look where it and its subject will be half a second on, so it sets out before a corner is in the way, and lets a thin post pass between for a tenth of a second.
+At most about 30 rays a tick for somebody who runs, 5 for one who stands.
 **Film.** One text holds shots, moves, lights, floats, colours, animation, sound, effects, events, speed, subtitles, fades, bars
 and nested clips; `Script.text()` prints it back. Any time can be asked for: scrubbing and playing are the same call.
 ```blood

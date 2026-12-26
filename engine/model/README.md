@@ -94,9 +94,8 @@ size 1.7 x 0.5 x 1 m (x y z), 7 parts, 308 triangles, 3 materials
 ```
 
 It also names what a line asked for and did not get, which a picture rarely shows: a `bevel=` or `round=` wider than half of the thinnest side, a
-`cut` that touches nothing (a row of cuts needs one hit), a cylinder, cone, capsule or tube without a height (it is 1 m high then), an edge that
-folds over because it was softened after a cut, a part that lies twice in one place, and one that lies wholly inside others, where nobody can see it. Behind glass, with a hole
-that leads to it, moved out by a clip, or with more than half of the copies of its line in sight, a part is not buried. The mesh stays as it is: `Kit.slips` only notes what happened.
+`cut` that touches nothing (a row of cuts needs one hit), a cylinder, cone, capsule or tube without a height (it is 1 m high then), a part that
+lies twice in one place, and one that lies wholly inside others, where nobody can see it. Behind glass, with a hole that leads to it, moved out by a clip, or with more than half of the copies of its line in sight, a part is not buried. The mesh stays as it is: `Kit.slips` only notes what happened.
 
 The shift counts as `at=` does on that line, inside `mirror`, `group rot=…` or `on=` too: `at=(0.8,0.3,0)` becomes `at=(-0.241,0,0)+(0.8,0.3,0)`.
 It was tried on all copies of the line before it is told. Where no one shift holds them all, `--long` has one for each. Several files that are all
@@ -134,12 +133,32 @@ either. How the same look could come into a running game: [INK_IN_GAMES.md](INK_
 **Layers and blocks**: `stack NAME gap=0.01 to=front` lays its lines on each other, `blocks NAME` fuses equal blocks that share a face and drops the
 faces between them (blocks of different `tint` stay apart). Both keep what `check` can find: a sheet that lies over nothing and a block that touches none.
 
-Limits: booleans want closed solids and fall back to a 3D grid (rounded edges) when exact cutting fails. UVs of a plain
+**Blobs** keep their grid only where the surface is, in bricks of 8 x 8 x 8 places, and in each of these ask only the lumps that can have a share in the seam there: so a blob of a hundred lumps costs
+little more than its surface. `chips=0.3` on a blob breaks flat faces out of it, for rock: up to 0.3 of half its width deep, `chips=(0.3,20)` for 20 of them all round instead of 12. None faces down, bumps stay
+between them, colours stay on them. In code `Clay.chip`. Milliseconds from lumps to a closed mesh, before it is thinned out, one core of an Intel Core Ultra 9 285K, least of three, before and now:
+
+| Library recipe | Lumps | Native | WebAssembly in Node 24 |
+|---|---|---|---|
+| `boulders`, three blobs, without `chips` | 7, 3, 3 | 35 → 8 | 66 → 16 |
+| `tree_stump` | 66 | 235 → 17 | 315 → 25 |
+| `treehouse`, two blobs | 88, 35 | 916 → 77 | 1722 → 161 |
+| `dragon` | 102 | 1012 → 49 | 1534 → 79 |
+
+What is around it stays: `bones model look dragon` takes 392 ms instead of 432 with all 24 cores, for most of that is drawing, `check dragon` 60 instead of 103; a level that `tools/bake.sh` worked out beforehand
+has its blobs already and starts no faster. `start_coop` without that file: 1.7 instead of 2.5 s of code until its first frames, in Node on one thread.
+
+**Cuts, rounding, walls.** What `cut`, `join` and `common` leave is closed, its flat faces whole again and without spare corners: a plate with 8 by 8 round
+holes has 8,460 triangles. `bevel=` and `round=` may follow a cut. Where there is no room for the width, as between a hole and an edge near it, it shrinks there
+and nowhere else, down to nothing. `round=(w,6,upright)` rounds only the edges that go up, `top` and `bottom` only the rim of that side. `shell=` holds after
+cuts too; where a wall is too thick for the part the line is refused, with the thickest that fits. `check` names a part that is folded over, so that more than 3
+% of it show their inside, or lies inside out; one that only sinks into itself looks right and is let be. More than 400,000 faces after a cut are an error.
+
+Limits: cuts want closed solids; of a surface with open edges they take or leave pieces and close nothing. UVs of a plain
 `finish` repeat, so painting details needs `atlas`; it projects along the axes, keeps no texture for skinned or glass
 meshes, and fills about half the square. Skin weights come from distance to bones, not heat. Clips are keyed turns, moves
 and scales; there is no IK. The picture renderer is a small ray tracer for judging shape, not a match for the engine's
 look. LODs under about 20 % may lose very thin parts that are not marked `keep`; `atlas` forgets the marks, so make the levels first.
 
-Methods: Wang et al. 2008 (rotation-minimising frames), Ju et al. 2002 (dual contouring), Garland and Heckbert 1997
-(quadric simplification), Taubin 1995 (smoothing), Van Oosterom and Strackee 1983 (solid angle, winding numbers), Catmull
+Methods: Smith 2009 (cuts that stay closed whatever is rounded), Wang et al. 2008 (rotation-minimising frames), Ju et al. 2002 (dual contouring), Garland and Heckbert 1997
+(quadric simplification), Eberly 2002 (triangles of outlines with holes), Lawson 1977 (turning edges until no triangle is thinner than it must be), Taubin 1995 (smoothing), Van Oosterom and Strackee 1983 (solid angle, winding numbers), Catmull
 and Clark 1978 (subdivision), Quilez (smooth distance blends), Ericson 2005 (closest points), Schuler (tangents on screen).

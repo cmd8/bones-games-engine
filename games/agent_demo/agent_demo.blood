@@ -1,5 +1,5 @@
 /// Obstacle course: WASD to move, mouse to look, Space to jump, Shift to dash, E at the lever, R to start again; or a gamepad.
-/// `BUG=dead|softlock|fall|stuck|spike|gpu|silent|unreachable|nan|random|crash|pad|web` switches one bug on.
+/// `BUG=dead|softlock|fall|stuck|spike|gpu|silent|unreachable|nan|random|crash|pad|web|camera|lost` switches one bug on.
 /// `LATE=1`, which is no bug: the glass in the gate is first drawn after two seconds, and with it its pipelines.
 namespace agent_demo
 
@@ -213,8 +213,10 @@ fn Game.camera(mut g: Game) -> gfx.Camera {
     let yaw = g.ticks.mix_f(g.was_yaw, g.course.yaw)
     let back = math.Vec3.new(yaw.sin() * cp, -sp, yaw.cos() * cp)
     let head = g.ticks.mix(g.was, g.course.pos).add(math.Vec3.new(0.0, 0.7, 0.0))
-    let want = head.add(back.scale(5.2))
-    g.eye = g.eye.lerp(want, 1.0 - (-10.0 * g.app.dt).exp())
+    let near = g.course.bug == .Camera && head.z < -12.0
+    let want = head.add(back.scale(if near { 2.0 } else { 5.2 }))
+    if g.course.bug == .Lost && head.z < -12.0 { return gfx.Camera { eye: g.eye, target: g.eye.sub(math.Vec3.X) } }
+    g.eye = if near { want } else { g.eye.lerp(want, 1.0 - (-10.0 * g.app.dt).exp()) }
     gfx.Camera { eye: g.eye, target: head }
 }
 

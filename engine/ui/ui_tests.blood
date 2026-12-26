@@ -583,6 +583,17 @@ test "Enter takes the main item of a ready screen, but not of results nobody has
     assert u.title_screen("Game", "", ["Play", "Settings"], "") is .Some(0)
     u.finish()
 }
+test "an ending says what happened, and its main button which key goes on" {
+    let (u, i) = (Ui.new(), app.Input.new())
+    u.begin(i, Pad.new(), 1280, 720, 0.02)
+    assert u.ending_screen("Home by dawn", "All nine sheep are in the fold.", .None, [], ["@ui.again", "@ui.menu"]).is_none()
+    u.finish()
+    let caps = [n.more.clone() for n in u.nodes if n.kind is .Button]
+    assert caps.len() == 2 && caps[0] == "Enter" && caps[1] == ""
+    let shown = u.dump()
+    assert shown.contains("All nine sheep") && !shown.contains("rows") && !shown.contains("star")
+    assert u.check().is_empty()
+}
 test "Enter resumes a pause although keys chose something in an earlier menu" {
     let (u, i) = (Ui.new(), app.Input.new())
     for k in 0..14u32 {

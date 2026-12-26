@@ -40,8 +40,9 @@ fn f_sun_in(c: u32, w: vec3f, clear: f32, taps: i32) -> f32 {
 // Beyond `fine` metres leaves and blades are smaller than the softness of the shadow: fewer reads do, and each picks one cascade where two blend.
 fn f_sun(w: vec3f, n: vec3f, clear: f32, fine: f32) -> f32 {
   let k = bones_cascade(w); var c = u32(k.x); if (c == 4u) { return 1.0; } let d = w - bones.eye.xyz; let far = SOFTWARE || dot(d, d) >= fine * fine; let q = w + n * (bones.cascade_size[c] / f32(textureDimensions(bones_shadow_map).x)) * select(1.5, 0.0, clear > 0.0);
-  if (far) { if (k.y > fract(dot(w, vec3f(12.7, 7.3, 31.1)))) { c++; } if (c == 4u) { return 1.0; } return f_sun_in(c, q, clear, select(1, 2, clear > 0.0 && !SOFTWARE)); }
-  let a = f_sun_in(c, q, clear, 4); if (k.y == 0.0) { return a; } if (c == 3u) { return mix(a, 1.0, k.y); } return mix(a, f_sun_in(c + 1u, q, clear, 4), k.y);
+  var last = c; var taps = 4; if (far) { if (k.y > fract(dot(w, vec3f(12.7, 7.3, 31.1)))) { c++; } if (c == 4u) { return 1.0; } last = c; taps = select(1, 2, clear > 0.0 && !SOFTWARE); } else if (k.y > 0.0 && c < 3u) { last = c + 1u; }
+  var a = 1.0; var b = 1.0; for (var j = c; j <= last; j++) { b = a; a = f_sun_in(j, q, clear, taps); }
+  if (far || k.y == 0.0) { return a; } if (c == 3u) { return mix(a, 1.0, k.y); } return mix(b, a, k.y);
 }
 // Sun and sky, without lamps, so vertex shaders can use it too. `sunny`: how much sun arrives; -1 looks it up.
 fn f_day(s: BonesSurface, w: vec3f, sunny: f32) -> vec3f {
@@ -53,12 +54,12 @@ fn f_day(s: BonesSurface, w: vec3f, sunny: f32) -> vec3f {
   let f = (s.ior - 1.0) / (s.ior + 1.0); let o = s.ao; let bounce = max(vec3f(o), ((o * (2.0404 * s.albedo - 0.3324) - (4.7951 * s.albedo - 0.6417)) * o + (2.7552 * s.albedo + 0.6903)) * o);
   return c + (s.albedo * bounce + 0.5 * f * f * o) * amb;
 }
-fn f_lit(s0: BonesSurface, w: vec3f, pixel: vec2f) -> vec3f { bones_pixel = pixel; var s = s0;
-//#more
-  if (bones.decals.x > 0u) { s = bones_decals(s, w, select(s.normal, bones_flat_normal, dot(bones_flat_normal, bones_flat_normal) > 0.5)); }
+fn bones_far_light(s: BonesSurface, v: vec3f, w: vec3f) -> vec3f { return f_day(s, w, -1.0); }
+fn f_light(s0: BonesSurface, w: vec3f, pixel: vec2f, fine: f32) -> vec3f { let d = bones.eye.xyz - w; var s = s0;
+//#software
+  if (SOFTWARE) { bones_pixel = pixel; if (bones.look.x > 0.0) { s = bones_wet(s, w, bones.look.x); } return f_day(s, w, -1.0) + bones_lamps(s, normalize(d), w); }
 //#end
-  if (bones.look.x > 0.0) { s = bones_wet(s, w, bones.look.x); } return f_day(s, w, -1.0) + bones_lamps(s, normalize(bones.eye.xyz - w), w); }
-fn f_light(s: BonesSurface, w: vec3f, pixel: vec2f, fine: f32) -> vec3f { let d = bones.eye.xyz - w; if (!SOFTWARE && dot(d, d) < fine * fine) { return bones_light(s, w, pixel); } return f_lit(s, w, pixel); }
+  bones_far = dot(d, d) >= fine * fine; return bones_light(s, w, pixel); }
 """
 /// Films, `fine`, have full light all the way.
 fn far_light(fine: bool) -> str { "${if fine { "const F_FINE = 1e6; const F_LEAF = 1e6; const F_WHOLE = 1e6;" } else { "const F_FINE = 16.0; const F_LEAF = 8.0; const F_WHOLE = 25.0;" }}\n${FAR_LIGHT}" }
@@ -150,7 +151,7 @@ fn f_shade(albedo: vec3f, soft: vec3f, w: vec3f, at: vec3f, pixel: vec2f, open: 
   let far = smoothstep(0.75, 1.0, distance(w, bones.eye.xyz) / bones.cascade_far.w); let crowd = f_crowd(k, h); let through = f_kinds[k & 31u].leaf.w * leafy;
   let back = saturate(-dot(n, bones.sun_dir.xyz)); var s = bones_surface(albedo * mix(vec3f(1), vec3f(1.25, 1.12, 0.55), back * through) * mix(1.0, crowd * (0.45 + 0.55 * open), far), n, mix(0.9, mix(0.78, 1.0, smoothstep(20.0, 90.0, distance(w, bones.eye.xyz))), leafy), 0.0);
   let wet = max(f_kinds[k & 31u].more.z, 0.0) * leafy; s.rough = mix(s.rough, mix(0.26, 0.62, smoothstep(4.0, 60.0, distance(w, bones.eye.xyz))), wet);
-  s.translucency = through * 1.5; s.ao = open * crowd; s.ior = mix(mix(1.4, 1.25, leafy), 1.45, wet); bones_decal_groups = select(1u, 0u, leafy > 0.5); return bones_fog(f_light(s, at, pixel, mix(F_FINE, F_LEAF, leafy)), w);
+  s.translucency = through * 1.5; s.ao = open * crowd; s.ior = mix(mix(1.4, 1.25, leafy), 1.45, wet); bones_decal_groups = select(1u, 0u, leafy > 0.5); return bones_fog_solid(f_light(s, at, pixel, mix(F_FINE, F_LEAF, leafy)), w);
 }
 struct P { @builtin(position) p: vec4f, @location(0) w: vec3f, @location(2) uv: vec2f, @location(5) @interpolate(flat) k: u32, @location(6) @interpolate(flat) e: u32, @location(7) @interpolate(flat) m: u32 };
 // Safari refuses a bare sample mask as result, so it comes in a struct.

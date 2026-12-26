@@ -2,7 +2,7 @@ model bucket ground=yes
 param r=0.15 h=0.28
 material zinc = steel wear=0.7
 style mat=zinc
-wall: lathe [(0,0.012),(r*0.72,0.012),(r*0.74,0),(r*0.78,0),(r,h),(r*1.03,h),(r*1.03,h-0.012),(r*0.985,h-0.014),(r*0.985,h-0.004),(r*0.965,h-0.004),(r*0.74,0.02),(0,0.02)] sides=44 round=0.002
+wall: lathe [(0,0.012),(r*0.72,0.012),(r*0.74,0),(r*0.78,0),(r*0.989,h-0.014),(r*1.03,h-0.012),(r*1.03,h),(r*0.97,h),(r*0.965,h-0.004),(r*0.74,0.02),(0,0.02)] sides=44 round=0.002
 repeat i 2
   bead: torus r*(0.86+i*0.07) 0.004 at=(0,h*(0.36+i*0.32),0) sides=44
 mirror x

@@ -146,18 +146,37 @@ fn bones_shaped_light(i: u32, s: BonesSurface, m: BonesShade, world: vec3f) -> v
     if (g.kind > 3.5) { let u = cross(h.pos, d); let len = dot(u, u); if (len < 1e-12) { return vec3f(0.0); } x = h.pos; y = u * (h.color.x * inverseSqrt(len)); } else { if (g.cone < 0.5 && dot(g.dir, d) >= 0.0) { return vec3f(0.0); } x = h.pos; y = h.color; }
     let oval = g.kind > 2.5 && g.kind < 3.5; let o = m.lobe; let lc = bones_lobe_in(o, d); let lx = bones_lobe_in(o, x); let ly = bones_lobe_in(o, y); let form = bones_form(lc, lx, ly, oval);
     let half = normalize(v + l + vec3f(1e-6)); let b = 1.0 - saturate(dot(v, half)); let F = m.lit.f0 + (1.0 - m.lit.f0) * (b * b * b * b * b);
-    if (m.coat) { c = vec3f(s.clearcoat * (0.04 * (o.whole - o.edge) + o.edge) * bones_form(bones_lobe_bend(o, lc), bones_lobe_bend(o, lx), bones_lobe_bend(o, ly), oval)); } else {
+//#if .clearcoat BonesSurface( <BonesSurface
+    if (m.coat) { c = vec3f(s.clearcoat * (0.04 * (o.whole - o.edge) + o.edge) * bones_form(bones_lobe_bend(o, lc), bones_lobe_bend(o, lx), bones_lobe_bend(o, ly), oval)); } else
+//#end if
+    {
     if (form > 0.0) {
       let gloss = bones_form(bones_lobe_bend(o, lc), bones_lobe_bend(o, lx), bones_lobe_bend(o, ly), oval); c = s.albedo * (1.0 - s.metal) * (1.0 - F) * form + (m.lit.f0 * (o.whole - o.edge) + o.edge) * gloss;
+//#if .sheen BonesSurface( <BonesSurface
       if (s.sheen > 0.0) { let nh = saturate(dot(s.normal, half)); let nl = max(dot(s.normal, l), 0.05); let nv = m.lit.nv; c = c * (1.0 - 0.3 * s.sheen) + s.sheen * mix(vec3f(1), s.albedo, 0.5) * (5.0 * pow(1.0 - nh * nh, 1.5) / 8.0) / (nl + nv - nl * nv) * form; }
+//#end if
     }
-    if (bones_skin > 0.0 || bones_strand.w > 0.0) {
+    var soft = false;
+//#if bones_skin
+    soft = bones_skin > 0.0;
+//#end if
+//#if bones_strand
+    soft = soft || bones_strand.w > 0.0;
+//#end if
+//#if bones_skin bones_strand
+    if (soft) {
       // Skin and hair take it as light from one point, as strong as the whole shape sends there; its width softens what glints.
       let e = normalize(select(vec3f(1, 0, 0), vec3f(0, 1, 0), abs(l.x) > 0.7) - l * select(l.x, l.y, abs(l.x) > 0.7)); let u = cross(l, e); let whole = bones_form(vec3f(0, 0, sqrt(r2)), vec3f(dot(x, e), dot(x, u), dot(x, l)), vec3f(dot(y, e), dot(y, u), dot(y, l)), oval);
       var q = s; q.rough = sqrt(min(s.rough * s.rough + 0.5 * sqrt(whole), 1.0)); c = bones_brdf_front(q, v, l) * 3.14159265 * whole;
     }
+//#end if
+//#if .clearcoat BonesSurface( <BonesSurface
     c *= 1.0 - s.clearcoat * (0.04 + 0.96 * b * b * b * b * b);
-    if (s.translucency > 0.0) { let behind = bones_form(vec3f(lc.xy, -lc.z), vec3f(lx.xy, -lx.z), vec3f(ly.xy, -ly.z), oval); c += s.albedo * sqrt(max(s.albedo, vec3f(0))) * s.translucency * (1.0 - s.metal) * (0.75 * behind + pow(saturate(dot(v, -l)), 6.0) * max(behind, 0.0)); } }
+//#end if
+//#if .translucency BonesSurface( <BonesSurface
+    if (s.translucency > 0.0) { let behind = bones_form(vec3f(lc.xy, -lc.z), vec3f(lx.xy, -lx.z), vec3f(ly.xy, -ly.z), oval); c += s.albedo * sqrt(max(s.albedo, vec3f(0))) * s.translucency * (1.0 - s.metal) * (0.75 * behind + pow(saturate(dot(v, -l)), 6.0) * max(behind, 0.0)); }
+//#end if
+    }
   }
   if (max(c.r, max(c.g, c.b)) <= 1e-6) { return vec3f(0.0); }
   if (h.range > 0.0) { c *= bones_shaped_shadow(bones.lamp_shadow[u32(h.range) - 1u], world, select(-m.flat_n, m.flat_n, dot(m.flat_n, l) > 0.0), g.pos, x, y); }
@@ -169,7 +188,14 @@ fn bones_shaped(s: BonesSurface, v: vec3f, flat_n: vec3f, world: vec3f) -> vec3f
   if (!whole) { let t = vec2i(clamp((p.xy / p.w * 0.5 + 0.5) * vec2f(32, 18), vec2f(0), vec2f(31, 17))); at = vec2i(t.x * 17, i32(clamp(log2(p.w) * bones.slices.x + bones.slices.y, 0.0, 23.0)) * 18 + t.y); let head = textureLoad(bones_clusters, at, 0); first = head.x; n = head.z; }
   var c = vec3f(0.0); if (first >= n) { return c; } var m = BonesShade(bones_lit(s, v), bones_lobe(s.normal, v, s.rough), flat_n, false);
   // A coat has a round of its own: to carry a second lobe through the loop costs every surface, even where no such light is.
-  for (var round = 0; round < 2; round++) { if (round == 1) { if (s.clearcoat <= 0.0) { break; } m.coat = true; m.lobe = bones_lobe(bones_coat_n(s), v, 0.06); }
+  var rounds = 1;
+//#if .clearcoat BonesSurface( <BonesSurface
+  if (s.clearcoat > 0.0) { rounds = 2; }
+//#end if
+  for (var round = 0; round < rounds; round++) {
+//#if .clearcoat BonesSurface( <BonesSurface
+  if (round == 1) { m.coat = true; m.lobe = bones_lobe(bones_coat_n(s), v, 0.06); }
+//#end if
   for (var j = first; j < n; j++) { var i = j; if (!whole) { let b = textureLoad(bones_clusters, vec2i(at.x + 1 + i32(j >> 3u), at.y), 0); let e = j & 7u; i = (b[e >> 1u] >> ((e & 1u) * 16u)) & 0xffffu; } c += bones_shaped_light(i, s, m, world); } }
   return c;
 }

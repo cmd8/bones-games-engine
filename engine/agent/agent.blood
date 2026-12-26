@@ -83,6 +83,7 @@ pub struct Agent {
     pub prof: Profile
     play: Play
     sense: Senses = Senses {}
+    film: Films = Films {}
     /// Promises that did not hold.
     broken: Vec<str> = []
     /// What the figure is held by, and when that was said last.
@@ -423,6 +424,7 @@ fn Agent.sounds(mut s: Agent, name: str) {
 /// The free camera when a tool has set one, else `cam`. Call it before you ask `drawing()`: recorded frames tell the camera, drawn or not.
 pub fn Agent.view(mut s: Agent, cam: gfx.Camera) -> gfx.Camera {
     let c = s.camera ?? cam
+    if std.os.target() is .Wasm {} else { s.guess(cam) }
     if s.play.on {
         s.play.camera = .Some(c)
         s.play.aimed = s.play.frame
@@ -639,7 +641,10 @@ fn Agent.push_shown(s: Agent, mut o: str) {
         }
         o.push("]")
     }
-    if std.os.target() is .Wasm {} else { s.push_held(mut o) }
+    if std.os.target() is .Wasm {} else {
+        s.push_held(mut o)
+        s.push_film(mut o)
+    }
     s.push_items(mut o, "values") { i => i.kind == .Probe || i.kind == .Tune }
     s.push_items(mut o, "notes") { i => i.kind == .Text }
     s.push_items(mut o, "goals") { i => i.kind == .Goal }

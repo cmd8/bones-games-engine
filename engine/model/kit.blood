@@ -65,8 +65,6 @@ pub struct Motion {
     Short
     /// A cut. `got` is how many of its copies took something away.
     Cut
-    /// A `bevel=` or `round=` that folded the surface over at the edge of a cut.
-    Torn
 }
 /// The same slip of all copies of a line.
 pub struct Slipped {

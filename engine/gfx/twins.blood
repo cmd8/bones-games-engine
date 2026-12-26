@@ -5,11 +5,14 @@ namespace gfx
 // writes a buffer: what must end in one is painted as bits and copied. Same results, more work: a cell of the lights is searched once for each of its texels.
 
 /// Texel `part` of a cell of lights: 0 holds the counts, the others eight indices each. See `CLUSTER_WGSL`.
+/// Where the processor draws, to sort the lights into cells costs more than to try them all at every pixel, of which there are four times fewer than texels here. Then
+/// every cell lists all lights, which stays true until their number changes: for shaders that read the cells themselves. `bones_lamps` does without.
 const CLUSTER_TWIN: str = """
 @group(1) @binding(0) var cells: texture_storage_2d<rgba32uint, write>;
 @compute @workgroup_size(16, 16) fn cluster(@builtin(global_invocation_id) id: vec3u) {
   let part = id.x % 17u; let cell = vec3u(id.x / 17u, id.y % 18u, id.y / 18u); if (cell.x >= 32u || cell.z >= 24u) { return; }
-  let plain = bones.counts.x; let n = plain + bones.counts.w; let near = slice_z(cell.z); let far = select(slice_z(cell.z + 1u), 1e6, cell.z == 23u);
+  let plain = bones.counts.x; let n = plain + bones.counts.w; if (SOFTWARE) { let all = min(n, 128u); var own = vec4u(min(plain, all), 0x3f800000u, all, 0u); if (part > 0u) { let e = (part - 1u) * 8u; own = vec4u(e, e + 2u, e + 4u, e + 6u) * 65537u + 65536u; } textureStore(cells, vec2i(id.xy), own); return; }
+  let near = slice_z(cell.z); let far = select(slice_z(cell.z + 1u), 1e6, cell.z == 23u);
   let t = vec2f(1.0 / bones.proj[0][0], 1.0 / bones.proj[1][1]); let m = vec2f(bones.sun_color.w, bones.sky_zenith.w); let a = (vec2f(cell.xy) / vec2f(32, 18) * 2.0 - 1.0 - m) * t; let b = (vec2f(cell.xy + 1u) / vec2f(32, 18) * 2.0 - 1.0 - m) * t;
   let lo = vec3f(min(a * near, a * far), -far); let hi = vec3f(max(b * near, b * far), -near); let mid = (lo + hi) * 0.5; let rad = length(hi - lo) * 0.5;
   var found = 0u; var must = 0u; for (var i = 0u; i < n; i++) { if (touches(i, lo, hi, mid, rad)) { found++; must += u32(i < bones.counts.z || i >= plain); } }
