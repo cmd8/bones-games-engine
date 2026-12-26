@@ -506,9 +506,10 @@ fn bones_haze_from(eye: vec3f, d: vec3f, len: f32) -> vec4f {
 //#end
   let glow = bones.sun_color.rgb * bones.sun_dir.w * 0.06 * pow(saturate(dot(e, bones.sun_dir.xyz)), 8.0); return vec4f(textureSampleLevel(bones_env, bones_linear, vec3f(e.x, max(e.y, 0.05), e.z), 2.5).rgb + glow, a);
 }
-/// Fog between the eye and a point: colour, and opacity in w. For blended surfaces of opacity `a` use
+/// Fog between the eye and a point: colour, and opacity in w, all 0 in a scene without air. For blended surfaces of opacity `a` use
 /// `mix(colour, fog.rgb * a, fog.w)`.
 fn bones_haze(world: vec3f) -> vec4f {
+  if (bones_sky_k.air.x <= 0.0 && bones.fog.x <= 0.0) { return vec4f(0); }
   let eye = bones_eye_of(world); let d = world - eye; let len = length(d); if (bones_sky_k.air.x <= 0.0) { return bones_haze_from(eye, d, len); }
   let q = bones.vp * vec4f(world, 1.0); let a = bones_air_before(q, len);
   if (len > 50.0 && !SOFTWARE && textureDimensions(bones_scene_depth).x > 1u) {
