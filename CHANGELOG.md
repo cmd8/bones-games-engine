@@ -225,7 +225,7 @@ Nothing to do for any of it but to build again. Each was measured alone, on the 
 - Motion capture: while somebody turns on one foot, that foot can slide for moments, by up to 20 cm a second. Fingers one by one, faces, two people who touch and stairs are left out; feet are held on level ground only.
 - A picture with pins gets slimmer at the shoulders when arms are raised far.
 - Recipes: an edge without any room for its `round=` or `bevel=` stays sharp without a word, and `round=` on a `rock` does nothing. Twelve recipes of the library have small folds that `bones model check` does not name. `shell=` refuses a part that it cannot make clean, one of 300 made-up ones.
-- `start_third` shows about 3 instead of 4 pictures a second on a computer without a graphics card; its first picture comes 2 to 3 s sooner there (Mac mini M4, Chromium 160, 1280x720, three rounds against a state just after 0.6.0). The cause is not known yet.
+- `start_third` is slower at the start on a computer without a graphics card: about 3 instead of 4 pictures a second in the first twelve seconds of play. After twenty it shows 4.3 instead of 4.7. Its first picture comes 2 to 3 s sooner there (Mac mini M4, Chromium 160, 1280x720, against a state just after 0.6.0). The cause is not known yet.
 
 ## [0.6.0] - 2026-12-25
 
