@@ -128,7 +128,7 @@ TEXT
 *) echo "no release is made for $(uname -s)" >&2; exit 1 ;;
 esac
 
-tools/build-web.sh "$g" >&2
+BONES_PACKED=1 tools/build-web.sh "$g" >&2
 mkdir "$out/web"; for f in game.wasm game.threads.wasm host.js perf.js perf-overlay.js isolate.js webgl.js wgsl.wasm; do [ ! -f "build/web/$g/$f" ] || cp "build/web/$g/$f" "$out/web/"; done; cp -R "$out/assets/." "$out/web/"; licences "$out/web/licences"
 # What the page fetches before it starts: name and size, so the bar is right even when the host compresses.
 parts="[\"game.wasm\",$(bytes "$out/web/game.wasm")]"

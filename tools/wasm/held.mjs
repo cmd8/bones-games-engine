@@ -10,8 +10,9 @@ import { readFileSync, writeFileSync, existsSync, readdirSync, statSync, mkdirSy
 const here = dirname(fileURLToPath(import.meta.url)), root = join(here, '../..')
 /** The words that ask for a part. One anywhere in a scene or in the code of the game is enough, comments aside: too much costs only size. */
 export const PARTS = {
+  // A release gets its pack from tools/pack.sh, which says so by BONES_PACKED=1: no file of the game does.
   houses: /\bbuildings?\b/, castles: /\b(castles?|palaces?|kinds_of_house)\b/i, ruined: /\bruined\b/, wrecks: /\bbreaks\b|\bwrecks?\b/i, wheels: /\bvehicles?\b/, people: /\bnpc\b/, painted: /\b(painted|courier|falconer|ferryman)\b|\bcast\.(names|described)\b/,
-  stuffs: /\b(materials?|decals?|worn)\b|\.mat\b/, models: /\.(glb|gltf|fbx|obj|stl|ply)\b/i, takes: /\.bvh\b|\.(learn_file|recorded)\s*\(/i, images: /\.(png|jpe?g|webp|bmp|gif)\b/i, png: /\.png\b/i, jpeg: /\.jpe?g\b/i, webp: /\.(webp|gif|bmp|qoi|ppm)\b/i, fbx: /\.fbx\b/i, sounds: /\.(wav|qoa|ogg)\b/i, greens: /\bcover\b|\.grows\s*\(/, woods: /\bplants(?=\s+[\w-]+\s*=|\s+["$])|\bword:\s*"plants"/, pictures: /\bstandees?\b|\.doll\s*\(/i,
+  stuffs: /\b(materials?|decals?|worn)\b|\.mat\b/, models: /\.(glb|gltf|fbx|obj|stl|ply)\b/i, takes: /\.bvh\b|\.(learn_file|recorded)\s*\(/i, images: /\.(png|jpe?g|webp|bmp|gif)\b/i, png: /\.png\b/i, jpeg: /\.jpe?g\b/i, webp: /\.(webp|gif|bmp|qoi|ppm)\b/i, fbx: /\.fbx\b/i, obj: /\.obj\b/i, ply: /\.ply\b/i, packs: /\.pack\b|\bpack:|\bStoreDesc\.pack\b/i, sounds: /\.(wav|qoa|ogg)\b/i, greens: /\bcover\b|\.grows\s*\(/, woods: /\bplants(?=\s+[\w-]+\s*=|\s+["$])|\bword:\s*"plants"/, pictures: /\bstandees?\b|\.doll\s*\(/i,
   // A game that is missed here still has its models and people, but all at once. `Track.build(` is a game's own; `s.build(` is the stage's only in a game that has one.
   making: /(?<!\b[A-Z]\w*)\.(model|build|ask)\s*\(|\b(Kit|Stage|Models)\.(model|build|ask)\s*\(|\.scene\b|(?<!\.)\bentity\b/, dressing: /\.(actor|cast)\s*\(|\bnpc\b/,
   // A model takes a style when the code hands it one, so the code names the package.
@@ -59,7 +60,7 @@ export function named(game, base = root) {
     // What players add later may name anything.
     const open = /\/assets\/grafts\//.test(f) || /\bgraft\.|\brealm\./.test(text)
     const all_of = parts => { for (const p of parts) why[p] ??= name }
-    if (/\/assets\//.test(f)) all_of(pictures(f)); else if (READS.test(text)) all_of([...PICTURES, 'fbx'])
+    if (/\/assets\//.test(f)) all_of(pictures(f)); else if (READS.test(text)) all_of([...PICTURES, 'fbx', 'obj', 'ply'])
     // A model that is named and does not lie here may hold anything. A list for tools/assets.sh may turn pictures into JPEG.
     for (const [end] of text.matchAll(/\.(glb|gltf|fbx|obj)\b/gi)) if (!lies(end.toLowerCase())) all_of(PICTURES)
     if (/\.(txt|list|rules|json)$/.test(f) && statSync(f).size < 1e6 && /^\s*jpeg\s+\d/m.test(readFileSync(f, 'utf8'))) all_of(['jpeg'])
@@ -80,14 +81,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const f of list) for (const m of readFileSync(f).toString('latin1').matchAll(/blood\$held_held\.(\w+)\$[0-9a-f]{32}/g)) if (m[1] in PARTS) found[m[1]] = m[0]
     mkdirSync(join(here, 'held'), { recursive: true })
     for (const p in PARTS) {
-      if (!found[p]) { console.error(`held: nothing calls held.${p}`); process.exit(1) }
+      if (!found[p]) continue
       const text = `target datalayout = "e-m:e-p:32:32-p10:8:8-p20:8:8-i64:64-i128:128-n32:64-S128-ni:1:10:20"\ntarget triple = "wasm32-unknown-unknown"\ndefine hidden fastcc noundef i1 @"${found[p]}"() { ret i1 false }\n`
       const r = spawnSync('clang', ['-x', 'ir', '-', '--target=wasm32-unknown-unknown', '-flto=thin', '-O2', '-c', '-o', join(here, 'held', p + '.o')], { input: text, encoding: 'utf8' })
       if (r.status) { console.error(r.error?.message ?? r.stderr); process.exit(1) }
     }
   } else if (what === '--make') {
-    const r = spawnSync('tools/build-web.sh', ['start_third', 'build/web/held'], { cwd: root, stdio: 'inherit', env: { ...process.env, BONES_THREADS: '0', BONES_NAMES: '1', BONES_WITHOUT: '' } })
-    process.exit(r.status ?? 1)
+    // A game made with the kit asks for nearly all, and one that loads through `asset` for the rest.
+    const from = Date.now()
+    for (const g of ['start_third', 'gltf_demo']) { const r = spawnSync('tools/build-web.sh', [g, 'build/web/held'], { cwd: root, stdio: 'inherit', env: { ...process.env, BONES_THREADS: '0', BONES_NAMES: '1', BONES_WITHOUT: '' } }); if (r.status !== 0) process.exit(r.status ?? 1) }
+    const old = Object.keys(PARTS).filter(p => { const f = join(here, 'held', p + '.o'); return !existsSync(f) || statSync(f).mtimeMs < from - 2000 })
+    if (old.length) { console.error(`held: nothing calls ${old.map(p => 'held.' + p).join(', ')}, or the build was kept from before (then delete build/web/ld)`); process.exit(1) }
   } else if (what === '--why') { const why = named(rest[0]); for (const p in PARTS) console.log(`${p.padEnd(8)} ${why[p] ?? '-'}`) }
-  else { const why = named(what); console.log(Object.keys(PARTS).filter(p => !why[p]).join(' ')) }
+  else { const why = named(what); console.log(Object.keys(PARTS).filter(p => !why[p] && !(p === 'packs' && process.env.BONES_PACKED === '1')).join(' ')) }
 }

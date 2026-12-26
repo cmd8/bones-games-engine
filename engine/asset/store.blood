@@ -200,6 +200,10 @@ fn Store.find_pack(mut s: Store) -> bool needs { plat.Plat } {
     s.pack_known = true
     let data = take_file(s.pack_ticket, n)
     if n < 0 { return true }
+    if !held.packs() {
+        plat.Plat.log("asset: ${s.desc.pack}: ${held.missing("packs")}")
+        return true
+    }
     let p = Pack.open(move data) catch { e => {
         plat.Plat.log("asset: ${s.desc.pack}: ${e.message}")
         return true
@@ -216,7 +220,7 @@ fn Store.fetch(mut s: Store, i: u64) needs { plat.Plat } {
     s.slots[i].searched = 0
     s.slots[i].places = []
     let name = s.slots[i].name.clone()
-    if s.slots[i].key == name && s.pack.len() > 0 && s.pack[0].find(name) is .Some(k) {
+    if held.packs() && s.slots[i].key == name && s.pack.len() > 0 && s.pack[0].find(name) is .Some(k) {
         s.slots[i].kind = s.pack[0].entries[k].kind
         s.slots[i].packed = true
         s.slots[i].raw = s.pack[0].read(name) catch { e => {
@@ -326,7 +330,7 @@ fn Store.decode(s: Store, i: u64) -> Value fails { Error } {
     let v = Value {}
     match x.kind {
         .Model => {
-            if x.packed { v.model.push(decode_model(x.raw, s.desc.budget)?) } else {
+            if x.packed && held.packs() { v.model.push(decode_model(x.raw, s.desc.budget)?) } else {
                 if !reads_models() { fail Error { message: "\"${x.name}\": ${held.missing("models of other programs")}" } }
                 let files: Vec<gltf.File> = []
                 for p in x.parts { if s.bytes(p.handle) is .Some(b) { files.push(gltf.File { name: p.name.clone(), bytes: b.to_vec() }) } }
@@ -338,7 +342,7 @@ fn Store.decode(s: Store, i: u64) -> Value fails { Error } {
         }
         .Image => {
             // Packs keep a picture as it was when that is smaller.
-            if x.packed && image.probe(x.raw, image.Caps {}) is .None { v.picture.push(decode_image(x.raw, s.desc.budget)?) } else {
+            if x.packed && held.packs() && image.probe(x.raw, image.Caps {}) is .None { v.picture.push(decode_image(x.raw, s.desc.budget)?) } else {
                 let p = held.picture(x.raw, image.Caps {}) catch { _ => fail Error { message: if held.unread(x.raw) != "" { "\"${x.name}\": ${held.unread(x.raw)}" } else { "\"${x.name}\" is not a PNG, JPEG, WebP, BMP or QOI that can be read" } } }
                 v.picture.push(geo.Image { w: p.w, h: p.h, pixels: move p.pixels })
             }

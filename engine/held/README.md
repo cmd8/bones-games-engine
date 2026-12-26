@@ -19,6 +19,8 @@ if held.wheels() { … } else { app.log("level: $name: ${held.missing("cars")}")
 | `images`, `sounds` | pictures from files as decals and as prints on models; WAV, QOA, Ogg | 6, 80 | a name that ends like one |
 | `png`, `jpeg`, `webp` | what reads these pictures, in `asset`, `art`, `gltf` and wherever else one is read; `webp` is also GIF, BMP, QOI and PPM | 112, 138, 304 | a name that ends like one, or an asset that is one or has one in it |
 | `fbx` | FBX in `gltf` | 228 | a name that ends like one |
+| `obj`, `ply` | these two in `gltf` | 18, 16 | a name that ends like one |
+| `packs` | `game.pack`: what unpacks it and reads the models and pictures in it, `asset` | none there; 104 in a small 3D page | `.pack`, `pack:`, and every release of `tools/pack.sh` |
 | `stuffs` | materials and decals from words, `mat` | 62 | `material`, `decal`, `worn`, `.mat` |
 | `making` | models made over several frames during play, `live`: without it they are made at once | | `.model(`, `.build(`, `.ask(`, a scene |
 | `dressing` | people of `cast` whose near model comes later: without it all at once | | `.actor(`, `.cast(`, `npc` |

@@ -77,9 +77,7 @@ pub fn Pack.read(p: Pack, name: str) -> Vec<u8> fails { Error } {
     out
 }
 priv fn unzip(b: [u8], size: u64) -> Vec<u8> fails { Error } {
-    let out = std.compress.zstd.decompress(b, size) catch { _ => fail Error { message: "the pack is damaged; copy it again" } }
-    if out.len() != size { fail Error { message: "the pack is damaged; copy it again" } }
-    out
+    held.unpacked(b, size) ?? fail Error { message: "the pack is damaged; copy it again" }
 }
 
 /// Builds a pack. Add files in any order: they are written sorted by name, so the same input gives the same bytes.
