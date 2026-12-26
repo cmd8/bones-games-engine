@@ -7,8 +7,9 @@ fn screen_bit() -> f32 { return bayer(bones_pixel / max(round(LOOK_CELL * bones.
   let cell = LOOK_CELL * bones.screen.y / 1080.0; let p0 = mark_face(q); let foot = clamp(length(fwidth(p0)) * 0.6, q.foot, q.foot * 10.0); let lod = log2(max(foot * cell, 1e-6)) + 20.0; let p = p0 / exp2(floor(lod) - 20.0); let t = mix(bayer(p), bayer(p * 0.5), smoothstep(0.3, 0.7, fract(lod)));
   let own = mark_grey(mark_own(q)); let l0 = mark_light(q); var l = smoothstep(0.14, 0.86, l0) * (0.28 + 1.0 * own) * LOOK_BRIGHT; if (l < 0.10) { l = 0.0; } if (l > 0.80) { l = 1.0; } // Who lives is read first: flat light or dark parts, by their colour where a figure has one material for all, and half a tone in the shade.
   if (q.living) { l = step(0.50, own) * select(1.0, 0.7, l0 < 0.30); if (q.what == BONES_HAIR) { l = select(0.0, 0.25, l0 > 0.75); } if (mark_body(q)) { l = select(1.0, 0.80, l0 < 0.18); } } if (q.what == BONES_EYE) { l = step(0.4, own); }
-  if (mark_small(q)) { l = mix(0.04, 0.93, smoothstep(0.20, 0.55, l0)) + 0.5 * min(own - 0.42, 0.14); }
-  if (q.what == BONES_GROUND) { l = mix(0.0, 1.0, smoothstep(0.25, 0.60, l0)); } return vec3f(saturate(l + ink_grey(q.glow)), select(t, screen_bit(), mark_small(q)), select(fract(own * 7.3 + q.mark * 0.137) * 0.75, 0.82 + 0.18 * floor(own * 4.0 + 0.5) / 4.0, q.living));
+  if (mark_small(q)) { // Blades are smaller than a big pixel: tones on them would be new specks in every frame.
+    l = smoothstep(0.26, 0.40, l0) * select(1.0, 0.6, own < 0.25); }
+  if (q.what == BONES_GROUND) { l = smoothstep(0.26, 0.40, l0); } return vec3f(saturate(l + ink_grey(q.glow)), select(t, screen_bit(), mark_small(q)), select(fract(own * 7.3 + q.mark * 0.137) * 0.75, 0.82 + 0.18 * floor(own * 4.0 + 0.5) / 4.0, q.living));
 }
 fn look_sky(c: vec3f, d: vec3f) -> vec3f { let blue = saturate((c.b - c.r) / max(max(c.r, max(c.g, c.b)), 1e-4)); let day = ink_day(); var l = mix(0.22 + 0.34 * (1.0 - smoothstep(0.0, 0.5, d.y)), 1.0, 1.0 - smoothstep(0.25, 0.42, blue)); l = mix(smoothstep(0.10, 0.5, ink_grey(c)), l, smoothstep(0.3, 0.6, day)); return vec3f(l, bayer(vec2f(0)) * 0.0 + screen_bit(), 0.0); }
 fn look_water(q: InkWater) -> vec3f { let w = mark_wave(q); return vec3f(0.12 + 0.75 * smoothstep(0.56, 0.72, w) * (0.4 + 0.6 * q.shadow) + step(0.12, q.foam), screen_bit(), 0.5); }
