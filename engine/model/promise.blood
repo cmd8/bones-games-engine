@@ -191,6 +191,8 @@ fn exact(x: f32, off: f32) -> str {
 }
 /// One comparison: nothing when it holds, else by how much it does not, and that in words.
 fn Judge.holds(mut j: Judge, k: Kit, s: Held, op: str, one: Expr, other: Expr) -> Option<(f32, str)> fails { Bad } {
+    // What was measured is told first: `0.4 < seat.top` is a seat that is too low.
+    if one is .Num { .. } { if !(other is .Num { .. }) { return j.holds(k, s, if op.starts_with("<") { op.replace("<", ">") } else { op.replace(">", "<") }, other, one)? } }
     j.counts = false
     j.metres = true
     let (x, y) = (j.value(k, s, one)?, j.value(k, s, other)?)

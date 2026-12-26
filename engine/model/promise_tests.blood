@@ -32,7 +32,7 @@ test "a promise that holds is counted, and a broken one says what is, what was w
             ("must seat.width/seat.height < 5", "seat.width/seat.height is 9, wanted less than 5, so it is 4 too much"),
             ("must gap(lamp,seat) > 0.01", "gap(lamp,seat) is -0.01 m, wanted more than 0.01 m, so it is 0.02 m too little"),
             ("must lamp on ground", "`lamp` (line 5) ends 0.46 m above the ground"),
-            ("must lamp on leg", "`lamp` (line 5) is 0.07 m away from `leg` (line 4)"),
+            ("must lamp on leg", "`lamp` (line 5) is 0.077 m away from `leg` (line 4)"),
             ("must sea.top < 1", "cannot be judged: there is no part `sea`; did you mean `seat`?"),
             ("must seat.tops < 1", "cannot be judged: `seat.tops` is no measure; did you mean `top`?"),
             ("must seat < 1", "cannot be judged: `seat` alone is no number; write what to measure, such as seat.height or seat.top"),

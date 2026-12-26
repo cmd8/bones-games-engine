@@ -622,6 +622,7 @@ fn Builder.look(mut b: Builder, mut a: Args) -> u32 fails { Bad } {
             f.mat.opacity = alpha
             f.mat.alpha = .Blend
         }
+        if !style.ROLES.split(" ").contains(tint) { v = b.toned(f.mat, v) }
         if f.mat.emissive.length() > 0.0 { f.mat.emissive = v.scale(fmax(f.mat.emissive.x, fmax(f.mat.emissive.y, f.mat.emissive.z))) }
         f.mat.albedo = v
         key.push("/${c}")
@@ -645,7 +646,9 @@ fn Builder.look(mut b: Builder, mut a: Args) -> u32 fails { Bad } {
 }
 fn Builder.finish_of(b: Builder, name: str) -> Option<Finish> {
     for c in b.customs { if c.name == name { return .Some(c.clone()) } }
-    finish(name)
+    let .Some(f) = finish(name) else { return .None }
+    f.mat.albedo = b.toned(f.mat, f.mat.albedo)
+    .Some(f)
 }
 
 fn axis_word(w: str) -> Option<u32> { if w == "x" { .Some(0) } else if w == "y" { .Some(1) } else if w == "z" { .Some(2) } else { .None } }

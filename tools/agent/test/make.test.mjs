@@ -70,10 +70,10 @@ test('a file with another time and the same content builds no program again', as
     writeFileSync(ctx.session.path('stamps', 'model_demo-native'), 'older\nother'); await build(ctx, 'model_demo', false); assert.ok(said > 0)
   } finally { utimesSync(f, was.atime, was.mtime); rmSync(ctx.session.dir, { recursive: true, force: true }) }
 })
-test('look tells what every part costs only when it is asked, and draws a draft', async () => {
-  const f = 'games/start_third/assets/crate.txt', look = more => tool('model', { do: 'look', what: f, ...more }), plain = await look({}), asked = await look({ lods: '0.4' }), draft = await look({ draft: true })
+test('look tells what every part costs only when it is asked, and draws small, as a draft, or large', async () => {
+  const f = 'games/start_third/assets/crate.txt', look = more => tool('model', { do: 'look', what: f, ...more }), plain = await look({}), asked = await look({ lods: '0.4' }), draft = await look({ draft: true }), large = await look({ large: true })
   assert.doesNotMatch(plain.text, /textures/); assert.match(asked.text, /part +triangles +at 0\.4 +textures/); const wide = r => decode(readFileSync(join(ROOT, /\S+\.png/.exec(r.text)[0]))).w
-  assert.equal(wide(plain), 1680); assert.equal(wide(draft), 1120); assert.match((await tool('model', { do: 'check', what: f, draft: true })).text, /makes no draft/)
+  assert.deepEqual([plain, draft, large].map(wide), [1120, 1120, 1680]); assert.match((await tool('model', { do: 'view', what: f, large: true })).text, /has no --large/); assert.match((await tool('model', { do: 'check', what: f, draft: true })).text, /makes no draft/)
 })
 test('look shows a clip and a moment of it, and check says what a clip runs into', async () => {
   const f = 'build/make-test/gate.txt', put = turn => writeFileSync(join(ROOT, f), `wall: box (0.1,1,0.6) at=(0,0.5,0.3) mat=oak\ngroup door at=(0,0.5,0)\n  leaf: box (0.6,1,0.03) at=(0.3,0,-0.015) mat=red\nanim open door ry=${turn} time=1\n`)
@@ -159,6 +159,8 @@ test('a scene is checked, edited, and the edit taken back', async () => {
   assert.ok((await tool('scene', { do: 'edit', what, say: 'move nobody by 1,0,0' })).bad); const now = readFileSync(f, 'utf8')
   writeFileSync(f, now + '\n'); const r = await tool('scene', { do: 'undo', what }); assert.ok(r.bad); assert.match(r.text, /changed by somebody else/); writeFileSync(f, now)
   assert.ok(!(await tool('scene', { do: 'undo', what })).bad); assert.equal(readFileSync(f, 'utf8'), text); assert.ok(!(await tool('scene', { do: 'redo', what })).bad); assert.equal(readFileSync(f, 'utf8'), now)
+  // Killed after the file was put back and before that was noted: the next undo goes on, and nothing is stuck behind it.
+  writeFileSync(f, text); const again = await tool('scene', { do: 'undo', what }); assert.ok(!again.bad, again.text); assert.equal(readFileSync(f, 'utf8'), text); assert.ok(!(await tool('scene', { do: 'redo', what })).bad); assert.equal(readFileSync(f, 'utf8'), now)
 })
 test('scene bake validates arguments before rendering', async () => {
   const bake = args => tool('scene', { do: 'bake', what: 'start_first', save: 'build/make-test/test.bgi', ...args })

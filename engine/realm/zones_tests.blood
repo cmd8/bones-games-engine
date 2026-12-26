@@ -631,3 +631,30 @@ test "a deed reaches whoever decides, also when they have just left" {
     w.step()
     assert w.procs[2].zones.deeds.len() == 1 && w.procs[2].zones.deeds[0].id == 2
 }
+test "a zone whose first start was cut short gets its copy of the key at the next, and another realm's is refused" {
+    let key: [u8; 32] = [7u8; 32]
+    for at in 0..8u64 {
+        provide { std.sim.SimDisk, std.sys.SimFs } {
+            ail(at)
+            let went = try hang_door("/realm/west", key)
+            assert at > 1 || went is .Err(_)
+            ail(1000)
+            if at % 2 == 1 { std.sim.Disk.crash(at) }
+            hang_door("/realm/west", key)?
+            hang_door("/realm/west", key)?
+            assert same(std.sys.Fs.read("/realm/west/server.key")?, key)
+        }
+    }
+    provide { std.sim.SimDisk, std.sys.SimFs } {
+        std.sys.Fs.make_dir_all("/west")?
+        // What an older version could leave.
+        for n in 0..3u64 {
+            std.sys.Fs.write("/west/server.key", Vec.filled(n, 7u8))?
+            hang_door("/west", key)?
+            assert same(std.sys.Fs.read("/west/server.key")?, key)
+        }
+        assert (try hang_door("/west", [8u8; 32])) is .Err(e) && e.path.contains("another key")
+        std.sys.Fs.write("/west/server.key", [9u8])?
+        assert (try hang_door("/west", key)) is .Err(_)
+    }
+}
