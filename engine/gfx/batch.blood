@@ -2091,7 +2091,7 @@ fn Batch.record(b: Batch, mut c: rhi.Cmd, work: [(u32, u64)], far: rhi.Pipeline)
 /// The same as `geo.combed`, where it lives now.
 pub fn combed(n: math.Vec3, way: math.Vec3) -> f32 { geo.combed(n, way) }
 /// Inside `Frame.begin_shadow`.
-pub fn Batch.cast(b: Batch, mut c: rhi.Cmd) { b.record(mut c, [(0, 2), (1, 3), (LOOK_FAR, 0)], b.far_cast) }
+pub fn Batch.cast(b: Batch, mut c: rhi.Cmd) { b.record(mut c, [(0, 2), (1, 3), (LOOK_FAR, 2)], b.far_cast) }
 /// Inside `Frame.begin_opaque`.
 pub fn Batch.draw(b: Batch, mut c: rhi.Cmd) {
     if c.noting { b.tell(mut c) }

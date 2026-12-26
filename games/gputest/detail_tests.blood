@@ -82,6 +82,24 @@ test "the pictures cast the shadow of the model" {
         assert (seen[1] - seen[2]).abs() < 25
     }
 }
+test "the pictures of a model that casts no shadow cast none" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let f = plain()
+        let b = gfx.Batch.new(f)
+        let crate = geo.Model { meshes: [geo.box(math.Vec3.ONE)], materials: [geo.Material { albedo: math.Vec3.ONE, rough: 0.9, casts: false }] }
+        let id = b.add_levels([gfx.Level { model: crate }], gfx.Far { tile: 128, upper: false })
+        let wall = b.add_mesh(geo.box(math.Vec3.new(9.0, 9.0, 0.1)), geo.Material { albedo: math.Vec3.ONE, rough: 0.9 })
+        let day = gfx.Environment { sun_dir: math.Vec3.new(1.0, 0.0, 1.0), fog_density: 0.0 }
+        b.detail = 1000.0
+        b.push(wall, math.Mat4.from_translation(math.Vec3.new(0.0, 0.0, -1.5)))
+        let bare = shoot(mut f, mut b, day, [])
+        b.push(id, math.Mat4.IDENTITY)
+        let px = shoot(mut f, mut b, day, [])
+        assert px != bare
+        assert (pixel(px, SIDE / 2 - 23, SIDE / 2).g - pixel(bare, SIDE / 2 - 23, SIDE / 2).g).abs() < 10
+    }
+}
 test "removing a model leaves what it shared, and frees its levels, pictures and morphs" {
     provide { rhi.Host, plat.Plat } {
         assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
