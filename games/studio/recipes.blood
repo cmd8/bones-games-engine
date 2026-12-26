@@ -11,7 +11,7 @@ fn recipes(a: [str]) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio, std.t
         let end = parts[i].find("\n") ?? parts[i].len()
         let text = parts[i][std.num.min(end + 1, parts[i].len())..parts[i].len()].clone()
         let kind = parts[i][0..end].clone()
-        let why = fault_in(kind.clone(), text, blocks)
+        let why = fault_in(kind, text, blocks)
         if why.is_empty() { continue }
         bad = true
         // A level and a style name all their faults at once, one a line: a row for each, so that each is told at its own line.
