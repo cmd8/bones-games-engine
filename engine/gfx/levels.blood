@@ -24,7 +24,7 @@ struct Thinning { part: u32, stamp: u32, corners: Vec<u8> = [], order: Vec<u8> =
 
 /// Whether a mesh may ever get levels: solid things with a fixed shape. Holes and what grows hair keep every triangle, and so does paint, whose contour would show it.
 fn levels_suit(triangles: u64, vertices: u64, k: geo.Material, look: u32) -> bool { look == 0 && triangles >= LEVELS_LEAST && triangles <= LEVELS_MOST && vertices < 65536 && k.paint is .Off && k.skin == 0.0 && k.strands == 0.0 }
-fn Thin.free(t: Thin) needs { rhi.Host } { for x in [t.vb, t.ib] { if x.id != 0 { rhi.destroy_buffer(x) } } }
+fn Thin.free(t: Thin) needs { rhi.Host } { for x in [t.vb, t.ib, t.outline] { if x.id != 0 { rhi.destroy_buffer(x) } } }
 /// The corners that a step draws with.
 fn Part.corner_buffer(p: Part, step: u64) -> rhi.Buffer { if step > 0 && p.thin[step - 1].vb.id != 0 { p.thin[step - 1].vb } else { p.vb } }
 
@@ -95,7 +95,7 @@ fn Batch.further(mut b: Batch, mut t: Thinning, work: bool) -> bool needs { rhi.
         room -= once
         if t.chain[0].step(LEVELS_WORK) is .Some(l) {
             let v = packed_soup(l.soup)
-            let thin = Thin { vb: rhi.buffer_u32(v, rhi.BUF_VERTEX), ib: index_buffer(l.soup.tri, true), count: l.soup.tri.len().to_u32(), short: true, pixel: std.f32.max(l.error, l.shape / LEVELS_OUTLINE), texel: l.shape }
+            let thin = Thin { vb: rhi.buffer_u32(v, rhi.BUF_VERTEX), ib: index_buffer(l.soup.tri, true), outline: index_buffer(by_place(l.soup), true), count: l.soup.tri.len().to_u32(), short: true, pixel: std.f32.max(l.error, l.shape / LEVELS_OUTLINE), texel: l.shape }
             b.parts[t.part.to_u64()].thin.push(thin)
         }
     }
@@ -143,6 +143,12 @@ fn soup_of(corners: [u8], order: [u8], count: u32, radius: f32, pictured: bool) 
     for i in 0..count.to_u64() { s.tri.push(wedge[(order[i * 2].to_u32() | order[i * 2 + 1].to_u32() << 8).to_u64()]) }
     s
 }
+/// The triangles of a soup with one corner for each place, whatever it looks like there: a shadow needs no more.
+fn by_place(s: fewer.Soup) -> Vec<u32> {
+    let first: Vec<u32> = Vec.filled(s.locked.len(), NONE)
+    for w in 0..s.wpos.len() { let p = s.wpos[w].to_u64(); if first[p] == NONE { first[p] = w.to_u32() } }
+    [first[s.wpos[w.to_u64()].to_u64()] for w in s.tri]
+}
 /// The corners of a soup as the card keeps them.
 fn packed_soup(s: fewer.Soup) -> Vec<u32> {
     let v: Vec<u32> = Vec.with_capacity(s.wpos.len() * 8)
@@ -168,6 +174,8 @@ test "a mesh comes back from the card's own form as it was" {
     for i in m.idx { for k in 0..2u32 { order.push(((i >> (k * 8)) & 255).to_u8()) } }
     let s = soup_of(corners, order, m.idx.len().to_u32(), 2.0, true)
     let back = packed_soup(s)
+    let seen = by_place(s)
+    for i in 0..s.tri.len() { assert s.wpos[seen[i].to_u64()] == s.wpos[s.tri[i].to_u64()] && seen[i] <= s.tri[i] }
     // Without a texture there is no seam, and every place has one corner.
     let bare = soup_of(corners, order, m.idx.len().to_u32(), 2.0, false)
     assert bare.wpos.len() < s.wpos.len() && bare.tri.len() == s.tri.len()

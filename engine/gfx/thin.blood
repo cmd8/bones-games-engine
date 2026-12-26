@@ -6,6 +6,8 @@ struct Thin {
     /// Corners of its own, or none for those of the part.
     vb: rhi.Buffer = rhi.Buffer {}
     ib: rhi.Buffer
+    /// The same triangles for shadows, where corners in one place are one; or none.
+    outline: rhi.Buffer = rhi.Buffer {}
     count: u32
     short: bool
     /// It is shown where a pixel covers at least so many metres of the mesh, and a texel of the shadow map there so many. What casts a shadow asks only for the texel.

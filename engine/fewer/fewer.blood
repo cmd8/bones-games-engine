@@ -660,8 +660,9 @@ fn Reducer.off_on(r: Reducer, was: Soup, w: u64, p: math.Vec3, t: u64, k: math.V
 const SLIP: f32 = 0.5
 /// How many corners a walk to the nearest triangle goes at most.
 const WALK: u32 = 6
-/// A normal that leans further from its triangle than this belonged to an edge that is gone; it would smear light over flat faces.
-const STRAY: f32 = 0.8
+/// A normal that leans further from its triangle than this belonged to an edge that is gone, and would smear light over a flat face. Every one that is replaced is a corner
+/// more to draw.
+const STRAY: f32 = 0.2
 /// The normal of wedge `w` on a triangle that faces `up`.
 fn Reducer.normal(r: Reducer, w: u32, up: math.Vec3) -> math.Vec3 {
     let i = w.to_u64() * ATTRS

@@ -1541,7 +1541,11 @@ fn Batch.ink(b: Batch, mut c: rhi.Cmd, mut pen: Pen, lot: u64, part: u32, pipe: 
         let p = b.parts[part.to_u64()]
         let (was, now) = (p.corner_buffer(pen.bound), p.corner_buffer(pen.step))
         if now.id != was.id { c.vertices(0, now, 0) }
-        if pen.step == 0 { p.indices(mut c, if pen.casting && p.outline.id != 0 { p.outline } else { p.ib }) } else if p.thin[pen.step - 1].short { c.indices_u16(p.thin[pen.step - 1].ib) } else { c.indices(p.thin[pen.step - 1].ib) }
+        if pen.step == 0 { p.indices(mut c, if pen.casting && p.outline.id != 0 { p.outline } else { p.ib }) } else {
+            let t = p.thin[pen.step - 1]
+            let ib = if pen.casting && t.outline.id != 0 { t.outline } else { t.ib }
+            if t.short { c.indices_u16(ib) } else { c.indices(ib) }
+        }
         pen.bound = pen.step
         pen.sorted = false
     }
