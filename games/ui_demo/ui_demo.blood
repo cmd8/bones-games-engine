@@ -1,6 +1,6 @@
 /// Every widget, screen and theme of `ui`, over a lit 3D scene.
 ///
-/// Settings: BONES_PAGE=title|hud|pause|settings|widgets|inventory|talk|results|loading|canvas|pads, BONES_THEME=0..4, BONES_TAB=0..3,
+/// Settings: UI_PAGE=title|hud|pause|settings|widgets|inventory|talk|results|loading|canvas|pads, BONES_THEME=0..4, BONES_TAB=0..3,
 /// BONES_LANG=en|de|uk|pseudo, BONES_TOUCH=1, BONES_DUMP=1 (print the tree and what `Ui.check` finds), BONES_MANY=n (n extra shapes).
 namespace ui_demo
 
@@ -46,7 +46,7 @@ pub fn init() -> Game needs { rhi.Host, plat.Plat } {
     if app.env("BONES_TEXT") is .Some(t) { s.settings.access.text_scale = (std.num.parse_f64(t) ?? 1.0).to_f32() }
     s.settings.access.high_contrast = setting("BONES_CONTRAST") == "1"
     u.touch = setting("BONES_TOUCH") == "1"
-    let p = setting("BONES_PAGE")
+    let p = setting("UI_PAGE")
     s.page = if p == "hud" || p == "pause" { Page.Hud } else if p == "widgets" { Page.Widgets } else if p == "inventory" { Page.Inventory } else if p == "talk" { Page.Talk } else if p == "results" { Page.Results } else if p == "loading" { Page.Loading } else if p == "canvas" { Page.Canvas } else if p == "pads" { Page.Pads } else { Page.Title }
     s.paused = p == "pause"
     s.in_settings = p == "settings"
