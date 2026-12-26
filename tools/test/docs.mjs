@@ -1,7 +1,7 @@
-// node tools/test/docs.mjs [new|first|graft|frame|packages|base|blood|characters|recipes|words|organ] [--no-draw]: does the code in the guides compile? Makes each game as a reader would, in games/docs_*,
+// node tools/test/docs.mjs [new|first|graft|frame|packages|drive|size|base|blood|characters|recipes|words|organ] [--no-draw]: does the code in the guides compile? Makes each game as a reader would, in games/docs_*,
 // type checks it and takes it away again. FIRST_GAME.md is followed step by step, checked wherever the page says the game runs.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, dirname, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { FIRST } from '../agent/character.mjs'
@@ -58,7 +58,16 @@ game('frame', (name, dir) => {
   const [pack, code] = blocks(read(refs + 'frame.md').replaceAll('beacons', name)).map(b => b.code)
   mkdirSync(dir); writeFileSync(join(dir, 'package.blood'), pack); writeFileSync(join(dir, name + '.blood'), code); check('frame.md, the whole small game', dir)
 })
-game('packages', (name, dir) => { loose(name, dir, blocks(read(refs + 'packages.md')).map(b => b.code)); check('packages.md, every function', dir) })
+game('packages', (name, dir) => { loose(name, dir, ['', '-world', '-play'].flatMap(p => blocks(read(refs + `packages${p}.md`)).map(b => b.code))); check('packages.md and its two pages, every function', dir) })
+game('drive', (name, dir) => {   // the empty starter with the page's game in the place of its own, as the page says
+  execFileSync('tools/bones', ['new', name, '--kind', 'third', '--empty'], { cwd: root, stdio: 'pipe' }); rmSync(join(dir, name + '_tests.blood'))
+  writeFileSync(join(dir, name + '.blood'), blocks(read(refs + 'drive.md').replaceAll('my_moor', name))[0].code); check('drive.md, the whole game', dir)
+})
+// What an agent reads at the start must come back in one answer: some cut a command's output at 30,000 characters, and a page that is cut is read again in slices.
+if (!want.length || want.includes('size')) {
+  const MOST = 20000, refsDir = readdirSync(join(root, refs)).map(f => refs + f), long = ['AGENTS.md', 'skills/bones/SKILL.md', 'engine/kit/README.md', ...refsDir].map(f => [f, read(f).length]).filter(f => f[1] > MOST)
+  if (long.length) { bad++; console.log(`FAIL pages over ${MOST} characters, split them:\n  ${long.map(f => f.join(' ')).join('\n  ')}`) } else console.log(`ok   no page to begin with is over ${MOST} characters`)
+}
 game('base', (name, dir) => { loose(name, dir, ['app', 'geo', 'par'].flatMap(p => blocks(read(`engine/${p}/README.md`)).map(b => b.code))); check('the READMEs of app, geo and par', dir) })
 game('blood', (name, dir) => { loose(name, dir, blocks(read(refs + 'blood.md')).map(b => b.code)); check('blood.md, the shapes', dir) })
 game('characters', (name, dir) => { loose(name, dir, blocks(read('docs/CHARACTERS.md')).map(b => b.code)); check('CHARACTERS.md, the functions', dir) })

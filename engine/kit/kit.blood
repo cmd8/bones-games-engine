@@ -199,6 +199,9 @@ pub struct Kit {
     caught: bool = false
     sounds: Vec<Known> = []
     bursts: Vec<Burst> = []
+    /// For chance in the rules: `logic.Rng.new(k.seed, "loot")`. Another number at every start, and always 1 for tools, tests and pictures: two playtests of one game are the same game.
+    /// `SEED=4` before the command, or `?SEED=4` in a browser, asks for one.
+    pub seed: u64 = 1
     /// Names asked for in vain, told once each.
     missed: Vec<str> = []
     inks: Inks = Inks {}
@@ -302,6 +305,7 @@ pub fn Kit.open(move d: KitDesc) -> Kit needs { rhi.Host, plat.Plat } {
         rig, air, app: a, frame: f, desc: d, unequipped: bare
     }
     k.edited = app.env("BONES_HOT").is_some()
+    k.seed = seed_of(app.env("SEED"), k.agent.on || k.app.headless, plat.Plat.now_ms())
     k.asks = plat.Plat.is_web() != 0
     // `pads` rounds off the sticks already.
     k.actions.dead_zone = 0.0
@@ -315,6 +319,15 @@ pub fn Kit.open(move d: KitDesc) -> Kit needs { rhi.Host, plat.Plat } {
     k.menu = match app.env("KIT_MENU") ?? "" { "title" => .Title, "pause" => .Pause, "settings" => .Settings, "over" => .Over, "play" => .Play, "page" => .Page, _ => if plain { Menu.Play } else { Menu.Title } }
     if k.menu == .Over { k.ending = sample_ending() }
     k
+}
+
+/// The number above 0 that `SEED` asks for, else 1 where a tool looks on, else one from the moment of the start. Below 2^31, so that it fits a recipe, too.
+fn seed_of(asked: Option<str>, watched: bool, ms: f64) -> u64 {
+    let n = std.num.parse_u64(asked ?? "") ?? 0
+    if n > 0 { return n }
+    if watched { return 1 }
+    let r = logic.Rng.new((ms * 1000.0).to_u64(), "seed")
+    1 + r.below(0x7FFFFFFE).to_u64()
 }
 
 /// For looking at the closing screen without playing to the end.
