@@ -282,7 +282,7 @@ export const MAKE = {
   },
   level: {
     about: 'Levels for 2D games from a short text and a seed, seen from above (roguelike, dungeon, cave, farm, island) or from the side (platformer), each proved by playing it: guide (how to write one), new (a text to begin from: crypt, cave, farm, isle, ridge, drawn), check (faults with line and closest word, then the first levels), show (one level: letters with row and column, what stands where, what was left out, how it is won, and a picture with that way), many (over many seeds: how long, how full, how different, which failed and why).',
-    args: { do: act(['guide', 'new', 'check', 'show', 'many'], 'what to do'), what: what('a .level file; for new: crypt cave farm isle ridge drawn'), seed: { type: 'string', about: 'for show: a number or words, default 1' }, seeds: { type: 'number', about: 'for many: how many, default 200' }, hero: { type: 'string', about: 'from the side: the numbers of your sprite.Feel and sprite.Walker, "speed=105 jump=52 w=10 h=14 cell=16"; or keep them in the text, in a line // hero: speed=105 …' }, game: { type: 'string', about: 'for new: the game whose assets get the text' }, save: { ...SAVE, about: SAVE.about + ', .level, for new' }, out: OUT },
+    args: { do: act(['guide', 'new', 'check', 'show', 'many'], 'what to do'), what: what('a .level file; for new: crypt cave farm isle ridge drawn'), seed: { type: 'string', about: 'for show: a number or words, default 1' }, seeds: { type: 'number', about: 'for many: how many, default 200' }, hero: { type: 'string', about: 'from the side: the numbers of your sprite.Feel and sprite.Walker, "speed=105 jump=52 w=10 h=14 cell=16"; or keep them in the text, in a line // hero: speed=105 …' }, pick: { type: 'string', about: 'decides picks of the text, as a game may with rules.choose: "mood:flooded", several with commas' }, game: { type: 'string', about: 'for new: the game whose assets get the text' }, save: { ...SAVE, about: SAVE.about + ', .level, for new' }, out: OUT },
     run: async (ctx, a) => {
       if (a.do === 'guide') return { text: readFileSync(join(ROOT, 'engine/gen/README.md'), 'utf8').trim() }
       const w = need(a, 'what', a.do === 'new' ? 'crypt, cave, farm, isle, ridge or drawn' : 'a .level file')
@@ -292,7 +292,7 @@ export const MAKE = {
         const r = await program(ctx, 'sprite_tool', ['level', 'text', w]); if (r.code || !to) return answer(r)
         mkdirSync(dirname(to), { recursive: true }); writeFileSync(to, r.text + '\n'); r.text = `next: change it, then bones level check ${rel(to)}; how a game reads it: bones guide levels`; return answer(r, [], to)
       }
-      const f = source('', /[/\\]/.test(w) ? w : `./${w}`), more = a.hero ? [`hero=${a.hero}`] : []
+      const f = source('', /[/\\]/.test(w) ? w : `./${w}`), more = [...a.hero ? [`hero=${a.hero}`] : [], ...a.pick ? [`pick=${a.pick}`] : []]
       if (a.do === 'show') { const out = shot(ctx, 'level', a.out), r = await program(ctx, 'sprite_tool', ['level', 'show', f, `seed=${a.seed ?? 1}`, ...more, `out=${out}`]); return answer(r, [out]) }
       return answer(await program(ctx, 'sprite_tool', ['level', a.do, f, ...a.do === 'many' ? [`seeds=${a.seeds ?? 200}`] : [], ...more]))
     }

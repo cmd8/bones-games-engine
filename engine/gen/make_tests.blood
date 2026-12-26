@@ -110,6 +110,20 @@ test "rules may come from code as well" {
     r.places[0].into = ["cristal"]
     assert r.fault().contains("did you mean 'crystal'?")
 }
+test "a rare room stays rare, also when a thing belongs into it" {
+    let (r, had) = (parse(CRYPT.replace("place light", "place shrine altar 1 in=shrine on=A\nplace light"))?, 0u32)
+    for n in 1..=100u64 {
+        let l = r.make(seed.Seed.new(n))
+        assert l.ok && !l.left_out.any { w => w.contains("altar") } && at(l, "altar").len().to_u32() == l.rooms.filter({ q => q.role == "shrine" }).len().to_u32()
+        had += at(l, "altar").len().to_u32()
+    }
+    assert had > 15 && had < 45
+}
+test "a game may decide a pick itself, and the rest of the level stays the seed's" {
+    let r = parse(CRYPT)?
+    assert r.choose("mood", "collapsed") && !r.choose("mood", "colapsed") && !r.choose("weather", "dry")
+    for n in 1..=20u64 { assert r.make(seed.Seed.new(n)).picked("mood") == "collapsed" }
+}
 test "a made level may be changed and proved again" {
     let l = parse(CRYPT)?.make(seed.Seed.new(4))
     let k = at(l, "bone_key")[0]

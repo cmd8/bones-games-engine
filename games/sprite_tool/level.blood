@@ -5,6 +5,7 @@ const LEVEL_HELP: str = """
 level check FILE [hero=WORDS]                      can it be read, and can the first levels be played? names the line of each fault
 level show FILE [seed=N] [hero=WORDS] out=PICTURE.png     one level: letters, what stands where, what was left out, how it is won
 level many FILE [seeds=200] [hero=WORDS]           how long, how full, how different; which seeds failed and why
+      pick=NAME:WORD,…                             for all three: decides a pick, as a game does with rules.choose
 level text KIND                                    a text to begin from: crypt farm cave isle drawn ridge
 """
 /// The texts there are to begin from, with other names that people have for them.
@@ -34,8 +35,11 @@ fn body_of(words: str) -> Body fails { Failed } {
     b
 }
 struct Text { rules: gen.Rules, body: Body }
+/// Which text, and what was asked about its hero and its picks.
+struct Asked { path: str, hero: str, picks: str }
 /// Reads a text. The hero stands behind the option, else in the text, in a line `// hero: speed=105 jump=52`, so that nobody has to say it twice.
-fn level_of(path: str, hero: str) -> Text needs { std.sys.Fs } fails { Failed } {
+fn level_of(q: Asked) -> Text needs { std.sys.Fs } fails { Failed } {
+    let path = q.path
     let text = std.text.from_utf8_lossy(load(path)?)
     let lines = text.replace("\r", "").split("\n")
     let rules = gen.parse(text.replace("\r", "")) catch { gen.Bad { text } => {
@@ -48,7 +52,11 @@ fn level_of(path: str, hero: str) -> Text needs { std.sys.Fs } fails { Failed } 
         }
         fail Failed { why: out }
     } }
-    let words = hero.clone()
+    for w in q.picks.replace(":", "=").split(",") {
+        let i = w.find("=") ?? w.len()
+        if !w.is_empty() && !rules.choose(w[0..i], w[std.num.min(i + 1, w.len())..w.len()]) { fail Failed { why: "pick: the text has no '$w'; it has ${if rules.picks.is_empty() { "no picks" } else { std.text.join(["${p.name}:${std.text.join(p.words, "|")}" for p in rules.picks], ", ") }}" } }
+    }
+    let words = q.hero.clone()
     if words.is_empty() { for l in lines { let t = l.trim(); if t.starts_with("// hero:") { words = t[8..t.len()].clone() } } }
     Text { rules, body: body_of(words)? }
 }
@@ -97,8 +105,8 @@ fn idle(r: gen.Rules) -> Vec<str> {
     for q in r.plan { if (q.what is .Branch) && !q.ends.is_empty() && !r.places.any({ p => p.into.contains(q.ends) }) && !r.pieces.any({ p => p.roles.contains(q.ends) }) && !r.plan.any({ x => x.behind == q.ends }) { out.push("line ${q.line}: nothing is placed in '${q.ends}': whoever goes there finds an empty room; add a line such as `place item gold 1 in=${q.ends}`") } }
     out
 }
-fn level_check(path: str, hero: str) -> bool needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { Failed } {
-    let t = level_of(path, hero)?
+fn level_check(q: Asked) -> bool needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { Failed } {
+    let (t, path) = (level_of(q)?, q.path.clone())
     say(about(t))
     let n: u64 = if t.rules.side { 6 } else { 20 }
     let (bad, wishes): (u64, Vec<(str, u32)>) = (0, [])
@@ -121,8 +129,8 @@ fn level_check(path: str, hero: str) -> bool needs { std.sys.Fs, std.sys.Stdio, 
     say(if bad == 0 { "ok: the text can be read, and the levels of seeds 1 to $n can all be played; look at one: bones level show $path --seed 1" } else { "$bad of the levels of seeds 1 to $n cannot be made: ask for less, or for more room; see one: bones level show $path --seed N" })
     bad == 0
 }
-fn level_many(path: str, hero: str, n: u64) -> bool needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { Failed } {
-    let t = level_of(path, hero)?
+fn level_many(q: Asked, n: u64) -> bool needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { Failed } {
+    let (t, path) = (level_of(q)?, q.path.clone())
     say(about(t))
     let (s, times, failed, seen): (gen.Spread, Vec<i32>, Vec<str>, Vec<str>) = (gen.Spread {}, [], [], [])
     let at: u64 = 1
@@ -176,9 +184,9 @@ fn numbered(l: gen.Level) -> str {
     out
 }
 /// What `show` is asked for.
-struct Wanted { path: str, hero: str, seed: str, to: str }
-fn level_show(w: Wanted) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { Failed } {
-    let t = level_of(w.path, w.hero)?
+struct Wanted { seed: str, to: str }
+fn level_show(q: Asked, w: Wanted) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { Failed } {
+    let t = level_of(q)?
     say(about(t))
     let l = make(t, seed_of(w.seed))
     say("seed ${w.seed}: ${if l.ok { "can be played" } else { l.why }}; try ${l.tries} of ${t.rules.tries}")
@@ -300,11 +308,11 @@ fn badge(mut a: sprite.Art, x: i32, y: i32, c: i32, name: str, colour: ui.Color)
 fn word_of(a: [str], name: str, other: str) -> str { for w in a { if w.starts_with("$name=") { return w[name.len() + 1..w.len()].clone() } }; other.clone() }
 fn level_run(a: [str]) -> bool needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { Failed } {
     if a.len() < 3 { fail Failed { why: LEVEL_HELP.trim().clone() } }
-    let hero = word_of(a[3..a.len()], "hero", "")
+    let q = Asked { path: a[2].clone(), hero: word_of(a[3..a.len()], "hero", ""), picks: word_of(a[3..a.len()], "pick", "") }
     match a[1] {
-        "check" => level_check(a[2], hero)?
-        "show" => level_show(Wanted { path: a[2].clone(), hero, seed: word_of(a, "seed", "1"), to: word_of(a, "out", "level.png") })?
-        "many" => level_many(a[2], hero, std.num.clamp(std.num.parse_u64(word_of(a, "seeds", "200")) ?? 200, 1, 100000))?
+        "check" => level_check(q)?
+        "show" => level_show(q, Wanted { seed: word_of(a, "seed", "1"), to: word_of(a, "out", "level.png") })?
+        "many" => level_many(q, std.num.clamp(std.num.parse_u64(word_of(a, "seeds", "200")) ?? 200, 1, 100000))?
         "text" => {
             for r in READY { if r.0 == a[2] || r.1.split(" ").contains(a[2]) { say(r.2.trim()); return true } }
             let known: Vec<str> = []
