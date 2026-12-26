@@ -1,2 +1,2 @@
 ### Faster
-- `gfx`: what has no textures is drawn by a shader that knows none. The driver no longer plans for four pictures that nobody reads. The picture is the same. Games need no change; in a browser the shader of before draws until the new one is made, so no first picture waits for it. MEASURED
+- `gfx`: what has no textures is drawn by a shader that knows none; before, the graphics card paid for four pictures that nobody reads. Lighting 400 panes of glass takes 0.73 instead of 0.86 ms, 40000 solid things that stand still 0.19 instead of 0.22 (Chromium, 1920x1080, RTX 5090). The picture is the same. Games need no change: in a browser the shader of before draws until the new one is ready, so no first picture waits for it. Without WebGPU all stays as it was.
