@@ -1,7 +1,7 @@
 // node tools/test/size.mjs [GAME…]: builds games for browsers and fails when one is a tenth larger than it was, so that no engine change makes every
 // download longer unseen. Larger on purpose? Say so in the change log and write the new number here; smaller by a tenth asks for that too.
 // Then what keeps parts of the engine out of a game (tools/wasm/held.mjs) against small games of its own, and what takes the comments out of shaders (tools/wasm/lean.mjs).
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, statSync, rmSync } from 'node:fs'; import { spawn } from 'node:child_process'; import { tmpdir } from 'node:os'; import { join, dirname } from 'node:path'
+import { readdirSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, statSync, rmSync } from 'node:fs'; import { spawn } from 'node:child_process'; import { tmpdir } from 'node:os'; import { join, dirname } from 'node:path'
 import { PARTS, named } from '../wasm/held.mjs'; import { shader, lean, seeks } from '../wasm/lean.mjs'; import * as art from '../web-styles.mjs'
 /** Thousands of bytes of game.wasm. */
 const WAS = { start_race: 3691, start_third: 7368, start_first: 6554, start_side: 6558, start_top: 10511, start_party: 8153, starter: 5165, show_players: 6888, start_tiles: 1930, start_boat: 3575 }
@@ -49,6 +49,8 @@ try {
   same('what a game names', [art.named(['scene x\n  style art=cel line=2\n'], all), art.named(['let d = KitDesc { style: "oil steps=3" }'], all), art.named(['k.draw_as(if on { "clay" } else { "" })', 'let s = "cel"'], all), art.named(['let s = "cel oil"'], all), art.named(['style: "cel line=2 + clay"', 'k.draw_as("+ oil")'], all)], [['cel'], ['oil'], ['cel', 'clay'], [], ['cel', 'clay', 'oil']])
   const files = { 'oil.style': 'style oil\ncamera bend=1 shader=paint\n', 'paint.wgsl': '//@with marks.wgsl\n//@light\n', 'marks.wgsl': '//@with noise.wgsl\n// not //@with this.wgsl\n', 'noise.wgsl': '//@with marks.wgsl\n' }
   same('what a look takes in', art.wanted(['oil.style'], f => files[f] ?? ''), ['oil.style', 'paint.wgsl', 'marks.wgsl', 'noise.wgsl'])
+  same('conditions without brackets', art.unbracketed('if (a && b || c) {}\nif ((a && b) || c) {}\nlet x = a || b; let y = c && d; // a && b || c\nf(a || b, c && d);\nif (a && (b || c) && d == e) {}\nif (a || f(b) && c) {}'), [1, 6])
+  for (const f of readdirSync('library/styles').filter(f => f.endsWith('.wgsl'))) same(`library/styles/${f}, conditions without brackets in line`, art.unbracketed(readFileSync(`library/styles/${f}`, 'utf8')), [])
   const code = readFileSync('engine/kit/ink.blood', 'utf8') + readFileSync('engine/gfx/ink.blood', 'utf8') + readFileSync('engine/gfx/filter.blood', 'utf8'), look = 'const A = 1.0; // plain\n//@with marks.wgsl\n//@light\nfn a() -> f32 { return A; }\n//@page\n//@shot\n'
   same('its marks in a text of the code', lean(look, seeks(code, false)), look.replace('// plain', '        ')) }
 

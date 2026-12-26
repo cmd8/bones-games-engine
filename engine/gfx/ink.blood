@@ -26,6 +26,7 @@ var<private> bones_rest: vec4f;  // the place on the resting thing, w 1 where th
 var<private> bones_mark: f32;    // a number for the thing's material
 var<private> bones_turn: mat3x3f = mat3x3f(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0);  // from the resting thing to the world, and metres to one of its units
 var<private> bones_unit: f32 = 1.0;
+var<private> bones_living: bool;  // it has a skeleton: people, animals and what they wear
 var<private> bones_way: vec3f;
 var<private> bones_inked: bool;
 var<private> bones_line: f32 = 1.0;   // a look sets 0 in `look_light` where the page shall draw no lines: grass and leaves have none
@@ -43,6 +44,7 @@ struct Ink {
   px: vec2f, day: f32,           // the pixel; 0 night … 1 day
   time: f32, beat: f32,          // seconds, and the same held for 1/LOOK_BEAT
   cloud: f32, unit: f32,         // 1 in the open, less below a cloud; metres to one unit of `at`
+  living: bool,                  // people, animals and what they wear: what moves on bones
   turn: mat3x3f                  // from the resting thing to the world: `q.turn[1]` is where its up points now
 };
 /// Where the middle of a rigid thing lies in the world: two alike that stand in different places can have their marks fall differently. In a figure each limb has its own.
@@ -56,7 +58,7 @@ fn ink_warm() -> vec3f { let c = bones.sun_color.rgb; return mix(vec3f(1), c / m
 fn ink_cool() -> vec3f { let c = bones_irradiance(vec3f(0, 1, 0), bones.eye.xyz); return mix(vec3f(1), c / max(max(c.r, max(c.g, c.b)), 1e-5), 0.25) * LOOK_COOL * ink_day(); }
 fn ink_beat() -> f32 { return select(bones.eye.w, floor(bones.eye.w * LOOK_BEAT) / max(LOOK_BEAT, 1e-3), LOOK_BEAT > 0.0); }
 fn ink_water(w: vec3f, n: vec3f, color: vec3f, under: vec3f, deep: f32, foam: f32, px: vec2f) -> InkWater {
-  bones_what = BONES_WATER; bones_inked = true; let to = bones.eye.xyz - w; let far = length(to); var q: InkWater; q.w = w; q.n = n; q.color = color; q.under = under; q.deep = deep; q.foam = foam; q.px = px; q.v = to / far; q.foot = far / (bones.proj[1][1] * bones.screen.y * 0.5);
+  bones_what = BONES_WATER; bones_inked = true; bones_pixel = px; let to = bones.eye.xyz - w; let far = length(to); var q: InkWater; q.w = w; q.n = n; q.color = color; q.under = under; q.deep = deep; q.foam = foam; q.px = px; q.v = to / far; q.foot = far / (bones.proj[1][1] * bones.screen.y * 0.5);
   q.facing = dot(n, bones.sun_dir.xyz); q.shadow = select(0.0, bones_shadow(w, vec3f(0, 1, 0)), bones.sun_dir.w > 0.0); q.warm = ink_warm(); q.cool = ink_cool(); q.day = ink_day(); q.time = bones.eye.w; return q;
 }
 fn bones_light(surface: BonesSurface, world: vec3f, pixel: vec2f) -> vec3f {
@@ -71,7 +73,7 @@ fn bones_light(surface: BonesSurface, world: vec3f, pixel: vec2f) -> vec3f {
   if (q.what == BONES_THING && s.translucency > 0.0) { q.what = BONES_LEAF; } if (q.what == BONES_GRASS || q.what == BONES_LEAF) { bones_line = 0.0; }
   // Ground has a line where a ridge stands before something far, and none among the blades that grow on it.
   if (q.what == BONES_GROUND) { bones_line = smoothstep(25.0, 60.0, far); }
-  q.foot = far / (bones.proj[1][1] * bones.screen.y * 0.5); q.sticks = bones_rest.w > 0.5; q.at = select(world, bones_rest.xyz, q.sticks); q.turn = bones_turn; q.unit = bones_unit; q.mark = bones_mark; q.facing = dot(q.n, bones.sun_dir.xyz);
+  q.foot = far / (bones.proj[1][1] * bones.screen.y * 0.5); q.sticks = bones_rest.w > 0.5; q.at = select(world, bones_rest.xyz, q.sticks); q.turn = bones_turn; q.unit = bones_unit; q.living = bones_living; q.mark = bones_mark; q.facing = dot(q.n, bones.sun_dir.xyz);
   q.shadow = select(0.0, bones_shadow(world, flat_n), bones.sun_dir.w > 0.0); q.cloud = bones_cloud_shadow(world); q.warm = ink_warm(); q.cool = ink_cool(); q.day = ink_day(); q.time = bones.eye.w; q.beat = ink_beat();
   let white = bones_surface(vec3f(1), q.n, 1.0, 0.0); let e = 0.55 * q.day / max(ink_noon(), 1e-5); q.lamps = bones_lamps(white, q.v, world) * e;
 //#shaped
@@ -83,21 +85,28 @@ fn bones_light(surface: BonesSurface, world: vec3f, pixel: vec2f) -> vec3f {
 fn ink_snapped(p: vec4f) -> vec4f { if (LOOK_GRID <= 0.0 || p.w < 0.05) { return p; } let h = vec2f(LOOK_GRID * bones.screen.x * bones.screen.w, LOOK_GRID) * 0.5; return vec4f(floor(p.xy / p.w * h + 0.5) / h * p.w, p.zw); }
 fn ink_ready(c: vec3f) -> vec3f { if (bones_inked) { return c; } bones_inked = true; if (bones_what == BONES_SKY) { return look_sky(ink_shown(c), bones_way); } return look_other(ink_shown(c)); }
 fn bones_haze(world: vec3f) -> vec4f { let h = bones_haze_true(world); return vec4f(ink_shown(h.rgb), h.a); }
-fn bones_fog(c: vec3f, world: vec3f) -> vec3f { return look_air(ink_ready(c), world, bones_haze(world)); }
+// A look that takes only the strength of the haze and not its colour made whole models vanish in WebGL2 (Chrome, Linux), without an error: the colour stays in use, and adds nothing.
+fn ink_air(c: vec3f, world: vec3f, haze: vec4f) -> vec3f { return look_air(ink_ready(c), world, haze) + min(haze.rgb, vec3f(0)); }
+fn bones_fog(c: vec3f, world: vec3f) -> vec3f { return ink_air(c, world, bones_haze(world)); }
 fn bones_fog_solid(c: vec3f, world: vec3f) -> vec3f {
   let d = world - bones.eye.xyz; let len = length(d); var h: vec4f; if (bones_sky_k.air.x <= 0.0) { h = bones_plain_haze(d, len); } else { let a = bones_air_before(bones.vp * vec4f(world, 1.0), len); h = vec4f(a.rgb / max(1.0 - a.a, 1e-5), 1.0 - a.a); }
-  return look_air(ink_ready(c), world, vec4f(ink_shown(h.rgb), h.a));
+  return ink_air(c, world, vec4f(ink_shown(h.rgb), h.a));
 }
 fn bones_weigh(c: vec3f) -> vec4f { let l = ink_ready(c); return vec4f(select(vec3f(0), clamp(l, vec3f(0), vec3f(64)), l == l), bones_line); }
 """
 /// Helpers for both halves.
 const INK_BOTH: str = """
+/// Between linear colours and those of a picture file, in which even steps look even.
+fn ink_srgb(c: vec3f) -> vec3f { let x = max(c, vec3f(0)); return select(1.055 * pow(x, vec3f(1.0 / 2.4)) - 0.055, x * 12.92, x <= vec3f(0.0031308)); }
+fn ink_linear(c: vec3f) -> vec3f { let x = max(c, vec3f(0)); return select(pow((x + 0.055) / 1.055, vec3f(2.4)), x / 12.92, x <= vec3f(0.04045)); }
 fn ink_grey(c: vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722)); }
 fn ink_hash(p: vec2f) -> f32 { var q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 fn ink_noise(p: vec2f) -> f32 { let i = floor(p); let f = p - i; let u = f * f * (3.0 - 2.0 * f); return mix(mix(ink_hash(i), ink_hash(i + vec2f(1, 0)), u.x), mix(ink_hash(i + vec2f(0, 1)), ink_hash(i + vec2f(1, 1)), u.x), u.y); }
 fn ink_hash3(p: vec3f) -> f32 { var q = fract(p * vec3f(0.1031, 0.1030, 0.0973)); q += dot(q, q.yxz + 33.33); return fract((q.x + q.y) * q.z); }
-fn ink_noise3(p: vec3f) -> f32 { let i = floor(p); let f = p - i; let u = f * f * (3.0 - 2.0 * f); let e = vec2f(0, 1);
-  return mix(mix(mix(ink_hash3(i), ink_hash3(i + e.yxx), u.x), mix(ink_hash3(i + e.xyx), ink_hash3(i + e.yyx), u.x), u.y), mix(mix(ink_hash3(i + e.xxy), ink_hash3(i + e.yxy), u.x), mix(ink_hash3(i + e.xyy), ink_hash3(i + e.yyy), u.x), u.y), u.z); }
+fn ink_dice(c: vec3i) -> f32 { let u = bitcast<vec3u>(c) * vec3u(0x8da6b343u, 0xd8163841u, 0xcb1ab31fu); var h = u.x ^ u.y ^ u.z; h = (h ^ (h >> 13u)) * 0x5bd1e995u; return f32((h ^ (h >> 15u)) & 0xffffffu) / 16777216.0; }
+/// Counted in whole numbers, so that both sides of a cell agree to the bit: slopes may be made from it.
+fn ink_noise3(p: vec3f) -> f32 { let i = vec3i(floor(p)); let f = fract(p); let u = f * f * (3.0 - 2.0 * f); let e = vec2i(0, 1);
+  return mix(mix(mix(ink_dice(i), ink_dice(i + e.yxx), u.x), mix(ink_dice(i + e.xyx), ink_dice(i + e.yyx), u.x), u.y), mix(mix(ink_dice(i + e.xxy), ink_dice(i + e.yxy), u.x), mix(ink_dice(i + e.xyy), ink_dice(i + e.yyy), u.x), u.y), u.z); }
 /// 0 below `at` and 1 above it, with a border as wide as a pixel, or `soft` where that is more.
 @diagnostic(off, derivative_uniformity) fn ink_cut(x: f32, at: f32, soft: f32) -> f32 { let w = max(fwidth(x) * 0.75, max(soft * 0.5, 0.001)); return smoothstep(at - w, at + w, x); }
 """
@@ -125,17 +134,22 @@ fn page_normal(uv: vec2f) -> vec3f {
   let a = select(r, l, abs(l.z) < abs(r.z)); let b = select(d, u, abs(u.z) < abs(d.z)); let n = cross(b, a); return n * inverseSqrt(max(dot(n, n), 1e-20));
 }
 /// Lines `wide` pixels wide: x round things, y where a surface bends. `wide` counts pixels of a picture 1080 high.
-fn page_lines(uv: vec2f, wide: vec2f) -> vec2f {
-  let scale = look.size.y / 1080.0; let m = page_near(uv); let far = 1.0 / max(m, 1e-5); let fade = 1.0 - smoothstep(LOOK_REACH * 0.5, LOOK_REACH, far); var o = vec2f(0);
+fn page_lines(at: vec2f, wide: vec2f) -> vec2f {
+  // At the border of the picture the taps stay inside it.
+  let scale = look.size.y / 1080.0; let rim = (max(max(wide.x, wide.y) * scale * 0.8, 1.2) + 1.0) * look.size.zw; let uv = (floor(clamp(at, rim, 1.0 - rim) * look.size.xy) + 0.5) * look.size.zw; let m = page_near(uv); let far = 1.0 / max(m, 1e-5); let fade = 1.0 - smoothstep(LOOK_REACH * 0.5, LOOK_REACH, far); var o = vec2f(0);
   if (wide.x > 0.0) { let e = max(wide.x * scale * 0.5, 0.75) * look.size.zw; var most = 0.0;
     for (var i = 0; i < 4; i++) { let d = array<vec2f, 4>(vec2f(1, 0), vec2f(0, 1), vec2f(0.7, 0.7), vec2f(0.7, -0.7))[i] * e; if (any(uv + abs(d) > vec2f(1)) || any(uv < abs(d))) { continue; } let a = page_near(uv + d); let b = page_near(uv - d); let near = max(max(a, b), max(m, 1e-5)); var k = smoothstep(0.035, 0.07, abs(a + b - 2.0 * m) / near); if (k <= most) { continue; }
       // What is hardly wider than its line would be all ink: a stalk, a petal, a wire. The line of such a thing is faint.
-      let into = select(-d, d, a >= b); let least = near * 0.93; k *= LOOK_THIN + (1.0 - LOOK_THIN) * (0.5 * step(least, page_near(uv + into * 2.5)) + 0.5 * step(least, page_near(uv + into * 5.0)));
+      let into = select(-d, d, a >= b); let least = near * 0.93; k *= LOOK_THIN + (1.0 - LOOK_THIN) * (0.25 * step(least, page_near(uv + into * 2.5)) + 0.75 * step(least, page_near(uv + into * 5.0)));
       // The line belongs to what is nearest, and that may have none.
       if (k > most) { most = min(k, max(most, min(page_lined(uv + into * select(1.0, 0.0, m >= near)), page_lined(uv + into * 1.6)))); } }
     o.x = most * select(1.0, fade, far < 9e4); }
   if (wide.y > 0.0 && fade > 0.0 && page_lined(uv) > 0.5) { let e = max(wide.y * scale * 0.5, 0.75) * look.size.zw; let a = page_normal(uv + vec2f(e.x, 0)); let b = page_normal(uv - vec2f(e.x, 0)); let c = page_normal(uv + vec2f(0, e.y)); let d = page_normal(uv - vec2f(0, e.y));
-    o.y = smoothstep(0.25, 0.5, max(1.0 - dot(a, b), 1.0 - dot(c, d))) * fade * (1.0 - smoothstep(20.0, 60.0, far));
+    o.y = smoothstep(0.25, 0.5, max(1.0 - dot(a, b), 1.0 - dot(c, d)));
+    // A side narrower than a pixel shows in some pixels only, and its line would be beads: a fold counts when the faces beyond it differ too, and a small step by its height in metres.
+    if (o.y > 0.0) { let g = e * 3.0; o.y *= smoothstep(0.10, 0.25, max(1.0 - dot(page_normal(uv + vec2f(g.x, 0)), page_normal(uv - vec2f(g.x, 0))), 1.0 - dot(page_normal(uv + vec2f(0, g.y)), page_normal(uv - vec2f(0, g.y))))); }
+    let rise = max(abs(page_near(uv + vec2f(e.x, 0)) + page_near(uv - vec2f(e.x, 0)) - 2.0 * m), abs(page_near(uv + vec2f(0, e.y)) + page_near(uv - vec2f(0, e.y)) - 2.0 * m)) * far * far;
+    o.y = max(o.y, smoothstep(0.4, 1.0, rise / (0.012 + 0.8 * far * look.lens.w * 2.0 * look.size.w))) * fade * (1.0 - smoothstep(20.0, 60.0, far));
     // A blade in front of a wall bends nothing.
     if (o.y > 0.0) { o.y *= min(min(page_lined(uv + vec2f(e.x, 0) * 1.6), page_lined(uv - vec2f(e.x, 0) * 1.6)), min(page_lined(uv + vec2f(0, e.y) * 1.6), page_lined(uv - vec2f(0, e.y) * 1.6))); } }
   return o;
@@ -145,8 +159,8 @@ fn effect(uv: vec2f, color: vec3f) -> vec3f {
   let b = q.beat * 7.0; let stray = (vec2f(ink_noise(q.px / (38.0 * scale) + b), ink_noise(q.px / (38.0 * scale) + 40.0 + b)) - 0.5) * 2.0 * LOOK_BREATH * scale;
   let press = mix(1.0, clamp(6.0 / max(q.far, 1.0), 0.35, 1.5) * (0.6 + 0.8 * ink_noise(q.px / (90.0 * scale) + b)), LOOK_SWELL); let at = uv + stray / look.size.xy;
   if (LOOK_LINE + LOOK_INNER > 0.0) { 
-    // A line is never thicker than 2 cm of the world: far things get finer ones and at last none, instead of drowning in ink.
-    let most = 0.02 / max(q.foot * scale, 1e-6); let wide = min(vec2f(LOOK_LINE, LOOK_INNER) * press, vec2f(select(most, 1e3, q.far > 9e4))); let l = page_lines(at, wide) * saturate(wide * scale); q.line = l.x; q.inner = l.y; } q.c = page_c(uv); return look_page(q);
+    // A line is never thicker than 2 cm of the world: far things get finer ones, folds sooner, and at last none, instead of drowning in ink.
+    let most = 0.02 / max(q.foot * scale, 1e-6); let wide = min(vec2f(LOOK_LINE, LOOK_INNER) * press, vec2f(1.0, 0.55) * select(most, 1e3, q.far > 9e4)); let l = page_lines(at, wide) * saturate(wide * scale); q.line = l.x; q.inner = l.y; } q.c = page_c(uv); return look_page(q);
 }
 """
 const INK_PAGE_PLAIN: str = """
@@ -202,6 +216,14 @@ fn Ink.over(k: Ink, p: Post) -> Post { Post { auto_exposure: 0.0, highlights: 1.
 struct Still { picture: u32, drawn: u32, was: Pushed }
 /// Which picture of a look with a `beat` the time `time` belongs to; without one there is none.
 pub fn Frame.beat(f: Frame, time: f64) -> Option<u32> { if f.inked is .Some(k) && k.beat > 0.0 { .Some((shader_seconds(time) * k.beat).floor().to_u32()) } else { .None } }
+/// Says that a model is the ground of a place: a drawn look then paints it as ground, with no lines close by. Nothing else changes.
+pub fn Batch.is_ground(mut b: Batch, model: u32) {
+    for p in b.models[model.to_u64()].clone() {
+        let o = b.parts[p.to_u64()].material.to_u64() * 20
+        if b.materials[o + 18] == 0.0 { b.materials[o + 19] = -1.0 }
+    }
+    b.mat_sent = 0
+}
 /// Figures keep their pose for as long as `picture` stays the same number (`f.beat(time)`), joints and faces; where they stand and turn goes on, so that a camera
 /// that follows them does not shake. Call before `upload`, every frame; `.None` lets them go. A figure is known again as `between` knows it.
 pub fn Batch.hold(mut b: Batch, picture: Option<u32>) {

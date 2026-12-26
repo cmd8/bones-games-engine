@@ -3,7 +3,7 @@
 namespace show_styles
 
 /// The looks, as `Kit.draw_as` takes them; the first is the light of the engine.
-const LOOKS: [str; 12] = ["", "cel", "watercolour", "oil", "gouache", "haze", "cut-paper", "clay", "yarn", "leaded-glass", "silhouette", "vaporwave"]
+const LOOKS: [str; 24] = ["", "cel", "comic-ink", "halftone", "clear-line", "pencil", "ink-wash", "one-bit", "woodcut", "two-tints", "folded-paper", "flow-bands", "glow-grid", "old-rpg", "watercolour", "oil", "gouache", "haze", "cut-paper", "clay", "yarn", "leaded-glass", "silhouette", "vaporwave"]
 const PLACES: [str; 3] = ["yard", "valley", "hall"]
 
 pub struct Game {
@@ -26,7 +26,10 @@ pub fn init() -> Game needs { rhi.Host, plat.Plat } {
     let place = (std.num.parse_u64(app.env("SHOW_PLACE") ?? "0") ?? 0) % PLACES.len()
     let l = kit.Level.open(k, PLACES[place])
     let h = kit.Hero.cast(mut k, mut l.world, "rambler", cast.Options {}, math.Vec3.ZERO, 0.0)
-    Game { k, level: l, hero: h, place }
+    let asked = (app.env("BONES_STYLE") ?? LOOKS[1]).split(" ")[0].clone()
+    let look = 1u64
+    for i in 0..LOOKS.len() { if LOOKS[i] == asked { look = i } }
+    Game { k, level: l, hero: h, look, place }
 }
 fn Game.restart(mut g: Game) {
     let (pos, yaw) = g.level.spawn_of("player")
