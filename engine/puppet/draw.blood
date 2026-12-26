@@ -3,6 +3,7 @@ namespace puppet
 /// The corners of a net in the figure: two numbers each. `move_` is what clips add to the holds.
 fn Player.corners(q: Player, a: Piece, move_: [f32], home: Mat, mut out: Vec<f32>) {
     out.clear()
+    if a.ties.len() > 0 { return q.tied(a, home, mut out) }
     for i in 0..std.num.max(a.from.len(), 1) - 1 {
         let (x, y) = (0.0f32, 0.0f32)
         for k in a.from[i].to_u64()..std.num.min(a.from[i + 1].to_u64(), a.holds.len()) {
@@ -110,7 +111,10 @@ pub fn Player.draw_bones(q: Player, p: Puppet, mut c: ui.Canvas, v: sprite.View,
     let home = q.place()
     // Only bones that carry something now, and those they hang on.
     let used: Vec<bool> = Vec.filled(p.bones.len(), false)
-    for s in 0..p.slots.len() { if q.piece(p, s) is .Some(k) { if p.pieces[k].bends() { for h in p.pieces[k].holds { used[h.bone.to_u64()] = true } } else { used[p.slots[s].bone] = true } } }
+    for s in 0..p.slots.len() { if q.piece(p, s) is .Some(k) { if p.pieces[k].bends() {
+        for h in p.pieces[k].holds { used[h.bone.to_u64()] = true }
+        for h in p.pieces[k].pins { used[h.bone.to_u64()] = true }
+    } else { used[p.slots[s].bone] = true } } }
     for i in 0..used.len() { let k = used.len() - 1 - i; if used[k] && p.bones[k].parent >= 0 { used[p.bones[k].parent.to_u64()] = true } }
     for i in 0..p.bones.len() {
         if !used[i] { continue }
