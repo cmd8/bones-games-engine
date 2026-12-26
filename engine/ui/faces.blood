@@ -56,7 +56,7 @@ fn Fonts.bring(mut f: Fonts, word: str) -> Option<u32> needs { rhi.Host } {
             .Ok(n) => { f.named[k].face = .Some(n) }
             .Err(e) => rhi.Host.say(std.bytes.of_str(e))
         }
-    } else { rhi.Host.say(std.bytes.of_str("letters `$word`: there is no fonts/$file; the engine has ${std.text.join(faces(), ", ")}")) }
+    } else { rhi.Host.say(std.bytes.of_str("letters `$word`: there is no fonts/$file; the engine has these, with the themes and styles they belong to:\n$FACES")) }
     if t != 0 { rhi.Host.font_close(t) }
     f.named[k].face
 }

@@ -19,7 +19,7 @@ namespace ui
     pub turn: f32 = 0.0
     /// Fills with the blurred scene behind the interface, tinted by `fill`.
     pub blur: bool = false
-    /// The shine of glass and gel, 0 to 1: light on the upper half, a glow at the foot, a darker edge. Glass is `blur` with a `fill` that lets
+    /// The shine of glass and gel, 0 to 1: a bright cap on the upper half, a glow of its own colour at the foot, a light edge. Glass is `blur` with a `fill` that lets
     /// much through; gel is a full colour.
     pub gloss: f32 = 0.0
 }
