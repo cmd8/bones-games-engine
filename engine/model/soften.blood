@@ -34,7 +34,7 @@ fn Solid.soften(mut s: Solid, width: f32, steps: u32, angle: f32, which: Pick) {
     let n = std.num.max(steps, 1u32)
     let slack: Vec<f32> = Vec.filled(e.s.p.len(), 1.0f32)
     let o = e.round(width, n, slack)
-    let bad = o.wrong(e)
+    let bad = o.wrong()
     // What passes through itself before it is rounded cannot be judged by that.
     let first = o.done(width)
     if bad.is_empty() { for q in first.rims() { bad.push(Clash { at: first.p[q.0.to_u64()], by: [] }) } }
@@ -48,7 +48,7 @@ fn Solid.soften(mut s: Solid, width: f32, steps: u32, angle: f32, which: Pick) {
         if round < EASED && e.ease(width, mut slack) { e = Edges.of(move e.s, angle, which) }
         e.even(width, mut slack)
         o = e.round(width, n, slack)
-        bad = o.wrong(e)
+        bad = o.wrong()
         if bad.is_empty() {
             let d = o.done(width)
             // A hair of a face may have been lost.
@@ -353,7 +353,7 @@ fn Solid.clear(s: Solid) -> bool {
     t.tree().passes(1).is_empty()
 }
 /// Faces that turned over, and places where the surface passes through itself.
-fn Rounded.wrong(r: Rounded, e: Edges) -> Vec<Clash> {
+fn Rounded.wrong(r: Rounded) -> Vec<Clash> {
     let out: Vec<Clash> = []
     let t = Solid { p: r.s.p.clone() }
     for f in 0..r.s.faces() {
@@ -369,7 +369,6 @@ fn Rounded.wrong(r: Rounded, e: Edges) -> Vec<Clash> {
         }
     }
     for q in t.tree().passes(256) { out.push(Clash { at: q.at, by: [t.idx[(q.tri * 3 + i).to_u64()] for i in 0..3u32] }) }
-    let _ = e.any
     out
 }
 /// Shrinks the width at the points nearest to where something is wrong.

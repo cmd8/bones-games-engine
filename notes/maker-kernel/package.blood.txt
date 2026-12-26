@@ -1,8 +1,0 @@
-/// `atry`: a trial, not for merging: builds recipes in a row, takes the time, writes the bare solids and pictures.
-Package {
-    name: "atry"
-    entry: "atry.main"
-    caps: [.Scheduler, .Fs, .Env, .Stdio]
-    deps: [Dep { name: "par", caps: [.Scheduler] }, Dep { name: "geo" }, Dep { name: "model", caps: [.Scheduler] }, Dep { name: "math", source: .Blood }]
-    ffi: Ffi { symbols: ["try_build"] }
-}
