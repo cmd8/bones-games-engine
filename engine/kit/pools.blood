@@ -35,7 +35,7 @@ fn slope(p: vec2f) -> vec2f { let i = floor(p); let f = fract(p); let u = f * f 
   if (sea > 0.0) {
     // Surf rolls in along the lines of equal depth, and the highest crests break.
     let down = i.w.y - bed.y; let tide = down * 5.5 + slope(d * 0.11).x * 3.0 + t * 0.9; let line = pow(0.5 + 0.5 * sin(tide), 5.0);
-    let surf = line * smoothstep(1.7, 0.25, down) * smoothstep(-0.35, 0.4, froth) * edge;
+    let surf = line * smoothstep(1.3, 0.2, down) * smoothstep(-0.35, 0.4, froth) * edge;
     let caps = smoothstep(0.45, 0.95, crest) * smoothstep(-0.1, 0.5, froth + crest * 0.2) * smoothstep(0.06, 0.2, g.size.w);
     foam = max(foam, sea * max(surf * min(g.size.w * 8.0, 0.85), caps * 0.6 / (1.0 + far * 0.004)));
   }
