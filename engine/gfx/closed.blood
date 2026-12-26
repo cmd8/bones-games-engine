@@ -94,8 +94,8 @@ struct Sift {
     next: u64 = 0
 }
 const ASKEW: (f32, f32) = (0.1371, 0.0713)
-/// So many looks a frame: a quarter to half a millisecond.
-const SIFTS: u64 = 3000
+/// So many triangles a frame: a quarter of a millisecond, or one where they are looked at ten times.
+const SIFTS: u64 = 1800
 fn Sift.of(part: u32, stamp: u32, idx: [u32], v: [u32], first: [u32]) -> Sift {
     let at: Vec<f32> = Vec.filled(v.len() / 8 * 3, 0.0f32)
     for i in 0..v.len() / 8 {
@@ -188,43 +188,34 @@ fn Sift.solid(s: Sift, x: f32, z: f32, y: f32) -> bool {
     if zb > za { 1 } else { -1 }
 }
 fn Sift.place(s: Sift, o: u64) -> math.Vec3 { math.Vec3.new(s.at[o] - ASKEW.0 * s.at[o + 2], s.at[o + 2], s.at[o + 1] - ASKEW.1 * s.at[o + 2]) }
-/// Whether triangle `i` has something solid behind it, wherever it is looked at: once where a mesh is fine, more often where its triangles are large. And how many looks
-/// that took.
-fn Sift.backed(s: Sift, i: u64) -> (bool, u64) {
+/// Whether triangle `i` has something solid behind it, wherever it is looked at: once where a mesh is fine, more often where its triangles are large. To look less often
+/// at small ones misses folds in the clothes of figures.
+fn Sift.backed(s: Sift, i: u64) -> bool {
     let (a, b, c) = (s.idx[i * 3].to_u64() * 3, s.idx[i * 3 + 1].to_u64() * 3, s.idx[i * 3 + 2].to_u64() * 3)
     let (p, q, r) = (s.place(a), s.place(b), s.place(c))
     let n = q.sub(p).cross(r.sub(p))
     let len = n.length()
-    if len < 0.000000000001 { return (true, 1) }
+    if len < 0.000000000001 { return true }
     let back = n.scale(-s.deep / len)
-    let most: u64 = if s.idx.len() <= 1200 { 4 } else if s.idx.len() <= 6000 { 2 } else { 1 }
-    // `deep` is the 5000th part of the width, height and depth together: looks lie at most a tenth of that apart, or as close as four on an edge.
-    let long = std.f32.max(q.distance(p), std.f32.max(r.distance(q), p.distance(r)))
-    let side = (long / (s.deep * 500.0)).clamp(1.0, most.to_f32()).ceil().to_u64()
+    let side: u64 = if s.idx.len() <= 1200 { 4 } else if s.idx.len() <= 6000 { 2 } else { 1 }
     for u in 0..side { for w in 0..side - u {
         let (e, f) = ((u.to_f32() + 0.3333) / side.to_f32(), (w.to_f32() + 0.3333) / side.to_f32())
         let m = p.add(q.sub(p).scale(e)).add(r.sub(p).scale(f)).add(back)
-        if !s.solid(m.x + ASKEW.0 * m.y, m.z + ASKEW.1 * m.y, m.y) { return (false, side * side) }
+        if !s.solid(m.x + ASKEW.0 * m.y, m.z + ASKEW.1 * m.y, m.y) { return false }
     } }
-    (true, side * (side + 1) / 2)
+    true
 }
-/// Goes on for so many looks, and takes from `left` what it did. None while it is not known yet.
+/// Looks at so many triangles more, and takes them from `left`. None while it is not known yet.
 fn Sift.step(mut s: Sift, mut left: u64) -> Option<bool> {
+    if s.side == 0 { s.spread() }
     let n = s.idx.len() / 3
-    if s.side == 0 {
-        s.spread()
-        left -= std.num.min(left, n)
-    }
-    while s.next < n {
-        if left == 0 { return .None }
-        let (sound, looks) = s.backed(s.next)
-        if !sound { return .Some(false) }
-        left -= std.num.min(left, looks)
-        s.next += 1
-    }
-    .Some(true)
+    let to = std.num.min(s.next + left, n)
+    left -= to - s.next
+    for i in s.next..to { if !s.backed(i) { return .Some(false) } }
+    s.next = to
+    if to == n { .Some(true) } else { .None }
 }
-/// Goes on with the meshes that wait, a few thousand looks a frame.
+/// Goes on with the meshes that wait.
 fn Batch.sift(mut b: Batch) {
     if b.sifts.len() == 0 { return }
     let left = SIFTS
