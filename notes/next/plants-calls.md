@@ -1,6 +1,6 @@
 # Plants of a land without an end: the form of the calls
 
-For `v08/endless`, 26 December 2026, branch `v08/plants`. All of it is there and tested (`woods.blood`, `follow.blood` and `roll.blood` in `engine/foliage`); speed is still being worked on, the form stays.
+For `v08/endless`, 26 December 2026, branch `v08/plants`. All of it is there and tested (`woods.blood`, `follow.blood` and `roll.blood` in `engine/foliage`); measured in the README of `foliage`; the form stays.
 
 ```blood
 let w = foliage.Woods.new(plan, foliage.Changes {})            // plan: a foliage.Planting without damp; Changes: what was saved
@@ -31,3 +31,6 @@ What the ground function must keep to:
 - It is asked only for places that the plan and the neighbours have not ruled out already, about once for each plant.
 
 Small plants vanish from the picture at `plan.kinds[k].sight()` metres, trees never.
+
+A budget for a frame: do steps of `most` 250 (0.3 ms at most in wasm with the ground of the trial, 0.04 in the middle) until the time is used up; the last one goes over by that much. `put` costs nothing to speak of. At the start all cores can plant (`par.chunks`, see the README): on one thread the trial's 611 things took 2.2 s.
+After loading a game: new `Woods` with the saved `Changes`, plant again, and `forest.follow` sees that these are others.

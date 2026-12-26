@@ -28,6 +28,35 @@ scatter.remove(id); scatter.erase(x, z, 5.0); scatter.paint(land, 0, x, z, 5.0, 
 turf.repaint(x, z, 14.0) { x, z => (1.0, scatter.cover_at(x, z), 0.0, 1.0) }   // ground and grass follow such a change
 ```
 
+**A land without an end.** `Woods` plants any rectangle of a world by one grid for the whole of it. Tiles can be made in any order and on any thread: they fit
+together at their edges, distances hold across them, and a tile that comes back is the same to the bit.
+
+```blood
+let woods = foliage.Woods.new(plan, foliage.Changes {})         // plan.problem_anywhere() says what is wrong, "" if nothing
+let forest = foliage.Forest.new(frame, recipes, foliage.ForestDesc {})
+let turf = foliage.Turf.rolling(foliage.TurfDesc {}, foliage.RollDesc { distance: 100.0 })
+let grass = foliage.Grass.new(frame, turf, foliage.GrassDesc { distance: 100.0 })
+
+let job = woods.sow(foliage.Area.square(x, z, 128.0), [0, 1])   // the rules to plant here: trees in large tiles, ferns in small ones near by
+while !job.step(woods, 300, { x, z, rule => foliage.Soil { y: height(x, z), room: metres_to_the_road(x, z) } }) {}   // in play one step or a few a frame
+let _ = woods.put(key, job)                                     // it stands, under a number of yours; woods.drop(key) lets it go
+
+// Each frame, instead of sync, Turf.upload and Grass.upload. Something else draws the ground.
+forest.follow(mut woods)                                        // sends what came, went and changed
+let _ = turf.follow(eye.x, eye.z, 100, { x, z => height(x, z) }, { x, z => (1.0, woods.cover_at(x, z), 0.0, 0.5) })   // at most 100 places a call
+grass.upload_on(frame, turf, [ball])
+
+let _ = woods.fell(id)                                          // for good, wherever the tile goes; also clear(x, z, radius) and add(rule, species, pos, yaw, scale)
+turf.redo(x, z, 12.0)                                           // its shade is gone from the grass
+save(woods.log)                                                 // Changes { felled, planted, cleared }: all that a saved game needs
+```
+
+- **The ground function** must give the same answer for a place whoever asks. It is asked at most `plan.reach(rules)` metres beyond a tile: gather roads and
+  houses that far out. `Soil.room` is the distance to them, `Soil.share` how dense the world wants the wood there, `rule` the number of the rule that asks.
+- `woods.near`, `trunks`, `find` and `cover_at` know only what stands. `Kind.sight()` tells how far off a small plant is still drawn: farther out its tile need not stand.
+- **At the start** all cores can plant: `par.chunks(mut jobs, 1) { _i, mut c => while !c[0].step(woods, 100000, { x, z, rule => ground(x, z) }) {} }`.
+- After loading a game give its `Changes` to `Woods.new` and plant again; `forest.follow` notices that these are other woods.
+
 Shaped plants of your own: fill `Plant.lods` and `textures` and hand them to `Forest.of_plants(frame, plants, desc)`. `grow_in(recipe, .Some(bark))` grows
 a recipe in a bark you painted, and `blank()` gives pictures for a part without triangles.
 `forest.refine(detail, shade)` changes the detail while the game runs, as `grass.share` does for blades. `forest.push([ball])` (xyz, radius; at most 8) presses stems and leaves aside where somebody walks, `forest.open_view(eye,
@@ -93,6 +122,19 @@ Scattering takes 72 ms of CPU for 162k plants and 435 ms for 1.14M; growing and 
 The scenario `foliage` of `games/same`, before and after the work on 0.5: 330 → 293 ms (as wasm on one thread, NVIDIA GB10 (20 arm64 cores, Linux, shared with other work), Node 24, median of five). In a browser with threads
 `Turf.from_mask` with `mask_row` shares the asking for what grows where; `Turf.new` stays on one.
 
+**`Woods` in play** (NVIDIA GB10, Linux, 75 to 95 % busy with other work, on one thread; a land with 7 rules, trees to 700 m, 65,000 plants that stand). In wasm, Node 24, the shortest time of
+six rounds for each step, 24 tiles of each sort, `most` 250:
+
+| | tile of 128 m, trees and bushes | tile of 64 m, ferns, flowers and reeds |
+|---|---|---|
+| whole tile, level ground: middle, worst | 1.7, 1.8 ms | 7.7, 8.3 ms |
+| whole tile, the ground of a land with roads and rivers | 5.7, 11.5 | 16.4, 36.3 |
+| longest single step | 0.31 | 0.25 |
+
+Felling one of 200 trees and mending the shade round it: 0.02 ms in the middle, 0.04 at worst. What a frame pays natively, three walks of 40 s, middle and one frame in a thousand: `Forest.follow` 0.0002 and
+0.03 ms, `Turf.follow` 0.0006 and 0.09, `Grass.upload_on` 0.05 and 0.17. Ten minutes straight out and ten home again: 1,085 tiles and other things were made a second time and none differed, no tile came late, and from
+minute 3 to minute 17 memory grew from 553 to 561 MB, most of it the walk's own list of times.
+
 Plants from a sentence (`terrain_demo`, 1920x1080, a plain M4 that other programs shared, least of 120 frames, with and without plants in turn, twice):
 
 | | alpine, 148k plants | karst jungle, 623k | savanna, 167k | autumn wood, 303k |
@@ -105,6 +147,9 @@ Growing and cutting an oak takes about 55 ms of CPU: do it once for a species, b
 ## Limits
 
 - Without WebGPU trees and bushes are chosen by the processor, one list for the camera and all shadows, and grass is left out: the ground keeps its colour.
+- `Woods`: 15 rules, no `damp` map (the ground says it, in `Soil.damp`), places to about 100 km from the origin, beyond which a number of 32 bits has less than a centimetre.
+  A forest shows a `Scatter` or `Woods`, not both. Changes are kept for ever: 8 bytes for a felled plant in the saved game, 12 for a clearing.
+- `Turf.rolling` draws no ground and no horizon, and knows one height a place: grass does not grow under a bridge.
 - 32 species; 15 rules (the sixteenth id range is for `add`); 8 grasses, 8 flowers, 32 movers.
 - Grass shadows come from every fourth blade, in the first shadow cascade only. Bushes under 3 m cast only nearby.
 - Trodden grass rises again over `GrassDesc.recover` seconds, remembered for 32 m around the camera.
@@ -122,6 +167,6 @@ Growing and cutting an oak takes about 55 ms of CPU: do it once for a species, b
 
 ## Papers
 
-Weber and Penn 1995 (branching); Vogel 1979 (golden angle); Worley 1996 (clumps, bark); Wei 2008 (parallel blue
+Nguyen and Onak 2008 (greedy choices asked for locally, for `Woods`); Weber and Penn 1995 (branching); Vogel 1979 (golden angle); Worley 1996 (clumps, bark); Wei 2008 (parallel blue
 noise); Morton 1966 (chunk order); Cook et al. 2007 (stochastic thinning); Engelhardt and Dachsbacher 2008 (octahedral
 impostors); Mikkelsen 2010 (normal maps without tangents); Greene et al. 1993 (hiding by a depth pyramid).
