@@ -88,6 +88,11 @@ pub struct Style {
     pub game: Vec<(str, str)> = []
     pub own: Vec<Own> = []
     pub plays: bool = false
+    /// The same for lines `camera`; `still` are settings that rest for players who want less motion, `scales` those that `strength` multiplies.
+    pub camera: Vec<(str, str)> = []
+    pub films: bool = false
+    pub still: Vec<str> = []
+    pub scales: Vec<str> = []
 }
 
 /// Each setting: its name, `c`olour, `n`umber, `p`air or `w`ord, lowest and highest number or the words, `2`D, `3`D or both, and what it is.
@@ -305,14 +310,18 @@ pub fn parse(text: str) -> Style fails { Bad } {
             for k in w[1..w.len()] { if w[0] == "for" && k == "2d" { s.flat = true } else if w[0] == "for" && k == "3d" { s.solid = true } else if w[0] == "needs" && k == "shape" { s.shape = true } else if w[0] == "needs" && k == "shader" { s.shader = true } else { errors.push("line ${no}: ${if w[0] == "for" { "for takes 2d and 3d" } else { "needs takes shape and shader" }}, not `${brief(k)}`") } }
             continue
         }
-        if w[0] == "game" || w[0] == "own" {
+        if w[0] == "still" || w[0] == "strength" {
+            s.names_line(w) catch { Bad { text: why } => errors.push("line ${no}: ${why}") }
+            continue
+        }
+        if w[0] == "game" || w[0] == "camera" || w[0] == "own" {
             s.game_line(w) catch { Bad { text: why } => errors.push("line ${no}: ${why}") }
             continue
         }
         for k in w {
             let (key, value) = halves(k)
             if value.is_empty() {
-                errors.push("line ${no}: `${brief(k)}` is no setting; lines are style, about, for, needs, game, own, or settings as KEY=VALUE")
+                errors.push("line ${no}: `${brief(k)}` is no setting; lines are style, about, for, needs, game, camera, own, still, strength, or settings as KEY=VALUE")
                 break
             }
             for q in s.set { if q.0 == key { errors.push("line ${no}: ${key} is set twice") } }
@@ -323,6 +332,7 @@ pub fn parse(text: str) -> Style fails { Bad } {
             s.set.push((key, value))
         }
     }
+    if s.unknown() is .Some(why) { errors.push(why) }
     if s.id.is_empty() && errors.len() == 0 { errors.push("a style begins with `style NAME version=1`") }
     if !s.flat && !s.solid && errors.len() == 0 { errors.push("say what the style is for: a line `for 2d 3d`") }
     if errors.len() == 0 { for r in ROLES.split(" ") { if [true for q in s.set if q.0 == r].len() == 0 { errors.push("the style does not say its colour for `${r}`; every style names all of ${ROLES}") } } }
@@ -342,6 +352,9 @@ pub fn Style.text(s: Style) -> str {
     for q in s.set { out.push("${q.0}=${q.1}\n") }
     for o in s.own { out.push("own ${o.name}=${o.value}${if o.value.starts_with("#") { "" } else { " ${o.low} ${o.high}" }} ${o.about}\n") }
     if s.plays { out.push("game${std.text.join([" ${q.0}=${q.1}" for q in s.game], "")}\n") }
+    if s.films { out.push("camera${std.text.join([" ${q.0}=${q.1}" for q in s.camera], "")}\n") }
+    if s.still.len() > 0 { out.push("still ${std.text.join(s.still, " ")}\n") }
+    if s.scales.len() > 0 { out.push("strength ${std.text.join(s.scales, " ")}\n") }
     out
 }
 /// What the style decides, before anybody changes it.
