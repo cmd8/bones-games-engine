@@ -174,7 +174,7 @@ pub fn View.new(f: gfx.Frame, t: Town, d: ViewDesc) -> View needs { rhi.Host } {
     let tex = bake_surfaces()
     if f.press is .Some(p) { tex = p.swap(press.Load { from: tex, srgb: false, w: PICTURE, h: PICTURE, mips: PICTURE_MIPS, layers: GRAINS + ALL_KINDS - KINDS }, .Data) }
     let group = rhi.group(own, [rhi.Bind.buffer(0, rhi.buffer_f32(surfaces(), rhi.BUF_UNIFORM)), rhi.Bind.view(1, rhi.view(tex, rhi.ViewDesc { dim: .D2Array })), rhi.Bind.sampler(2, rhi.sampler(rhi.SamplerDesc { wrap: .Repeat, aniso: 4 }))])
-    let s = rhi.shader("${gfx.PRELUDE}${TOWN}")
+    let s = rhi.shader("${gfx.PRELUDE}${TOWN}${if rhi.caps().compute { TOWN_FADE } else { TOWN_FADE_WHOLE }}")
     let k = rhi.shader("${gfx.SHADOW_PRELUDE}${TOWN_CAST}")
     let both = [f.layout, own]
     View {
@@ -406,16 +406,25 @@ fn look(i: V, front: bool) -> vec4f {
   return bones_weigh(bones_fog_solid(bones_light(s, i.world, i.p.xy), i.world));
 }
 @fragment fn fs(i: V, @builtin(front_facing) front: bool) -> @location(0) vec4f { return look(i, front); }
+/// Clear glass and water in one go: what it reflects, and a little of its own colour over what lies behind.
+@fragment fn fs_glass(i: V, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+  let n = normalize(i.n) * select(-1.0, 1.0, front); bones_flat_normal = n; let v = normalize(bones.eye.xyz - i.world); let f = 0.04 + 0.96 * pow(1.0 - saturate(dot(n, v)), 5.0); let a = min(0.32 + f, 1.0);
+  let c = bones_light(bones_surface(i.c * 0.32, n, 0.06, 0.0), i.world, i.p.xy); let h = bones_haze(i.world); return vec4f(mix(c, h.rgb * a, h.a), a);
+}
+"""
+/// How a building goes over from one level of detail to the next.
+const TOWN_FADE: str = """
 struct Part { @location(0) c: vec4f, @builtin(sample_mask) mask: u32 };
 /// Covers a share of the samples; a negative fade covers exactly the others.
 @fragment fn fs_fade(i: V, @builtin(front_facing) front: bool) -> Part {
   let n = u32(clamp(abs(i.fade) * 4.0 + bones_noise(i.p.xy), 0.0, 4.0)); let mask = (1u << n) - 1u;
   return Part(look(i, front), select(mask, ~mask & 15u, i.fade < 0.0));
 }
-/// Clear glass and water in one go: what it reflects, and a little of its own colour over what lies behind.
-@fragment fn fs_glass(i: V, @builtin(front_facing) front: bool) -> @location(0) vec4f {
-  let n = normalize(i.n) * select(-1.0, 1.0, front); bones_flat_normal = n; let v = normalize(bones.eye.xyz - i.world); let f = 0.04 + 0.96 * pow(1.0 - saturate(dot(n, v)), 5.0); let a = min(0.32 + f, 1.0);
-  let c = bones_light(bones_surface(i.c * 0.32, n, 0.06, 0.0), i.world, i.p.xy); let h = bones_haze(i.world); return vec4f(mix(c, h.rgb * a, h.a), a);
+"""
+/// The same where a shader cannot say which samples it fills, as in WebGL2: each pixel belongs to one of the two levels altogether.
+const TOWN_FADE_WHOLE: str = """
+@fragment fn fs_fade(i: V, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+  let c = look(i, front); if ((bones_noise(i.p.xy) < abs(i.fade)) == (i.fade < 0.0)) { discard; } return c;
 }
 """
 /// The town told once more for `gfx.twin`: every thing has a number, and doors come from where they stood before. Of two levels of detail
