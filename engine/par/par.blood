@@ -14,7 +14,8 @@ pub fn chunks<T: std.Portable>(mut items: [T], chunk_len: u64, f: |u64, mut [T]|
         // `Web` has a width of 1 natively too: `tools/dev.sh` loads the browser's entry points into a native program.
         serial(mut items, chunk_len, f)
     } else {
-        std.tasks.par_for_chunks_mut(mut items, chunk_len, f)
+        // Only the pool has a width above 1. It is named here because Blood runs a test in its interpreter when `Web` could fork in it.
+        provide { std.tasks.PoolTasks } { std.tasks.par_for_chunks_mut(mut items, chunk_len, f) }
     }
 }
 /// `chunks` for a function that has no `Tasks` to hand on: several threads in a browser, one after the other natively. Prefer `chunks`
