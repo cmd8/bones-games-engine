@@ -9,3 +9,4 @@
 
 ### Faster
 - **Shaders compile in less than half the time, in every game and without a change to it.** A lit material takes 25 instead of 66 ms when a browser makes 64 at once, and 0.11 instead of 0.27 s alone; ground, grass and trees 0.13 to 0.21 instead of 0.26 to 0.49 s, sprites of an effect 0.04 instead of 0.15 (Chromium, Linux, RTX 5090, nothing kept). A shader has the light of clear coats, cloth, leaves, skin, hair, rain and roofs only when its material or the scene has them, and nothing twice. The picture is the same.
+- **Something new costs no picture any more when it is ready in time.** In a browser the frame after a new shader was left out although its picture had long been shown: 33 instead of 17 ms, right after the first picture and at every new effect or material in play.
