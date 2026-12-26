@@ -17,12 +17,6 @@ fn stall(mut b: gfx.Batch, sheet: bool, half: bool) needs { rhi.Host } {
     }
 }
 fn bare_of(b: gfx.Batch) -> Vec<bool> { [b.part_info(i).bare for i in 0..b.part_count()] }
-/// By how much two pictures differ where they differ most.
-fn furthest(a: [u8], b: [u8]) -> u8 {
-    let most: u8 = 0
-    for i in 0..a.len() { most = std.num.max(most, if a[i] > b[i] { a[i] - b[i] } else { b[i] - a[i] }) }
-    most
-}
 test "what has no texture is drawn by a pipeline that reads none, and looks the same, also in fog that comes later" {
     provide { rhi.Host, plat.Plat } {
         assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
