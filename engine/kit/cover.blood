@@ -80,7 +80,7 @@ fn c_blade(v: u32, cell: vec2f, ring: u32) -> O {
 }
 fn c_other(v: u32, cell: vec2f) -> O {
   var h = (bitcast<u32>(i32(cell.x)) * 0x85EBCA77u) ^ (bitcast<u32>(i32(cell.y)) * 0x9E3779B1u) ^ 77u; c_dice(&h); let xz = (cell + vec2f(c_dice(&h), c_dice(&h))) * 0.5; if (any(xz <= C.land.xy) || any(xz >= C.land.xy + (C.land.w - 1.0) * C.land.z)) { return c_out(); }
-  let r0 = c_dice(&h); let r1 = c_dice(&h); let r2 = c_dice(&h); let r3 = c_dice(&h); let g = c_ground(xz); let far = distance(g.p, bones.eye.xyz); let end = C.more.x * select(0.65, 0.3, SOFTWARE); let here = (1.0 - smoothstep(end * 0.7, end, far)) * smoothstep(0.3, 0.8, g.grows); if (here <= 0.0) { return c_out(); }
+  let r0 = c_dice(&h); let r1 = c_dice(&h); let r2 = c_dice(&h); let r3 = c_dice(&h); let g = c_ground(xz); let far = distance(g.p, bones.eye.xyz); let end = C.more.x * select(0.65, 0.45, SOFTWARE); let here = (1.0 - smoothstep(end * 0.7, end, far)) * smoothstep(0.3, 0.8, g.grows); if (here <= 0.0) { return c_out(); }
   let field = fw_noise(xz * 0.16 + 5.0); let bloom = C.odds.x * smoothstep(0.38, 0.68, field) * 2.0; let fern = bloom + C.odds.y * smoothstep(0.35, 0.6, fw_noise(xz * 0.22 + 60.0)) * 2.0; let stone = fern + C.odds.z; if (r0 >= stone) { return c_out(); }
   let tri = v / 3u; let e = v % 3u; let turn = r1 * 6.2831853; let push = c_push(g.p, r2);
   if (r0 >= fern) {
@@ -118,7 +118,7 @@ const TILES: u64 = 2048
 const RINGS: [(f32, f32, f32, f32, u32); 4] = [(0.11, 0.0, 10.0, 16.0, 9), (0.2, 8.0, 26.0, 16.0, 3), (0.42, 21.0, 1.0, 16.0, 3), (0.5, 0.0, 0.65, 8.0, 24)]
 /// Where the processor draws (`rhi.Caps.software`): a corner costs it as much as many pixels, and a place that stays empty as much as a blade. So it has an eighth
 /// of the places, all of them used, with wider blades, and none for the nearest ring.
-const FEW: [(f32, f32, f32, f32, u32); 4] = [(0.11, 0.0, 0.0, 16.0, 0), (0.33, 0.0, 26.0, 16.0, 3), (0.84, 21.0, 1.0, 16.0, 3), (0.5, 0.0, 0.3, 8.0, 24)]
+const FEW: [(f32, f32, f32, f32, u32); 4] = [(0.11, 0.0, 0.0, 16.0, 0), (0.33, 0.0, 26.0, 16.0, 3), (0.84, 21.0, 1.0, 16.0, 3), (0.5, 0.0, 0.45, 8.0, 24)]
 fn rings() -> [(f32, f32, f32, f32, u32); 4] needs { rhi.Host } { if rhi.caps().software { FEW } else { RINGS } }
 
 /// What a scene's ground is covered with, in one pipeline and without compute shaders, so that it runs wherever the kit does. The vertex shader makes
