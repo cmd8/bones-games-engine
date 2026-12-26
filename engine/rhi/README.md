@@ -152,6 +152,8 @@ Nearly every shader begins with the 64 KB of `gfx.PRELUDE`, and a pipeline reach
 (`reached`), without comments: dogfight hands over 1.25 MB and not 2.55. Finding out takes 4 to 20 ms for all shaders of a game. Every line and column stays where it was, so messages name your own.
 What no entry point reaches is not looked at in a browser, so a mistake there shows natively and in `rhi.try_shader`, which hands over the whole text. A text with brackets that do not close, or with two things of one name, goes out whole.
 
+A pipeline that is only a quicker way to the same picture, such as one that leaves out far sides, names the slower one in `PipelineDesc.until`: while a browser still makes it, that one draws in its place, and no picture waits.
+
 Equal shaders, layouts and pipelines are made once, however often a game asks: two `vfx.Vfx` share their two dozen pipelines. Each id still wants its own `destroy`.
 
 ## A page of your own

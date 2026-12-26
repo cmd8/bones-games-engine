@@ -3,6 +3,7 @@
 //   node tools/release.mjs check          the two agree, released entries are as they were, what changed since the last tag has an entry, and
 //                                         every file in changes/ can be read; then the next version in short, one line for each entry
 //   node tools/release.mjs patch | minor | major [--date=YYYY-MM-DD]
+//                                         not while a paper still has an open mark, TODO and a bracket: a number that is still to be measured;
 //                                         turns "Unreleased" and the files in changes/ into the next version, commits and tags it; pushing stays yours
 //   node tools/release.mjs notes [X.Y.Z]  the text of one version, for its release page; `notes Unreleased` is the next one in full
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'; import { execFileSync } from 'node:child_process'; import { join } from 'node:path'
@@ -42,6 +43,10 @@ function changes() {
     return { file, by, wrong }
   })
 }
+/** Marks of numbers that are still to be measured, in all papers: "file:line: the mark". */
+function open() {
+  try { return git('grep', '-nIoE', 'TODO\\([^)]*\\)?', '--', '*.md', '*.txt', 'site/*.html').split('\n').map(l => l.length > 140 ? l.slice(0, 139) + '…' : l) } catch (e) { if (e.status === 1) return []; throw e }
+}
 /** The text of the next version: what stands under Unreleased, then the files, all in the order of KINDS. */
 function joined(text, files) {
   const { intro, by } = kinds(text)
@@ -75,6 +80,7 @@ function check() {
 function release(step, date) {
   if (git('status', '--porcelain')) fail('there are uncommitted changes. Do: commit them first'); if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) fail(`"${date}" is no date like 2027-01-31`)
   const wrong = check(); if (wrong.length) fail(...wrong)
+  const todo = open(); if (todo.length) fail(...todo, `${todo.length} number${todo.length > 1 ? 's are' : ' is'} still to be measured. Do: put each in place of its mark, or take the sentence out`)
   const v = version(), log = read(LOG), [next] = parts(log), files = changes(), text = joined(next.text, files); if (!git('tag', '--list', `v${v}`)) fail(`v${v} has no tag yet, so it is not released. Do: git tag -a v${v} -m "Bones ${v}"`); if (!entries(text)) fail(`${DIR}/ and "Unreleased" in ${LOG} are empty: nothing to release`)
   if (step === 'patch' && /^### (Added|Changed|Removed)$/m.test(text)) fail('The next version adds, changes or removes something, so this is no patch. Do: node tools/release.mjs minor')
   const n = v.split('.').map(Number), i = ['major', 'minor', 'patch'].indexOf(step), to = n.map((x, k) => k < i ? x : k === i ? x + 1 : 0).join('.')
@@ -92,7 +98,7 @@ function release(step, date) {
 }
 const [what, more] = process.argv.slice(2).filter(a => !a.startsWith('--')), now = new Date(), today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-')
 if (what === 'check') { const w = check(); if (w.length) fail(...w); const { by } = kinds(joined(parts(read(LOG))[0].text, changes())), n = changes().length
-  console.log(`ok: ${version()}`); if (by.size) console.log(`The next version, with ${n} file${n === 1 ? '' : 's'} from ${DIR}/ (in full: node tools/release.mjs notes Unreleased):`)
+  console.log(`ok: ${version()}`); const todo = open(); if (todo.length) console.log(`Before a release: ${todo.length} number${todo.length > 1 ? 's' : ''} still to be measured (git grep -n 'TODO(' -- '*.md' '*.txt' 'site/*.html')`); if (by.size) console.log(`The next version, with ${n} file${n === 1 ? '' : 's'} from ${DIR}/ (in full: node tools/release.mjs notes Unreleased):`)
   for (const [kind, body] of by) console.log(`\n### ${kind}\n${body.split('\n').filter(l => l.startsWith('- ')).map(l => l.length > 120 ? l.slice(0, 119) + '…' : l).join('\n')}`) }
 else if (what === 'notes') { const p = parts(read(LOG)).find(p => p.name === (more ?? version())); if (!p) fail(`${LOG} has no version ${more}`); console.log(p.name === 'Unreleased' ? joined(p.text, changes()) : p.text) }
 else if (['patch', 'minor', 'major'].includes(what)) release(what, process.argv.find(a => a.startsWith('--date='))?.slice(7) ?? today)
