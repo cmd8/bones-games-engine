@@ -1,0 +1,9 @@
+namespace pieces
+
+test "tmp" {
+    let s = Set.parse(HARBOUR) catch { Bad { text } => { dbg(text); return } }
+    for p in s.paints { dbg("${p.material} ${p.cond} ${p.colours.len()} ${p.per}") }
+    let t = s.build(seed.Seed.new(1))
+    let c = t.tint(s, "tiles", 40)
+    let _ = dbg("${c.x} ${c.y} ${c.z} ${std.text.join(t.picked.clone(), ",")}")
+}
