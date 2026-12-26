@@ -46,8 +46,6 @@ pub struct Checked {
     pub blend: bool
     pub moves: bool
     pub cuts: bool
-    /// The surface always says `unlit = 1.0`: its shader is made without the engine's light.
-    pub plain: bool = false
     code: str
     decls: Vec<Decl>
 }
@@ -529,24 +527,7 @@ fn Book.check(mut book: Book, source: str) -> Checked {
             }
         }
     }
-    Checked { kind, params, cost, problems: bad, blend: source.contains("// @blend"), moves, cuts, plain: never_lit(c, decls), code, decls }
-}
-/// Whether `surface` always ends with a look whose `unlit` has been set to 1.0 in the body itself and which nothing has touched as a whole since. Whatever is less plain than that counts as lit.
-fn never_lit(r: Reader, decls: [Decl]) -> bool {
-    for d in decls {
-        if d.name != "surface" { continue }
-        let who: str = ""
-        let depth: u64 = 0
-        for i in d.a..d.b {
-            let w = r.text(i)
-            let next = r.text(i + 1)
-            if w == "{" { depth += 1 } else if w == "}" { depth -= 1 } else if w == "return" { return depth == 1 && who != "" && next == who } else if w == "unlit" {
-                if depth != 1 || who != "" || next != "=" || r.text(i + 2) != "1.0" || r.text(i + 3) != ";" { return false }
-                who = r.text(i - 2)
-            } else if w == who && next != "." { return false }
-        }
-    }
-    false
+    Checked { kind, params, cost, problems: bad, blend: source.contains("// @blend"), moves, cuts, code, decls }
 }
 fn refused(kind: Kind, move problems: Vec<Bad>) -> Checked { Checked { kind, params: [], cost: Cost {}, problems, blend: false, moves: false, cuts: false, code: "", decls: [] } }
 /// The comment on a line, or alone on the line above.
@@ -614,7 +595,6 @@ fn Checked.wrap(c: Checked, stage: Stage) -> Wrapped {
         let head = "${gfx.PRELUDE}${NOISE}${COMMON}${SHADING}\n"
         let init = setters(c.params, "", "mat_u")
         let tail = "${VERTEX}${LATE}".replace("MAT_DISPLACE", if c.moves { MOVE.replace("MAT_TIME", "bones.eye.w").replace("MAT_WIND", "vec3f(bones.wind.x, 0.0, bones.wind.z)") } else { "" }).replace("MAT_INIT", init)
-        if c.plain { tail = tail.replace("mat_shade(s, in)", "s.emissive") }
         return Wrapped { first: head.lines().len(), text: "${head}${c.code}${tail}" }
     }
     // Shadows see only what `displace` and `cutout` use; the rest is blanked so lines keep their numbers.

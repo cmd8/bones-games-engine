@@ -52,7 +52,7 @@ pub fn Cmd.new() -> Cmd { Cmd {} }
     c.held_at = n
     if n < c.last.from { c.last = Last {} } else if c.last.pipe != 0 && c.last.at >= n { c.last.waits = true }
 }
-@inline(never) fn put(mut c: Cmd, words: [u32]) {
+fn put(mut c: Cmd, words: [u32]) {
     let ours = c.held_at == c.words.len()
     for w in words { c.words.push(w) }
     if ours { c.held_at = c.words.len() }
@@ -78,6 +78,7 @@ fn Cmd.holds(mut c: Cmd, index: u32, group: u64) -> bool {
     c.draw_last(true)
     if c.last.over != 0 { put(mut c, [2, c.last.over]) }
 }
+@inline(never) fn Cmd.meet(mut c: Cmd, p: Pipeline) { if p.solid { c.last.over = p.id } else { c.draw_last(true) } }
 /// `more`: something follows in this pass.
 @inline(never) fn Cmd.draw_last(mut c: Cmd, more: bool) {
     c.last.waits = false
@@ -140,9 +141,7 @@ fn Cmd.holds(mut c: Cmd, index: u32, group: u64) -> bool {
     put(mut c, [12])
 }
 @inline(never) pub fn Cmd.pipeline(mut c: Cmd, p: Pipeline) {
-    if c.last.waits {
-        if p.solid { c.last.over = p.id } else { c.draw_last(true) }
-    }
+    if c.last.waits { c.meet(p) }
     put(mut c, [2, p.id])
 }
 /// Costs nothing when the group is bound there already in this pass: groups outlive a change of pipeline.
@@ -150,11 +149,11 @@ fn Cmd.holds(mut c: Cmd, index: u32, group: u64) -> bool {
 /// Binds a group with one `uniform_dynamic` slot; the offset is a multiple of `caps().uniform_align`.
 @inline(never) pub fn Cmd.group_at(mut c: Cmd, index: u32, g: Group, dynamic_offset: u32) { if !c.holds(index, g.id.to_u64() | ((dynamic_offset.to_u64() + 1) << 32)) { put(mut c, [3, index, g.id, 1, dynamic_offset]) } }
 /// Binds a vertex buffer from byte `offset` to its end.
-@inline(never) pub fn Cmd.vertices(mut c: Cmd, slot: u32, b: Buffer, offset: u64) { put(mut c, [4, slot, b.id, offset.to_u32(), 0]) }
+pub fn Cmd.vertices(mut c: Cmd, slot: u32, b: Buffer, offset: u64) { put(mut c, [4, slot, b.id, offset.to_u32(), 0]) }
 /// Binds 32-bit indices.
-@inline(never) pub fn Cmd.indices(mut c: Cmd, b: Buffer) { put(mut c, [5, b.id, 1, 0]) }
+pub fn Cmd.indices(mut c: Cmd, b: Buffer) { put(mut c, [5, b.id, 1, 0]) }
 /// Binds 16-bit indices.
-@inline(never) pub fn Cmd.indices_u16(mut c: Cmd, b: Buffer) { put(mut c, [5, b.id, 0, 0]) }
+pub fn Cmd.indices_u16(mut c: Cmd, b: Buffer) { put(mut c, [5, b.id, 0, 0]) }
 /// In pixels from the top left. A pass starts with its whole target.
 @inline(never) pub fn Cmd.viewport(mut c: Cmd, x: f32, y: f32, w: f32, h: f32) {
     let lo: f32 = 0.0
@@ -169,7 +168,7 @@ fn Cmd.holds(mut c: Cmd, index: u32, group: u64) -> bool {
 }
 @inline(never) pub fn Cmd.draw(mut c: Cmd, vertices: u32, instances: u32) { put(mut c, [8, vertices, instances, 0, 0]) }
 @inline(never) pub fn Cmd.draw_range(mut c: Cmd, vertices: u32, instances: u32, first_vertex: u32, first_instance: u32) { put(mut c, [8, vertices, instances, first_vertex, first_instance]) }
-@inline(never) pub fn Cmd.draw_indexed(mut c: Cmd, count: u32, instances: u32, first: u32, base_vertex: i32, first_instance: u32) { put(mut c, [9, count, instances, first, i32_bits(base_vertex), first_instance]) }
+pub fn Cmd.draw_indexed(mut c: Cmd, count: u32, instances: u32, first: u32, base_vertex: i32, first_instance: u32) { put(mut c, [9, count, instances, first, i32_bits(base_vertex), first_instance]) }
 /// The buffer (BUF_INDIRECT) holds vertices, instances, first vertex, first instance.
 @inline(never) pub fn Cmd.draw_indirect(mut c: Cmd, b: Buffer, offset: u64) { put(mut c, [10, b.id, offset.to_u32()]) }
 /// The buffer (BUF_INDIRECT) holds indices, instances, first index, base vertex, first instance.

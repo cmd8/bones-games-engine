@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
-import { started } from '../web-start.mjs'
+import { started, reached } from '../web-start.mjs'
 
 /// A page whose text and game are what `see` says.
 const page = see => Object.assign(new EventEmitter(), { evaluate: async () => see() }), quick = async f => { const t0 = Date.now(), said = await f(); assert.ok(Date.now() - t0 < 2000, 'at once'); return said }
@@ -20,3 +20,13 @@ test('a page that dies ends the wait', async () => {
 })
 // The bench puts its marks into the text of host.js, so whoever changes that text there hears of it here and not in the middle of a measurement.
 test('the bench of the worker finds its marks in host.js', () => { const r = spawnSync('node', [join(import.meta.dirname, '../../bench-worker.mjs'), '--marks'], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr) })
+test('the picture of a game that has ended short of its number is taken, and no game that still draws is cut off', () => {
+  const b = { frames: 0, busy: () => false }, real = performance.now; let t = 0; globalThis.window = { bones: b }; performance.now = () => t
+  try {
+    const at = (ms, frames, ends = true) => { t = ms; b.frames = frames; return reached([61, ends]) }
+    assert.ok(!at(0, 0)); assert.ok(!at(5000, 0), 'nothing drawn yet'); for (let i = 1; i <= 45; i++) assert.ok(!at(5000 + i * 100, i))
+    assert.ok(!at(9900, 45)); assert.ok(!at(12000, 45, false), 'a game that goes on is waited for'); assert.ok(at(12000, 45)); assert.ok(at(12001, 61, false))
+    delete b.waited; for (let i = 1; i <= 5; i++) assert.ok(!at(20000 + i * 1000, i)); assert.ok(!at(31000, 5), 'one that takes a second a picture is slow, not over'); assert.ok(at(33500, 5))
+    delete b.waited; at(40000, 45); b.busy = () => true; assert.ok(!at(50000, 45), 'pipelines still compile'); b.busy = () => false; assert.ok(!at(50100, 45)); assert.ok(at(51000, 45))
+  } finally { performance.now = real; delete globalThis.window }
+})

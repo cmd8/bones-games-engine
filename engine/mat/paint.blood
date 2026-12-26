@@ -42,10 +42,6 @@ fn Shader.settle(mut s: Shader) -> bool needs { rhi.Host } {
             .Pending => return false
             .Failed(why) => {
                 s.state = .Broken
-                for p in [s.solid, s.clear, s.cast] { if p.id != 0 { rhi.destroy_pipeline(p) } }
-                s.solid = rhi.Pipeline {}
-                s.clear = rhi.Pipeline {}
-                s.cast = rhi.Pipeline {}
                 s.problem = explain(why, if m.1 { s.draw_text } else { s.cast_text }, s.source).text()
                 return true
             }
