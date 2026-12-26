@@ -10,6 +10,8 @@ model_demo view FILE OUT.png "35 20" [zoom]     one picture
                                                 --draft with look or view: a rougher picture in a quarter of the time
                                                 --clip="NAME SECONDS" with look or view: that moment of a clip; without seconds
                                                 look shows twelve moments of it
+                                                --cut=x with look or view: the model cut open across the middle of x, y or z,
+                                                or at a place in metres, --cut=y=0.4
                                                 --large with look: 1680 pixels wide instead of 1120
                                                 --size=N with view: the picture's side in pixels, 1000 if not said
 model_demo sheet OUT.png FILE FILE … [name=value …]   one row of five views for each recipe
@@ -204,7 +206,9 @@ fn tool(given: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.
     let shown = ""
     for w in a { if w.starts_with("--clip=") { shown = w[7..w.len()].clone() } }
     let large = a.contains("--large")
-    a = [w.clone() for w in a if w != "--long" && w != "--draft" && w != "--large" && !w.starts_with("--in=") && !w.starts_with("--clip=")]
+    let open = ""
+    for w in a { if w.starts_with("--cut=") { open = w[6..w.len()].clone() } }
+    a = [w.clone() for w in a if !w.starts_with("--cut=") && w != "--long" && w != "--draft" && w != "--large" && !w.starts_with("--in=") && !w.starts_with("--clip=")]
     if a.len() == 0 { a.push("") }
     let choice = style.Choice {}
     if a[0] != "sheet" && a[0] != "check" {
@@ -328,6 +332,17 @@ fn tool(given: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.
         say(t)
         return 1
     } }
+    if !open.is_empty() {
+        if a[0] != "look" && a[0] != "view" {
+            say("--cut goes with look and view")
+            return 1
+        }
+        sight.cut = .Some(model.cut_of(m, open) catch { model.Bad { text: t } => {
+            say(t)
+            return 1
+        } })
+        if ink is .Some(_) { say("a model cut open is drawn in the light of the studio, not in ink") }
+    }
     if a[0] == "look" {
         say("${model.report(k).text(long)}${styled(k, .Picture)}")
         let heavy = model.heaviest(m)
@@ -348,7 +363,8 @@ fn tool(given: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.
         if clear { v.back = .Clear }
         v.ink = ink
         if k.art is .Some(_) { say(styled(k, .Picture).trim()) }
-        let pic = sight.scene(m).render(v, side, side)
+        if sight.cut is .Some(c) { if !c.shows(v) { say("this view looks along the cut, so the model is whole in it; look from ${if c.axis == 0 { "right or left" } else if c.axis == 1 { "top" } else { "front or back" }}, or slantwise") } }
+        let pic = sight.scene(m).render(sight.view(v), side, side)
         save(names[0], if clear { model.png_clear(pic) } else { model.png(pic) })
         return 0
     }

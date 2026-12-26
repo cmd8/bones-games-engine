@@ -32,7 +32,7 @@ up on each side. A recipe names its pictures by paths from its own folder, and w
 inside the project and behind no links, or `model.collect` with a reader of your own. `build_text` alone says which picture it misses.
 The borders of a print stay where they are in `lods`, so a model with prints keeps a few more triangles there.
 
-`model.guide(topic)` teaches the language: recipes shapes changes place materials prints blobs rig drawing quality example variants ink export.
+`model.guide(topic)` teaches the language: recipes shapes changes place materials prints blobs rig drawing quality example variants ink export promises.
 **Parts by their names**: `Kit.finish(Bake { apart: true })` makes every part and group a node of its own, with its name, its place in the tree and its pivot, and names the
 materials in `geo.Model.material_names`. `bones model export` writes files that way, `--list` prints them, `guide export` tells what is called how. `model.lods_apart` thins
 such a model out. Without `apart`, parts that no clip moves become one mesh for each material: fewer draws, and what games get from a recipe.
@@ -108,6 +108,20 @@ The pose at rest is the measure: a hinge, an axle or a ball that is sunk into it
 nothing counts. What moves together is not held against itself. When the same clip runs clear with its signs changed, the report says so: that is the usual slip.
 What goes in by less than 2 % of what moves is let pass, unless the place is long. The skin of a `blob` that bones bend is not judged, only the hard parts that they carry.
 `look --clip "open 0.25"` shows that moment from all sides, `look --clip open` twelve moments of the clip; in code `turntable_seen` with a `Sight`.
+
+**Promises.** What no check can guess the recipe says itself: `must seat.top < 0.5`, `must leg on ground`, `must gap(lid,box) > 0.002`, `must open clear` (`guide promises`).
+`report` measures them on the finished model; `Report.kept` counts those that hold.
+
+```
+! broken promise, line 11, `must leg4 on ground`: `leg4` (line 22) ends 0.03 m above the ground
+! broken promise, line 5, `must 0.7 < shelf.top < 0.9`: shelf.top is 0.95 m, wanted less than 0.9 m, so it is 0.05 m too much
+```
+
+Building only keeps the line (`Kit.promises`), so a model is the same to the bit with promises and without, also with wrong ones, and a game pays nothing for them.
+Distances are between surfaces; how deep two bodies are in each other is felt at some hundred points. In a clip 96 moments and every key are tried.
+
+**Cut open.** `look --cut x`, or `y=0.4` for a place in metres, leaves away the half towards the camera, also for shadows and mirrors, and closes what the plane goes through with
+a striped face in the colour of the part: the smallest one that holds the place. Views that look along the plane stay whole, open meshes have no inside. In code: `Sight { cut: .Some(model.cut_of(m, "x")?) }`.
 
 The shift counts as `at=` does on that line, inside `mirror`, `group rot=…` or `on=` too: `at=(0.8,0.3,0)` becomes `at=(-0.241,0,0)+(0.8,0.3,0)`.
 It was tried on all copies of the line before it is told. Where no one shift holds them all, `--long` has one for each. Several files that are all

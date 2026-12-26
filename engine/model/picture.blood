@@ -53,6 +53,8 @@ pub const PAPER: Ink = Ink { steps: 1, shade: 0.55, line: 0.0, inner: 0.0, soft:
     pub flat: bool = false
     /// The camera itself, when it was found for more than this one scene.
     eye: Option<Eye> = .None
+    /// What stays of a model that is cut open.
+    half: Option<Half> = .None
 }
 /// Straight down and without perspective, like a map: north, -Z, is up.
 const ABOVE: View = View { yaw: 180.0, pitch: 90.0, flat: true }
@@ -90,6 +92,8 @@ pub struct Scene {
     own: Vec<u32> = []
     from: Vec<u32> = []
     rest: Vec<math.Vec3> = []
+    /// Its closed parts, only for a picture that is cut open.
+    cores: Vec<Core> = []
 }
 /// Poses the model at `t` seconds of a clip; an empty clip name gives the rest pose.
 pub fn Scene.new(m: geo.Model, clip: str, t: f32) -> Scene {
@@ -286,7 +290,7 @@ fn Scene.backdrop(s: Scene, e: Eye, o0: math.Vec3, d: math.Vec3, key: math.Vec3,
                 let w = ((j.to_f32() + 0.5) / (v.fine * v.fine * 5).to_f32()).sqrt()
                 // Half the rays look for the lamp, half for the open sky.
                 let q = if i < 2 { key.add(side(key).scale(js * w * 0.14)).add(key.cross(side(key)).scale(jc * w * 0.14)).normalize_or_zero() } else { v3(js * w, fmax(1.0 - w * w, 0.02).sqrt(), jc * w) }
-                if s.tree.ray(up, q, if i < 2 { far } else { r * 0.8 }, true).0 < 0.0 { open += if i < 2 { 0.275 } else { 0.15 } }
+                if s.shoot(v.half, up, q, if i < 2 { far } else { r * 0.8 }, true).0 < 0.0 { open += if i < 2 { 0.275 } else { 0.15 } }
             }
             c = c.mix(FLOOR.scale(0.12 + 0.88 * open), fade)
         }
@@ -301,8 +305,9 @@ fn Scene.trace(s: Scene, e: Eye, o0: math.Vec3, d: math.Vec3, key: math.Vec3, v:
     let o = o0
     let far = s.hi.sub(s.lo).length() * 20.0
     let tiny = far * 0.0000025
+    if depth == 0 { if v.half is .Some(q) { if s.face_of_cut(q, e, o0, d) is .Some(c) { return (c, 1.0) } } }
     for _layer in 0..6 {
-        let h = s.tree.ray(o, d, far, false)
+        let h = s.shoot(v.half, o, d, far, false)
         if h.0 < 0.0 { break }
         let k = h.1.to_u64() * 3
         let p = o.add(d.scale(h.0))
@@ -358,7 +363,7 @@ fn Scene.trace(s: Scene, e: Eye, o0: math.Vec3, d: math.Vec3, key: math.Vec3, v:
         let mirror = studio(r, key, e, rough)
         if depth < 1 && (rough < 0.3 || m.clearcoat > 0.4) {
             // Shiny things show their surroundings.
-            let q = s.trace(e, p.add(flat.scale(tiny * 4.0)), r, key, View { floor: v.floor, fine: v.fine, wire: false }, px, jitter, depth + 1)
+            let q = s.trace(e, p.add(flat.scale(tiny * 4.0)), r, key, View { floor: v.floor, fine: v.fine, wire: false, half: v.half }, px, jitter, depth + 1)
             mirror = mirror.mix(q.0, q.1 * (1.0 - rough))
         }
         let nl = n.dot(key)
@@ -371,7 +376,7 @@ fn Scene.trace(s: Scene, e: Eye, o0: math.Vec3, d: math.Vec3, key: math.Vec3, v:
                 let (js, jc) = (i * 2.3999632 + (jitter >> 8).to_f32() * 0.0245).sin_cos()
                 let out = 0.075 * ((i + 0.5) / all).sqrt()
                 let lamp = key.add(e1.scale(js * out)).add(key.cross(e1).scale(jc * out)).normalize_or_zero()
-                if s.tree.ray(p.add(flat.scale(tiny * 4.0)), lamp, far, true).0 < 0.0 { lit += 0.5 }
+                if s.shoot(v.half, p.add(flat.scale(tiny * 4.0)), lamp, far, true).0 < 0.0 { lit += 0.5 }
             }
         }
         let sky = n.y * 0.5 + 0.5
@@ -419,7 +424,7 @@ fn Scene.trace(s: Scene, e: Eye, o0: math.Vec3, d: math.Vec3, key: math.Vec3, v:
 pub fn Scene.render(s: Scene, v: View, w: u32, h: u32) -> geo.Image needs { std.tasks.Tasks } {
     let img = geo.Image { w, h, pixels: Vec.filled(w.to_u64() * h.to_u64() * 4, 0u8) }
     if s.pos.len() == 0 { return img }
-    if v.ink is .Some(k) { if !v.wire { return s.drawn(v, k, w, h) } }
+    if v.ink is .Some(k) { if !v.wire && v.half is .None { return s.drawn(v, k, w, h) } }
     let aspect = w.to_f32() / h.to_f32()
     let e = s.eye(v, aspect)
     let key = e.lamp()
@@ -527,7 +532,7 @@ pub fn turntable_clear(m: geo.Model, cell: u32) -> geo.Image needs { std.tasks.T
 pub fn turntable_inked(m: geo.Model, cell: u32, clear: bool, ink: Option<Ink>) -> geo.Image needs { std.tasks.Tasks } { turntable_fine(m, cell, clear, ink, (View {}).fine) }
 /// The same with `fine` rays per pixel side: 1 is a draft in a quarter of the time.
 pub fn turntable_fine(m: geo.Model, cell: u32, clear: bool, ink: Option<Ink>, fine: u32) -> geo.Image needs { std.tasks.Tasks } { turntable_seen(m, cell, clear, ink, fine, Sight {}) }
-/// The same at a moment of a clip, or twelve moments of one.
+/// The same at a moment of a clip, or twelve moments of one, or cut open.
 pub fn turntable_seen(m: geo.Model, cell: u32, clear: bool, ink: Option<Ink>, fine: u32, sight: Sight) -> geo.Image needs { std.tasks.Tasks } {
     let foot = if clear { 0 } else { cell / 10 }
     let out = geo.Image { w: cell * 4, h: cell * 3 + foot, pixels: Vec.filled((cell * 4).to_u64() * (cell * 3 + foot).to_u64() * 4, if clear { 0u8 } else { 24u8 }) }
@@ -553,11 +558,12 @@ pub fn turntable_seen(m: geo.Model, cell: u32, clear: bool, ink: Option<Ink>, fi
         let name = views[i].0.clone()
         let pic = if strip is .Some(q) {
             name = q.names[i].clone()
-            q.scenes[i].render(View { back, ink, fine, ..q.view }, cell - 2, cell - 2)
+            q.scenes[i].render(View { back, ink, fine, half: sight.half(q.view), ..q.view }, cell - 2, cell - 2)
         } else if i == 11 && m.clips.len() > 0 && sight.clip.is_empty() {
             name = "clip ${m.clips[0].name}"
-            Scene.new(m, m.clips[0].name, m.clips[0].duration * 0.6).render(View { yaw: 35.0, pitch: 18.0, back, ink, fine }, cell - 2, cell - 2)
-        } else { s.render(View { back, fine, ink: if views[i].1.wire { .None } else { ink }, ..views[i].1 }, cell - 2, cell - 2) }
+            let v = View { yaw: 35.0, pitch: 18.0, back, ink, fine }
+            Sight { clip: m.clips[0].name.clone(), time: .Some(m.clips[0].duration * 0.6), cut: sight.cut }.scene(m).render(View { half: sight.half(v), ..v }, cell - 2, cell - 2)
+        } else { s.render(View { back, fine, ink: if views[i].1.wire { .None } else { ink }, half: sight.half(views[i].1), ..views[i].1 }, cell - 2, cell - 2) }
         let (x, y) = ((i % 4).to_u32() * cell, (i / 4).to_u32() * cell)
         paste(mut out, pic, x + 1, y + 1, clear)
         if clear { continue }

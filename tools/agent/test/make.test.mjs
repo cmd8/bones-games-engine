@@ -82,6 +82,13 @@ test('look shows a clip and a moment of it, and check says what a clip runs into
   assert.match((await tool('model', { do: 'export', what: f, clip: 'open', save: 'build/make-test/gate.glb' })).text, /shows no moment/)
   put(-100); const r = await tool('model', { do: 'check', what: f }); assert.ok(r.bad); assert.match(r.text, /clip `open` runs into something: `leaf` \(line 3\)[^\n]*`wall`[^\n]*it runs clear; see it: --clip "open /)
 })
+test('look cuts a model open, and a promise is judged by look and check', async () => {
+  const f = 'build/make-test/bin.txt'; writeFileSync(join(ROOT, f), 'can: cylinder 0.3 1 at=(0,0.5,0) mat=steel\ncut can: cylinder 0.27 1 at=(0,0.55,0)\nmust can.top == 1\nmust can on ground\n')
+  const go = more => tool('model', { do: 'look', what: f, draft: true, ...more }), r = await go({ cut: 'x' }), no = await go({ cut: 'x=4' }), along = await tool('model', { do: 'view', what: f, cut: 'x', view: 'front', draft: true })
+  assert.ok(!r.bad, r.text); assert.equal(r.pictures, 1); assert.match(r.text, /sound: .*; 2 promises kept/); assert.match(no.text, /x=4 misses the model, which reaches from -0\.3 to 0\.3/); assert.match(along.text, /looks along the cut/)
+  assert.match((await tool('model', { do: 'export', what: f, cut: 'x', save: 'build/make-test/bin.glb' })).text, /cuts nothing open/)
+  writeFileSync(join(ROOT, f), 'can: cylinder 0.3 1 at=(0,0.5,0) mat=steel\nmust can.top < 0.8\n'); const c = await tool('model', { do: 'check', what: f }); assert.ok(c.bad); assert.match(c.text, /! broken promise, line 2, `must can\.top < 0\.8`: can\.top is 1 m, wanted less than 0\.8 m, so it is 0\.2 m too much/)
+})
 test('a model is checked with the settings it is asked for with', async () => {
   const f = 'build/make-test/fit.txt'; writeFileSync(join(ROOT, f), 'model fit ground=yes\nparam height=0.75\nbase: box (1,0.5,1) at=(0,0.25,0) mat=oak\npeg: box (0.3,0.6,0.3) at=(0,height,0) mat=brass\n')
   const check = (more, act = 'check') => tool('model', { do: act, what: f, ...more }), good = await check({}), bad = await check({ with: 'height=2' }), no = await check({ with: 'hight=2' })
