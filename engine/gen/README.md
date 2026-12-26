@@ -4,8 +4,9 @@ Levels for 2D games from a short text and a seed, seen from above or from the si
 
 ```blood
 let r = gen.parse(text)?                               // Bad.text names the line and the closest word: "line 8: a line does not begin with 'romo'; did you mean 'room'?"
-let l = r.make(root.of("floor", 3))                    // seen from above; from the side: r.make_for(seed, sprite.Jumper.new(16.0, 16.0, feel, walker))
-let b = r.builder(s)                                   // the same in slices of at most 2 ms: while b.step() {}  then b.finish()
+let l = r.make(root.of("floor", 3))                    // seen from above
+let l = r.make_for(s, sprite.Jumper.new(16.0, 16.0, feel, walker))     // from the side, for this hero
+let b = r.builder(s)                                   // or builder_for: the same in slices of at most 2 ms: while b.step() {}  then b.finish()
 
 l.ok  l.why                                            // false only when `prove` asks for what cannot be had
 l.left_out                                             // "line 19, branch ends=shrine: one of them found no room; make it larger, such as size=60x37, …"
@@ -79,6 +80,8 @@ SpaceSpark (Linux arm64), one core, a shared machine; 1000 seeds of each text, a
 | island | 88x60 | 1.9 ms | 88 % | 0.7 ms |
 | platformer, with all coins | 240x28 | 70 ms | 50 % | 1.0 ms |
 | crypt, 100 rooms | 256x256 | 7 ms | 82 % | 0.7 ms |
+
+In `game.wasm`, measured in the side-scrolling starter with `gzip -9`: 105 kB for levels from above, 78 kB from the side, 128 kB for both; nothing in a game that does not use it. A game holds the views it calls, `make` or `make_for`.
 
 ## Limits
 - At most 65 536 cells, 120 rooms, 500 things of a line, 100 tries, and some seconds of work: texts may come from players.

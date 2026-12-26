@@ -24,6 +24,8 @@ pub trait Hero {
     /// Remembers how it is now, to the last bit, under the number that comes next: 0, 1, 2 … since `enter`; and is again as it was.
     fn keep(mut h: Self)
     fn back(mut h: Self, n: u64)
+    /// Whether it jumps, in levels from the side. It is known when the game is built, so a game holds the code of the views it uses only.
+    fn jumps(h: Self) -> bool { true }
 }
 /// The hero of levels seen from above. It walks from cell to cell, so there is nothing to play.
 @derive(Copy) pub struct Feet {}
@@ -34,6 +36,7 @@ impl Hero for Feet {
     fn pose(h: Self) -> Pose { Pose { x: 0.0, y: 0.0, w: 0.0, h: 0.0 } }
     fn keep(mut h: Self) {}
     fn back(mut h: Self, n: u64) {}
+    fn jumps(h: Self) -> bool { false }
 }
 
 /// What a hero can do, measured by letting it jump.

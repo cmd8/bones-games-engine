@@ -10,9 +10,10 @@ fn doorstep(rows: [Vec<u8>]) -> (i32, i32) {
 /// The other way round: what led up leads down.
 fn mirrored(rows: [Vec<u8>]) -> Vec<Vec<u8>> { [[(match v[v.len() - 1 - i] { '<' => '>', '>' => '<', c => c }) for i in 0..v.len()] for v in rows] }
 /// The tension wanted at a place of the way, both in hundredths: a line through the numbers of `tension`.
-fn Want.pull(q: Want, part: i32) -> i32 {
-    let n = q.tension.len().to_i32()
+fn Maker.pull(m: Maker, way: i32, part: i32) -> i32 {
+    let n = if way < 0 { 0 } else { m.r.plan[way.to_u64()].tension.len().to_i32() }
     if n == 0 { return 20 + part * 6 / 10 }
+    let q: view Want = m.r.plan[way.to_u64()]
     if n == 1 { return q.tension[0] }
     let at = std.num.clamp(part, 0, 100) * (n - 1)
     let i = std.num.min(at / 100, n - 2).to_u64()
@@ -43,11 +44,10 @@ fn Maker.pave(mut m: Maker, mut t: Trail) {
     t.base[t.x.to_u64()] = t.y + 2
     t.x += 1
 }
-/// Whether a drawing fits in at the feet, and where one stands behind it.
-fn Maker.takes(m: Maker, t: Trail, rows: [Vec<u8>], until: i32) -> bool {
-    let (a, b) = doorstep(rows)
+/// Whether a drawing, entered in its row `a` and left in `b`, fits in at the feet, and one can stand behind it.
+fn Maker.takes(m: Maker, t: Trail, a: i32, b: i32, w: i32, h: i32, until: i32) -> bool {
     let top = t.y - (if a >= 0 { a } else { b })
-    top >= 0 && top + rows.len().to_i32() <= m.lv.h - 1 && t.x + rows[0].len().to_i32() <= until && (b < 0 || top + b >= 4)
+    top >= 0 && top + h <= m.lv.h - 1 && t.x + w <= until && (b < 0 || top + b >= 4)
 }
 /// Lays the start, the way and the goal. False when not even that fits.
 fn Maker.trail(mut m: Maker, reach: Reach) -> str {
@@ -56,62 +56,67 @@ fn Maker.trail(mut m: Maker, reach: Reach) -> str {
     for k in m.r.kinds { if k.flags & SOLID != 0 && t.ground == 0 { t.ground = k.letter }; if k.flags & TOP != 0 && t.plank == 0 { t.plank = k.letter } }
     if t.ground == 0 { t.ground = t.plank }
     let plain: Vec<Vec<u8>> = [Vec.filled(8, m.g.floor), Vec.filled(8, t.ground)]
-    let (way, start, goal): (Want, Want, Want) = (Want { what: .Way, rooms: Span { lo: 1, hi: ROOMS_MOST } }, Want { what: .Start }, Want { what: .Goal })
-    let ends: Vec<(i32, Want)> = []
-    for q in m.r.plan {
+    // The lines of the plan by their numbers; the side ways also with the place where they begin.
+    let (way, line, rooms, start, goal) = (-1i32, 0u32, Span { lo: 1, hi: ROOMS_MOST }, "", "")
+    let (ends, end_at): (Vec<u64>, Vec<i32>) = ([], [])
+    for k in 0..m.r.plan.len() {
+        let q: view Want = m.r.plan[k]
         if !m.lv.when(q.when) { continue }
         match q.what {
-            .Way => way = q.clone()
-            .Start => start = q.clone()
-            .Goal => goal = q.clone()
-            .Branch => if d.chance(q.chance.to_f32() / 65536.0) { let n = q.count.draw(mut d); for i in 0..n { ends.push((m.lv.w * (i + 1) / (n + 1) + d.between(-m.lv.w / 12, m.lv.w / 12), q.clone())) } }
+            .Way => { way = k.to_i32(); line = q.line; rooms = q.rooms }
+            .Start => start = q.of.clone()
+            .Goal => goal = q.of.clone()
+            .Branch => if d.chance(q.chance.to_f32() / 65536.0) { let n = q.count.draw(mut d); for i in 0..n { ends.push(k); end_at.push(m.lv.w * (i + 1) / (n + 1) + d.between(-m.lv.w / 12, m.lv.w / 12)) } }
             _ => {}
         }
     }
 
     // The first and the last piece are chosen before the rest, so that there is room for them.
-    let (first, last) = (m.choose(t, reach, ["start", start.of.clone()], way.pull(0), m.lv.w, mut d), m.choose(t, reach, ["goal", goal.of.clone()], way.pull(100), m.lv.w, mut d))
-    let (head, tail) = (if first >= 0 { m.cut(first, reach, way.pull(0), mut d) } else { plain.clone() }, if last >= 0 { m.cut(last, reach, way.pull(100), mut d) } else { plain.clone() })
+    let (calm, high) = (m.pull(way, 0), m.pull(way, 100))
+    let (first, last) = (m.choose(t, reach, "start", start, calm, m.lv.w, mut d), m.choose(t, reach, "goal", goal, high, m.lv.w, mut d))
+    let (head, tail) = (if first >= 0 { m.cut(first, reach, calm, mut d) } else { plain.clone() }, if last >= 0 { m.cut(last, reach, high, mut d) } else { plain.clone() })
     if doorstep(head).1 < 0 { head[0][7] = '>' }
     if doorstep(tail).0 < 0 { tail[0][0] = '<' }
-    m.set(mut t, head, m.maybe(first), "start", start.of, way.pull(0), mut d)
+    m.set(mut t, head, m.maybe(first), "start", start, calm, mut d)
     m.lv.start = m.landmark(0, doorstep(head).0, true)
-    m.plan.nodes.push(Node { role: "start", name: start.of.clone(), at: m.lv.start })
+    m.plan.nodes.push(Node { role: "start", name: start, at: m.lv.start })
 
     let end = m.lv.w - tail[0].len().to_i32() - 1
-    let (count, off, keeps): (i32, i32, Vec<Keep>) = (0, 0, [k.clone() for k in m.r.keeps if !k.rows.is_empty() && m.lv.when(k.when)])
-    let (part_at, end_at) = ([k.x for k in keeps], [e.0 for e in ends])
-    let most = way.rooms.draw(mut d)
+    let (count, off) = (0i32, 0i32)
+    let part_at = [if k.rows.is_empty() || !m.lv.when(k.when) { std.i32.MAX } else { k.x } for k in m.r.keeps]
+    let most = rooms.draw(mut d)
     // As many pieces as the line allows and the width holds: the width decides, the count is a limit.
-    if way.rooms.lo < way.rooms.hi { most = way.rooms.hi }
+    if rooms.lo < rooms.hi { most = rooms.hi }
     while t.x < end {
         // A part drawn by hand: the ground goes there in steps that anybody can take.
         let (kept, aside) = (soonest(part_at), soonest(end_at))
-        let (until, to) = if kept == keeps.len() { (end, t.y) } else { (keeps[kept].x, keeps[kept].y + doorstep(keeps[kept].rows).0) }
-        if kept < keeps.len() && t.x >= until {
-            if t.x > until || t.y != to { return "no way up to '${keeps[kept].name}' at ${cell(keeps[kept].x, keeps[kept].y)}: it lies too close behind another part" }
-            let k = keeps[kept].clone()
+        let hand = kept < part_at.len()
+        let (until, to) = if hand { (part_at[kept], m.r.keeps[kept].y + doorstep(m.r.keeps[kept].rows).0) } else { (end, t.y) }
+        if hand && t.x >= until {
+            if t.x > until || t.y != to { return "no way up to '${m.r.keeps[kept].name}' at ${cell(until, to)}: it lies too close behind another part" }
+            let (name, rows) = (m.r.keeps[kept].name.clone(), m.r.keeps[kept].rows.clone())
             part_at[kept] = std.i32.MAX
-            m.set(mut t, k.rows, 0, k.name, k.name, 50, mut d)
+            m.set(mut t, rows, 0, name, name, 50, mut d)
             continue
         }
         let part = t.x * 100 / m.lv.w
-        if aside < ends.len() && t.x >= ends[aside].0 {
-            let q = ends[aside].1.clone()
+        if aside < ends.len() && t.x >= end_at[aside] {
+            let q = m.r.plan[ends[aside]].clone()
             end_at[aside] = std.i32.MAX
-            let bad = m.aside(mut t, reach, q, way.pull(part), until - (t.y - to).abs() * 2, mut d)
+            let bad = m.aside(mut t, reach, q, m.pull(way, part), until - (t.y - to).abs() * 2, mut d)
             if !bad.is_empty() { m.lacks(q.line, "branch ends=${q.ends}: $bad") }
             continue
         }
-        let pull = way.pull(part)
-        let k = if count >= most { -1 } else { m.choose(t, reach, ["way"], pull, if kept == keeps.len() { until } else { until - (t.y - to).abs() * 2 - 4 }, mut d) }
+        let pull = m.pull(way, part)
+        let k = if count >= most { -1 } else { m.choose(t, reach, "way", "", pull, if hand { until - (t.y - to).abs() * 2 - 4 } else { until }, mut d) }
         if k >= 0 {
-            let p = m.r.pieces[(k / 2).to_u64()].clone()
+            let p: view Piece = m.r.pieces[(k / 2).to_u64()]
+            let (tension, name, maybe) = (std.num.clamp(pull, p.tension.lo, p.tension.hi), p.name.clone(), p.maybe)
             let far = std.num.max(p.tension.lo - pull, pull - p.tension.hi)
             let rows = m.cut(k, reach, pull, mut d)
             // In the last bit only narrow pieces fit: rather level ground than one that is out of place.
-            if (far <= 20 || until - t.x > 24) && m.takes(t, rows, if kept == keeps.len() { until } else { until - (t.y - to).abs() * 2 }) {
-                m.set(mut t, rows, p.maybe, "way", p.name, std.num.clamp(pull, p.tension.lo, p.tension.hi), mut d)
+            if (far <= 20 || until - t.x > 24) && m.takes(t, doorstep(rows).0, doorstep(rows).1, rows[0].len().to_i32(), rows.len().to_i32(), if hand { until - (t.y - to).abs() * 2 } else { until }) {
+                m.set(mut t, rows, maybe, "way", name, tension, mut d)
                 t.used.push(k.to_u64() / 2)
                 count += 1
                 off = std.num.max(off, far)
@@ -121,12 +126,12 @@ fn Maker.trail(mut m: Maker, reach: Reach) -> str {
         if (until - t.x) % 2 == 0 && t.y != to { t.y += if t.y < to { 1 } else { -1 } }
         m.pave(mut t)
     }
-    if count < way.rooms.lo { m.lacks(way.line, "way of ${way.rooms.lo} pieces: only $count found room; make the level wider, such as size=${std.num.min(m.r.w * 5 / 4, SIDE_MOST)}x${m.r.h}, or ask for fewer") }
-    if off > 30 && !m.missing.any({ x => x.0 == way.line }) { m.lacks(way.line, "tension: at one place no piece came nearer than 0.${if off < 10 { "0" } else { "" }}$off to it; draw a piece for that, or give one a wider tension=") }
+    if count < rooms.lo { m.lacks(line, "way of ${rooms.lo} pieces: only $count found room; make the level wider, such as size=${std.num.min(m.r.w * 5 / 4, SIDE_MOST)}x${m.r.h}, or ask for fewer") }
+    if off > 30 && !m.missing.any({ x => x.0 == line }) { m.lacks(line, "tension: at one place no piece came nearer than 0.${if off < 10 { "0" } else { "" }}$off to it; draw a piece for that, or give one a wider tension=") }
     let g = m.lv.rooms.len()
-    m.set(mut t, tail, m.maybe(last), "goal", goal.of, way.pull(100), mut d)
+    m.set(mut t, tail, m.maybe(last), "goal", goal, high, mut d)
     m.lv.goal = m.landmark(g, doorstep(tail).0, false)
-    m.plan.nodes.push(Node { role: "goal", name: goal.of.clone(), at: m.lv.goal })
+    m.plan.nodes.push(Node { role: "goal", name: goal, at: m.lv.goal })
     if doorstep(tail).1 < 0 { t.y = m.lv.rooms[g].y + doorstep(tail).0 }
     while t.x < m.lv.w { m.pave(mut t) }
     m.field = t.base
@@ -149,18 +154,18 @@ fn Maker.cut(m: Maker, k: i32, reach: Reach, pull: i32, mut d: seed.Dice) -> Vec
     if k % 2 == 0 { rows } else { mirrored(rows) }
 }
 /// The piece that comes nearest to a tension and fits: its number doubled, one more when it is mirrored; -1 for none. What was laid lately waits.
-fn Maker.choose(m: Maker, t: Trail, reach: Reach, roles: [str], pull: i32, until: i32, mut d: seed.Dice) -> i32 {
+fn Maker.choose(m: Maker, t: Trail, reach: Reach, role: str, other: str, pull: i32, until: i32, mut d: seed.Dice) -> i32 {
     let (best, low) = (-1i32, std.i32.MAX)
-    for role in roles { for i in 0..m.r.pieces.len() {
+    for turned in [false, true] { for i in 0..m.r.pieces.len() {
         let p: view Piece = m.r.pieces[i]
-        if role.is_empty() || !p.roles.contains(role) || !m.lv.when(p.when) || p.once && t.used.contains(i) { continue }
+        if !p.roles.contains(if turned { other } else { role }) || !m.lv.when(p.when) || p.once && t.used.contains(i) { continue }
         let off = std.num.max(std.num.max(p.tension.lo - pull, pull - p.tension.hi), 0) * 4 + d.between(0, 60) / std.num.max(p.weight, 1).to_i32()
         for b in 0..std.num.min(t.used.len(), 3) { if t.used[t.used.len() - 1 - b] == i { off += 90 - b.to_i32() * 25 } }
         for turn in 0..(if p.turns { 2i32 } else { 1 }) {
-            let rows = if turn == 0 { p.rows.clone() } else { mirrored(p.rows) }
-            let (a, b) = doorstep(rows)
+            // Mirrored it needs the same room, and is entered where it was left.
+            let (b, a) = if turn == 0 { let e = doorstep(p.rows); (e.1, e.0) } else { doorstep(p.rows) }
             // A gap that this hero does not clear even at its narrowest is not for it.
-            if p.stretch.any({ s => s.reach > 0 && reach.gap(a - b) * s.reach / ALL < s.least }) || !m.takes(t, rows, until) { continue }
+            if p.stretch.any({ s => s.reach > 0 && reach.gap(a - b) * s.reach / ALL < s.least }) || !m.takes(t, a, b, p.rows[0].len().to_i32(), p.rows.len().to_i32(), until) { continue }
             // The way keeps to the middle of the height: what leads farther from it costs, what leads back is welcome.
             let more = d.between(0, 30) + (if a >= 0 && b >= 0 { ((t.y - a + b - m.lv.h * 3 / 5).abs() - (t.y - m.lv.h * 3 / 5).abs()) * (t.y - m.lv.h * 3 / 5).abs() * 60 / m.lv.h } else { 0 })
             if off + more < low { low = off + more; best = i.to_i32() * 2 + turn }
@@ -171,7 +176,7 @@ fn Maker.choose(m: Maker, t: Trail, reach: Reach, roles: [str], pull: i32, until
 /// A side way that ends somewhere: below the way, in through a hole in the ground, or above it, up over planks. Says what is wrong, or "".
 fn Maker.aside(mut m: Maker, mut t: Trail, reach: Reach, q: Want, pull: i32, until: i32, mut d: seed.Dice) -> str {
     let from = Trail { y: m.lv.h / 2, ..t.clone() }
-    let k = m.choose(from, reach, [q.ends.clone(), "branch"], pull, m.lv.w + t.x, mut d)
+    let k = m.choose(from, reach, q.ends, "branch", pull, m.lv.w + t.x, mut d)
     if k < 0 { return "there is no piece for it, or each one with `once` is used up; draw one with for=${q.ends}" }
     let rows = m.cut(k, reach, pull, mut d)
     let p = m.r.pieces[(k / 2).to_u64()].clone()

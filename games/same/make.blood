@@ -182,7 +182,8 @@ fn Sum.seeds(mut s: Sum, n: u64) {
 /// Whole levels with their proofs: from above, and from the side with the hero that plays them.
 fn Sum.levels(mut s: Sum, n: u64) fails { gen.Bad } {
     let hero = sprite.Jumper.new(16.0, 16.0, sprite.Feel { air_jumps: if n % 12 == 5 { 1 } else { 0 } }, sprite.Walker { x: 0.0, y: 0.0 })
-    let l = gen.parse([gen.CRYPT, gen.FARM, gen.CAVE, gen.ISLE, gen.DRAWN, gen.RIDGE][n % 6])?.make_for(seed.Seed.new(n), hero)
+    let r = gen.parse([gen.CRYPT, gen.FARM, gen.CAVE, gen.ISLE, gen.DRAWN, gen.RIDGE][n % 6])?
+    let l = if r.side { r.make_for(seed.Seed.new(n), hero) } else { r.make(seed.Seed.new(n)) }
     s.u(l.hash())
     s.text(l.print(true))
     for t in l.left_out { s.text(t) }

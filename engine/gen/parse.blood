@@ -50,12 +50,19 @@ pub fn closest(word: str, known: [str]) -> str {
 
 /// One line taken apart: words, `key=value`, and where it stood.
 struct Row { n: u32 = 0, words: Vec<str> = [], keys: Vec<(str, str)> = [] }
-struct Reader { bad: Vec<str> = [], n: u32 = 0 }
-fn Reader.say(mut r: Reader, n: u32, what: str) { if r.bad.len() < 8 { r.bad.push("line $n: $what") } }
+struct Reader { bad: str = "", faults: u32 = 0, n: u32 = 0 }
+fn Reader.say(mut r: Reader, n: u32, what: str) {
+    if r.faults < 8 { r.bad.push("${if r.faults > 0 { "\n" } else { "" }}line $n: $what") }
+    r.faults += 1
+}
 /// The same with a word of the text in the place of `*`.
-fn Reader.tell(mut r: Reader, n: u32, what: str, word: str) { r.say(n, what.replace("*", "'${brief(word)}'")) }
+fn Reader.tell(mut r: Reader, n: u32, what: str, word: str) { r.say(n, with(what, word)) }
+fn with(what: str, word: str) -> str {
+    let i = what.find("*") ?? what.len()
+    "${what[0..i]}'${brief(word)}'${what[std.num.min(i + 1, what.len())..what.len()]}"
+}
 /// The same for a word that is not known, with the closest one that is.
-fn Reader.lost(mut r: Reader, n: u32, what: str, word: str, known: [str]) { r.say(n, "${what.replace("*", "'${brief(word)}'")}${closest(word, known)}") }
+fn Reader.lost(mut r: Reader, n: u32, what: str, word: str, known: [str]) { r.say(n, "${with(what, word)}${closest(word, known)}") }
 /// The same for a value of the wrong form.
 fn Reader.form(mut r: Reader, n: u32, name: str, value: str, what: str) { r.say(n, "$name=${brief(value)} should $what") }
 fn Row.word(r: Row, i: u64) -> str { if i < r.words.len() { r.words[i].clone() } else { "" } }
@@ -191,7 +198,8 @@ pub fn parse(text: str) -> Rules fails { Bad } {
         r.n = i.to_u32() + 1
         let raw: str = if i < lines.len() { lines[i].clone() } else { "" }
         let cut = if raw.starts_with("//") { 0 } else { raw.find(" //") ?? raw.len() }
-        let l = raw[0..cut].trim_end().replace("\t", "  ")
+        let l = raw[0..cut].trim_end()
+        if l.contains("\t") { r.say(r.n, "a line holds a tab: use blanks, for drawings stand in columns"); continue }
         if i < lines.len() && l.trim().is_empty() { continue }
         let inner = l.starts_with(" ")
         if !inner && !rows.is_empty() {
@@ -268,7 +276,7 @@ pub fn parse(text: str) -> Rules fails { Bad } {
     }
     if !named && r.bad.is_empty() { r.say(1, "a level begins with a line such as `level crypt view=top size=64x40`") }
     if r.bad.is_empty() { r.links(rules) }
-    if !r.bad.is_empty() { fail Bad { text: std.text.join(r.bad, "\n") } }
+    if !r.bad.is_empty() { fail Bad { text: r.bad } }
     rules
 }
 /// What is wrong with rules that code has filled in or changed, "" when a level can be made of them. `parse` has looked at its own already.
@@ -276,7 +284,7 @@ pub fn Rules.fault(r: Rules) -> str {
     if r.w < 8 || r.h < 8 || r.w > SIDE_MOST || r.h > SIDE_MOST || r.w * r.h > CELLS_MOST { return "a level is at least 8x8, at most $SIDE_MOST cells long and $CELLS_MOST in all" }
     let b = Reader {}
     b.links(r)
-    std.text.join(b.bad, "\n")
+    b.bad
 }
 fn Reader.option(mut r: Reader, mut rules: Rules, l: Row) {
     let k = rules.picks.len() - 1

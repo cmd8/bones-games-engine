@@ -26,6 +26,8 @@ Everything here is a proposal: no line of it exists, and the texts below have be
 | coins on computed arcs | on the arcs of the proved run | then nobody has to prove that they can be had |
 | pits found by looking at cells | by searching all that the hero can get to | about 20 times the work of the plain proof (30 ms for 240 x 28), so only when `no traps`, `every` or `all rooms` ask for it |
 | side ways from the side: not said | a cellar with a shaft, or an attic over planks, as deep and high as this hero jumps | they fit any landscape, and need no pieces made for them |
+| one call for both views | `make` from above, `make_for(seed, hero)` from the side | size: a game then holds the code of its own view only |
+| 60 to 90 kB packed (gzip) | 78 kB from the side, 105 from above, 128 for both, in a real starter | from above it is 15 over the 90 agreed. The rest is spread thin: checks for overflow 8 %, the reader of the text with its sentences a quarter, the proof a tenth. Less would mean fewer features or no overflow checks |
 | foes in narrow passes: open | put elsewhere if there is another cell; else the proof says "it has to be beaten there" | whether a foe can be beaten is the game's business |
 
 Not in it yet: ladders, moving platforms, wall jumps; locks and loops from the side; learned tiles (decided against for the first release).

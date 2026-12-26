@@ -6,13 +6,13 @@ pub struct Builder<H> { m: Maker, hero: H, reach: Reach = Reach {}, climb: Optio
 
 /// A level seen from above, all at once.
 pub fn Rules.make(r: Rules, s: seed.Seed) -> Level { r.make_for(s, Feet {}) }
-/// A level for a hero, all at once: from the side it is laid out by what this hero can jump, and proved by playing it with it.
+/// A level seen from the side, all at once: it is laid out by what this hero can jump, and proved by playing it with it.
 pub fn Rules.make_for<H: Hero>(r: Rules, s: seed.Seed, move hero: H) -> Level {
     let b = r.builder_for(s, move hero)
     while b.step() {}
     b.finish()
 }
-/// The same in slices: `while b.step() {}`, or a turn of it in each frame with `par.Later`.
+/// Both in slices: `while b.step() {}`, or a turn of it in each frame with `par.Later`.
 pub fn Rules.builder(r: Rules, s: seed.Seed) -> Builder<Feet> { r.builder_for(s, Feet {}) }
 pub fn Rules.builder_for<H: Hero>(r: Rules, s: seed.Seed, move hero: H) -> Builder<H> {
     let blank = Level.blank(r.kinds.clone(), r.w, r.h)
@@ -26,16 +26,19 @@ pub fn Builder.step<H: Hero>(mut b: Builder<H>) -> bool {
     if b.over { return false }
     if b.m.stage == 0 {
         b.m.begin()
-        if b.m.r.side && b.reach.gaps.is_empty() {
-            b.reach = Reach.measure(mut b.hero)
-            if b.hero.pose().w <= 0.0 { return b.end("seen from the side a level is made for a hero that jumps: use make_for(seed, hero), with sprite.Jumper for the hero of a sprite.Walker") }
+        if b.hero.jumps() {
+            if !b.m.r.side { return b.end("seen from above a level is made without a hero: use make(seed)") }
+            if b.reach.gaps.is_empty() { b.reach = Reach.measure(mut b.hero) }
+        } else {
+            if b.m.r.side { return b.end("seen from the side a level is made for a hero that jumps: use make_for(seed, hero), with sprite.Jumper for the hero of a sprite.Walker") }
+            b.m.settle()
         }
         return true
     }
     // Standing places of the search from the side cost the most by far.
     b.work += if b.m.r.side && b.climb is .Some(_) { 60000 } else if b.m.stage >= 2 && b.m.stage <= 4 { 1000 } else { b.m.lv.cells.len() }
     if b.work > WORK_MOST { return b.end("it is too much work for one level; ask for a smaller one or for less in it") }
-    let r = if b.m.r.side { b.side_on() } else { b.m.top_on() }
+    let r = if b.hero.jumps() { b.side_on() } else { b.m.top_on() }
     match r { .On => true, .Good => b.took(), .Bad(why) => b.again(why) }
 }
 /// What a slice of the work comes to.
@@ -80,7 +83,7 @@ fn Builder.end<H: Hero>(mut b: Builder<H>, why: str) -> bool {
     false
 }
 
-/// Begins a try: the picks, which belong to the seed and not to the try, an empty map, and what the designer decided.
+/// Begins a try: the picks, which belong to the seed and not to the try, and an empty map.
 fn Maker.begin(mut m: Maker) {
     let tries = m.lv.tries + 1
     m.s = m.root.of("try", tries.to_u64())
@@ -103,8 +106,9 @@ fn Maker.begin(mut m: Maker) {
     m.mend = -1
     m.stage = 1
     m.lv = l
-    // From the side the way leads up to what is kept, so it is laid with the way.
-    if m.r.side { return }
+}
+/// Lays what the designer decided. From the side the way leads up to it, so there it is laid with the way.
+fn Maker.settle(mut m: Maker) {
     for i in 0..m.r.keeps.len() {
         let k = m.r.keeps[i].clone()
         if !m.lv.when(k.when) { continue }
@@ -284,4 +288,3 @@ fn Maker.judge(mut m: Maker) -> Turn {
 /// Whether the proof has been in a cell.
 fn Level.got(l: Level, x: i32, y: i32) -> bool { l.has(x, y) && (l.proof.reached.is_empty() || l.proof.reached[(y * l.w + x).to_u64()]) }
 fn Room.reached(q: Room, l: Level) -> bool { for y in q.y..q.y + q.h { for x in q.x..q.x + q.w { if l.got(x, y) { return true } } }; false }
-pub fn Builder.at<H: Hero>(b: Builder<H>) -> (u32, u64) { (b.m.stage, b.m.line) }

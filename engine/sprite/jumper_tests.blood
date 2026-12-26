@@ -77,7 +77,7 @@ test "from the side: what is kept is passed, slices make the same level, and wha
     let weak = Jumper.new(16.0, 16.0, Feel { jump: 20.0 }, Walker { x: 0.0, y: 0.0 })
     let w = r.make_for(seed.Seed.new(5), weak)
     assert w.ok || w.why.contains("the hero gets as far as")
-    assert r.make(seed.Seed.new(5)).why.contains("use make_for(seed, hero)")
+    assert r.make(seed.Seed.new(5)).why.contains("use make_for(seed, hero)") && gen.parse(gen.CAVE)?.make_for(seed.Seed.new(5), hero()).why.contains("use make(seed)")
     let e = gen.parse(gen.RIDGE.replace("  <.....>\n  #######", "  <......\n  #######")) catch { gen.Bad { text } => { assert text.contains("seen from the side a drawing has a > in the last column"); return } }
     assert e.pieces.is_empty()
 }
