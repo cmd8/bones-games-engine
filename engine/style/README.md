@@ -108,6 +108,7 @@ Each `library/styles/NAME.style` has all its settings with their bounds. `//@wit
 ### Making a look
 
 Two files in `library/styles/`: `NAME.style`, as above, with a line `game`, and `NAME.wgsl`, named by it. Nothing is registered: the name in a game is enough, `tools/build-web.sh` and `tools/pack.sh` take both files along, and in a checkout a game finds them without a build. So **edit the .wgsl and start the game again: nothing is compiled but the shader.**
+`bones style list` is kept under 900 characters and stands at 889: whoever adds a look first groups the names there (`games/style_tool`), as the cameras already have a list of their own.
 ```
 game shader=NAME steps=2 cool=#a2a4d2 line=2.4 inner=1.2 beat=0      # may be several lines; what is left out has the value of `style.game_settings()`
 own hair=0.6 0 1 how bright the band of light in hair is            # a number of your own: value, lowest, highest, what it is
@@ -172,6 +173,19 @@ strength slip bleed                        # what `strength` multiplies; without
 | `early-console` | a drawn look with a camera of its own: takes the place of `cel`, and other cameras film it | `rows=360 grid=360`, `short=90`, `dither=0` |
 
 **Light that wavers** stays under three flashes a second in all of them with every setting at its most (counted over ten seconds of `show_styles`: at most 1 over the whole picture and 2.5 in a sixteenth of it). In a camera of your own let brightness follow `shot_drift` with a pace of 5 or less, and name it in `still`.
+
+**What cameras cost** at 1920x1080, GPU milliseconds a frame more than without a style (3.1 in the yard and 2.2 to 2.5 in the hall of `show_styles`), on the NVIDIA GB10:
+
+| | yard | hall |
+| --- | --- | --- |
+| `fish-eye`, `security-camera` | 0.0 to 0.1 | 0.0 to 0.1 |
+| `old-phone`, `old-film` | 0.1 to 0.2 | 0.0 to 0.2 |
+| `tape`, `body-camera` | 0.2 | 0.2 |
+| `night-vision`, its lamp too | 0.6 | 0.5 |
+| `fish-eye + tape` | 0.2 to 0.3 | 0.3 |
+| `early-console`, whose light is simpler | 0.7 less | 0.7 to 0.8 less |
+
+The fastest of three turns in each of two runs, for other programs used the card too; middle values moved by up to 1.2 ms in the yard. `SHOW_TIMES` in `games/show_styles` measures it; without `BONES_TIMES=1` the cameras are left out of the sum. A slow camera is cheap because it films only now and then.
 
 **Limits of cameras**: several players at one screen see without them. A strong lens makes the middle of the picture softer, for it is filmed smaller and made larger again. `expose`, `follow`, `pace`, `most` and `glow` change nothing over a drawn look, which has no exposure.
 
