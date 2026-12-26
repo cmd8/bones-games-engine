@@ -35,8 +35,8 @@ pub fn init(move s: pieces.Set) -> Game needs { rhi.Host, plat.Plat, std.tasks.T
     if !t.ok { app.log("not sound: ${t.why}") }
     for x in t.left_out { app.log("left out: $x") }
     app.log("${t.columns.len()} columns, chosen: ${std.text.join(t.picked.clone(), ", ")}")
-    let deep = app.env("GROUND") ?? (if s.name == "station" { "dust" } else { "sea" })
-    let sea = k.batch.add_mesh(geo.box(v3(2400.0, 1.0, 2400.0)), if deep == "land" { geo.Material { albedo: v3(0.16, 0.22, 0.07), rough: 0.95 } } else if deep == "dust" { geo.Material { albedo: v3(0.33, 0.17, 0.10), rough: 0.95 } } else { geo.Material { albedo: v3(0.035, 0.13, 0.16), rough: 0.12 } })
+    let deep = app.env("GROUND") ?? (if app.env("SHEET").is_some() { "table" } else if s.name == "station" { "dust" } else { "sea" })
+    let sea = k.batch.add_mesh(geo.box(v3(2400.0, 1.0, 2400.0)), if deep == "land" { geo.Material { albedo: v3(0.16, 0.22, 0.07), rough: 0.95 } } else if deep == "dust" { geo.Material { albedo: v3(0.33, 0.17, 0.10), rough: 0.95 } } else if deep == "table" { geo.Material { albedo: v3(0.05, 0.13, 0.15), rough: 1.0 } } else { geo.Material { albedo: v3(0.035, 0.13, 0.16), rough: 0.12 } })
     let g = Game { k, set: move s, shapes: own, town: t, sea }
     if app.env("SHEET").is_some() { g.lay_out() } else {
         g.drawn = Vec.filled(g.town.parts(), -1i32)
@@ -55,7 +55,7 @@ fn Game.lay_out(mut g: Game) needs { rhi.Host } {
         for q in 0..g.set.tiles.len() { let v = g.set.tiles[q]; if v.piece.to_u64() == i && v.turn == 0 && v.storey.to_u64() == t.cells.len() { t.cells.push(q.to_u8()) } }
         let m = g.shapes.model(g.set, t, 0)
         m.textures = g.shapes.textures.clone()
-        g.sheet.push((g.k.batch.add(m), v3(((i % cols).to_f32() - (cols - 1).to_f32() * 0.5) * gap, 0.0, ((i / cols).to_f32() - ((n - 1) / cols).to_f32() * 0.5) * gap * 1.12), i))
+        g.sheet.push((g.k.batch.add(m), v3(((i % cols).to_f32() - (cols - 1).to_f32() * 0.5) * gap, 0.0, ((i / cols).to_f32() - ((n - 1) / cols).to_f32() * 0.5) * gap * 1.45), i))
     }
 }
 /// Makes one district anew, for each frame one; false when none is left.
@@ -127,8 +127,8 @@ pub fn frame(mut g: Game) needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
     }
     if sheet {
         let last = g.sheet[g.sheet.len() - 1].1
-        eye = v3(0.0, last.z * 2.5 + 14.0, -last.z * 1.75 - 13.0)
-        to = v3(0.0, 0.0, -last.z * 0.08)
+        eye = v3(0.0, last.z * 2.25 + 17.0, -last.z * 1.5 - 15.0)
+        to = v3(0.0, 0.0, -last.z * 0.16)
     }
     if point("EYE") is .Some(p) { eye = p }
     if point("AIM") is .Some(p) { to = p }
