@@ -1,13 +1,27 @@
 namespace model
 
-test "no patch lies beside its like, and the four fit each other at every edge" {
-    for i in -9i32..9 { for j in -9i32..9 { for (a, b) in [(1i32, 0i32), (0, 1), (1, 1), (-1, 1)] {
-        let (k, n) = (patch_at(i, j, 2, 1.0, 5), patch_at(i + a, j + b, 2, 1.0, 5))
-        assert k != n && k >= 0 && k < 4
-        assert patch_at(i, j, 2, 0.0, 5) % 2 == 0
-    } } }
+test "no patch lies beside its like, no crack comes again near by, and the four fit each other at every edge" {
+    let seen: u32 = 0
+    for i in -9i32..9 { for j in -9i32..9 {
+        let one = patch_at(i, j, 2, 1.0, 5)
+        assert one.0 >= 0 && one.0 < 4 && patch_at(i, j, 2, 0.0, 5).0 % 2 == 0
+        for (a, b) in [(1i32, 0i32), (0, 1), (1, 1), (-1, 1)] {
+            let n = patch_at(i + a, j + b, 2, 1.0, 5)
+            assert one.0 % 2 == 0 || one != n
+        }
+        if one.0 % 2 == 0 { continue }
+        seen += 1
+        for share in [0.4f32, 1.0] { for a in -2i32..3 { for b in -2i32..3 {
+            let (c, n) = (patch_at(i, j, 2, share, 5), patch_at(i + a, j + b, 2, share, 5))
+            assert (a == 0 && b == 0) || c.0 % 2 == 0 || c != n
+        } } }
+    } }
+    assert seen > 40
     for p in [Pattern.Render, .Cast, .Hewn] { for q in 0..40u32 {
         let v = q.to_f32() / 80.0
+        // An edge is the same from its other end, for a patch may be turned.
+        let (e, f) = (p.patch(0.0, v), p.patch(0.0, 0.49999 - v))
+        assert (e.0 - f.0).abs() < 0.03 && (e.1 - f.1).abs() < 0.0006
         // The left edge of one patch and the right edge of each, high and low.
         for (a, b) in [(0.0f32, 0.49999f32), (0.5, 0.49999), (0.5, 0.99999)] {
             for k in [0.0f32, 0.5] {

@@ -1,7 +1,8 @@
 namespace model
 
 // Walls of the second edition, `model NAME materials=2`: plaster, concrete and stone are laid in patches. A texture holds four of them, two plain and two
-// with a crack, whose edges all fit each other, so any may lie beside any. Each part has patches of a size that suits it, and two alike never touch.
+// with a crack, whose edges all fit each other, turned by half a turn too, so any may lie beside any. Each part has patches of a size that suits it, and two alike cracks never
+// stand near each other.
 
 /// Sides that a patch may have, in metres: few, so that neighbouring parts of about one size have the same and run into each other.
 const PATCHES: [f32; 8] = [0.1, 0.15, 0.22, 0.32, 0.45, 0.65, 0.9, 1.2]
@@ -22,10 +23,23 @@ fn Pattern.pixels(p: Pattern, n: u32) -> u32 { if p.patched() { n * 2 } else { n
 /// Metres one repeat of the look covers on a part whose patches are `side` wide; for a look with patches, one patch.
 fn Finish.span(f: Finish, side: f32) -> f32 { if f.metres > 0.0 { f.metres } else { side } }
 
-/// Which of the four patches lies at a place of the grid. The eight round it are all others, whatever the place; one with a crack may turn into a plain one.
-fn patch_at(i: i32, j: i32, plane: i32, cracks: f32, seed: u32) -> i32 {
+/// Which of the four patches lies at a place of the grid, and whether it is turned by half a turn. The eight round it are all others, whatever the place; one with
+/// a crack may turn into a plain one. Four in such an order must come again two places on, at the same height: there they are turned, so that a crack looks new.
+fn patch_at(i: i32, j: i32, plane: i32, cracks: f32, seed: u32) -> (i32, bool) {
     let k = wrap(i + j * 2 + plane + (seed % 4).to_i32(), 4)
-    if k % 2 == 1 && hash3(i, j, plane, seed) * 0.5 + 0.5 >= cracks { k - 1 } else { k }
+    // Steps of (2, 1) and (0, 2) lead from one to all of its kind; each turns it.
+    let b = (i - wrap(i, 2)) / 2
+    let a = (j - b - wrap(j - b, 2)) / 2
+    let turned = wrap(a + b, 2) == 1
+    if k % 2 == 0 { return (k, turned) }
+    let own = hash3(i, j, plane, seed) * 0.5 + 0.5
+    // The two of its kind that lie near and are turned the same way: of them only one has its crack.
+    let hidden = own >= cracks
+    for (x, y) in [(i + 2, j - 1), (i - 2, j + 1)] {
+        let other = hash3(x, y, plane, seed) * 0.5 + 0.5
+        if other < cracks && other < own { hidden = true }
+    }
+    (if hidden { k - 1 } else { k }, turned)
 }
 
 /// A corner of a face that is being cut into patches: `t` counts patches.
@@ -82,9 +96,9 @@ fn in_patches(tri: Vec<Corner>, plane: i32, cracks: f32, seed: u32) -> Vec<Vec<C
     for s in striped(tri, false) { for q in striped(s, true) {
         let mid = math.Vec2.ZERO
         for c in q { mid = mid.add(c.t.scale(1.0 / q.len().to_f32())) }
-        let k = patch_at(mid.x.floor().to_i32(), mid.y.floor().to_i32(), plane, cracks, seed)
-        let move_by = v2((k % 2).to_f32() - mid.x.floor(), (k / 2).to_f32() - mid.y.floor())
-        out.push([Corner { t: c.t.add(move_by).scale(0.5), ..c } for c in q])
+        let (k, turned) = patch_at(mid.x.floor().to_i32(), mid.y.floor().to_i32(), plane, cracks, seed)
+        let (from, to) = (v2(mid.x.floor(), mid.y.floor()), v2((k % 2).to_f32(), (k / 2).to_f32()))
+        out.push([Corner { t: (if turned { math.Vec2.ONE.sub(c.t.sub(from)) } else { c.t.sub(from) }).add(to).scale(0.5), ..c } for c in q])
     } }
     out
 }
@@ -114,36 +128,38 @@ fn crack_at(u: f32, v: f32, wide: f32) -> f32 {
     let y = v * 2.0 - b + (tile_noise(u * 2.0, v * 2.0, 16, 16, 62) - 0.5) * 0.045
     if b < 0.5 { fmax(cracked(CRACK_A, x, y, wide, 0.009), cracked(FORK_A, x, y, wide, 0.009)) } else { fmax(cracked(CRACK_B, x, y, wide, 0.009), cracked(FORK_B, x, y, wide, 0.009)) }
 }
-/// Clouds or lumps as `tile_fractal` makes them, about 0: at the edges of a patch those that all four share, further in its own, so that a plain wall has no beat.
-fn own_clouds(x: f32, y: f32, px: i32, py: i32, seed: u32) -> f32 {
-    let (i, j) = (x.floor(), y.floor())
-    let edge = fmin(fmin(x - i, i + 1.0 - x), fmin(y - j, j + 1.0 - y))
-    let w = step(0.0, 0.22, edge)
-    let k = (i + j * 2.0).to_u32()
+/// `tile_fractal` and `tile_noise` about 0 that look the same after half a turn: what all patches share, or a turned one would not fit its neighbours.
+fn even_fractal(x: f32, y: f32, px: i32, py: i32, seed: u32) -> f32 { (tile_fractal(x, y, px, py, seed) + tile_fractal(1.0 - x, 1.0 - y, px, py, seed) - 1.0) * 0.7071 }
+fn even_noise(x: f32, y: f32, px: i32, py: i32, seed: u32) -> f32 { (tile_noise(x, y, px, py, seed) + tile_noise(1.0 - x, 1.0 - y, px, py, seed) - 1.0) * 0.7071 }
+/// Clouds or lumps about 0 at a place `x`, `y` of patch `k`: at its edges those that all four share, further in its own, so that a plain wall has no beat.
+fn own_clouds(x: f32, y: f32, k: u32, px: i32, py: i32, seed: u32) -> f32 {
+    let w = step(0.0, 0.22, fmin(fmin(x, 1.0 - x), fmin(y, 1.0 - y)))
     // Two that have nothing in common, mixed, are flatter than either.
     let level = 1.0 / (w * w + (1.0 - w) * (1.0 - w)).sqrt()
-    ((tile_fractal(x, y, px, py, seed) - 0.5) * (1.0 - w) + (tile_fractal(x, y, px, py, seed + 100 + k * 13) - 0.5) * w) * level
+    (even_fractal(x, y, px, py, seed) * (1.0 - w) + (tile_fractal(x, y, px, py, seed + 100 + k * 13) - 0.5) * w) * level
 }
+/// A pore of air in concrete: few, and in groups.
+fn pore_at(x: f32, y: f32) -> f32 { (1.0 - step(0.05, 0.13, tile_cells(x, y, 15, 9).0)) * step(0.58, 0.68, tile_noise(x, y, 7, 7, 27)) }
 /// Brightness, height in texture widths and extra roughness of a pattern with patches, as `Pattern.at` gives them for the others.
 fn Pattern.patch(p: Pattern, u: f32, v: f32) -> (f32, f32, f32) {
-    let (x, y) = (u * 2.0, v * 2.0)
-    let fine = tile_noise(x, y, 60, 60, 14) - 0.5
+    let (i, j) = ((u * 2.0).floor(), (v * 2.0).floor())
+    let (x, y, k) = (u * 2.0 - i, v * 2.0 - j, (i + j * 2.0).to_u32())
+    let fine = even_noise(x, y, 60, 60, 14)
     if p is .Render {
         // Trowelled flat: long, low waves, and grains of sand.
-        let wave = own_clouds(x, y, 3, 5, 12)
+        let wave = own_clouds(x, y, k, 3, 5, 12)
         let crack = crack_at(u, v, 0.010)
         (unit(0.93 + wave * 0.10 + fine * 0.035 - crack * 0.24), wave * 0.0035 + fine * 0.00025 - crack * 0.0012, fine * 0.06)
     } else if p is .Cast {
         // Clouds of lighter and darker cement, and the pores of air that stood at the boards.
-        let cloud = own_clouds(x, y, 3, 3, 23)
-        let d = tile_cells(x, y, 15, 9).0
-        let pore = (1.0 - step(0.05, 0.13, d)) * step(0.52, 0.62, tile_noise(x, y, 7, 7, 27))
+        let cloud = own_clouds(x, y, k, 3, 3, 23)
+        let pore = fmax(pore_at(x, y), pore_at(1.0 - x, 1.0 - y))
         let crack = crack_at(u, v, 0.009)
         (unit(0.88 + cloud * 0.22 + fine * 0.05 - pore * 0.22 - crack * 0.26), cloud * 0.0010 + fine * 0.00025 - pore * 0.0012 - crack * 0.0012, fine * 0.06)
     } else {
         // Dressed stone: lumps as large as a hand, pits, short cracks.
-        let lump = own_clouds(x, y, 6, 6, 12)
-        let pit = step(0.60, 0.72, tile_noise(x, y, 26, 26, 33))
+        let lump = own_clouds(x, y, k, 6, 6, 12)
+        let pit = step(0.15, 0.27, even_noise(x, y, 26, 26, 33))
         let crack = crack_at(u, v, 0.013)
         (unit(0.82 + lump * 0.42 + fine * 0.07 - pit * 0.07 - crack * 0.26), lump * 0.011 + fine * 0.0004 - pit * 0.0012 - crack * 0.0022, 0.0)
     }

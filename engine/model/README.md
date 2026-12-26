@@ -44,7 +44,7 @@ for pieces on a board, and `--fit each` fits every picture to its own model. In 
 for one camera, `Kit.shade` and `Kit.finish_in` for one shade under many colours.
 **Walls and metals.** `model NAME materials=2` takes the second edition of plaster, concrete, stone, darkstone, sandstone and of steel, aluminium, gunmetal, brass and copper.
 The first one lays a texture over 2 m of a wall, cracks and all, whatever the wall is: a crack is as long as a person and comes again at every repeat. The second cuts a face into
-patches, 0.1 to 1.2 m wide by the size of the part, and lays one of four pictures on each, two of them without a crack, so that none touches its like; the texture has twice the
+patches, 0.1 to 1.2 m wide by the size of the part, and lays one of four pictures on each, two of them without a crack, some turned by half a turn, so that no crack comes again within two patches, nor at its height within four; the texture has twice the
 pixels a side, faces of large parts a few triangles more. It is asked for and not the rule, since it changes how a recipe looks, and a recipe of another file that is used follows the
 one that uses it. `cracks=0..1`, `scale_tex=` metres of a patch, `style seed=` other places. `guide materials` has it for whoever writes recipes.
 In an art style: `bones model look RECIPE --style comic-ink`, or `style art=comic-ink` as a line of the recipe. The [style](../style/README.md)

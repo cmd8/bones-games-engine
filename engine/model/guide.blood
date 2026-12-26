@@ -156,7 +156,7 @@ material trim = brass color=#ccaa33 wear=1        then mat=trim
 Reuse materials: each one is a draw call. Give planks and bricks tint=rand(0.85,1.1).
 `model NAME materials=2`: brushed steel, aluminium, gunmetal, brass and copper have fine lines instead of streaks as of wood, and plaster, concrete, stone,
 darkstone and sandstone are laid in patches as large as the part asks for, so that cracks stay the size of cracks on a whole wall and none stands beside
-its like. Without it a recipe looks as it always did. For those walls: cracks=0..1 how many patches have one (0 none), scale_tex=0.6 the metres of a patch.
+its like. Without it a recipe looks as it always did. For those walls: cracks=0..1 how many patches have one (0 none, 1 as many as can be without two alike close by), scale_tex=0.6 the metres of a patch.
   material wall = plaster color=#d8c8a8 cracks=0.1
 """
 const GUIDE_PRINTS: str = """
