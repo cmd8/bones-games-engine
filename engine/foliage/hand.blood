@@ -40,8 +40,9 @@ fn Sights.falls(s: Sights, c: math.Vec3, r: f32, i: u64) -> bool {
     h = (h ^ h >> 12) * 0x297A2D39
     ((h ^ h >> 15) >> 8).to_f32() / 16777216.0
 }
+fn cell_of(x: f32) -> u32 { std.i32.cast_unsigned((x * 8.0).floor().to_i32()) }
 /// Sorts all plants into the draws of the camera and the four shadow maps. `lod` and `px` are those of `PLANT_CULL`.
-fn Hand.sort(h: Hand, s: Sights, lod: f32, px: f32, shade: f32) -> Sorted {
+fn Hand.sort(h: Hand, s: Sights, lod: f32, px: f32, shade: f32, moves: bool) -> Sorted {
     let kinds = (h.kinds.len() / 16).to_u32()
     let args = h.args.clone()
     let picks: Vec<u64> = []
@@ -57,7 +58,7 @@ fn Hand.sort(h: Hand, s: Sights, lod: f32, px: f32, shade: f32) -> Sorted {
             any = any || casts[i]
         }
         if !any { continue }
-        for i in h.chunks[at + 4]..h.chunks[at + 4] + h.chunks[at + 5] { h.pick(s, i, shown, casts, lod, px, shade, kinds, mut args, mut picks) }
+        for i in h.chunks[at + 4]..h.chunks[at + 4] + h.chunks[at + 5] { h.pick(s, i, shown, casts, lod, px, shade, moves, kinds, mut args, mut picks) }
     }
     // Each bucket gets its own stretch of one list.
     let next: Vec<u32> = []
@@ -81,7 +82,7 @@ fn Hand.put(h: Hand, mut args: Vec<u32>, mut picks: Vec<u64>, b: u32, e: u32) {
     args[k * 5 + 1] += 1
     picks.push(k << 32 | e.to_u64())
 }
-fn Hand.pick(h: Hand, s: Sights, i: u32, shown: bool, casts: [bool; 4], lod: f32, px: f32, shade: f32, kinds: u32, mut args: Vec<u32>, mut picks: Vec<u64>) {
+fn Hand.pick(h: Hand, s: Sights, i: u32, shown: bool, casts: [bool; 4], lod: f32, px: f32, shade: f32, moves: bool, kinds: u32, mut args: Vec<u32>, mut picks: Vec<u64>) {
     let w = i.to_u64() * 4
     let word = h.words[w + 3]
     let scale = (word >> 13 & 255).to_f32() * 0.01
@@ -106,7 +107,7 @@ fn Hand.pick(h: Hand, s: Sights, i: u32, shown: bool, casts: [bool; 4], lod: f32
                 h.put(mut args, mut picks, b + step, i | q << 24)
                 h.put(mut args, mut picks, b + if step == 2 { ring } else { step + 1 }, i | q + 128 << 24)
             } else { h.put(mut args, mut picks, b + step, i) }
-        } else if big >= 1.0 || fair(i, 3) < big + 0.0625 { h.put(mut args, mut picks, b + ring, i) }
+        } else if big >= 1.0 || (if moves { fair(cell_of(c.x), cell_of(c.z)) } else { fair(i, 3) }) < big + 0.0625 { h.put(mut args, mut picks, b + ring, i) }
     }
     let small = h.kinds[k + 12] < 3.0
     let e = d / shade
