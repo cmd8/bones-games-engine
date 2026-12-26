@@ -390,7 +390,8 @@ limit of the screen, 1920x1080, the middle of three by turns, 7a6ddbff left of t
 
 - **Below one millisecond the browser counts, not the engine**: one head takes nearly as long as a thousand, on both sides. Compare thread and card there, not pictures a second.
 - **For a plain look** set it before `Frame.equip`: `f.post = gfx.Post { bloom: 0.0, fxaa: false, sharpen: 0.0, ..gfx.Post.STILL }` takes three passes and none that computes, where it had been four and two.
-- What is still dearer than in three.js at 64,000: `Painter` draws the back of every triangle, for it cannot know which meshes are closed.
+- **The start**: `Painter` asks for a shader at once in a browser and no longer has the checker made meanwhile. The first picture of `instance_mesh` came after 530 ms and now after 408 on a first visit, 715 and 432 on the second (three.js 237 and 249; abc1bfcb with 3c881146 against e4118999, middle of three by turns, while others used four to eleven of 24 processors).
+- `Painter` also draws the backs of triangles, for it cannot know which meshes are closed. three.js leaves them out here. How much of the rest on the card that is has not been tried.
 
 ## Quality
 **Quality** is `app.Quality` (`engine/app/quality.blood`): `tier` 0 low, 1 medium, 2 high, 3 ultra, and `scale`, the share of the pixels. It begins low
