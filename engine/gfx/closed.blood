@@ -96,6 +96,8 @@ struct Sift {
 const ASKEW: (f32, f32) = (0.1371, 0.0713)
 /// So many triangles a frame: a quarter of a millisecond, or one where they are looked at ten times.
 const SIFTS: u64 = 1800
+/// Corners of a mesh of which each triangle is looked at 36 times: there a fold may be narrower than a tenth of a triangle, as in the coarsest level of a cloth.
+const FEW: u64 = 400
 fn Sift.of(part: u32, stamp: u32, idx: [u32], v: [u32], first: [u32]) -> Sift {
     let at: Vec<f32> = Vec.filled(v.len() / 8 * 3, 0.0f32)
     for i in 0..v.len() / 8 {
@@ -197,7 +199,7 @@ fn Sift.backed(s: Sift, i: u64) -> bool {
     let len = n.length()
     if len < 0.000000000001 { return true }
     let back = n.scale(-s.deep / len)
-    let side: u64 = if s.idx.len() <= 1200 { 4 } else if s.idx.len() <= 6000 { 2 } else { 1 }
+    let side: u64 = if s.idx.len() <= FEW { 8 } else if s.idx.len() <= 1200 { 4 } else if s.idx.len() <= 6000 { 2 } else { 1 }
     for u in 0..side { for w in 0..side - u {
         let (e, f) = ((u.to_f32() + 0.3333) / side.to_f32(), (w.to_f32() + 0.3333) / side.to_f32())
         let m = p.add(q.sub(p).scale(e)).add(r.sub(p).scale(f)).add(back)
@@ -205,12 +207,13 @@ fn Sift.backed(s: Sift, i: u64) -> bool {
     } }
     true
 }
-/// Looks at so many triangles more, and takes them from `left`. None while it is not known yet.
+/// Looks at so many triangles more, and takes them from `left`, those of small meshes four times. None while it is not known yet.
 fn Sift.step(mut s: Sift, mut left: u64) -> Option<bool> {
     if s.side == 0 { s.spread() }
     let n = s.idx.len() / 3
-    let to = std.num.min(s.next + left, n)
-    left -= to - s.next
+    let dear: u64 = if s.idx.len() <= FEW { 4 } else { 1 }
+    let to = s.next + std.num.min(std.num.max(left / dear, 1), n - s.next)
+    left -= std.num.min(left, (to - s.next) * dear)
     for i in s.next..to { if !s.backed(i) { return .Some(false) } }
     s.next = to
     if to == n { .Some(true) } else { .None }
@@ -302,6 +305,16 @@ fn View.beside(v: View, s: Stand) -> bool {
     if v.even > 0.0 { return v.ahead(s.at) > s.half.x * v.planes[4].x.abs() + s.half.y * v.planes[4].y.abs() + s.half.z * v.planes[4].z.abs() }
     let d = s.at.sub(v.eye)
     d.x.abs() > s.half.x + v.near || d.y.abs() > s.half.y + v.near || d.z.abs() > s.half.z + v.near
+}
+
+/// Whether the card is told to leave out the far sides of a mesh, once `Sift` is through with it. For tools that judge that: `tools/far_sides`.
+pub fn leaves_out(m: geo.Mesh) -> bool {
+    if m.idx.len() == 0 || m.vertex_count() == 0 { return false }
+    let v = vertex_words(m)
+    let first = places_of(v, [])
+    let s = Sift.of(0, 0, m.idx, v, first)
+    let most = std.u64.MAX
+    seamless(m.idx, first) && (outward(m.idx, v, first) || s.step(mut most) == .Some(true))
 }
 
 /// Corners at these places, for the tests.
