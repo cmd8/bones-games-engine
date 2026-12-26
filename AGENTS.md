@@ -27,7 +27,7 @@ A game engine in the language Blood, made for agents: no editor, you write code 
 ## Making a game
 Your files are in `games/my_game`: rules in `tick` or `step` (60 times a second, no clocks, only seeded chance), pictures in `frame`. Keep it running at every step: rules with plain boxes first, then light and ground, then models, then sound.
 ```sh
-tools/bones check my_game                            # after every edit: file, line, reason, fix
+tools/bones check my_game                            # after every edit: file, line, reason, fix; reads your recipes too (land, models, sounds, scenes …)
 tools/bones screenshot my_game --play "hold W 1s"    # open the picture and judge it
 tools/bones test my_game                             # your own tests, for the rules
 tools/bones playtest my_game                         # plays to your goals; faults come with a picture and a replay

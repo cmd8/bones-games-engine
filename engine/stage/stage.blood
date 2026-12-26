@@ -301,7 +301,7 @@ pub fn Stage.build(mut s: Stage, recipe: str, settings: str, move files: Vec<mod
 /// A particle effect from its text, as the `vfx` package explains it. Play it with `fx.play`.
 pub fn Stage.effect(mut s: Stage, text: str) -> vfx.Known needs { plat.Plat } {
     let r = vfx.parse(text)
-    if !r.errors.is_empty() { app.log("effect: ${r.errors}") }
+    if !r.errors.is_empty() { app.mistake("effect: ${r.errors}") }
     s.fx.define(r.effect)
 }
 

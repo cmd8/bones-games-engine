@@ -26,7 +26,7 @@ fn Kit.ink(mut k: Kit, name: str, recipe: str, with: str, side: u32) -> Option<g
         if part.len() == 2 { sets.push(mat.Set { name: part[0].clone(), value: (std.num.parse_f64(part[1]) ?? 0.0).to_f32() }) }
     }
     let p = mat.compile(recipe, sets, 1) catch { b => {
-        app.log("decal $name: ${b.text()}")
+        app.mistake("decal $name: ${b.text()}")
         return .None
     } }
     if k.inks.baker.is_empty() { k.inks.baker.push(mat.Baker.new()) }
