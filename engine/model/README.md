@@ -125,6 +125,9 @@ between them, colours stay on them. In code `Clay.chip`. Milliseconds from lumps
 | `treehouse`, two blobs | 88, 35 | 916 → 77 | 1722 → 161 |
 | `dragon` | 102 | 1012 → 49 | 1534 → 79 |
 
+What is around it stays: `bones model look dragon` takes 392 ms instead of 432 with all 24 cores, for most of that is drawing, `check dragon` 60 instead of 103; a level that `tools/bake.sh` worked out beforehand
+has its blobs already and starts no faster. `start_coop` without that file: 1.7 instead of 2.5 s of code until its first frames, in Node on one thread.
+
 Limits: booleans want closed solids and fall back to a 3D grid (rounded edges) when exact cutting fails. UVs of a plain
 `finish` repeat, so painting details needs `atlas`; it projects along the axes, keeps no texture for skinned or glass
 meshes, and fills about half the square. Skin weights come from distance to bones, not heat. Clips are keyed turns, moves
