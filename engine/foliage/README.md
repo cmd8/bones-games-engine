@@ -122,7 +122,7 @@ Scattering takes 72 ms of CPU for 162k plants and 435 ms for 1.14M; growing and 
 The scenario `foliage` of `games/same`, before and after the work on 0.5: 330 → 293 ms (as wasm on one thread, NVIDIA GB10 (20 arm64 cores, Linux, shared with other work), Node 24, median of five). In a browser with threads
 `Turf.from_mask` with `mask_row` shares the asking for what grows where; `Turf.new` stays on one.
 
-**`Woods` in play** (NVIDIA GB10, Linux, 75 to 95 % busy with other work, on one thread; a land with 7 rules, trees to 700 m, 65,000 plants that stand). In wasm, Node 24, the shortest time of
+**`Woods` in play** (NVIDIA GB10, Linux, 75 to 95 % busy with other work, on one thread; a land with 7 rules, trees to 900 m, 65,000 plants that stand). In wasm, Node 24, the shortest time of
 six rounds for each step, 24 tiles of each sort, `most` 250:
 
 | | tile of 128 m, trees and bushes | tile of 64 m, ferns, flowers and reeds |
