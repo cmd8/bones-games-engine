@@ -13,6 +13,7 @@ holds some of them, so `tools/pack.sh` puts this file and the licences beside ev
 | Classes of letters for the Universal Shaping Engine, from Microsoft's font-tools | same file | MIT, below |
 | Parts that follow HarfBuzz: the order and pairs of marks, widths of missing spaces, how marks keep to parts of a ligature, details of the syllable machines | `normal`, `lookup`, `place`, `indic`, `universal` and `machines` in `engine/letters`, and any game that uses `letters` | HarfBuzz's own (“Old MIT”), below |
 | “Hash without Sine” by David Hoskins, some of it changed: a line of shader code that makes random numbers | shaders of `gfx`, `city`, `cloth`, `fluid`, `stage` and some games; so in most games | MIT, below |
+| How a hole finds its bridge to the outline when flat faces are cut into triangles, after earcut | `engine/model/facet.blood`; in games that build models | ISC, below |
 | Blood's standard library, runtime and `image` library | linked into every game, native and web, and the stored demos in `site/demo` | MIT, with parts by others, below |
 | P-256 arithmetic, ECDSA and ECDH, and the DER reader, copied from Blood's `tls` by `tools/p256.mjs` | `engine/p256`, all but `cert*.blood` and `same_tests.blood`; in native games that use `net` or `rtc` | MIT, below (Blood) |
 | Test vectors of Project Wycheproof, by way of Blood's `tls`: Copyright (c) Google LLC and Project Wycheproof contributors, https://github.com/C2SP/wycheproof | `engine/p256/ecdsa_tests.blood` only; never in a game | Apache-2.0, below |
@@ -213,6 +214,24 @@ Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
 Developed at SunPro, a Sun Microsystems, Inc. business.
 Permission to use, copy, modify, and distribute this software
 is freely granted, provided that this notice is preserved.
+```
+
+earcut (bridges between holes and outlines):
+
+```
+Copyright (c) 2026, Mapbox
+
+Permission to use, copy, modify, and/or distribute this software for any purpose
+with or without fee is hereby granted, provided that the above copyright notice
+and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+THIS SOFTWARE.
 ```
 
 Dragonbox (numbers as text), Copyright 2020-2025 Junekey Jeon: Apache License 2.0, at the end of this file, with these exceptions:

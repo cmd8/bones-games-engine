@@ -367,21 +367,20 @@ fn Solid.join_groups(mut s: Solid, id: [u32], count: u32) {
             if loop_area(flat[i]) <= 0.0 { continue }
             let q = flat[i].clone()
             let ids = loops[i].clone()
-            let order = [k.to_u32() for k in 0..ids.len()]
+            let ends: Vec<u32> = [ids.len().to_u32()]
             for j in 0..loops.len() {
                 if loop_area(flat[j]) > 0.0 || !in_loop(flat[i], flat[j][0]) { continue }
-                let from = ids.len().to_u32()
                 for k in 0..loops[j].len() {
                     ids.push(loops[j][k])
                     q.push(flat[j][k])
                 }
-                order = bridge(q, order, from, ids.len().to_u32())
+                ends.push(ids.len().to_u32())
             }
-            if order.len() == ids.len() && ids.len() == loops[i].len() {
+            if ends.len() == 1 {
                 o.add(ids, m)
                 continue
             }
-            let t = ears(q, order)
+            let t = facets(q, ends)
             for k in 0..t.len() / 3 { o.tri(ids[t[k * 3].to_u64()], ids[t[k * 3 + 1].to_u64()], ids[t[k * 3 + 2].to_u64()], m) }
         }
     }
@@ -480,38 +479,32 @@ pub fn extrude(o: Outline, e: Extrude) -> Solid {
     // Caps: a plain loop stays one face, a loop with holes is cut into triangles.
     for i in 0..o.loops.len() {
         if loop_area(o.loops[i]) < 0.0 { continue }
-        let holes: Vec<u64> = []
+        let rims: Vec<u64> = [i]
         for j in 0..o.loops.len() { if loop_area(o.loops[j]) < 0.0 && in_loop(o.loops[i], o.loops[j][0]) {
             // Only holes directly inside: skip those that sit in an island of this hole.
             let direct = true
             for k in 0..o.loops.len() { if k != i && loop_area(o.loops[k]) > 0.0 && in_loop(o.loops[i], o.loops[k][0]) && in_loop(o.loops[k], o.loops[j][0]) { direct = false } }
-            if direct { holes.push(j) }
+            if direct { rims.push(j) }
         } }
         let n = o.loops[i].len().to_u32()
         for back in [true, false] {
             let layer = if back { 0u32 } else { nl - 1 }
-            if holes.len() == 0 {
+            if rims.len() == 1 {
                 let v = [starts[i] + layer * n + if back { n - 1 - k } else { k } for k in 0..n]
                 s.add(v, 0)
                 continue
             }
             let q: Vec<math.Vec2> = []
             let ids: Vec<u32> = []
-            let order: Vec<u32> = []
-            for k in 0..n {
-                order.push(ids.len().to_u32())
-                ids.push(starts[i] + layer * n + k)
-                q.push(o.loops[i][k.to_u64()])
-            }
-            for j in holes {
-                let from = ids.len().to_u32()
+            let ends: Vec<u32> = []
+            for j in rims {
                 for k in 0..o.loops[j].len().to_u32() {
                     ids.push(starts[j] + layer * o.loops[j].len().to_u32() + k)
                     q.push(o.loops[j][k.to_u64()])
                 }
-                order = bridge(q, order, from, ids.len().to_u32())
+                ends.push(ids.len().to_u32())
             }
-            let t = ears(q, order)
+            let t = facets(q, ends)
             for k in 0..t.len() / 3 {
                 let (a, b, c) = (ids[t[k * 3].to_u64()], ids[t[k * 3 + 1].to_u64()], ids[t[k * 3 + 2].to_u64()])
                 if back { s.tri(a, c, b, 0) } else { s.tri(a, b, c, 0) }
@@ -521,37 +514,6 @@ pub fn extrude(o: Outline, e: Extrude) -> Solid {
     s.clean()
     s
 }
-/// Joins the hole `from..to` to the polygon `order` with a cut both can see across.
-fn bridge(q: [math.Vec2], order: [u32], from: u32, to: u32) -> Vec<u32> {
-    let best = (0u64, from)
-    let d = std.f32.MAX
-    for i in 0..order.len() { for h in from..to {
-        let (a, b) = (q[order[i].to_u64()], q[h.to_u64()])
-        let e = a.distance_sq(b)
-        if e >= d { continue }
-        let clear = for k in 0..order.len() { if crosses(a, b, q[order[k].to_u64()], q[order[(k + 1) % order.len()].to_u64()]) { break false } } else { true }
-        if clear { for k in from..to { if crosses(a, b, q[k.to_u64()], q[(if k + 1 == to { from } else { k + 1 }).to_u64()]) {
-            clear = false
-            break
-        } } }
-        if clear {
-            d = e
-            best = (i, h)
-        }
-    } }
-    let out: Vec<u32> = []
-    for k in 0..=best.0 { out.push(order[k]) }
-    for k in 0..=to - from { out.push(from + (best.1 - from + k) % (to - from)) }
-    for k in best.0..order.len() { out.push(order[k]) }
-    out
-}
-fn crosses(a: math.Vec2, b: math.Vec2, c: math.Vec2, d: math.Vec2) -> bool {
-    if a == c || a == d || b == c || b == d { return false }
-    let (p, q) = (cross2(a, b, c), cross2(a, b, d))
-    let (r, t) = (cross2(c, d, a), cross2(c, d, b))
-    p * q <= 0.0 && r * t <= 0.0 && !(p == 0.0 && q == 0.0)
-}
-
 /// Pushes a cross-section (x to the side, y up) along a path. `size` scales the section from start to end, evenly
 /// spaced over the length; empty keeps it. The section turns by `twist` degrees in total and never flips on bends.
 pub fn sweep(section: [math.Vec2], path: [math.Vec3], closed: bool, size: [f32], twist: f32, up: math.Vec3) -> Solid {
