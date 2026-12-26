@@ -13,7 +13,7 @@ const SQUARE: f32 = 64.0
 /// The changes. Read `felled()` and `digs`; to change something use `Endless.fell` and `Endless.dig`.
 pub struct Log {
     pub seed: u64 = 0
-    pub version: u32 = 1
+    pub rules: u64 = 0
     /// Plants that were felled, by the cell of their grid, with where they stood in tenths of a metre.
     cut: Map<i64, (i32, i32)>
     /// The same from a save of another version, where the plants stood elsewhere: there simply nothing tall grows.
@@ -23,7 +23,7 @@ pub struct Log {
     dug: Map<i64, Vec<u32>>
     bald: Map<i64, Vec<u32>>
 }
-fn Log.new(s: u64, version: u32) -> Log { Log { seed: s, version, cut: Map.new(), dug: Map.new(), bald: Map.new() } }
+fn Log.new(s: u64, rules: u64) -> Log { Log { seed: s, rules, cut: Map.new(), dug: Map.new(), bald: Map.new() } }
 fn key(i: i32, j: i32) -> i64 { i.to_i64() * 4294967296 + j.to_i64() }
 fn unkey(k: i64) -> (i32, i32) {
     let j = (k << 32 >> 32).to_i32()
@@ -83,7 +83,7 @@ fn Log.bald_at(l: Log, x: f32, z: f32) -> bool {
 }
 /// The text to save. Short lines of whole numbers, in the order in which things happened.
 pub fn Log.text(l: Log) -> str {
-    let out = "land ${l.seed} maker $MAKER rules ${l.version}\n"
+    let out = "land ${l.seed} maker $MAKER rules ${l.rules}\n"
     for k in l.cut.keys_view() {
         let (i, j) = unkey(k)
         let (x, z) = l.cut.lookup(k) ?? (0, 0)
@@ -99,8 +99,8 @@ fn whole(t: str) -> Option<u64> {
 }
 /// Reads a saved text for a land with this seed and these rules. A save of an older version keeps every change: holes and heaps stay where they are, and
 /// where a tree was felled nothing tall grows. A text that is broken, or belongs to another land, is refused with a sentence.
-fn Log.read(text: str, s: u64, version: u32) -> Log fails { Refused } {
-    let l = Log.new(s, version)
+fn Log.read(text: str, s: u64, rules: u64) -> Log fails { Refused } {
+    let l = Log.new(s, rules)
     let (line, same, first) = (0u64, true, true)
     for t in text.lines() {
         line += 1
@@ -113,7 +113,7 @@ fn Log.read(text: str, s: u64, version: u32) -> Log fails { Refused } {
             let made: Option<u64> = if w.len() == 6 && w[0] == "land" && w[2] == "maker" && w[4] == "rules" { whole(w[1]) } else { .None }
             let .Some(n) = made else { fail Refused { why: "this is no saved land: it should begin with 'land SEED maker 1 rules 1'" } }
             if n != s { fail Refused { why: "this save belongs to the land with the seed $n, not to $s" } }
-            same = w[3] == "$MAKER" && w[5] == "$version"
+            same = w[3] == "$MAKER" && w[5] == "$rules"
             continue
         }
         let n: Vec<i32> = []

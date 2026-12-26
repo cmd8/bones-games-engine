@@ -60,7 +60,7 @@ pub struct Endless {
 /// rules that cannot work the land is bare.
 pub fn Endless.new(s: seed.Seed, rules: Rules) -> Endless {
     let r = if rules.problem().is_empty() { rules.clone() } else { Rules {} }
-    Endless { log: Log.new(s.n, r.version), seed: s, land: Land.new(s), have: Map.new(), shown: Map.new(), seen: Map.new(), rules: r }
+    Endless { log: Log.new(s.n, r.mark()), seed: s, land: Land.new(s), have: Map.new(), shown: Map.new(), seen: Map.new(), rules: r }
 }
 fn nearest_off(t: Want, eyes: [math.Vec3]) -> f32 {
     let best: f32 = 1.0e9
@@ -310,7 +310,7 @@ pub fn Endless.fell(mut w: Endless, x: f32, z: f32, reach: f32) -> Option<Stand>
 }
 /// Takes up a saved log (`log.text()`). What is in sight is made anew.
 pub fn Endless.load(mut w: Endless, text: str) fails { Refused } {
-    w.log = Log.read(text, w.seed.n, w.rules.version)?
+    w.log = Log.read(text, w.seed.n, w.log.rules)?
     w.held.clear()
     w.later.clear()
     w.row.clear()

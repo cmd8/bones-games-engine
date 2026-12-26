@@ -232,9 +232,8 @@ fn Job.furnish(mut b: Job, r: Rules, s: Seeds, p: Site) -> bool {
         b.stage = 2
         return false
     }
-    let y = Yard { names: [t.name.clone() for t in r.things], at: p.at, radius: p.radius, turn: p.turn + b.row.to_f32() * 0.2617994, dice: seed.Seed.new(s.place.to_u64()).at(p.i.to_i64(), p.j.to_i64()).dice(), cell: key(p.i, p.j) }
-    let f = r.places[p.kind.to_u64()].furnish
-    f(mut y)
+    let y = Yard { at: p.at, turn: p.turn + b.row.to_f32() * 0.2617994, dice: seed.Seed.new(s.place.to_u64()).at(p.i.to_i64(), p.j.to_i64()).dice(), cell: key(p.i, p.j) }
+    for q in r.places[p.kind.to_u64()].parts { y.put(r, q) }
     let free: Vec<Stand> = []
     let bad: u32 = 0
     for q in y.out {
@@ -280,5 +279,15 @@ fn Job.decks(mut b: Job, r: Rules, s: Seeds, x0: f32, z0: f32, first: i64) {
     for x in b.mesh.nrm { h = (h ^ x.to_bits().to_u64()) * 0x100000001b3 }
     for x in b.mesh.color { h = (h ^ x.to_bits().to_u64()) * 0x100000001b3 }
     for s in b.stands { for x in [s.at.x, s.at.y, s.at.z, s.yaw, s.scale, s.long, s.thing.to_f32()] { h = (h ^ x.to_bits().to_u64()) * 0x100000001b3 } }
+    h
+}
+/// A few hundred metres of the land as one number: the same on every machine, for tests.
+@overflow(wrap) pub fn land_hash(s: seed.Seed, r: Rules) -> u64 {
+    let (l, log, h): (Land, Log, u64) = (Land.new(s), Log.new(s.n, 1), 0)
+    for (kind, size) in [(Kind.Ground, 0i32), (Kind.Ground, 2i32), (Kind.Tall, 0i32), (Kind.Small, 0i32), (Kind.Goods, 0i32)] { for k in 0i32..4 {
+        let j = Job { want: Want { kind, size, i: k % 2, j: k / 2 - 1 } }
+        while !j.step(mut l, r, log) {}
+        h = (h ^ j.hash()) * 0x100000001b3
+    } }
     h
 }

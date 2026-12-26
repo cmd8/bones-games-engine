@@ -95,14 +95,10 @@ fn river(x: f32, z: f32, s: u32) -> f32 { (terrain.noise(x * 0.0007, z * 0.0007,
 /// Height of the land before anybody came.
 fn wild(r: Rules, x: f32, z: f32, s: Seeds, m: Mixed) -> f32 {
     let h: f32 = 0.0
-    if r.regions.len() == 0 {
-        let f = r.height
-        h = f(s.land, x, z)
-    } else { for k in 0..m.n {
-        let f = r.regions[m.who[k].to_u64()].height ?? r.height
-        h += m.share[k] * f(s.land, x, z)
+    if r.regions.len() == 0 { h = height_of(r.height, s.land, x, z) } else { for k in 0..m.n {
+        let own = m.who[k].to_u64()
+        h += m.share[k] * (if r.regions[own].height.len() > 0 { height_of(r.regions[own].height, s.land, x, z) } else { height_of(r.height, s.land, x, z) })
     } }
-    // What a game's own function says must not reach the cards, whatever it is.
     h = if h > -400.0 { h.min(3000.0) } else { -400.0 }
     if r.rivers > 0.0 { blend(-3.2, h, ease(0.008, 0.16, river(x * r.rivers, z * r.rivers, s.river))) } else { h }
 }
