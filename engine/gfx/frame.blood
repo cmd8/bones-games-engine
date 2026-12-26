@@ -1046,7 +1046,10 @@ pub fn Frame.finish(mut f: Frame, mut c: rhi.Cmd) needs { rhi.Host } {
     // `taa` and labels read the samples and their depth afterwards.
     // A mirror reads the last picture in that very pass, so the new one cannot end in its place.
     let resolved = !f.track.on && end_on_tile(mut c, f.ms_color.view().id, f.chain.hdr[0].view(), !f.mirrors && (!look.fine_edges || f.weight > 0.0), spare)
+    // Its groups hold the depth for whatever step may want it; which of them do, `reads_deep` knows.
+    rhi.heed(f.scene_depth, .None)
     f.chain.pair(look, f.whole())
+    rhi.heed(f.scene_depth, .Depth)
     f.chain.settle(look, f.env.exposure, f.index <= 1)
     // The look may have changed since `begin`, and something may only now read the samples one by one.
     f.chain.prepare(look, f.looks_back, f.whole())
