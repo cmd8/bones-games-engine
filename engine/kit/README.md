@@ -179,8 +179,7 @@ entity pond at=20,0,-10
 - **`plants`** stands what [foliage](../foliage/README.md) grows: `kinds` with how often each comes, or a whole wood with its undergrowth from words, `say="autumn birch forest"`. `spacing`, `thick`, `bare`, `size`, `season` and `slope` say how. They move in the wind, cast the sun's shadow, get coarser with distance by themselves, and are one forest for the graphics card however many blocks there are.
 - Nothing grows on paths, in water, under a roof, within 2 m of a `spawn`, `npc`, `vehicle` or `body`, where a thing stands in the way of a trunk or a crown, or closer to an earlier block's plants than suits both. Trunks stop people, cars and shots, and ways lead round them (`solid=no`: they do not).
 - A tree of its own look, or one at a fixed place, is still a `model` of a recipe. `k.woods[0].scatter` has every plant with place and size. A game with shadow passes of its own calls `k.cast_plants(mut c, view)` beside `k.cast`.
-- At most 32 kinds (a tall one counts as two, for there are two shapes of it) and 15 rules in a scene; the log says when that is not enough. Growing them takes a moment when the level opens, and again after an edit that names other kinds. In a browser without WebGPU a tree
-  that is changing its detail lets the sky through for the few metres in which it does.
+- At most 32 kinds (a tall one counts as two, for there are two shapes of it) and 15 rules in a scene; the log says when that is not enough. Growing them takes a moment when the level opens, and again after an edit that names other kinds.
 
 ### Low-poly hills, coloured fog, cars one can look into
 - **`terrain facets=4`** makes the land of flat triangles about 4 m wide, each in one colour. Feet, wheels, water and ways are on the same planes. Along paths the triangles are cut, so a path keeps its edge. It fits models with few, flat faces and `style art=…` of that kind.
