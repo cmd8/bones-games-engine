@@ -79,7 +79,7 @@ fn part(k: u32, mut f: gfx.Frame) needs { rhi.Host, plat.Plat, std.tasks.Tasks }
             let c = rhi.Cmd.new()
             let w = gfx.Wall {}
             w.draw(mut c, W, H, [gfx.Hang { picture: e.picture, x: 0.0, y: 0.0, w: 100.0, h: 100.0 }], .None)
-            for p in [gfx.Post { lens: 1.0, aperture: 0.1, motion_blur: 0.5, grain: 0.2, ..f.post }, gfx.Post { taa: true, ..f.post }] {
+            for p in [gfx.Post { lens: 1.0, aperture: 0.1, motion_blur: 0.5, grain: 0.2, ..f.post }, gfx.Post { taa: true, ..f.post }, gfx.Post { lens: 1.0, taa: true, ..f.post }] {
                 f.post = p
                 draw(mut f, mut b)
             }
