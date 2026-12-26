@@ -571,7 +571,7 @@ fn Mixer.arrange(mut m: Mixer) {
     }
     let most = m.max_voices.to_u64()
     if m.scores.len() <= most { return }
-    m.scores.sort_by { a, b => if a > b { Ordering.Less } else if a < b { Ordering.Greater } else { Ordering.Equal } }
+    sorting.by(mut m.scores) { a, b => if a > b { Ordering.Less } else if a < b { Ordering.Greater } else { Ordering.Equal } }
     let bar = if most == 0 { std.f32.INFINITY } else { m.scores[most - 1] }
     // Reserve the places above the cutoff, then break ties in slot order.
     let ties: u64 = 0

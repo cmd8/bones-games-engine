@@ -18,7 +18,11 @@ namespace rhi
     pub scene: bool = false
 }
 @derive(Copy, Eq) pub struct Group { pub id: u32 = 0 }
-@derive(Copy, Eq) pub struct Pipeline { pub id: u32 = 0 }
+@derive(Copy, Eq) pub struct Pipeline {
+    pub id: u32 = 0
+    /// Draws into the scene of a `gfx.Frame` and hides what is behind it: it writes every channel and its depth, blends nothing, and is drawn only where it is nearer. See `Cmd.at_last`.
+    pub solid: bool = false
+}
 
 /// The frame target: BGRA8 non-srgb, window sized, recreated on resize. Write display-encoded colour.
 /// Clear it with your first pass: a browser then draws into its canvas itself. A game that reads the last picture here, or draws over it, pays for a copy in every frame.
@@ -234,7 +238,11 @@ pub fn sampler(d: SamplerDesc) -> Sampler needs { Host } {
 pub fn shader(wgsl: str) -> Shader needs { Host } { Shader { id: Host.shader(wanted(wgsl)), weighs: weighing(wgsl), reads: reads_scene(wgsl) } }
 /// Parts of a shader between a line `//#more` and a line `//#end` are left out until somebody calls this, once and for all. A large branch slows a
 /// shader even where it is never taken. Pipelines made before are made again when they are next used, which can cost a hitch: call it early if you can.
-pub fn more() needs { Host } { Host.more() }
+pub fn more() needs { Host } {
+    Host.more()
+    // Parts of `gfx.PRELUDE` that were one with `//#more` once: whoever asks for that early, to have a shaped light or a decal at once, still gets them.
+    for n in ["shaped", "contact", "mirror", "decals"] { Host.part(n) }
+}
 /// The same for parts between `//#NAME` and `//#end`, a name of up to 15 small letters. Each stands alone on its line. Only pipelines whose shaders have that part are made again.
 pub fn part(name: str) needs { Host } { Host.part(name) }
 /// The same for a part that may come a moment late: in a browser a running game goes on with the pipelines it has until those with the part are made, and no
@@ -242,7 +250,7 @@ pub fn part(name: str) needs { Host } { Host.part(name) }
 pub fn part_gently(name: str) needs { Host } { Host.part_gently(name) }
 
 @derive(Eq) pub enum ShaderState { Pending, Ready, Failed { why: str } }
-/// Compiles WGSL written by someone else: mistakes do not reach `take_error`, they are answered by `shader_state`.
+/// Compiles WGSL written by someone else: mistakes do not reach `take_error`, they are answered by `shader_state` and stand in the log.
 /// Do not build pipelines from it before it is `Ready`.
 pub fn try_shader(wgsl: str) -> Shader needs { Host } { Shader { id: Host.try_shader(wanted(wgsl)), weighs: weighing(wgsl), reads: reads_scene(wgsl) } }
 /// `Pending` lasts a frame or two in browsers. Messages hold `wgsl:LINE:COLUMN`.
@@ -251,7 +259,9 @@ pub fn shader_state(s: Shader) -> ShaderState needs { Host } {
     let n = Host.shader_state(s.id, mut v)
     if n < 0 { return .Pending }
     if n == 0 { return .Ready }
-    ShaderState.Failed { why: std.text.from_utf8_lossy(v[0..n.to_u64()]) }
+    let why = std.text.from_utf8_lossy(v[0..n.to_u64()])
+    refused(why)
+    ShaderState.Failed { why }
 }
 
 /// One slot of an explicit bind group layout. Build it with the constructors below.
@@ -384,7 +394,8 @@ pub fn pipeline(d: PipelineDesc) -> Pipeline needs { Host } {
     }
     if d.until.id != 0 { w.push(d.until.id) }
     let names = if d.fs.id == 0 { d.vs_entry.clone() } else { "${d.vs_entry} ${d.fs_entry}" }
-    Pipeline { id: Host.render_pipeline(w, names) }
+    let solid = scene && d.depth_write && d.depth_cmp is .Greater && d.targets[0].mask == 15 && d.targets[0].blend is .None
+    Pipeline { id: Host.render_pipeline(w, names), solid }
 }
 /// Creates a compute pipeline from the function `entry`. No layouts: WebGPU derives them, see `auto_layout`.
 pub fn compute(s: Shader, entry: str, layouts: [Layout]) -> Pipeline needs { Host } {
@@ -451,6 +462,9 @@ pub fn note(text: str) needs { Host } { let _ = Host.note(text) }
 /// For a package that leaves something out where `Caps.compute` is false, or has a plainer way: one line in the log, once for each text, such as
 /// `rhi.without("grass is left out")`.
 pub fn without(what: str) needs { Host } { let _ = Host.note("without WebGPU $what") }
+/// For a package that draws something else in the place of a shader that will not do: says so in the log, once for each text. No GPU error, for nothing is broken;
+/// but whoever looks at the picture has to know.
+pub fn refused(why: str) needs { Host } { let _ = Host.note("shader refused: $why") }
 /// Returns and clears the GPU error log; empty when all is well.
 pub fn take_error() -> str needs { Host } {
     let v: Vec<u8> = Vec.filled(4096, 0u8)

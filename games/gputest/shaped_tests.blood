@@ -30,6 +30,48 @@ test "a flat light shines where it faces, and a group only on its own" {
         }
     }
 }
+/// The green of a floor and a block of 0.8 m under a window light of 3.2 m, seen from above, the dither turned by `turn`.
+fn under_window(mut f: gfx.Frame, mut b: gfx.Batch, turn: f32, shadow: bool) -> Vec<f32> needs { rhi.Host } {
+    f.turn = turn
+    let l = gfx.Light { pos: math.Vec3.new(-4.0, 3.0, 0.0), range: 14.0, color: math.Vec3.splat(30.0), form: .Rect, size: math.Vec2.new(3.2, 1.7), dir: math.Vec3.new(0.9, -0.4, 0.0), shadow }
+    let px = shoot_from(mut f, mut b, gfx.Camera { eye: math.Vec3.new(1.2, 5.0, 0.01), target: math.Vec3.new(1.2, 0.0, 0.0), fov: 0.9 }, dim(), [l])
+    let v: Vec<f32> = []
+    for i in 0..(SIDE * SIDE).to_u64() { v.push(geo.from_srgb(px[i * 4 + 1].to_f32() / 255.0)) }
+    v
+}
+test "the soft shadow of a window has no stripes, and reaches the foot of what throws it" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let f = plain()
+        let b = gfx.Batch.new(f)
+        let grey = geo.Material { rough: 0.9 }
+        let floor = b.add_mesh(geo.box(math.Vec3.new(12.0, 0.2, 12.0)), grey)
+        let block = b.add_mesh(geo.box(math.Vec3.splat(0.8)), grey)
+        b.push(floor, math.Mat4.from_translation(math.Vec3.new(0.0, -0.1, 0.0)))
+        b.push(block, math.Mat4.from_translation(math.Vec3.new(0.0, 0.4, 0.0)))
+        let open = under_window(mut f, mut b, 0.0, false)
+        let turns: Vec<Vec<f32>> = []
+        for i in 0..8u32 { turns.push(under_window(mut f, mut b, i.to_f32() / 8.0, true)) }
+        // Each pixel looks at the light in its own way. Where the ways differ in what they find, neighbours differ, and that shows as stripes.
+        let sum: f32 = 0.0
+        let n: f32 = 0.0
+        for k in 0..open.len() {
+            let mean: f32 = 0.0
+            for t in turns { mean += t[k] / 8.0 }
+            let share = mean / std.f32.max(open[k], 0.001)
+            if open[k] < 0.05 || share < 0.15 || share > 0.97 { continue }
+            for t in turns { sum += (t[k] / open[k] - share) * (t[k] / open[k] - share) }
+            n += 8.0
+        }
+        assert n > 2000.0
+        let stripes = (sum / n).sqrt()
+        assert stripes < 0.07  // 0.109 while each pixel searched for what stands in the way in a direction of its own
+        // Seen from above, the picture is 4.83 m wide and its middle 1.2 m from that of the block.
+        let foot = ((0.46 - 1.2) / 4.83 + 0.5) * SIDE.to_f32()
+        let k = (SIDE / 2 * SIDE).to_u64() + foot.to_u64()
+        for t in turns { assert t[k] < open[k] * 0.12 }
+    }
+}
 test "a wide light gives a soft shadow and a small one a hard one" {
     provide { rhi.Host, plat.Plat } {
         assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
@@ -101,6 +143,34 @@ test "an inner cone and a profile shape the beam" {
         let down = shoot(mut f, mut b, dim(), [gfx.Light { profile: f.profile("downlight"), ..base }])
         assert (middle(bulb).g - middle(down).g).abs() < 20
         assert pixel(down, side + 6, SIDE / 2).g + 60 < pixel(bulb, side + 6, SIDE / 2).g
+    }
+}
+test "a spot with a rim of its own looks the same among the plain lamps as among those with a shape" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let f = plain()
+        let b = gfx.Batch.new(f)
+        let wall = b.add_mesh(geo.box(math.Vec3.new(8.0, 8.0, 0.1)), geo.Material { rough: 0.5 })
+        let ball = b.add_mesh(geo.sphere(0.4, 24), geo.Material { rough: 0.3, metal: 1.0 })
+        let coat = b.add_mesh(geo.sphere(0.4, 24), geo.Material { rough: 0.6, clearcoat: 1.0 })
+        b.push(wall, math.Mat4.from_translation(math.Vec3.new(0.0, 0.0, -1.0)))
+        b.push(ball, math.Mat4.from_translation(math.Vec3.new(-0.5, 0.0, -0.5)))
+        b.push(coat, math.Mat4.from_translation(math.Vec3.new(0.5, 0.0, -0.5)))
+        for inner in [0.001f32, 0.2, 0.45, 0.599, 2.0] {
+            let l = gfx.Light { pos: math.Vec3.new(0.3, 0.2, 1.5), range: 12.0, color: math.Vec3.splat(4.0), spot: true, dir: math.Vec3.NEG_Z, angle: 0.6, inner, shadow: false }
+            let own = shoot(mut f, mut b, dim(), [l])
+            // A group that everything belongs to puts it into the second list.
+            let listed = shoot(mut f, mut b, dim(), [gfx.Light { groups: 1, ..l }])
+            // Plain lamps have a shorter formula for highlights: it shows in a few pixels of polished metal and nowhere else.
+            let (most, other, lit): (i32, u64, u64) = (0, 0, 0)
+            for i in 0..own.len() {
+                let d = (own[i].to_i32() - listed[i].to_i32()).abs()
+                most = std.num.max(most, d)
+                if d > 1 { other += 1 }
+                if own[i] > 40 { lit += 1 }
+            }
+            assert most <= 12 && other < own.len() / 300 && lit > own.len() / 3
+        }
     }
 }
 test "small things leave contact shadows, and a polished floor mirrors the picture" {

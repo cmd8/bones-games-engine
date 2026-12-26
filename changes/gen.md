@@ -1,0 +1,4 @@
+### Added
+- `seed`: one seed for a whole game and a tree of seeds below it, by name, number or place (`root.of("floor", 3)`), words as seeds, and dice that decide with whole numbers. A new part of a game changes no other.
+- `gen`: levels for 2D games from a short text and a seed, seen from above or from the side: rooms with a purpose, keys before their locks, one-way loops, drawings by hand, caves, farms, islands, platform levels that follow a wanted tension. Every level is played before you get it, in every order of keys, or from the side by the hero of the game; wishes that found no room are named, with what would help. The same proof takes levels drawn by hand. Players may write the texts.
+- `sprite.Jumper`: the hero of a platform game for `gen`: levels are measured, laid and proved with the very `Walker`, `Feel` and size that play them. `Tiles.solids_of` makes the ground of a level.

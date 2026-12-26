@@ -1,7 +1,7 @@
 /// Everything made from a seed or a few words: one piece per tick, all into one hash.
 namespace same
 
-@derive(Copy, Eq) pub enum Work { Land, Town, City, Plants, Models, Sounds, Drawings }
+@derive(Copy, Eq) pub enum Work { Land, Town, City, Plants, Models, Sounds, Drawings, Seeds, Dungeons, Pieces, Levels }
 pub struct Works { work: Work, sum: Sum = Sum {}, n: u64 = 0, kept: Vec<(Sum, u64)> = [] }
 pub fn Works.new(work: Work) -> Works { Works { work } }
 
@@ -84,6 +84,71 @@ fn Sum.town(mut s: Sum, n: u64) {
     for x in t.places { s.text(x.name) }
     for x in t.roads { s.vs(x.points) }
 }
+const VAULT: str = "#########\n#A.....$#\n#..o.o..#\n+.......#\n+..o.o..#\n#k.....!#\n####++###"
+const HALL: str = "###########\n####...####\n#....*....#\n#.o.....o.#\n####.@.####\n####++#####\n\n#######\n#.....#\n#.....#\n#.....#\n##+++##"
+/// Eight levels of all styles, most with a gate and rooms drawn by hand; the first of them also as walls and pictures, whole and cut open.
+fn Sum.dungeons(mut s: Sum, n: u64) {
+    for i in 0..8u64 {
+        let k = n * 8 + i
+        let c = dice(107, k)
+        let style = dungeon.STYLES[k % 5].clone()
+        let thing = if style == "crypt" { "altar" } else if style == "sewer" { "pump" } else if style == "mine" { "cart" } else { "console" }
+        let r = dungeon.Recipe { style, seed: k.to_u32() * 7919 + 1, storeys: 1 + (k % 3).to_u32(), rooms: 12 + (c.unit() * 24.0).to_u32(), locks: (k % 5).to_u32(), loops: c.unit(), danger: c.unit(), loot: c.unit(), light: c.unit() }
+        if k % 4 != 3 { r.gate = .Some(if k % 2 == 0 { dungeon.GateDesc { up: c.span(0.0, 3.0), yaw: c.span(-3.0, 3.0) } } else { dungeon.GateDesc { kind: .Stair, up: c.span(4.6, 12.0), yaw: c.span(-3.0, 3.0) } }) }
+        if k % 3 != 2 {
+            r.pieces.push(dungeon.Piece { name: "vault", role: "treasury", drawing: VAULT, things: "A=$thing o=barrel", turns: true, place: if k % 4 == 3 { dungeon.Where.At(5, 9) } else { dungeon.Where.Behind(20, 5) } })
+            r.pieces.push(dungeon.Piece { name: "hall", drawing: HALL, things: "o=crate", place: .Far })
+        }
+        s.text(r.text())
+        let d = r.build()
+        for t in d.tiles { for v in t { s.u(v.to_u64()) } }
+        for a in d.areas {
+            s.text(a.name)
+            s.text(a.role)
+            s.f(a.depth)
+        }
+        for g in d.gates { s.u((g.lock + 1).to_u64()) }
+        let spots: Vec<dungeon.Spot> = [d.start, d.goal]
+        for v in [d.keys.view_of(), d.foes.view_of(), d.chests.view_of()] { for q in v { spots.push(q) } }
+        for q in spots {
+            s.v(q.pos)
+            s.f(q.yaw)
+        }
+        for q in d.placed {
+            s.u(q.part.to_u64())
+            s.m(q.at)
+            s.v(q.tint)
+        }
+        for q in d.boxes {
+            s.v(q.pos)
+            s.v(q.half)
+            s.f(q.yaw)
+        }
+        for q in d.lamps {
+            s.v(q.pos)
+            s.v(q.color)
+        }
+        for q in d.notes { s.text(q) }
+        if d.mouth is .Some(m) {
+            let at = m.put(v3(30.0, 4.0, -12.0))
+            s.m(at)
+            let o = d.opening(at) { x, z => 4.0 + 3.0 * (x * 0.1).sin() * (z * 0.07).cos() }
+            s.vs(o.hole)
+            for f in o.frame {
+                s.v(f.pos)
+                s.f(f.yaw)
+            }
+            for q in o.problems { s.text(q) }
+        }
+        if i != 0 { continue }
+        for look in [dungeon.Look {}, dungeon.Look { cut: 1.4, storey: 0 }] {
+            let q = d.shape(look)
+            s.model(q.model)
+            s.mesh(q.solid)
+            for m in q.parts { s.model(m) }
+        }
+    }
+}
 fn a_city(n: u64, radius: f32) -> city.City {
     let g = geo.Heights.from_fn(257, 8.0) { x, z => 14.0 * (x * 0.004).sin() * (z * 0.0031).cos() + (x * 0.03).sin() - 1.0 }
     city.generate(city.Recipe { pattern: [city.Pattern.Grid, city.Pattern.Radial, city.Pattern.Organic, city.Pattern.Coastal, city.Pattern.Valley][n % 5], style: [city.Region.European, city.Region.American, city.Region.Asian, city.Region.Mediterranean][n % 4], seed: n.to_u32() + 1, radius, water: -8.0 }, g)
@@ -164,6 +229,54 @@ fn Sum.drawings(mut s: Sum, n: u64) fails { model.Bad } {
         s.bytes(p.px)
     }
 }
+/// The tree of seeds and all that dice can do.
+fn Sum.seeds(mut s: Sum, n: u64) {
+    let root = if n % 2 == 0 { seed.Seed.new(n) } else { seed.Seed.from_words("Harbour ${n} ") }
+    let list: Vec<u32> = [k for k in 0..20u32]
+    for k in 0..20u64 {
+        let c = root.of(["floor", "loot", "sky"][k % 3], k).at(k.to_i64() - 9, n.to_i64())
+        s.u(c.n)
+        s.u(c.small().to_u64())
+        let d = c.dice()
+        for x in [d.below(1000), d.between(-40, 40).cast_unsigned(), d.pick([3, 0, 5, 1]).to_u32(), if d.chance(0.3) { 1 } else { 0 }] { s.u(x.to_u64()) }
+        s.f(d.span(-3.0, 8.0))
+        d.shuffle(mut list)
+        s.us(list)
+    }
+}
+/// Towns of pieces, built, changed and saved, and their shapes.
+fn Sum.pieces(mut s: Sum, n: u64) needs { std.tasks.Tasks } fails { pieces.Bad, model.Bad } {
+    let set = pieces.Set.parse(if n % 2 == 0 { pieces.HARBOUR } else { pieces.STATION })?
+    let t = set.build(seed.Seed.new(n + 1))
+    s.bytes(t.save(set))
+    let d = seed.Seed.new(n).of("player", 0).dice()
+    for _i in 0..60u32 {
+        match t.change(set, d.index(t.columns.len()), [pieces.Wish.Up, pieces.Wish.Down, pieces.Wish.Way, pieces.Wish.Garden][d.pick([5, 4, 2, 1])]) {
+            .Ok(c) => { s.us(c.columns); s.u(c.parts.len()) }
+            .Err(e) => s.text(e)
+        }
+    }
+    let b = t.save(set)
+    s.bytes(b)
+    s.bytes(set.load(b)?.save(set))
+    // A few pieces are enough to see how they bend.
+    let k = pieces.Shapes.new(set)
+    for i in 0..set.pieces.len() { if i % 6 == n % 6 { k.take(set, i, model.build_text(set.recipe(i), "")?.finish(model.Bake { apart: true, ao_rays: 0, texture: 32 })) } }
+    for i in 0..t.parts() {
+        s.model(k.model(set, t, i))
+        s.mesh(k.solid(set, t, i))
+    }
+}
+/// Whole levels with their proofs: from above, and from the side with the hero that plays them.
+fn Sum.levels(mut s: Sum, n: u64) fails { gen.Bad } {
+    let hero = sprite.Jumper.new(16.0, 16.0, sprite.Feel { air_jumps: if n % 12 == 5 { 1 } else { 0 } }, sprite.Walker { x: 0.0, y: 0.0 })
+    let r = gen.parse([gen.CRYPT, gen.FARM, gen.CAVE, gen.ISLE, gen.DRAWN, gen.RIDGE][n % 6])?
+    let l = if r.side { r.make_for(seed.Seed.new(n), hero) } else { r.make(seed.Seed.new(n)) }
+    s.u(l.hash())
+    s.text(l.print(true))
+    for t in l.left_out { s.text(t) }
+    for t in l.proof.notes { s.text(t) }
+}
 const MOODS: [mixer.Mood; 8] = [mixer.Mood.Calm, mixer.Mood.Happy, mixer.Mood.Sad, mixer.Mood.Tense, mixer.Mood.Epic, mixer.Mood.Mystery, mixer.Mood.Action, mixer.Mood.Playful]
 fn Sum.clip(mut s: Sum, c: mixer.Clip) {
     s.fs(c.l)
@@ -202,6 +315,10 @@ fn Works.tick(mut p: Works) needs { std.tasks.Tasks } {
         .Plants => p.sum.plants(p.n)
         .Models => { p.sum.models(p.n) catch { model.Bad { text } => assert text == "" } }
         .Sounds => p.sum.sounds(p.n)
+        .Seeds => p.sum.seeds(p.n)
+        .Dungeons => p.sum.dungeons(p.n)
+        .Pieces => { p.sum.pieces(p.n) catch { pieces.Bad { text } => assert text == "", model.Bad { text } => assert text == "" } }
+        .Levels => { p.sum.levels(p.n) catch { gen.Bad { text } => assert text == "" } }
         .Drawings => { p.sum.drawings(p.n) catch { model.Bad { text } => assert text == "" } }
     }
     p.n += 1

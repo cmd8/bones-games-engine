@@ -189,8 +189,8 @@ fn Building.picture(mut u: Building, s: Scene, mut art: Pictures, texture: u32) 
     let got: Option<image.Image> = .None
     if (try image.inspect(data, image.Caps {})).ok() is .Some(head) {
         u.r.charge(head.w.to_u64() * head.h.to_u64() * 4)?
-        got = (try image.decode(data, image.Caps {})).ok()
-        if got is .None && mend(mut data) { got = (try image.decode(data, image.Caps {})).ok() }
+        got = (try held.picture(data, image.Caps {})).ok()
+        if got is .None && mend(mut data) { got = (try held.picture(data, image.Caps {})).ok() }
     } else { got = tga(data, mut u.r)? }
     let .Some(p) = move got else {
         u.r.warn("texture \"$name\" is ${kind_of_picture(data)}; save it as PNG, JPEG, WebP, BMP or TGA")
@@ -340,6 +340,7 @@ fn Building.paints(mut u: Building, s: Scene) fails { gltf.Error } {
         let set = if t == NOBODY { "" } else if s.prop(t, "UVSet") is .Some(v) { if v.first() is .Some(x) { x.word(s.t) } else { "" } } else { "" }
         u.lay.push((u.uv_place(s, t), set))
         u.m.materials.push(k)
+        u.m.material_names.push(s.name(i.to_u32()))
     } }
     // Before version 7 a texture hangs on the node, beside the material.
     if s.old { for i in 0..n { if s.objs[i].kind is .Model {

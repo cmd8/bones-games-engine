@@ -14,7 +14,8 @@ struct Still {
     keys: Vec<u64> = []
     runs: Vec<Run> = []
     raw: Vec<u32> = []
-    /// A number made of `raw`, by which a painter knows it again.
+    looks: Vec<u32> = []
+    /// A number made of `raw` and `looks`, by which a painter knows it again.
     mark: u64 = 0
     /// Whether it is in the picture.
     laid: bool = false
@@ -23,8 +24,10 @@ struct Still {
 /// costs more than sending them.
 fn Still.on_card(s: Still) -> bool { s.laid && s.raw.len() >= s.keys.len() * 256 * INST }
 fn Still.count(s: Still) -> u64 { s.raw.len() / INST }
+/// How many places of four numbers it takes, with its looks.
+fn Still.places(s: Still) -> u64 { (s.raw.len() + s.looks.len()) / INST }
 /// What the batch held when a still part was begun.
-struct Aside { at: u64, view: View, keys: Vec<u64>, runs: Vec<Run>, raw: Vec<u32>, held: u64, last: u64, sorted: bool }
+struct Aside { at: u64, view: View, keys: Vec<u64>, runs: Vec<Run>, raw: Vec<u32>, looks: Vec<u32>, held: u64, worn: u64, last: u64, sorted: bool }
 
 /// For a part of the picture that is often the same for many frames and has many sprites. `id` tells it from others in this batch, `what` holds every number that
 /// decides how it looks, but for the camera. When this gives true, put the part, with `put` and `tiles` only and by the `view` of the batch, which may be wider now, and
@@ -58,11 +61,12 @@ pub fn Batch.begin_still(mut b: Batch, id: u64, what: [u32]) -> bool {
     }
     // In the picture already, and now asked for again with another look or view: what lies there must stay as it is.
     if b.stills[k].laid { return true }
-    b.aside = .Some(Aside { at: k, view: v, keys: std.mem.take(mut b.keys), runs: std.mem.take(mut b.runs), raw: std.mem.take(mut b.raw), held: b.held, last: b.last, sorted: b.sorted })
+    b.aside = .Some(Aside { at: k, view: v, keys: std.mem.take(mut b.keys), runs: std.mem.take(mut b.runs), raw: std.mem.take(mut b.raw), looks: std.mem.take(mut b.looks), held: b.held, worn: b.worn, last: b.last, sorted: b.sorted })
     // The room of the last time is used again.
     b.keys = std.mem.take(mut b.stills[k].keys)
     b.runs = std.mem.take(mut b.stills[k].runs)
     b.raw = std.mem.take(mut b.stills[k].raw)
+    b.looks = std.mem.take(mut b.stills[k].looks)
     b.wipe()
     let (x, y) = ((v.w * 0.25).ceil(), (v.h * 0.25).ceil())
     b.view = View { left: v.left - x, top: v.top - y, w: v.w + x * 2.0, h: v.h + y * 2.0, ..v }
@@ -80,9 +84,14 @@ pub fn Batch.end_still(mut b: Batch) {
     b.stills[a.at].runs = std.mem.replace(mut b.runs, a.runs)
     b.raw.truncate(b.held)
     b.stills[a.at].raw = std.mem.replace(mut b.raw, a.raw)
+    b.looks.truncate(b.worn)
+    b.stills[a.at].looks = std.mem.replace(mut b.looks, a.looks)
     b.held = a.held
+    b.worn = a.worn
+    b.ink.wash()
     let mark = b.stills[a.at].raw.len()
     for w in b.stills[a.at].raw { mark = (mark ^ w.to_u64()).rotate_left(23).wrapping_mul(0x9e3779b97f4a7c15) }
+    for w in b.stills[a.at].looks { mark = (mark ^ w.to_u64()).rotate_left(23).wrapping_mul(0x9e3779b97f4a7c15) }
     b.stills[a.at].mark = mark
     b.view = a.view
     b.last = a.last

@@ -64,7 +64,7 @@ priv fn grey(b: [u8]) -> (u32, u32, Vec<f32>) fails { Error } {
         if raw.len() != want { fail Error { message: "the PNG holds fewer rows than it says" } }
         return (w, h, unfilter(move raw, stride, h.to_u64())?)
     }
-    let pic = image.decode(b, image.Caps {}) catch { _ => fail Error { message: "this is not a picture Bones can read; save the height map as 16-bit grey PNG" } }
+    let pic = held.picture(b, image.Caps {}) catch { _ => fail Error { message: "this is not a picture Bones can read; save the height map as 16-bit grey PNG" } }
     (pic.w, pic.h, [pic.pixels[i * 4].to_f32() / 255.0 for i in 0..pic.pixels.len() / 4])
 }
 /// Undoes the five PNG row filters for two-byte pixels.

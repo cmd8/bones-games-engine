@@ -5,7 +5,8 @@ namespace cast
 /// How to take in a model.
 pub struct Adopt {
     /// Which joint is which, where names and shape do not tell: lines `arm_l = LeftUpperArm`, `toe_l = none`, and
-    /// `shape blink_l = Wink` for shapes of the face; `#` begins a remark. `Adopted.map` is such a table.
+    /// `shape blink_l = Wink` for shapes of the face; `skin = Body, Head`, `hair = none` and `eyes = auto` for the materials
+    /// that are to look alive: `auto` goes by their names, and one such line leaves the other two to `auto`. `#` begins a remark. `Adopted.map` is such a table.
     pub map: str = ""
     /// Metres, soles to crown; 0 keeps the size of the file.
     pub height: f32 = 0.0
@@ -570,6 +571,18 @@ fn Taking.finish(mut t: Taking, m: geo.Model, name: str, o: Adopt, slot: [i32]) 
     let meshes = [s.mesh.clone() for s in t.skins]
     let model = anim.Character.new(name, rig, move meshes, m.materials.clone()).model.clone()
     model.textures = m.textures.clone()
+    model.material_names = m.material_names.clone()
+    let living = ""
+    if t.map.alive.is_asked() {
+        let e = model.enliven(t.map.alive) catch { geo.NoMaterial { why } => { fail Bad { why: "the table: $why" } } }
+        for w in e.notes { t.notes.push("$w: a line `skin = NAME` in the table says so") }
+        living = e.table()
+    } else {
+        let e = model.living()
+        let known: Vec<str> = [std.text.join(q, ", ") for q in [e.skin.clone(), e.hair.clone(), e.eyes.clone()] if q.len() > 0]
+        if known.len() > 0 { t.notes.push("${std.text.join(known, ", ")}: skin, hair or eyes by name; a line `skin = auto` in the table makes them look alive") }
+        for w in e.notes { t.notes.push("$w: a line `skin = NAME` in the table makes it look alive") }
+    }
     let shapes: Vec<str> = [q.clone() for q in anim.SHAPE_NAMES]
     let fits = [anim.Fit.new(shapes, g) for g in model.meshes]
     let driven: u64 = 0
@@ -580,7 +593,7 @@ fn Taking.finish(mut t: Taking, m: geo.Model, name: str, o: Adopt, slot: [i32]) 
     let c = Cast { name: name.clone(), rig, models: [model], springs: t.springs(rig), limbs: hide.limbs(rig), sockets: hide.places(rig), height: t.tall, eyes: hide.eyes(), seed: o.seed, fists: hide.fists(), fits }
     c.measure()
     let moves = t.moves(m, slot, c.rig, false)
-    Adopted { cast: c, map: t.map.table(t.bones), notes: t.notes.clone(), moves }
+    Adopted { cast: c, map: "${t.map.table(t.bones)}$living", notes: t.notes.clone(), moves }
 }
 fn Taking.unnamed(t: Taking, m: geo.Model) -> str {
     let out: Vec<str> = []

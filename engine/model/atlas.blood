@@ -170,7 +170,7 @@ pub fn atlas(m: geo.Model, side: u32) -> geo.Model {
     if all.len() == 0 { return m.clone() }
     let order = [i.to_u32() for i in 0..all.len()]
     let tall = [c.size.y for c in all]
-    order.sort_by() { (a: u32, b: u32) -> Ordering => if tall[a.to_u64()] != tall[b.to_u64()] { if tall[a.to_u64()] > tall[b.to_u64()] { Ordering.Less } else { Ordering.Greater } } else { a.cmp(b) } }
+    sorting.by(mut order) { (a: u32, b: u32) -> Ordering => if tall[a.to_u64()] != tall[b.to_u64()] { if tall[a.to_u64()] > tall[b.to_u64()] { Ordering.Less } else { Ordering.Greater } } else { a.cmp(b) } }
     // The largest density that fits, by halving; tiny scraps still get a texel each.
     let (n, pad) = (side.to_f32(), 2.0f32)
     let widest: f32 = 0.0
