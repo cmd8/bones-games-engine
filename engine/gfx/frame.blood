@@ -790,9 +790,12 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, camera: Camera, env:
     let some = lights[0..n].any { l => near.sees(l.pos, l.range * 1.05) }
     push_mat(mut sent, vp)
     sent.push(lit.len().to_f32())
-    let lamps = if some { f.celled || sent != f.sorted } else { f.celled || f.sorted.len() > 0 }
+    // Where the processor draws, every cell lists every light: see `CLUSTER_TWIN`.
+    let plain = f.soft && !rhi.caps().compute
+    if plain { sent = [n.to_f32(), shaped.to_f32()] }
+    let lamps = if some || plain { f.celled || sent != f.sorted } else { f.celled || f.sorted.len() > 0 }
     f.celled = false
-    f.sorted = if some { sent } else { [] }
+    f.sorted = if some || plain { sent } else { [] }
     if lamps || marks > 0 {
         c.compute(TIMER_CLUSTERS)
         c.group(0, f.build)

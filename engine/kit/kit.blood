@@ -92,7 +92,7 @@ struct Burst { name: str, effect: vfx.Known }
 /// Weather that changes while the game runs: used instead of `KitDesc.weather`, and the ground gets wet with it.
 pub struct Air { pub weather: sky.Weather, pub wet: f32 = 0.0 }
 /// How the last round went, for the closing screen.
-struct Ending { title: str = "", stars: u32 = 0, rows: Vec<ui.Score> = [] }
+struct Ending { title: str = "", words: str = "", stars: Option<u32> = Option.None, won: bool = false, rows: Vec<ui.Score> = [] }
 
 pub struct Kit {
     pub desc: KitDesc
@@ -112,7 +112,7 @@ pub struct Kit {
     pub batch: gfx.Batch
     /// The sky, or nothing when `KitDesc.sky` is off.
     pub air: Vec<sky.Sky>
-    /// Used instead of the sky's own when `KitDesc.sky` is off.
+    /// Used instead of the sky's own when `KitDesc.sky` is off; of these, `sun_width`, `contact`, `roofs` and `mirror` count always. A level writes its `sun` and `sky` blocks here when it is built: set yours after `Level.follow` said true.
     pub env: gfx.Environment = gfx.Environment {}
     volume: Option<gfx.Baked> = Option.None
     volume_path: str = ""
@@ -315,7 +315,7 @@ pub fn Kit.open(move d: KitDesc) -> Kit needs { rhi.Host, plat.Plat } {
 }
 
 /// For looking at the closing screen without playing to the end.
-fn sample_ending() -> Ending { Ending { title: "Finished", stars: 2, rows: [ui.Score { label: "Time", value: "1:23", best: true }] } }
+fn sample_ending() -> Ending { Ending { title: "Finished", words: "Everything found, with time to spare.", stars: .Some(2), won: true, rows: [ui.Score { label: "Time", value: "1:23", best: true }] } }
 /// Names a control. `key` is an `app.KEY_*`, `pad` a gamepad button; the player can change both in the settings.
 /// Read it in a tick with `k.actions.pressed(name)`, `held`, `buffered` or `value`.
 pub fn Kit.bind(mut k: Kit, name: str, label: str, key: u32, pad: u32) {
@@ -616,7 +616,7 @@ pub fn Kit.back(k: Kit) -> f32 { if k.reel is .Some(r) { r.back } else if k.app.
 pub fn Kit.playing(k: Kit) -> bool { k.menu == .Play }
 /// True until the first tick of a round: put everything back to the start then.
 pub fn Kit.starting(k: Kit) -> bool { k.fresh }
-/// Begins a new round. The game sees `starting()`.
+/// Begins a new round, from wherever the player is: `k.start()` once after `ready` leaves out the title. The game sees `starting()`, and `ticks` counts from 1. The title and the last screen call it by themselves for Enter and their main button.
 pub fn Kit.start(mut k: Kit) {
     k.frame.cut()
     for r in mut k.rooms { r.whose = .None }
@@ -637,15 +637,18 @@ pub fn Kit.lay_aside(mut k: Kit, on: bool) {
     k.aside = on
     if on && k.menu == .Play { k.go(.Pause) } else if !on && k.menu == .Pause { k.go(.Play) }
 }
-/// Ends the round and shows a closing screen with 0 to 3 stars.
-pub fn Kit.over(mut k: Kit, title: str, stars: u32, rows: [ui.Score]) {
+/// Ends the round and shows a closing screen with 0 to 3 stars. Its main button starts the next round, with Enter too: "Play again", or "Try again" without a star.
+pub fn Kit.over(mut k: Kit, title: str, stars: u32, rows: [ui.Score]) { k.end_round(title, "", .Some(stars), stars > 0, rows) }
+/// Ends the round with a sentence that says what happened, for a game that gives no stars. It says how to go on, and Enter does: `k.ended("Home by dawn", "All nine sheep are in the fold.", true, [])`.
+pub fn Kit.ended(mut k: Kit, title: str, words: str, won: bool, rows: [ui.Score]) { k.end_round(title, words, .None, won, rows) }
+fn Kit.end_round(mut k: Kit, title: str, words: str, stars: Option<u32>, won: bool, rows: [ui.Score]) {
     if k.menu != .Play { return }
-    k.ending = Ending { title: title.clone(), stars, rows: [ui.Score { label: r.label.clone(), value: r.value.clone(), best: r.best } for r in rows] }
+    k.ending = Ending { title: title.clone(), words: words.clone(), stars, won, rows: [ui.Score { label: r.label.clone(), value: r.value.clone(), best: r.best } for r in rows] }
     k.left = 0
     // A tool plays on: a menu would only be in its way. It is told, so that the playtester knows when it has lost.
     if k.agent.on {
         k.rounds += 1
-        k.agent.note("last round", "${k.rounds}: $title, $stars stars")
+        k.agent.note("last round", "${k.rounds}: $title, ${if stars is .Some(n) { "$n stars" } else if won { "won" } else { "lost" }}")
         k.agent.done(title)
         // An episode is over with the round, and its last picture shows how it ended.
         if !k.agent.recording() && !k.agent.senses() { k.start() }
@@ -1093,7 +1096,7 @@ fn Kit.menus(mut k: Kit) needs { plat.Plat } {
         }
         .Over => {
             let e = k.ending
-            let pick = k.ui.results_screen(e.title, e.stars, e.rows, [if e.stars > 0 { "@ui.again" } else { "@ui.retry" }, "@ui.menu"])
+            let pick = k.ui.ending_screen(e.title, e.words, e.stars, e.rows, [if e.won { "@ui.again" } else { "@ui.retry" }, "@ui.menu"])
             if pick is .Some(n) { if n == 0 { k.start_over() } else { k.go(.Title) } }
         }
     }
