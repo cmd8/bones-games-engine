@@ -1099,7 +1099,7 @@ pub fn Frame.finish(mut f: Frame, mut c: rhi.Cmd) needs { rhi.Host } {
     let resolved = !f.track.on && end_on_tile(mut c, f.ms_color.view().id, f.chain.hdr[0].view(), !f.mirrors && (!look.fine_edges || f.weight > 0.0), spare)
     // Its groups hold the depth for whatever step may want it; which of them do, `reads_deep` knows.
     rhi.heed(f.scene_depth, .None)
-    f.chain.join(look, f.whole(), f.mirrors)
+    f.chain.join(look, !f.mirrors && f.chain.way(look, f.whole()).tone)
     f.chain.pair(look, f.whole())
     rhi.heed(f.scene_depth, .Depth)
     f.chain.settle(look, f.env.exposure, f.index <= 1)

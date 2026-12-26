@@ -741,10 +741,10 @@ fn Chain.pair(mut p: Chain, s: Post, whole: bool) needs { rhi.Host } {
     p.read_all()
 }
 /// Finds the effect on light that nothing follows but the development of the picture into what shows it: both then take one pass, and the light between them is never written down.
-/// `mirrors`: the next frame still reads what the effects leave. An effect that is measured keeps a pass of its own.
-fn Chain.join(mut p: Chain, s: Post, whole: bool, mirrors: bool) needs { rhi.Host } {
+/// `straight`: the development ends in what shows the picture, and the next frame does not read what the effects leave. An effect that is measured keeps a pass of its own.
+fn Chain.join(mut p: Chain, s: Post, straight: bool) needs { rhi.Host } {
     p.joined = NO_EFFECT
-    if mirrors || p.bare || p.taa.on || s.spreads() || s.lens > 0.0 || s.aperture > 0.0 || s.motion_blur > 0.0 || !p.way(s, whole).tone { return }
+    if !straight || p.bare || p.taa.on || s.spreads() || s.lens > 0.0 || s.aperture > 0.0 || s.motion_blur > 0.0 { return }
     for i in 0..p.effects.len() {
         // Also those that are off: the picture shall not wait on the day they are switched on.
         if p.effects[i].wgsl != "" {
