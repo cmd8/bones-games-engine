@@ -79,6 +79,8 @@ pub struct Reducer {
     close: bool = false
     /// How much brighter or darker a place gets when its normal turns, see `Chain.of`.
     shine: f32 = 1.0
+    /// How wide the widest flat face at each position is, for `close`; see `FLAT`.
+    wide: Vec<f32> = []
     /// Round new positions to whole numbers.
     snap: bool
     /// Where vertices may go when they snap: the grid that `build` packs them on.
@@ -416,6 +418,7 @@ fn Reducer.join(mut r: Reducer, t: u64) {
 fn Reducer.wall(mut r: Reducer, i: u64) {
     let t = i / 3
     if r.gone[t] { return }
+    if r.close && i % 3 == 0 { r.hold(t) }
     let j = t * 3 + (i + 1) % 3
     let (a, b) = (r.corner(i), r.corner(j))
     if r.s.locked[a.to_u64()] && r.s.locked[b.to_u64()] { return }
@@ -439,6 +442,47 @@ fn Reducer.wall(mut r: Reducer, i: u64) {
     let q = Quadric { w: 0.0, ..Quadric.plane(x, y, z, -(x * pa.x.to_f64() + y * pa.y.to_f64() + z * pa.z.to_f64()), if r.close { 1.0 } else { e.length_sq().to_f64() * 2.0 }) }
     for v in [a, b] { r.q[v.to_u64()] = r.q[v.to_u64()].add(q) }
 }
+/// How far a triangle reaches across its longest edge, and its normal.
+fn Reducer.across(r: Reducer, t: u64) -> (f32, math.Vec3) {
+    let (a, b, c) = (r.s.at(r.corner(t * 3)), r.s.at(r.corner(t * 3 + 1)), r.s.at(r.corner(t * 3 + 2)))
+    let n = b.sub(a).cross(c.sub(a))
+    (n.length() / std.f32.max(std.f32.max(a.distance(b), std.f32.max(b.distance(c), c.distance(a))), 1.0e-20), n.normalize_or_zero())
+}
+/// A flat face is wide where its neighbours are: round things are made of narrow ones that bend a little into others like them. Its corners are held in its plane.
+fn Reducer.hold(mut r: Reducer, t: u64) {
+    let (wide, n) = r.across(t)
+    if wide <= 0.0 { return }
+    for i in t * 3..t * 3 + 3 {
+        let (a, b) = (r.corner(i), r.corner(t * 3 + (i + 1) % 3))
+        let c = r.head[b.to_u64()]
+        while c != NONE {
+            let u = c.to_u64() / 3
+            if u != t && !r.gone[u] && r.corner(u * 3 + (c.to_u64() + 1) % 3) == a {
+                let (other, m) = r.across(u)
+                let bend = n.dot(m)
+                if bend < LEVEL && bend > SHARP && other > wide * 0.25 { return }
+            }
+            c = r.next[c.to_u64()]
+        }
+    }
+    let p = r.s.at(r.corner(t * 3))
+    let (x, y, z) = (n.x.to_f64(), n.y.to_f64(), n.z.to_f64())
+    let q = Quadric { w: 0.0, ..Quadric.plane(x, y, z, -(x * p.x.to_f64() + y * p.y.to_f64() + z * p.z.to_f64()), HOLD) }
+    for k in 0..3u64 {
+        let v = r.corner(t * 3 + k).to_u64()
+        r.q[v] = r.q[v].add(q)
+        r.wide[v] = std.f32.max(r.wide[v], wide)
+    }
+}
+/// A board, a sign or a plate often lies a millimetre before another, and one that leans by less than a pixel still lets the other through over half its width. So a flat
+/// face stays in its plane, but for this share of its width, until the whole of it is as narrow as this many pixels.
+const FLAT: f32 = 0.001
+const NARROW: f32 = 4.0
+/// What makes a step out of the plane by `FLAT` as dear as being wrong by a share of `1 / NARROW`, squared.
+const HOLD: f64 = 62500.0
+/// Two faces are one where they bend by less than a degree, and meet at an edge where they do by more than 37.
+const LEVEL: f32 = 0.9998
+const SHARP: f32 = 0.8
 /// Offers the edge from corner `i`.
 fn Reducer.propose(mut r: Reducer, i: u64) {
     let t = i / 3
@@ -692,6 +736,7 @@ pub fn Chain.of(move s: Soup, size: f32, shine: f32) -> Chain {
     let r = Reducer.of(s.clone(), false)
     r.close = true
     r.shine = shine
+    r.wide = Vec.filled(r.dead.len(), 0.0f32)
     Chain { was: s, r, last: n, size }
 }
 /// Does some work: about as much as `work` triangles take to read. Gives a level when one is done; `over` says that there are no more.
@@ -702,6 +747,8 @@ pub fn Chain.step(mut c: Chain, work: u64) -> Option<Level> {
         for w in c.at..to {
             let (far, wrong) = c.r.off(c.was, w)
             c.shape = std.f32.max(c.shape, far)
+            let wide = c.r.wide[c.was.wpos[w].to_u64()]
+            if far > wide * FLAT { c.error = std.f32.max(c.error, wide / NARROW) }
             c.tally[slot_of(wrong / c.size)] += 1
         }
         c.at = to
