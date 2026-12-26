@@ -31,8 +31,8 @@ wgpu-native 29.0.1.1 never names `CopyDst` in what a surface can do, though it w
 - **Also missing in 3D**: soft edges of the four samples in very bright places, some
   steps of fog and clouds. Lamps, shadows, clouds, fog, exposure and bloom are there.
 - `caps().compute` is false there. A game with compute work of its own asks for it, and does without. An engine package that leaves something out says so with `rhi.without("…")`.
-- **No graphics card at all**: the browser then draws with the processor. `webgl.js` measures it: 5 ms for a small test picture are the limit, where a graphics card of an M4 needs 0.5 and its processor 13. A fast processor comes near the limit: a Core Ultra 9 285K takes 9 to 10 ms, once 5.3 in 35 starts, and below the limit it would be taken for a slow card and draw everything in full until `app.Quality` goes down. `caps().software`
-  tells it, `const SOFTWARE` in a shader too, and light, shadows, clouds, water and distant models get plainer; `app.Quality` goes below Low. `?gpu=software` takes that way anywhere, `BONES_GPU=software` natively, and `BONES_GPU=webgl2` takes the
+- **No graphics card at all**: the browser then draws with the processor. the renderer's name says so, or `webgl.js` measures it: 5 ms for a small test picture are the limit, where a graphics card of an M4 needs 0.5 and its processor 13. A fast processor comes near the limit: a Core Ultra 9 285K takes 9 to 10 ms, once 5.3 in 35 starts, and below the limit it would be taken for a slow card and draw everything in full until `app.Quality` goes down. `caps().software`
+  tells it, `const SOFTWARE` in a shader too, and light, shadows, clouds, water, grass and distant models get plainer: `gfx` asks every lamp instead of sorting them into cells, sets the local exposure anew in every fourth picture, and stretches the picture without sharpening. `app.Quality` goes below Low. One line on the console says all this to whoever started the browser. `?gpu=software` takes that way anywhere, `BONES_GPU=software` natively, and `BONES_GPU=webgl2` takes the
   one without compute shaders. What it costs: [web.md](../../skills/bones/references/web.md#browsers-without-webgpu).
 - The memory of the page may climb to 1.5 GB in the first seconds of `start_world`: much for a phone.
 - Only those compute shaders run in which each invocation writes one texel, the one with its own number: they are drawn. The others count as **owed**, below.
@@ -41,7 +41,7 @@ wgpu-native 29.0.1.1 never names `CopyDst` in what a surface can do, though it w
   ends the game with a sentence for the player, "This game needs WebGPU, …", and names shader, line and reason on the console. A buffer with `BUF_STORAGE` and
   `BUF_INDIRECT` ends it when it is made, before the first picture. It never shows a black picture instead.
 - Shaders are translated when their pipeline is made, a few milliseconds each. Compressed textures, storage buffers bound from their middle and GPU times are missing.
-- A browser that has `navigator.gpu` but no adapter is asked ten times, 2.3 seconds in all; the two files are fetched after the second refusal.
+- A browser that has `navigator.gpu` but no adapter is asked ten times, 2.3 seconds in all; the two files are fetched after the second refusal. One whose WebGL2 names a renderer on the processor, as headless browsers do, is believed at the first refusal: that saves two seconds.
 - `node tools/test/webgl.mjs GAME` compares the same frame of a build both ways: slowly at first, so that both build the world in the same frame of the game, or waves and
   clouds would be moments apart. `tools/test-web-host.mjs "without WebGPU"` tests the way itself, and
   `tools/test.sh webgl` starts every starter and show game this way, on the graphics card and without one: each has to show a picture. `node tools/web-paths.mjs GAME` measures all three ways.

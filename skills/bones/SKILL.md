@@ -39,7 +39,7 @@ tools/bones check my_game                            # after every edit: file, l
 tools/bones screenshot my_game --play "hold W 1s"    # open the picture and judge it
 tools/bones test my_game                             # your own tests, for the rules
 tools/bones playtest my_game                         # plays to your goals; faults come with a picture and a replay
-tools/bones screenshot my_game --web                 # the same in a browser
+tools/bones screenshot my_game --web                 # the same in a browser as players have it; a headless one started plainly has no WebGPU
 ```
 **Before your first line of Blood** read the first screen of [blood.md](references/blood.md): what differs from Rust, Swift and TypeScript. Use `tools/blood`, never `blood`.
 
