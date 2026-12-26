@@ -158,7 +158,7 @@ fn Canvas.put(mut c: Canvas, i: Item, reach: f32) {
     // Off-screen and clipped-away shapes cost nothing.
     let k = c.clip.r
     if i.r.x - reach >= k.right() || i.r.y - reach >= k.bottom() || i.r.right() + reach <= k.x || i.r.bottom() + reach <= k.y || k.w <= 0.0 || k.h <= 0.0 { return }
-    if (i.flags & BLURRED) != 0 {
+    if (i.flags & BLURRED) != 0 && i.g.y > 0.0 {
         // A turned panel lies within the box around its circle.
         let round = (i.r.w * i.r.w + i.r.h * i.r.h).sqrt()
         let all = if i.turn == 0.0 { i.r } else { i.r.middle(round) }
