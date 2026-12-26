@@ -380,16 +380,7 @@ pub fn Player.solve(mut q: Player, p: Puppet, dt: f32) {
     let home = q.place()
     if q.looks.len() > 0 || q.goals.len() > 0 {
         let back = home.back()
-        for k in 0..q.goals.len() {
-            let g = q.goals[k]
-            let at = back.at(g.1, g.2)
-            let b = g.0
-            let up = if p.bones[b].parent < 0 { Mat {} } else { q.bones[p.bones[b].parent.to_u64()] }
-            let l = up.back().at(at.0, at.1)
-            q.now[b].x = mix(q.now[b].x, l.0, g.3)
-            q.now[b].y = mix(q.now[b].y, l.1, g.3)
-            q.refresh(p, b)
-        }
+        q.bring(p, back, false)
         for k in 0..q.looks.len() {
             let g = q.looks[k]
             let at = back.at(g.x, g.y)
@@ -398,7 +389,6 @@ pub fn Player.solve(mut q: Player, p: Puppet, dt: f32) {
             q.turn_by(p, g.bone, by.clamp(-g.most, g.most) * g.mix)
         }
         q.looks.clear()
-        q.goals.clear()
     }
     // How far the world went by, seen from the figure. A jump in space is none.
     let (dx, dy) = (q.x - q.was_x, q.y - q.was_y)
@@ -425,8 +415,24 @@ pub fn Player.solve(mut q: Player, p: Puppet, dt: f32) {
             }
         }
     }
+    if q.goals.len() > 0 { q.bring(p, home.back(), true) }
+    q.goals.clear()
     q.fresh = false
     if dt > 0.0 { q.beat = std.f32.min(dt * 60.0, 4.0) }
+}
+/// Brings bones to where `reach` and `put` want them; `late`, once all has swung, the pins at the end of an arm that swings.
+fn Player.bring(mut q: Player, p: Puppet, back: Mat, late: bool) {
+    for k in 0..q.goals.len() {
+        let g = q.goals[k]
+        if late != (p.pinned > 0.0 && p.swings.any { s => s.bones[0].to_i32() == p.bones[g.0].parent }) { continue }
+        let at = back.at(g.1, g.2)
+        let b = g.0
+        let up = if p.bones[b].parent < 0 { Mat {} } else { q.bones[p.bones[b].parent.to_u64()] }
+        let l = up.back().at(at.0, at.1)
+        q.now[b].x = mix(q.now[b].x, l.0, g.3)
+        q.now[b].y = mix(q.now[b].y, l.1, g.3)
+        q.refresh(p, b)
+    }
 }
 /// Works out a bone again and all that hangs on it.
 fn Player.refresh(mut q: Player, p: Puppet, from: u64) {

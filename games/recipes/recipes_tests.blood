@@ -261,6 +261,35 @@ test "the figure from text walks, and wears its armour when told" {
     k.tick(-1.0, true)
     assert k.me.left && !k.me.wears(k.kind, "guard")
 }
+test "the picture with pins waves, and its tip goes where it is pulled" {
+    let b = sprite.Batch.new()
+    let f = Pennant.new(mut b.sheet, pennant()) catch { puppet.Bad { why } => { assert why == ""; return } }
+    let (low, high) = (0.0f32, -1000.0f32)
+    for _i in 0..192u32 {
+        f.tick(.None)
+        let y = match f.me.point(f.kind, "tip") { .Some(m) => m.y, .None => std.f32.NAN }
+        low = low.min(y)
+        high = high.max(y)
+    }
+    assert high - low > 6.0 && high - low < 30.0
+    f.tick(.Some((40.0, -10.0)))
+    assert f.me.point(f.kind, "tip") is .Some(m) && (m.x - 40.0).abs() < 0.01 && (m.y + 10.0).abs() < 0.01
+}
+test "a picture for pins comes from a file whole and in no sheet" {
+    provide { plat.Plat, std.sys.Host } {
+        let (there, none) = (art.Png.ask("games/recipes/knight.png"), art.Png.ask("games/recipes/nowhere.png"))
+        let a = sprite.Art.new(0, 0)
+        let start = std.perf.now_ns()
+        while a.w == 0 && std.perf.now_ns() - start < 20_000_000_000 {
+            if there.take() is .Some(p) { a = p }
+            assert none.take() is .None
+        }
+        assert a.w == 16 && a.h == 16 && a.px.len() == (a.w * a.h * 4).to_u64()
+        assert there.take() is .None
+        let p = puppet.bent(move a, "picture knight\npin a 4 4") catch { puppet.Bad { why } => { assert why == ""; return } }
+        assert p.pictures.len() == 1
+    }
+}
 test "a hero whose files are missing is no trap, and says so" {
     provide { plat.Plat, std.sys.Host } {
         let w = Walk.new("games/recipes/nowhere/")
