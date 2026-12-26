@@ -599,6 +599,8 @@ fn Sculpt.facets(move s: Sculpt, scale: f32, bake: bool, whole: bool) -> (Vec<ge
         let seen = end - q.hid.to_u64()
         let shown = first
         // Eyes and the inside of lids stay clear.
+        // Everything matt is one material: what it is stands in the texture coordinates it has no pictures for, 100 and `gfx`'s number of it. A drawn look reads that.
+        let what: f32 = if q.mat == SKIN { 102.0 } else if q.mat == HAIR { 101.0 } else if q.mat == EYE { 104.0 } else { 0.0 }
         let deep: f32 = if q.mat == EYE { 0.35 } else if q.mat == HAIR { 0.6 } else { 1.0 }
         while i < end {
             let t = [s.meshes[from].idx[i], s.meshes[from].idx[i + 1], s.meshes[from].idx[i + 2]]
@@ -632,7 +634,7 @@ fn Sculpt.facets(move s: Sculpt, scale: f32, bake: bool, whole: bool) -> (Vec<ge
             let base = out[g].vertex_count().to_u32()
             for k in 0..at.len() {
                 let w = c[k].to_u64()
-                let _ = out[g].add(at[k].scale(scale), n, 0.0, 0.0)
+                let _ = out[g].add(at[k].scale(scale), n, what, 0.0)
                 let shade = 1.0 - deep * (1.0 - dusk.at(at[k].mix(mid, 0.2), n))
                 for e in 0..3u64 { out[g].color.push(s.meshes[from].color[w * 4 + e] * shade) }
                 out[g].color.push(1.0)
