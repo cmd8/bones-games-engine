@@ -35,7 +35,7 @@ Games are in `games/NAME`. Have you read its `AGENTS.md`? Then you know this pag
 3. **The look**: light and ground, then models, then effects. One change, one picture. [How to judge it](references/looking.md).
 4. **Feel**: camera, sound, menus.
 ```sh
-tools/bones check my_game                            # after every edit: file, line, reason, fix; reads your recipes, too
+tools/bones check my_game                            # after every edit: file, line, reason, fix; recipes too
 tools/bones screenshot my_game --play "hold W 1s"    # open the picture and judge it
 tools/bones test my_game                             # your own tests, for the rules
 tools/bones playtest my_game                         # plays to your goals; faults come with a picture
