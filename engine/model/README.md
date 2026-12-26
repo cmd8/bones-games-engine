@@ -83,6 +83,17 @@ It also names what a line asked for and did not get, which a picture rarely show
 folds over because it was softened after a cut, a part that lies twice in one place, and one that lies wholly inside others, where nobody can see it. Behind glass, with a hole
 that leads to it, moved out by a clip, or with more than half of the copies of its line in sight, a part is not buried. The mesh stays as it is: `Kit.slips` only notes what happened.
 
+**While clips play.** `check` runs every clip through its whole length and names what runs into what, how deep, when it is worst and when it begins:
+
+```
+! clip `open` runs into something: `leaf` (line 11) goes 0.025 m into `body` (line 2), worst at 0.25 s, from 0.16 s on; see it: --clip "open 0.25"
+```
+
+The pose at rest is the measure: a hinge, an axle or a ball that is sunk into its socket there may be so all the time, and near the line that something turns around
+nothing counts. What moves together is not held against itself. When the same clip runs clear with its signs changed, the report says so: that is the usual slip.
+What goes in by less than 2 % of what moves is let pass, unless the place is long. The skin of a `blob` that bones bend is not judged, only the hard parts that they carry.
+`look --clip "open 0.25"` shows that moment from all sides, `look --clip open` twelve moments of the clip; in code `turntable_seen` with a `Sight`.
+
 The shift counts as `at=` does on that line, inside `mirror`, `group rot=…` or `on=` too: `at=(0.8,0.3,0)` becomes `at=(-0.241,0,0)+(0.8,0.3,0)`.
 It was tried on all copies of the line before it is told. Where no one shift holds them all, `--long` has one for each. Several files that are all
 sound give one line, `7 of 7 sound: closed, facing out, nothing floating, no flicker`. The largest group of parts that touch, by surface, is the

@@ -75,6 +75,13 @@ test('look tells what every part costs only when it is asked, and draws a draft'
   assert.doesNotMatch(plain.text, /textures/); assert.match(asked.text, /part +triangles +at 0\.4 +textures/); const wide = r => decode(readFileSync(join(ROOT, /\S+\.png/.exec(r.text)[0]))).w
   assert.equal(wide(plain), 1680); assert.equal(wide(draft), 1120); assert.match((await tool('model', { do: 'check', what: f, draft: true })).text, /makes no draft/)
 })
+test('look shows a clip and a moment of it, and check says what a clip runs into', async () => {
+  const f = 'build/make-test/gate.txt', put = turn => writeFileSync(join(ROOT, f), `wall: box (0.1,1,0.6) at=(0,0.5,0.3) mat=oak\ngroup door at=(0,0.5,0)\n  leaf: box (0.6,1,0.03) at=(0.3,0,-0.015) mat=red\nanim open door ry=${turn} time=1\n`)
+  put(100); const look = clip => tool('model', { do: 'look', what: f, clip, draft: true }), all = await look('open'), one = await look('open 0.5'), no = await look('shut')
+  for (const r of [all, one]) { assert.ok(!r.bad, r.text); assert.equal(r.pictures, 1) } assert.match(no.text, /no clip `shut`.*it has open/)
+  assert.match((await tool('model', { do: 'export', what: f, clip: 'open', save: 'build/make-test/gate.glb' })).text, /shows no moment/)
+  put(-100); const r = await tool('model', { do: 'check', what: f }); assert.ok(r.bad); assert.match(r.text, /clip `open` runs into something: `leaf` \(line 3\)[^\n]*`wall`[^\n]*it runs clear; see it: --clip "open /)
+})
 test('a model is checked with the settings it is asked for with', async () => {
   const f = 'build/make-test/fit.txt'; writeFileSync(join(ROOT, f), 'model fit ground=yes\nparam height=0.75\nbase: box (1,0.5,1) at=(0,0.25,0) mat=oak\npeg: box (0.3,0.6,0.3) at=(0,height,0) mat=brass\n')
   const check = (more, act = 'check') => tool('model', { do: act, what: f, ...more }), good = await check({}), bad = await check({ with: 'height=2' }), no = await check({ with: 'hight=2' })

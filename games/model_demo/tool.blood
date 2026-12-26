@@ -8,6 +8,8 @@ model_demo view FILE OUT.png "35 20" [zoom]     one picture
                                                 sheet and check it holds for the files behind it
                                                 --ink "steps=2 line=2 …" with view: ink on flat colour; "" takes what is usual
                                                 --draft with look or view: a rougher picture in a quarter of the time
+                                                --clip="NAME SECONDS" with look or view: that moment of a clip; without seconds
+                                                look shows twelve moments of it
                                                 --size=N with view: the picture's side in pixels, 1000 if not said
 model_demo sheet OUT.png FILE FILE … [name=value …]   one row of five views for each recipe
 model_demo check FILE FILE … [name=value …]    the reports alone
@@ -194,7 +196,9 @@ fn tool(given: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.
     // What every part costs takes as long as a small picture, so it is told only to those who ask.
     let costs = given.any({ w => w.starts_with("--lods=") })
     let draft = a.contains("--draft")
-    a = [w.clone() for w in a if w != "--long" && w != "--draft" && !w.starts_with("--in=")]
+    let shown = ""
+    for w in a { if w.starts_with("--clip=") { shown = w[7..w.len()].clone() } }
+    a = [w.clone() for w in a if w != "--long" && w != "--draft" && !w.starts_with("--in=") && !w.starts_with("--clip=")]
     if a.len() == 0 { a.push("") }
     let choice = style.Choice {}
     if a[0] != "sheet" && a[0] != "check" {
@@ -299,6 +303,14 @@ fn tool(given: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.
     if ink is .None && (a[0] == "look" || a[0] == "view") { ink = inked(k, if a[0] == "view" { side } else { cell }) }
     let m = k.finish(if a[0] == "obj" { model.Bake { apart: true } } else { baked(ink) })
     let t2 = std.perf.now_ns()
+    if !shown.is_empty() && a[0] != "look" && a[0] != "view" {
+        say("--clip goes with look and view")
+        return 1
+    }
+    let sight = model.sight_of(m, shown) catch { model.Bad { text: t } => {
+        say(t)
+        return 1
+    } }
     if a[0] == "look" {
         say("${model.report(k).text(long)}${styled(k, .Picture)}")
         let heavy = model.heaviest(m)
@@ -306,7 +318,7 @@ fn tool(given: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.
         let curve = model.finer(m)
         if !curve.is_empty() { say("small round parts take many of them: `style curve=$curve` gives every round shape the sides that its size needs") }
         let t3 = std.perf.now_ns()
-        let pic = model.turntable_fine(m, cell, clear, ink, if draft { 1 } else { 2 })
+        let pic = model.turntable_seen(m, cell, clear, ink, if draft { 1 } else { 2 }, sight)
         let out = if names.len() > 0 { names[0].clone() } else { "build/look.png" }
         save(out, if clear { model.png_clear(pic) } else { model.png(pic) })
         say("${triangles(m)} triangles baked; build ${(t1 - t0) / 1000000} ms, bake ${(t2 - t1) / 1000000} ms, picture ${(std.perf.now_ns() - t3) / 1000000} ms; ${out}")
@@ -319,7 +331,7 @@ fn tool(given: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.
         if clear { v.back = .Clear }
         v.ink = ink
         if k.art is .Some(_) { say(styled(k, .Picture).trim()) }
-        let pic = model.Scene.new(m, "", 0.0).render(v, side, side)
+        let pic = sight.scene(m).render(v, side, side)
         save(names[0], if clear { model.png_clear(pic) } else { model.png(pic) })
         return 0
     }
