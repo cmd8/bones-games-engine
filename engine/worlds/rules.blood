@@ -173,7 +173,7 @@ pub struct Yard {
 pub fn Yard.put(mut y: Yard, thing: str, way: f32, metres: f32, yaw: f32, scale: f32) {
     let a = y.turn + way
     for k in 0..y.names.len() { if y.names[k] == thing {
-        y.out.push(Stand { thing: k.to_u32(), cell: y.cell * 256 + y.out.len().to_i64(), at: v3(y.at.x + a.sin() * metres, y.at.y, y.at.z + a.cos() * metres), yaw: a + yaw, scale })
+        y.out.push(Stand { thing: k.to_u32(), cell: y.cell * 1024 + y.out.len().to_i64(), at: v3(y.at.x + a.sin() * metres, y.at.y, y.at.z + a.cos() * metres), yaw: a + yaw, scale })
         return
     } }
     if !y.unknown.contains(thing) { y.unknown.push(thing.clone()) }

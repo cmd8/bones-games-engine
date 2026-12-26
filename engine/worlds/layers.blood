@@ -166,12 +166,15 @@ fn Trail.new(r: Rules, a: Plot, b: Plot, s: Seeds) -> Trail {
     let (ux, uz) = (dx / long, dz / long)
     let most: i32 = LANES / 2
     let (height, cost, from): (Vec<f32>, Vec<f32>, Vec<i32>) = ([], [], [])
+    // Who has a say changes slowly: it is asked once for each step, on the middle line. `DEEPEST` is checked with the true heights.
+    let m = Mixed {}
     for k in 0..=n { for o in -most..=most {
+        if o == -most { m = mixed(r, a.at.x + dx * k.to_f32() / n.to_f32(), a.at.z + dz * k.to_f32() / n.to_f32(), s) }
         let reach = std.num.min(k, n - k).to_f32() * 14.0
         let side = o.to_f32() * LANE
         let t = k.to_f32() / n.to_f32()
         let open = side.abs() <= reach
-        let h: f32 = if !open { 0.0 } else if k == 0 { a.at.y } else if k == n { b.at.y } else { wild_at(r, a.at.x + dx * t - uz * side, a.at.z + dz * t + ux * side, s) }
+        let h: f32 = if !open { 0.0 } else if k == 0 { a.at.y } else if k == n { b.at.y } else { wild(r, a.at.x + dx * t - uz * side, a.at.z + dz * t + ux * side, s, m) }
         height.push(h)
         let (best, who): (f32, i32) = (1.0e9, -1)
         if k == 0 { best = if o == 0 { 0.0 } else { 1.0e9 } } else if open {

@@ -127,6 +127,11 @@ pub fn Mesh.update_some(mut m: Mesh, w: World, near: math.Vec3) -> bool needs { 
 /// How many tiles still wait to be built.
 pub fn Mesh.waiting(m: Mesh) -> u64 { m.waits.len() }
 
+/// As `World.ground`, and gives its number for `reground` and `swap_ground`.
+pub fn World.add_ground(mut w: World, g: geo.Heights) -> u32 {
+    w.ground(g)
+    w.grounds.len().to_u32() - 1
+}
 /// Puts another ground in the place of an old one that is no longer needed; its number stays. With grounds that come and go the world stays as small as what is there.
 pub fn World.swap_ground(mut w: World, i: u32, g: geo.Heights) {
     let k = i.to_u64()

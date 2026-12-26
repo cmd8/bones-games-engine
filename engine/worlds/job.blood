@@ -47,8 +47,10 @@ fn Job.step(mut b: Job, mut l: Land, r: Rules, log: Log) -> bool {
     let (x0, z0) = b.want.corner()
     let side = b.want.side()
     if b.stage == 0 {
-        if l.need(r, x0, z0, x0 + side, z0 + side) { return false }
-        b.near = l.near(r, log, x0, z0, x0 + side, z0 + side)
+        // From more than a kilometre away nobody sees a road; to know them all would take most of the work.
+        let far = b.want.kind == .Ground && b.want.size == SIZES - 1
+        if !far && l.need(r, x0, z0, x0 + side, z0 + side) { return false }
+        b.near = if far { Near { digs: log.dug_in(x0, z0, x0 + side, z0 + side) } } else { l.near(r, log, x0, z0, x0 + side, z0 + side) }
         b.stage = 1
         return false
     }
@@ -59,7 +61,7 @@ fn Job.step(mut b: Job, mut l: Land, r: Rules, log: Log) -> bool {
         .Small => b.plants(r, s, log, x0, z0, side, SMALL_GRID, false)
         .Goods => {
             if b.stage == 1 { b.furnish(r, s, l.site(r, b.want.i, b.want.j)) } else {
-                b.decks(r, s, x0, z0)
+                b.decks(r, s, x0, z0, key(b.want.i, b.want.j) * 1024 + 512)
                 true
             }
         }
@@ -259,16 +261,16 @@ fn Near.road_at(n: Near, x: f32, z: f32) -> f32 {
     best
 }
 /// Planks where a road goes over water. The job of the cell in which their middle lies lays them.
-fn Job.decks(mut b: Job, r: Rules, s: Seeds, x0: f32, z0: f32) {
+fn Job.decks(mut b: Job, r: Rules, s: Seeds, x0: f32, z0: f32, first: i64) {
     if r.deck.is_empty() { return }
-    let thing = r.number(r.deck)
+    let (thing, n) = (r.number(r.deck), b.stands.len().to_i64())
     for k in 0..b.near.legs.len() {
         let (p, q, half) = (b.near.legs[k].a, b.near.legs[k].b, b.near.legs[k].half)
         let m = p.mix(q, 0.5)
         if m.x < x0 || m.x >= x0 + CELL || m.z < z0 || m.z >= z0 + CELL { continue }
         if wild_at(r, p.x, p.z, s).min(wild_at(r, q.x, q.z, s)).min(wild_at(r, m.x, m.z, s)) > DAM + 0.6 { continue }
         let d = q.sub(p)
-        b.stands.push(Stand { thing, cell: -(k.to_i64() + 1), at: m, yaw: std.f32.atan2(-d.z, d.x), scale: half / HALF, long: d.length() / (half / HALF) })
+        b.stands.push(Stand { thing, cell: first + b.stands.len().to_i64() - n, at: m, yaw: std.f32.atan2(-d.z, d.x), scale: half / HALF, long: d.length() / (half / HALF) })
     }
 }
 /// Everything a job made as one number.
