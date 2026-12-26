@@ -1,16 +1,11 @@
-namespace studio
+namespace model_demo
 
-/// The folder of the project, when tools/bones says it.
-fn home() -> str needs { std.sys.Env } { std.sys.Env.var("BONES_PROJECT") ?? "" }
-/// A recipe from a file, with those that it uses and the pictures it prints. They lie in the project, or inside of the folder `inside`.
-fn built(path: str, set: str, inside: str, choice: style.Choice) -> model.Kit needs { std.sys.Fs, std.sys.Env, std.tasks.Tasks } fails { model.Bad } {
-    let (name, files) = model.read_recipe(path, if inside.is_empty() { home() } else { inside.clone() }, model.Words {}, [set.clone()])
-    model.build_files(name, move files, set, choice)?
-}
-/// `model thumb RECIPE OUT.png SIDE`: a small picture, of flat things from higher up, and `size X Y Z triangles N parts N` for the library's index.
+// Files of models: written, read back and compared, and the small pictures of the library. Nothing here needs a graphics card or its libraries.
+
+/// `thumb RECIPE OUT.png SIDE`: a small picture, of flat things from higher up, and `size X Y Z triangles N parts N` for the library's index.
 fn model_thumb(a: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.tasks.Tasks } {
-    let k = built(a[2], "", "", style.Choice {}) catch { model.Bad { text } => {
-        say("${a[2]}: $text")
+    let k = built(a[1], "", "", style.Choice {}) catch { model.Bad { text } => {
+        say("${a[1]}: $text")
         return 1
     } }
     let m = k.finish(model.Bake {})
@@ -18,47 +13,37 @@ fn model_thumb(a: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, s
     let d = b.max.sub(b.min)
     let n: u64 = 0
     for g in m.meshes { n += g.triangle_count() }
-    let side = number(a[4], 192.0).to_u32()
-    save(a[3], small_png(model.Scene.new(m, "", 0.0).render(model.View { yaw: 35.0, pitch: if d.y < 0.3 * std.f32.max(d.x, d.z) { 48.0 } else { 18.0 }, zoom: 0.96, fine: 3 }, side, side)))
-    say("size ${kit_number(d.x)} ${kit_number(d.y)} ${kit_number(d.z)} triangles $n parts ${k.parts.len()}")
+    let side = number(a[3], 192.0).to_u32()
+    save(a[2], small_png(model.Scene.new(m, "", 0.0).render(model.View { yaw: 35.0, pitch: if d.y < 0.3 * std.f32.max(d.x, d.z) { 48.0 } else { 18.0 }, zoom: 0.96, fine: 3 }, side, side)))
+    say("size ${metres(d.x)} ${metres(d.y)} ${metres(d.z)} triangles $n parts ${k.parts.len()}")
     0
 }
-/// `model export RECIPE OUT.glb "name=value …" "1,0.4,0.15" ATLAS PICTURE.png [--light] [--joined] [--list] [--choice=FILE]`: writes a model file, reads it back and says
+/// `export RECIPE OUT.glb "name=value …" "1,0.4,0.15" ATLAS PICTURE.png [--light] [--joined] [--list] [--choice=FILE]`: writes a model file, reads it back and says
 /// what changed on the way. An empty OUT.glb writes nothing. `--list`: what the file holds, by node. `--joined`: parts that do not move in one mesh for each
 /// material, as `--light` has it too, instead of a node for each. Recipes face -Z and glTF files +Z, so the model is turned half round. `--light`: as a level would make it, in few bytes.
-fn models(given: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.tasks.Tasks } {
+fn export_model(given: [str], choice: style.Choice) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.tasks.Tasks } {
     let a = given.to_vec()
-    if a[1] == "thumb" { return model_thumb(a) }
-    if a[1] == "variants" { return variant_sheet(a) }
-    if a[1] == "exports" { return variant_files(a) }
-    if a[1] == "checks" { return variant_checks(a) }
-    if a[1] == "nodes" { return model_nodes(a[2], a.len() > 3) }
-    let text = read(a[2])
-    if a[1] != "export" || text.is_empty() {
-        say("cannot read ${a[2]}")
+    let (light, joined, list) = (taken(mut a, "--light"), taken(mut a, "--joined"), taken(mut a, "--list"))
+    while a.len() < 7 { a.push("") }
+    if text_of(a[1]).is_empty() {
+        say("cannot read ${a[1]}")
         return 1
     }
-    let (light, joined, list) = (taken(mut a, "--light"), taken(mut a, "--joined"), taken(mut a, "--list"))
-    let choice = style.Choice {}
-    if a.len() > 8 { choice = style.gather(read(a[8].replace("--choice=", ""))) catch { style.Bad { text } => {
-        say(text)
-        return 1
-    } } }
-    let k = built(a[2], a[4], "", choice) catch { model.Bad { text } => {
+    let k = built(a[1], a[3], "", choice) catch { model.Bad { text } => {
         say(text)
         return 1
     } }
-    let f = file_of(k.finish(if light { kit.BAKE } else { model.Bake { apart: !joined } }), a[5], a[6], k.art, light, !light && !joined)
+    let f = file_of(k.finish(if light { model.LEVEL_BAKE } else { model.Bake { apart: !joined } }), a[4], a[5], k.art, light, !light && !joined)
     if k.art is .Some(q) { say(style_said(q, .File)) }
     if !f.text.is_empty() { say(f.text) }
     if f.bytes.len() == 0 { return 1 }
-    if !a[3].is_empty() { save(a[3], f.bytes) }
+    if !a[2].is_empty() { save(a[2], f.bytes) }
     if list { say(gltf.outline(f.bytes, []) catch { e => e.message }) }
     if !f.good && f.back.len() == 0 { return 1 }
-    if !a[7].is_empty() { save(a[7], model.png(side_by_side(f.model, f.back))) }
+    if !a[6].is_empty() { save(a[6], model.png(side_by_side(f.model, f.back))) }
     if f.good { 0 } else { 1 }
 }
-/// `model nodes FILE.glb [all]`: what a file holds, by node.
+/// `nodes FILE.glb [all]`: what a file holds, by node.
 fn model_nodes(path: str, all: bool) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
     say(gltf.outline(std.sys.Fs.read(path) ?? [], [], if all { 100_000 } else { 60 }) catch { e => {
         say("$path: ${e.message}")
@@ -67,33 +52,33 @@ fn model_nodes(path: str, all: bool) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
     0
 }
 /// Takes `word` out of the words, and says whether it was there.
-fn taken(mut a: Vec<str>, word: str) -> bool {
+pub fn taken(mut a: Vec<str>, word: str) -> bool {
     let n = a.len()
     a = [w.clone() for w in a if w != word]
     a.len() < n
 }
 /// The style and what this kind of result holds of it, then what may be hard to read.
-fn style_said(a: style.Art, u: style.Use) -> str {
+pub fn style_said(a: style.Art, u: style.Use) -> str {
     let t = a.says(u)
     for w in a.worries() { t.push("\nnote: $w") }
     t
 }
 /// A model as a .glb file, what was read back from it, and what there is to say about both. Without bytes it could not be written.
-struct Filed { bytes: Vec<u8> = [], text: str = "", good: bool = false, model: geo.Model, back: Vec<geo.Model> = [] }
+pub struct Filed { pub bytes: Vec<u8> = [], pub text: str = "", pub good: bool = false, pub model: geo.Model, pub back: Vec<geo.Model> = [] }
 /// `apart`: it was baked so. `ratios`: the share of triangles of each level, `atlas`: the side of one texture for all; both may be empty. `told`: the style, which the file then names.
-fn file_of(move m: geo.Model, ratios: str, atlas: str, told: Option<style.Art>, light: bool = false, apart: bool = false) -> Filed needs { std.tasks.Tasks } {
+pub fn file_of(move m: geo.Model, ratios: str, atlas: str, told: Option<style.Art>, light: bool = false, apart: bool = false) -> Filed needs { std.tasks.Tasks } {
     let side = number(atlas, 0.0).to_u32()
     let shares = [number(r.trim(), 1.0) for r in ratios.split(",") if !r.trim().is_empty()]
     // Before it is thinned out: all levels then share their materials and pictures. An atlas has a picture for each level, and its own colours.
     let made = m.clone()
-    if side == 0 { within_white(mut made) }
+    if side == 0 { gltf.within_white(mut made) }
     let few: Vec<geo.Model> = if shares.is_empty() { [made] } else if apart { model.lods_apart(made, shares) } else { model.lods(made, shares) }
     let sent: Vec<geo.Model> = []
     for i in 0..few.len() {
         let t = few[i].clone()
         // Each level is unwrapped after it was thinned out: a coarser one needs, and gets, a smaller texture.
         if side > 0 { t = model.atlas(t, std.num.max(std.num.clamp(side, 64, 4096) >> i.to_u32(), 64)) }
-        if side > 0 { within_white(mut t) } else { gltf.prune(mut t) }
+        if side > 0 { gltf.within_white(mut t) } else { gltf.prune(mut t) }
         gltf.turn(mut t)
         sent.push(t)
     }
@@ -120,52 +105,6 @@ fn file_of(move m: geo.Model, ratios: str, atlas: str, told: Option<style.Art>, 
     }
     text.push("${bytes.len() / 1024} KB")
     Filed { bytes, text: std.text.join(text, "\n"), good, model: m, back }
-}
-
-/// Files keep no colour brighter than white. Bright vertex colours move into the material, and what is too much there
-/// into its texture, so that the product stays the same. Materials with the same texture share the brighter one.
-fn within_white(mut m: geo.Model) {
-    gltf.prune(mut m)
-    let peak: Vec<f32> = []
-    for i in 0..m.materials.len() {
-        // Each channel for itself: a cream belly on a brown body needs much more blue, but no more red.
-        let v = [1.0f32, 1.0, 1.0]
-        for g in m.meshes { if g.material.to_u64() == i { for x in 0..g.color.len() { if x % 4 != 3 { v[x % 4] = std.f32.max(v[x % 4], g.color[x]) } } } }
-        if v[0] * v[1] * v[2] > 1.0 { for g in 0..m.meshes.len() { if m.meshes[g].material.to_u64() == i { for x in 0..m.meshes[g].color.len() { if x % 4 != 3 { m.meshes[g].color[x] = m.meshes[g].color[x] / v[x % 4] } } } } }
-        let c = m.materials[i].albedo
-        m.materials[i].albedo = math.Vec3.new(c.x * v[0], c.y * v[1], c.z * v[2])
-        peak.push(std.f32.max(c.x * v[0], std.f32.max(c.y * v[1], c.z * v[2])))
-    }
-    // Materials share one brighter picture as far as it has room below white; what needs more has its own, so that nobody else loses by it.
-    let sources = m.textures.len()
-    for t in 0..sources {
-        let top: u8 = 1
-        for x in 0..m.textures[t].pixels.len() { if x % 4 != 3 && m.textures[t].pixels[x] > top { top = m.textures[t].pixels[x] } }
-        let room = std.f32.pow(255.0 / top.to_f32(), 2.2)
-        let shared: f32 = 1.0
-        for i in 0..peak.len() { if m.materials[i].albedo_tex == t.to_i32() && peak[i] <= room { shared = std.f32.max(shared, peak[i]) } }
-        for i in 0..peak.len() { if m.materials[i].albedo_tex == t.to_i32() && peak[i] <= room { peak[i] = shared } }
-    }
-    let made: Vec<(i32, f32, i32)> = []
-    for i in 0..peak.len() {
-        if peak[i] <= 1.0 { continue }
-        let c = m.materials[i].albedo.scale(1.0 / peak[i])
-        m.materials[i].albedo = c
-        let at = m.materials[i].albedo_tex
-        if at < 0 { continue }
-        let copy: i32 = -1
-        for k in made { if k.0 == at && k.1 == peak[i] { copy = k.2 } }
-        if copy < 0 {
-            let t = m.textures[at.to_u64()].clone()
-            let k = std.f32.pow(peak[i], 1.0 / 2.2)
-            for x in 0..t.pixels.len() { if x % 4 != 3 { t.pixels[x] = std.f32.min((t.pixels[x].to_f32() * k).round(), 255.0).to_u8() } }
-            copy = m.textures.len().to_i32()
-            m.textures.push(t)
-            made.push((at, peak[i], copy))
-        }
-        m.materials[i].albedo_tex = copy
-    }
-    gltf.prune(mut m)
 }
 
 /// The first thing that differs between a model and what its file gave back; empty when it is the same. A `light` file may round what `gltf.write` says it does.
@@ -218,4 +157,25 @@ fn side_by_side(m: geo.Model, back: [geo.Model]) -> geo.Image needs { std.tasks.
         let _ = model.write_text(mut o, if i == 0 { "recipe" } else if n == 2 { "file" } else { "file level ${i - 1}" }, (i * c).to_f32() + 8.0, 8.0, 16.0, math.Vec3.ONE)
     }
     o
+}
+/// A thumbnail as PNG: 32 steps a channel, which halves the file and is hard to see at this size.
+pub fn small_png(i: geo.Image) -> Vec<u8> {
+    let o = geo.Image { w: i.w, h: i.h, pixels: i.pixels.clone() }
+    for v in mut o.pixels { v = ((v >> 3).to_u32() * 255 / 31).to_u8() }
+    model.png(o)
+}
+fn text_of(path: str) -> str needs { std.sys.Fs } { std.text.from_utf8(read(path)) ?? "" }
+fn number(s: str, other: f32) -> f32 { (std.num.parse_f64(s) ?? other.to_f64()).to_f32() }
+/// Two places behind the point.
+fn metres(x: f32) -> str {
+    let t = "${(x * 100.0).round() / 100.0}"
+    if t.ends_with(".0") { t[0..t.len() - 2].clone() } else { t }
+}
+/// Copies a square picture into another, resized to `side`.
+pub fn paste(mut o: geo.Image, m: geo.Image, x0: u64, y0: u64, side: u64) {
+    for y in 0..side { for x in 0..side {
+        let q = (y * m.h.to_u64() / side * m.w.to_u64() + x * m.w.to_u64() / side) * 4
+        for k in 0..3u64 { o.pixels[((y0 + y) * o.w.to_u64() + x0 + x) * 4 + k] = m.pixels[q + k] }
+        o.pixels[((y0 + y) * o.w.to_u64() + x0 + x) * 4 + 3] = 255
+    } }
 }

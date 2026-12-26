@@ -2,7 +2,7 @@ namespace kit
 
 const NONE: u32 = 0xffffffff
 /// How levels finish model recipes: a tenth of the work of `model.Bake {}`, so that a browser opens a level in seconds.
-pub const BAKE: model.Bake = model.Bake { ao_rays: 12, refine: false, texture: 128 }
+pub const BAKE: model.Bake = model.LEVEL_BAKE
 /// Corners of the convex solids that physics takes for the parts of a recipe.
 const HULL: u32 = 24
 
@@ -107,6 +107,8 @@ pub struct Level {
     assets: Vec<Asset> = []
     /// Offline tools can opt into retaining model data before the first `follow`.
     pub baking: bool = false
+    /// Buildings with `breaks=yes` are built as models that stay whole, for `hand_over`.
+    pub whole: bool = false
     bad_placement: bool = false
     originals: Vec<(u32, geo.Model)> = []
     props: Vec<Prop> = []
@@ -922,7 +924,7 @@ fn Level.build_house(mut l: Level, mut k: Kit, mut t: Thing, i: scene.Item, g: s
     let bad = h.problem()
     if !bad.is_empty() { return app.log("level: ${i.name}: $bad") }
     let breaks = s.value(g, "breaks")
-    if breaks != "no" && !carried && held.wrecks() && l.build_wreck(mut k, mut t, i, h, breaks == "open") { return }
+    if breaks != "no" && !carried && !l.whole && held.wrecks() && l.build_wreck(mut k, mut t, i, h, breaks == "open") { return }
     let q = h.build()
     q.pack(48.0)
     let ids: Vec<u32> = []

@@ -23,7 +23,7 @@ const FAR_VIEWS: u32 = 8
 struct Ladder { steps: Vec<Step> = [], centre: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }, radius: f32 = 0.0 }
 struct Step { parts: Vec<u32>, error: f32, flat: bool = false }
 /// Instances of one ladder. `first[k]` is the slot of instance 0 for the k-th part, counted over all steps.
-struct Herd { ladder: u32, count: u32, ball: u64, chunk: u64, first: Vec<u32> }
+struct Herd { ladder: u32, count: u32, ball: u64, chunk: u64, first: Vec<u32>, upright: bool = false }
 const UNSEEN: u8 = 255
 
 /// The coarsest step whose error stays under `detail` pixels. Only the sun and the camera get the pictures.

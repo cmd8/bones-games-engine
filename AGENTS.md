@@ -10,8 +10,8 @@ A game engine in the language Blood, made for agents: no editor, you write code 
 | You want | Use |
 | --- | --- |
 | a game | `tools/bones guide "your idea in your own words"` gives a plan. Then `tools/bones new my_game --kind third --empty`: it runs, with a player, a camera and screens, and nothing of another game. Without `--empty` a small finished game to change |
-| a model, also for other programs | `tools/bones assets search "garden chair"` first. Your own: `tools/bones model guide example` shows a recipe; write yours into `build/chair.txt`, then `tools/bones model look build/chair.txt` and `model export build/chair.txt --save build/chair.glb`: every part keeps its name and pivot, `--light` for a file that a game loads |
-| a picture, card or icon | `tools/bones sprite guide example` shows a recipe; then `tools/bones sprite draw build/icon.draw --save build/icon.png` |
+| a model, also for other programs | `tools/bones assets search "garden chair"` first. Your own: `tools/bones model guide` is one page and all you need to read; write a recipe into `build/chair.txt`, then `tools/bones model look build/chair.txt` and `model export build/chair.txt --save build/chair.glb`: every part keeps its name and pivot, `--light` for a file that a game loads |
+| a picture, card or icon | `tools/bones sprite guide` is one page and all you need to read; then `tools/bones sprite draw build/icon.draw --save build/icon.png` |
 | a sound | `tools/bones sound render "heavy wooden door slams" --save build/door.wav` |
 | a material | `tools/bones mat show "old mossy brick, wet"` |
 | a person or an animal | `tools/bones character describe "tired old wizard, blue robe"` |
@@ -33,7 +33,7 @@ tools/bones test my_game                             # your own tests, for the r
 tools/bones playtest my_game                         # plays to your goals; faults come with a picture and a replay
 tools/bones screenshot my_game --web                 # the same in a browser
 ```
-A checkout just made or updated needs `sh tools/fetch-native.sh`, `npm ci` and `tools/blood pkg fetch` once. Always `tools/blood`, never `blood`.
+A checkout just made or updated needs `sh tools/fetch-native.sh`, `npm ci` and `tools/blood pkg fetch` once; models alone need only the last. Always `tools/blood`, never `blood`.
 
 **Before your first line of Blood** read the first screen of [skills/bones/references/blood.md](skills/bones/references/blood.md): what differs from Rust, Swift and TypeScript.
 

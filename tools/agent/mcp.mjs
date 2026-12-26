@@ -12,7 +12,7 @@ const READ_ONLY = new Set(['list', 'api', 'docs', 'check', 'lint', 'status', 'st
 const LOCAL = new Set([...READ_ONLY, 'compare', 'stop'])
 const MAX_CALLS = 16
 const schema = args => ({ type: 'object', properties: Object.fromEntries(Object.entries(args).map(([k, s]) => [k, { type: s.type, description: s.about, ...(s.choices ? { enum: s.choices } : {}), ...(s.type === 'object' ? { additionalProperties: { type: 'string' } } : {}) }])), required: Object.keys(args).filter(k => args[k].required), additionalProperties: false })
-const tools = Object.entries(OPS).map(([name, o]) => ({ name, description: o.about, inputSchema: schema(o.args), annotations: { readOnlyHint: READ_ONLY.has(name), openWorldHint: !LOCAL.has(name) } }))
+const tools = Object.entries(OPS).map(([name, o]) => ({ name, description: o.begin ? `${o.about}\n${o.begin()}` : o.about, inputSchema: schema(o.args), annotations: { readOnlyHint: READ_ONLY.has(name), openWorldHint: !LOCAL.has(name) } }))
 
 // One bounded buffer per connection. Count bytes before decoding, including the last chunk of a line.
 export function messages(input, receive, fail) {

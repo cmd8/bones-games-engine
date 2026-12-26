@@ -129,6 +129,6 @@ test "what a tape keeps follows from the recipe, not from the clock or the threa
     assert many == one && many.len() > 100 && many.len() < all.len()
 }
 test "work is counted, and more of it costs more" {
-    assert sky_work(1000, 10, 50) == 36300.0 && blob_work(100, 2, false) == 240000.0 && blob_work(100, 2, true) == 720000.0
+    assert sky_work(1000, 10, 50) == 36300.0 && blob_work(1000, 0) == 25000.0 && blob_work(1000, 100) == 265000.0
     assert cut_work(100) == 52000.0 && hull_work(8, 8) == 3072.0
 }
