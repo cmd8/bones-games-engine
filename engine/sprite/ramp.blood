@@ -179,7 +179,9 @@ pub fn Palette.add(mut p: Palette, colors: [u32]) { for c in colors { if !p.colo
 /// Whether a colour may be used.
 pub fn Palette.has(p: Palette, c: u32) -> bool { if p.colors.is_empty() { p.nearest(c) == c & 0xffffff } else { p.colors.contains(c & 0xffffff) } }
 /// The allowed colour that looks most like `c`.
-pub fn Palette.nearest(p: Palette, c: u32) -> u32 {
+pub fn Palette.nearest(p: Palette, c: u32) -> u32 { p.closest(c, 1.0) }
+/// `hue`: how much more a wrong hue counts than a wrong brightness.
+fn Palette.closest(p: Palette, c: u32, hue: f32) -> u32 {
     if p.colors.is_empty() {
         if p.steps < 2 { return c & 0xffffff }
         let n = p.steps - 1
@@ -193,7 +195,8 @@ pub fn Palette.nearest(p: Palette, c: u32) -> u32 {
     let e = Eye.of(c)
     let (best, at): (f32, u32) = (1.0e9, 0)
     for q in p.colors {
-        let d = e.far(Eye.of(q))
+        let o = Eye.of(q)
+        let d = (e.l - o.l) * (e.l - o.l) + ((e.a - o.a) * (e.a - o.a) + (e.b - o.b) * (e.b - o.b)) * hue
         if d < best {
             best = d
             at = q
@@ -201,8 +204,15 @@ pub fn Palette.nearest(p: Palette, c: u32) -> u32 {
     }
     at
 }
-/// A ramp in the colours of the palette: `n` steps around the one nearest to `c`. Neighbours may be equal where the palette has too few.
-pub fn Palette.ramp(p: Palette, c: u32, n: u32) -> Vec<u32> { [p.nearest(q) for q in ramp(c, n)] }
+/// A ramp in the colours of the palette: `n` steps around the one nearest to `c`. Neighbours may be equal where the palette has too few. It keeps the hue rather than the
+/// brightness: from a palette without cream a wall becomes brown, not grey.
+pub fn Palette.ramp(p: Palette, c: u32, n: u32) -> Vec<u32> { p.ramp_with(c, n, Shift {}) }
+/// The same with a shift of your own: `Shift { dark: 0.6 }` for what stays light, such as clouds.
+pub fn Palette.ramp_with(p: Palette, c: u32, n: u32, s: Shift) -> Vec<u32> {
+    // Among a handful of tones only the brightness tells stuffs apart.
+    let hue: f32 = if p.colors.len() > 0 && p.colors.len() < 6 { 0.0 } else { 6.0 }
+    [p.closest(q, hue) for q in ramp_with(c, n, s)]
+}
 /// Gives every pixel the allowed colour nearest to its own, and makes half clear ones clear or solid. With `rough` above 0 to 1, colours between two are mixed from both in a pattern.
 pub fn Art.to_palette(mut a: Art, p: Palette, rough: f32) {
     let seen: Map<u32, u32> = Map.new()

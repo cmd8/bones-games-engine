@@ -5,8 +5,10 @@ namespace show_pixels
 pub struct Stuff { wall: Vec<u32>, beam: Vec<u32>, roof: Vec<u32>, stone: Vec<u32>, wood: Vec<u32>, iron: Vec<u32>, glass: Vec<u32>, leaf: Vec<u32>, white: Vec<u32>, red: Vec<u32>, door: Vec<u32>, sky: Vec<u32>, far: Vec<u32>, sea: Vec<u32> }
 /// `n` steps a stuff; what the palette does not have becomes its nearest colour.
 fn Stuff.of(p: sprite.Palette, n: u32) -> Stuff {
+    // What is white stays light in the shade.
+    let white = p.ramp_with(0xe8e4e0, n, sprite.Shift { dark: 0.58 })
     let r = [p.ramp(c, n) for c in [0xe2c49cu32, 0x6a4038, 0xb85040, 0x9c94a0, 0xb87c48, 0x5a5c70, 0xf8c860, 0x58964a, 0xe8e4e0, 0xd84838, 0x2c7078, 0x7898d8, 0x6878b0, 0x3c60a0]]
-    Stuff { wall: r[0].clone(), beam: r[1].clone(), roof: r[2].clone(), stone: r[3].clone(), wood: r[4].clone(), iron: r[5].clone(), glass: r[6].clone(), leaf: r[7].clone(), white: r[8].clone(), red: r[9].clone(), door: r[10].clone(), sky: r[11].clone(), far: r[12].clone(), sea: r[13].clone() }
+    Stuff { wall: r[0].clone(), beam: r[1].clone(), roof: r[2].clone(), stone: r[3].clone(), wood: r[4].clone(), iron: r[5].clone(), glass: r[6].clone(), leaf: r[7].clone(), white, red: r[9].clone(), door: r[10].clone(), sky: r[11].clone(), far: r[12].clone(), sea: r[13].clone() }
 }
 fn fill(mut a: sprite.Art, x: i32, y: i32, w: i32, h: i32, c: u32) { a.rect(x, y, w, h, ui.rgb(c)) }
 fn window(mut a: sprite.Art, x: i32, y: i32, w: i32, h: i32, s: Stuff) {

@@ -32,7 +32,7 @@ pub fn Kit.stand(mut k: Kit, who: standee.Kin, pose: u32, o: standee.Standee) { 
 fn Level.stood(mut l: Level, mut k: Kit, g: scene.Block, n: u32) -> Option<Stood> needs { rhi.Host, plat.Plat } {
     let s = l.schemas
     let clip = s.value(g, "clip").clone()
-    let name = if g.has("name") { g.raw("name").to_owned() } else { std.text.join([g.raw(f).to_owned() for f in ["file", "frames", "clip", "tall", "sides", "coat", "skin", "hair", "legs", "boots", "hat", "brim", "peak", "scarf", "hood", "beard", "cape", "tool", "reach", "hem", "broad"]], " ") }
+    let name = if g.has("name") { g.raw("name").to_owned() } else { std.text.join([g.raw(f).to_owned() for f in ["file", "frames", "clip", "tall", "sides", "coat", "skin", "eye", "line", "hair", "legs", "boots", "hat", "brim", "peak", "scarf", "hood", "beard", "cape", "tool", "reach", "hem", "broad"]], " ") }
     let at: Option<u64> = .None
     for i in 0..k.figures.len() { if k.figures[i].name == name { at = .Some(i) } }
     if at is .None {
@@ -57,7 +57,11 @@ fn Level.stood(mut l: Level, mut k: Kit, g: scene.Block, n: u32) -> Option<Stood
                 list.push(a)
             }
             k.stood[0].clip(clip, list, 6.0, std.num.min(sides, 1), [])
-        } else { k.stood[0].doll_with(doll_of(s, g), sides, sprite.moves_only(clip), []) }
+        } else {
+            let d = doll_of(s, g)
+            let shine: Vec<u32> = if g.has("eye") { [d.eye] } else { [] }
+            k.stood[0].doll_with(d, sides, sprite.moves_only(clip), shine)
+        }
         k.figures.push(Figure { name: name.clone(), kin })
         at = .Some(k.figures.len() - 1)
     }
@@ -69,6 +73,8 @@ fn doll_of(s: scene.Schemas, g: scene.Block) -> sprite.Doll {
     // Small ones need a large head to have a face.
     d.head = 0.30 + (32.0 - d.tall.to_f32()).clamp(-12.0, 16.0) * 0.005
     if g.has("skin") { d.skin = ramp_of(s, g, "skin", 4) }
+    if g.has("eye") { d.eye = shown_hex(s.color(g, "eye")) }
+    if g.has("line") { d.line = .Some(shown_hex(s.color(g, "line"))) }
     if g.has("hair") { d.hair = ramp_of(s, g, "hair", 4) }
     if g.has("coat") { d.coat = ramp_of(s, g, "coat", 5) }
     if g.has("legs") { d.legs = ramp_of(s, g, "legs", 4) }

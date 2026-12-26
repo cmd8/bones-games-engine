@@ -90,6 +90,8 @@ block standee doc="A figure of pixel art in the 3D scene: hard points, turned to
   field glow number range=0..4 default=0 doc="0 is lit by the scene, 1 shows its own colours in the dark too."
   field coat color doc="Each colour gives a ramp from shadow to light."
   field skin color
+  field eye color doc="Eyes of this colour, which shine in the dark."
+  field line color doc="A closed line around the figure, which parts it from a busy place. Small ones have a dark one by themselves."
   field hair color
   field legs color
   field boots color

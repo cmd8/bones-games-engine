@@ -1,8 +1,8 @@
 // 06: a hero of 24 points in a place of light, wood and stone.
 scene quay min=-40,-8,-40 max=40,24,20
 entity air
-  sun azimuth=250 height=20 power=5 color=#ffc890
-  sky fog=0.006 exposure=1.05
+  sun azimuth=212 height=26 power=5 color=#ffb878
+  sky fog=0.006 exposure=1
 entity sea at=0,-1.6,-20
   water size=400,400 color=#35607a waves=0.06
 entity ground
@@ -33,6 +33,6 @@ entity bollard at=-0.6,0,0.2
 entity bollard_2 at=6.6,0,0.2
   model file=bollard.txt
 entity guard at=4.7,0,-0.2 yaw=70
-  standee coat=#3c7858 hat=#8a8a90 tool=#b0b0b8 reach=0.6 beard=yes tall=24 high=1.5
+  standee coat=#3c7858 hat=#8a8a90 tool=#b0b0b8 reach=0.6 beard=yes glow=0.1 tall=24 high=1.5
 entity maid at=-3.2,0,-0.4 yaw=-110
-  standee coat=#4a62a8 hem=0.9 hair=#c08040 tall=22 high=1.4
+  standee coat=#4a62a8 hem=0.9 hair=#c08040 glow=0.1 tall=22 high=1.4

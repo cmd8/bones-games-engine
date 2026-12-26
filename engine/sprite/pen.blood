@@ -197,30 +197,34 @@ pub fn Art.leaves(mut a: Art, list: [(f32, f32, f32)], ramp: [u32], seed: u32) {
 }
 fn Art.masses(mut a: Art, list: [(f32, f32, f32)], left: f32, top: f32, w: f32, h: f32, ramp: [u32], seed: u32) {
     let step = 1.0 / ramp.len().to_f32()
-    for k in 0..list.len() {
-        let b = list[k]
-        let s = seed + k.to_u32() * 7
-        // How light this mass is as a whole: high and to the left is bright.
-        let all = 0.50 - 0.26 * ((b.1 - top) / h - 0.5) - 0.12 * ((b.0 - left) / w - 0.5)
-        for j in (b.1 - b.2 * 1.2).floor().to_i32()..=(b.1 + b.2 * 1.1).ceil().to_i32() { for i in (b.0 - b.2 * 1.2).floor().to_i32()..=(b.0 + b.2 * 1.2).ceil().to_i32() {
-            let (dx, dy) = ((i.to_f32() + 0.5 - b.0) / b.2, (j.to_f32() + 0.5 - b.1) / b.2)
-            // Leaves lie in rows of small arcs, every second row moved: cells of 5 x 3.
-            let row = (j.to_f32() / 3.0).floor().to_i32()
-            let shift: i32 = if row % 2 == 0 { 0 } else { 2 }
-            let col = ((i + shift).to_f32() / 5.0).floor().to_i32()
-            let own = noise(col, row, s)
-            let d = (dx * dx + dy * dy * 1.12).sqrt() + (own - 0.5) * 0.30 * (3.0 / b.2.max(3.0)).min(1.0).max(0.45)
-            if d > 1.0 { continue }
-            let (px, py) = (i + shift - col * 5, j - row * 3)
-            let t = all - dx * 0.17 - dy * 0.36
-            let rank = (t.clamp(0.0, 0.999) / step).floor() * step + step * 0.5
-            // Within a leaf: a bright upper edge, a gap below, and only where the light falls or ends.
-            let edge = (t / step - (t / step).floor() - 0.5) * 2.0
-            let leaf = if py == 0 && px >= 1 && px <= 3 && own > 0.42 - edge * 0.34 { step } else if (py == 2 || px == 0) && own < 0.44 - edge * 0.34 { -step } else { 0.0 }
-            a.dot(i, j, lit(ramp, if d > 0.90 && dy > 0.1 { rank - step } else { rank + leaf }))
-        } }
-    }
+    // Under the leaves lies the shade of each mass.
+    for b in list { for j in (b.1 - b.2).floor().to_i32()..=(b.1 + b.2).ceil().to_i32() { for i in (b.0 - b.2).floor().to_i32()..=(b.0 + b.2).ceil().to_i32() {
+        let t = shade_of(b, i.to_f32() + 0.5, j.to_f32() + 0.5)
+        if t > -1.0 { a.dot(i, j, lit(ramp, t - step * 0.9 - 0.20 * (j.to_f32() - top) / h)) }
+    } } }
+    // Tufts: small arcs with a bright upper edge and a dark end, dark ones first and the lightest last. The mass in front says how much light one gets, so each mass has its
+    // bright top and its dark foot. They reach over the edge of the crown and make it ragged.
+    let n = (w * h / 7.0).to_i32()
+    for turn in 0..3i32 { for i in 0..n {
+        let (x, y) = (left + w * noise(i, turn, seed), top + h * noise(i, turn + 7, seed + 1))
+        let t: f32 = -1.0
+        for b in list {
+            let own = shade_of(b, x, y)
+            if own > -1.0 { t = own }
+        }
+        if t <= -1.0 { continue }
+        t += 0.06 - 0.20 * (y - top) / h - 0.10 * (x - left) / w + (noise(i, turn, seed + 2) - 0.5) * 0.20 - (2 - turn).to_f32() * step * 0.6
+        let (c, up, low) = (lit(ramp, t), lit(ramp, t + step), lit(ramp, t - step))
+        let (px, py) = (x.to_i32(), y.to_i32())
+        let to: i32 = if noise(i, 5, seed) > 0.5 { 1 } else { -1 }
+        for q in [(0i32, 0i32, up), (1, 0, up), (-1, 1, up), (0, 1, c), (1, 1, c), (2, 1, c), (-1, 2, c), (0, 2, low), (1, 2, low), (2, 2, low)] { a.dot(px + q.0 * to, py + q.1, q.2) }
+    } }
     let _ = a.settle_in(left.to_i32() - 4, top.to_i32() - 4, (left + w).to_i32() + 5, (top + h).to_i32() + 5)
+}
+/// Light on a round mass: bright above and to the left; -1 outside.
+fn shade_of(b: (f32, f32, f32), x: f32, y: f32) -> f32 {
+    let (dx, dy) = ((x - b.0) / b.2, (y - b.1) / b.2)
+    if dx * dx + dy * dy < 1.0 { 0.50 - dx * 0.24 - dy * 0.44 } else { -1.0 }
 }
 /// A trunk from `foot` up to `h`, `r` half its width, with roots and two boughs. Put the crown over it afterwards.
 pub fn Art.trunk(mut a: Art, x: i32, foot: i32, h: i32, r: i32, ramp: [u32]) {

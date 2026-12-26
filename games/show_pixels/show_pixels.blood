@@ -12,10 +12,14 @@ pub struct Hero { x: f32 = -1.0, y: f32 = 0.0, z: f32 = 0.0, vy: f32 = 0.0, face
 pub struct Game { k: kit.Kit, at: u64 = 0, hero: Hero, flat: Vec<Flat> = [], paint: sprite.Painter, tube: mat.Screen, glass: bool = false, still: bool = false, level: Vec<kit.Level> = [], figure: Option<standee.Kin> = .None, bar: Option<ui.Image> = .None }
 
 pub fn init() -> Game needs { rhi.Host, plat.Plat } {
-    let k = kit.Kit.open(kit.KitDesc { title: "Points", tagline: "Ten looks of pixel art", assets: "games/show_pixels/assets", letters: "block", camera: "fixed", mouse_look: false, sun: 24.0, bearing: 250.0 })
+    let k = kit.Kit.open(kit.KitDesc { title: "Points", tagline: "Ten looks of pixel art", assets: "games/show_pixels/assets", letters: "block", camera: "fixed", mouse_look: false, sun: 24.0, bearing: 250.0, weather: sky.Weather.CLEAR })
     k.bind("jump", "Jump", app.KEY_SPACE, kit.PAD_A)
     k.bind("next", "Next look", app.KEY_TAB, kit.PAD_X)
     k.bind("glass", "Glass tube", app.KEY_C, kit.PAD_Y)
+    let crab = k.standee("walk", [sprite.Art.from_text(a, INKS) for a in CRAB], 5.0, 1)
+    k.name_standee("crab", crab)
+    let ghost = k.standee("walk", [sprite.Art.from_text(a, INKS) for a in GHOST], 5.0, 1)
+    k.name_standee("ghost", ghost)
     k.ready()
     let tube = mat.Screen.flat()
     let _ = tube.add("glass tube", mat.effect_source("glass tube"))
