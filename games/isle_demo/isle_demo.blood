@@ -22,8 +22,8 @@ fn measure(n: u32) needs { plat.Plat, std.tasks.Tasks } {
         let p = if app.env("PROVE").is_some() { i.prove(app.env("BODY").is_some()) } else { Proof {} }
         if app.env("MAPS") is .Some(dir) {
             let m = i.picture(count(app.env("WIDE"), 480), p.turns)
-            let png = image.png_encode(image.Image { w: m.w, h: m.h, pixels: m.pixels }) catch { _ => return }
-            let _ = plat.Plat.file_write("$dir/$s.png", png)
+            let png = image.png_encode(image.Image { w: m.w, h: m.h, pixels: m.pixels }) ?? []
+            if png.len() == 0 || plat.Plat.file_write("$dir/$s.png", png) != 0 { app.log("no picture of island $s in $dir") }
         }
         for q in [(0u64, true), (1u64, i.tries == 1), (2u64, p.way), (3u64, p.there), (4u64, p.back), (5u64, p.way && p.broken == 0)] { if q.1 { done[q.0] += 1 } }
         app.log("seed $s ok form=${i.plan.form.name()} hash=$h tries=${i.tries} ms=${made.round()} bridges=${i.roads[0].bridges.len() + i.roads[1].bridges.len()} plants=${i.woods.plants.len()} way=${p.way} broken=${p.broken} metres=${p.metres.round()} there=${p.there} back=${p.back} seconds=${p.seconds.round()} | ${p.report} | ${std.text.join(i.left_out, "; ")}")

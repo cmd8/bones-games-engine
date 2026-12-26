@@ -12,6 +12,7 @@ let m = terrain.build_with(r, [terrain.File { name: "alps.png", bytes }])?      
 
 let b = terrain.Builder.new(r, [])?            // the same land in steps, for a loading picture that moves:
 if b.step()? { let m = move b.finish()? }      // step once or more a frame until it is true
+if b.part(4096)? { ... }                       // smaller pieces, for land made while somebody plays: see Numbers
 
 let v = terrain.View.new(frame, m, terrain.ViewDesc {})
 v.update(mut m, frame)                         // each frame, after Frame.begin
@@ -39,12 +40,16 @@ v.update_world(mut w, frame)                   // instead of update
 
 Steps: level slope valley noise mountains island canyon dunes terraces crater volcano erode thermal smooth flatten road
 river rivers lake shore import towers scarp atoll. `towers` are mesas, buttes, karst or, with `shallow`, sea stacks: flat tops,
-walls and fallen rock at the foot. `river meander=0..1` winds and ends where it meets the sea. `pond=` in the first line is the
+walls and fallen rock at the foot. `mountains x= z= reach= long= angle=` puts one massif where you want it, round or drawn out along a line; without them
+mountains cover the map as before. `flatten over=1` levels a pad beside a river after it was cut and leaves its bed alone. `river meander=0..1` winds and ends where it meets the sea. `pond=` in the first line is the
 smallest lake kept, in square metres; it never moves the heights. Ground rules choose rock, dirt, grass, sand, snow, mud, gravel or asphalt by height,
 slope, moisture, flow, curvature and noise. `Map.heights` is the ground as drawn to 7 cm, and `Map.surface` adds those
 last small bumps, where samples are 4 m apart or closer. Between 4 and 8 m the drawn ground curves smoothly between
 samples; beyond 8 m bare rock gets crags of up to 2 m that only `surface` knows. `Map.patch` cuts a square of `surface`
 for physics.
+
+`rivers catchment=` is an area of land, so a small island may be too small for any: `r.doubts()` says so before anything is built, `m.left_out` afterwards what
+is really missing and which `catchment` would do. Show or log both; the land is built all the same.
 
 ## Numbers
 
@@ -62,6 +67,7 @@ frames; CPU times are from a busy M4.
 | CPU per frame | 0.13 to 0.35 ms |
 | Build, new landforms | 0.2 s karst, savanna or delta |
 | Build | 0.2 s dunes, 1 s canyon, 1.6 to 3 s alpine; browser 0.6 to 3.4 s |
+| Longest piece of a build in steps, one core, shared machine, roughly | island of 481 samples: `step` 64 ms, `part(4096)` 26 ms, 95 of 100 below 4.1 ms; alpine of 1024: `step` 118 ms (258 before 0.8) |
 | One fine tile, 128 m a side | 1.5 ms |
 | One brush dab, 16 m radius | 0.06 ms |
 | `terrain` in `games/same`, before and after the work on 0.5 (as wasm on one thread, NVIDIA GB10 (20 arm64 cores, Linux, shared with other work), Node 24, median of five) | 455 → 421 ms |
@@ -87,6 +93,8 @@ snow rule a wide `soft` for height and slope (say 900 m and 30 degrees): it then
 - `describe` knows about 290 words, 200 of them for landforms and climate and the rest for plants, seasons and colours; `Recipe.unknown` lists
   those it did not use. Close-up grass is a texture; blades belong to `foliage`.
 - Heights are one value a place: towers and sea cliffs do not overhang. Set a `Rock` beside them for that.
+- `Builder.part` cannot stop inside a flood of the whole map (drainage, ponds, moisture) or a blur, so some pieces stay longer than a frame allows. Build large land on a
+  loading screen, or on a small map.
 - Rivers are carved to the width of a sample at least. The water in the demo is only for looking at.
 
 ## Built on

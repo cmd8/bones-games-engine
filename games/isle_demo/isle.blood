@@ -179,7 +179,7 @@ pub fn Isle.hash(i: Isle) -> u64 {
     for p in i.woods.plants { s.v(p.pos) }
     s.h
 }
-struct Sum { h: u64 = 0xcbf29ce484222325 }
+@derive(Copy) struct Sum { h: u64 = 0xcbf29ce484222325 }
 @overflow(wrap) fn Sum.u(mut s: Sum, x: u64) {
     s.h = (s.h ^ x) * 0x100000001b3
     s.h = s.h ^ (s.h >> 29)

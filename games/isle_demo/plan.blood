@@ -64,10 +64,10 @@ fn Sheet.knoll(mut s: Sheet, u: f32, v: f32, radius: f32, height: f32) { let p =
 /// Takes land away down to `depth` below the sea.
 fn Sheet.water(mut s: Sheet, u: f32, v: f32, radius: f32, depth: f32) { let p = s.at(u, v); s.steps.push(.Flatten(terrain.Flatten { x: p.x, z: p.z, radius: radius * 0.55, blend: radius * 0.75, height: -depth })) }
 
-pub fn Plan.new(root: seed.Seed, form: Option<Form>) -> Plan fails { terrain.Bad } {
+pub fn Plan.new(root: seed.Seed, asked: Option<Form>) -> Plan fails { terrain.Bad } {
     let d = root.of("plan", 0).dice()
     let choice = root.of("form", 0).dice()
-    let form = form ?? Form.from(choice.index(FORMS.len()))
+    let form = asked ?? Form.from(choice.index(FORMS.len()))
     let a = d.span(0.0, std.f32.TAU)
     let s = Sheet { cos: a.cos(), sin: a.sin(), side: if d.chance(0.5) { 1.0 } else { -1.0 } }
     s.steps.push(.Level(terrain.Level { height: 5.0 }))

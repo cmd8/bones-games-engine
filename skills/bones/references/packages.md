@@ -19,6 +19,7 @@ package's own `engine/NAME/README.md` has the rest, with measured costs and limi
 | A finished valley to walk in, with a hero | `stage` |
 | Landscapes · forests and grass · villages · cities | `terrain` · `foliage` · `town` · `city` |
 | Dungeons, sewers, mines, bunkers, space stations with keys and doors | `dungeon` |
+| One map that all of these ask and claim places on, and roads between them | `worlds` |
 | A house from a drawing of its floor plan | `floorplan`, `plans` |
 | A whole planet, from orbit to the ground | `globe` |
 | Sea, rivers, lakes, floating things | `water` |
@@ -249,6 +250,24 @@ fn below(seed: u32) -> (dungeon.Dungeon, dungeon.Shape) {
 }   // d.start, d.goal, d.keys, d.foes, d.chests say where; d.map(0) prints a storey in letters
 ```
 Another `seed`, another level. Rooms you draw by hand (`pieces`, or `room` in the text of a recipe), a gate in a hillside or a stair down from open ground (`gate`), and a level made in steps while the game goes on (`r.builder()`): `engine/dungeon/README.md`.
+
+### worlds: one map of the land that every maker reads and writes
+Where is a flat place near water, far from the village? What may a road cross? `Chart` knows heights, slopes, water and who has claimed what. Refusals are sentences to show or log.
+```blood
+fn settle(mut m: terrain.Map) -> (town.Town, worlds.Road) needs { std.tasks.Tasks } fails { worlds.Refused } {
+    let c = worlds.Chart.of(m, 4.0)
+    let v = c.find(worlds.Wish { radius: 46.0, relief: 10.0, water: worlds.Span { hi: 80.0 } })?
+    let t = c.town(town.Recipe { name: "Ford", x: v.pos.x, z: v.pos.z, houses: 12 }, m.heights)?       // keeps off water and steep ground, bridges the river
+    t.terrace(mut m.heights)
+    c.look(m.heights)                                                  // the land has changed
+    let p = c.find(worlds.Wish { radius: 8.0, relief: 2.0, far: [("Ford", 80.0)] })?
+    c.claim("tower", p.pos.x, p.pos.z, 8.0)?
+    let road = c.road("track", p.pos, "Ford", worlds.RoadDesc { grade: 0.25 })?
+    c.pave(mut m, geo.DIRT)
+    (t, road)
+}   // draw and collide with a deck for each of road.bridges
+```
+`games/isle_demo` makes a whole island this way from one seed: beach, village, road, crypt.
 
 ### floorplan, plans: a drawing of a floor plan becomes a house
 Reads walls, doors, windows and rooms from a PNG, crooked scans included; one storey, no stairs.

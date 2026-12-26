@@ -5,4 +5,9 @@
 - `worlds.lid`: the land as it was, over a pit with rooms in it.
 - `terrain`: `mountains x= z= reach= long= angle=` puts one massif where you want it; `flatten over=1` makes a dry pad beside a river without filling its bed.
 - `terrain.Map.left_out` and `Recipe.doubts` say when `rivers` give none, and which `catchment` would.
-- `town.Town.plots`: the ground of each house.
+- `town.Town.plots` and `gardens`: the ground of each house, and of each fenced garden.
+- `terrain.Builder.part(samples)`: a build in smaller pieces, for land that is made while somebody plays. The same land as `build`.
+- `games/isle_demo`: a finite island from one seed, with places planned first and the land made to fit, in five forms: a ridge at the side, two hills, a bay, a lagoon, a long one.
+
+### Changed
+- `terrain.Builder.step` takes shorter steps on large maps: alpine of 1024 samples 258 → 118 ms for the longest. The land is the same.

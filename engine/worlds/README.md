@@ -32,17 +32,28 @@ c.pave(mut m, geo.DIRT)                            // cuts and fills the land fo
 the stair comes up. Give the mesh to `phys` and `nav` too.
 
 ## A whole island
-`games/isle_demo` is the example: beach, village, road and crypt from one seed, about 330 lines without pictures. The places are planned first, on paper, and the land is made to fit (`plan.blood`); then each maker asks
+`games/isle_demo` is the example: beach, village, road and crypt from one seed, about 440 lines without pictures and proof. The places are planned first, on paper, and the land is made to fit (`plan.blood`); then each maker asks
 the chart for its place near the planned one (`isle.blood`); then `nav` and a body in `phys` walk it there and back (`proof.blood`). When a plan fails, the next branch of the same seed is tried.
 
-NUMBERS
+| 200 islands, seeds 1 to 200 | |
+| --- | --- |
+| Made, by the first plan | 200, 200 |
+| `nav` finds a way from the beach through the village into the last room of the crypt | 200 |
+| A body in `phys` walks it there, and back | 200, 200 |
+| Length of the walk | 310 to 738 m |
+| With a bridge | 70 |
+| Something of the village stands on its streets, or a street lies off the ground (`Town.check`) | 14 |
+| A piece of a road that `nav` has to go round | 4 |
+| To make one, 2 threads, busy machine, roughly | 0.8 to 3.5 s, mostly the land and the woods |
+
+The demo was tuned on the first hundred; the second hundred had not been seen before. Without a chart a trial of the same island made 90 of 100, and 82 were walked there and back.
 
 ## Limits
 - One height for each place, square cells, up to 65,000 claims. A chart is for a finite land; for land without end the same questions have to be asked cell by cell (see `notes/next/procgen-3d.md`).
 - Places are looked at from 49 points whatever their size: a pillar of rock between them goes unseen.
 - A road joins others only at its end. It does not cross them on a bridge, and has no tunnels or steps.
 - Bridges go straight, from bank to bank at one height. A river wider than `bridge` needs a ford or a ferry of your own.
-- Streets of a village may still end up with something of its own on them; `Town.check` says so.
+- Streets of a village may still end up with something of its own on them (see above); `Town.check` names the place.
 
 ## Built on
 Cheapest ways over slope and water: Galin, Peytavie, Maréchal and Guérin 2010, *Procedural Generation of Roads*, on Dijkstra 1959. Distances over the grid: Borgefors 1986, *Distance transformations in digital

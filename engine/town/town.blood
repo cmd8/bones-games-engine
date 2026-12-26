@@ -83,6 +83,8 @@ pub struct Town {
     pub left_out: Vec<LeftOut> = []
     /// The ground of each house of a settlement, garden not counted, for whoever must keep off it.
     pub plots: Vec<Plot> = []
+    /// Fenced ground behind houses.
+    pub gardens: Vec<Plot> = []
     /// How many buildings; rooms name theirs by number.
     pub buildings: u32 = 0
 }
@@ -213,6 +215,10 @@ pub fn Town.join(mut t: Town, move o: Town, pos: math.Vec3, yaw: f32) {
     for p in o.plots {
         let q = a.point(v3(p.x, 0.0, p.z))
         t.plots.push(Plot { x: q.x, z: q.z, yaw: p.yaw + yaw, ..p })
+    }
+    for p in o.gardens {
+        let q = a.point(v3(p.x, 0.0, p.z))
+        t.gardens.push(Plot { x: q.x, z: q.z, yaw: p.yaw + yaw, ..p })
     }
     t.buildings += o.buildings
 }

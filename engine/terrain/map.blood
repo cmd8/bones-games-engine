@@ -95,7 +95,7 @@ fn Builder.go(mut b: Builder, rain: u32, cover: u32, bands: bool) -> bool needs 
         b.carve(s)?
         return false
     }
-    let (n, sea, rain, half) = (b.w.n, b.recipe.sea, b.recipe.rain, b.w.half)
+    let (n, sea, falls, half) = (b.w.n, b.recipe.sea, b.recipe.rain, b.w.half)
     let square = b.w.cell * b.w.cell
     match b.at - b.recipe.steps.len() {
         0 => {
@@ -107,18 +107,18 @@ fn Builder.go(mut b: Builder, rain: u32, cover: u32, bands: bool) -> bool needs 
             let f = b.flow.pop() ?? Flow.new(n)
             let water = Water { sea }
             // Ribs of rock keep clear of every hollow, also of those that stay dry: `pond` changes the water, never the heights.
-            if b.recipe.pond > 0.0 && rain > 0.0 && b.w.cell <= HOLDS { b.damp = moisture(f, b.w.h, b.w.cell, sea, rain) }
-            if rain > 0.0 {
+            if b.recipe.pond > 0.0 && falls > 0.0 && b.w.cell <= HOLDS { b.damp = moisture(f, b.w.h, b.w.cell, sea, falls) }
+            if falls > 0.0 {
                 water.lakes = ponds(mut f, b.w.h, b.w.cell, half, b.recipe)
-                water.rivers = if b.w.rivers.len() > 0 { b.w.rivers.clone() } else { trace(f, b.w.cell, half, sea, b.recipe.streams(), 6.0, rain) }
+                water.rivers = if b.w.rivers.len() > 0 { b.w.rivers.clone() } else { trace(f, b.w.cell, half, sea, b.recipe.streams(), 6.0, falls) }
             }
             let left_out = b.recipe.dried(f, b.w.h, b.w.cell, water)
             let c = b.w.h.len()
             b.map = [Map {
                 recipe: b.recipe.clone()
                 heights: geo.Heights { n, cell: b.w.cell, origin_x: -half, origin_z: -half, h: b.w.h.clone(), ground: Vec.filled(c, 0u8) }
-                wet: moisture(f, b.w.h, b.w.cell, sea, rain)
-                pool: [if rain > 0.0 { std.f32.max(f.fill[i] - b.w.h[i], 0.0) } else { 0.0 } for i in 0..c]
+                wet: moisture(f, b.w.h, b.w.cell, sea, falls)
+                pool: [if falls > 0.0 { std.f32.max(f.fill[i] - b.w.h[i], 0.0) } else { 0.0 } for i in 0..c]
                 flow: [a * square for a in f.area]
                 splat_a: Vec.filled(c * 4, 0u8)
                 splat_b: Vec.filled(c * 4, 0u8)

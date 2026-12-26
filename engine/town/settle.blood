@@ -1059,6 +1059,7 @@ fn Site.gardens(mut s: Site, spots: Vec<(House, Spot)>) {
         if deep > 6.5 { let _ = s.stand(if s.r.style == "mediterranean" { "cypress" } else { "tree" }, p.x, p.z, s.dice.unit() * 6.0, 0.3) }
         let w = b.point(v3(-half + 0.9, 0.0, -deep * 0.5 + 0.8))
         let _ = s.stand("bush", w.x, w.z, s.dice.unit() * 6.0, 0.0)
+        s.t.gardens.push(plot)
         s.taken.push(plot)
     }
 }
