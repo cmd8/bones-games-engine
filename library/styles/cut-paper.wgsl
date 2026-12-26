@@ -1,10 +1,10 @@
 //@light
 //@with hand.wgsl
-fn hand_felt(p: vec3f) -> f32 { return ink_noise3(p * 70.0) * 0.5 + ink_noise3(p * vec3f(190.0, 60.0, 110.0)) * 0.3 + ink_noise3(p * 17.0) * 0.2; }
+fn hand_felt(p: vec3f) -> f32 { return hand_noise3(p * 70.0) * 0.5 + hand_noise3(p * vec3f(190.0, 60.0, 110.0)) * 0.3 + hand_noise3(p * 17.0) * 0.2; }
 /// Dyed sheets: few colours, each flat.
 fn hand_dyed(c: vec3f) -> vec3f { let l = max(ink_grey(c), 0.004); let f = log2(l) * 1.3; return clamp(mix(mix(vec3f(l), c, 1.18) * exp2((floor(f) + 0.5 - f) / 1.3 * LOOK_DYES), vec3f(0.80, 0.77, 0.70), 0.06), vec3f(0.004), vec3f(0.95)); }
 fn look_light(q: Ink) -> vec3f {
-  let at = hand_on(q); let g = hand_grow(0.014, 2.2, at.foot); let p = at.p / g.x; let near_ = saturate(1.3 - g.x / 14.0) * LOOK_GRAIN * mix(0.5, 1.0, hand_kept(q)); let h = hand_felt(p); let fibre = smoothstep(0.80, 0.87, ink_noise3(p * vec3f(26.0, 190.0, 40.0))) * near_; let n = hand_bump(q, h * 0.012 * g.x); let rub = dot(n - q.n, normalize(bones.sun_dir.xyz * bones.sun_dir.w + vec3f(0.0, 0.6, 0.0))) * near_;
+  let at = hand_on(q); if (hand_ground(q, at)) { bones_line *= smoothstep(25.0, 60.0, distance(q.w, bones.eye.xyz)); } let g = hand_grow(0.014, 2.2, at.foot); let p = at.p / g.x; let near_ = saturate(1.3 - g.x / 14.0) * LOOK_GRAIN * mix(0.5, 1.0, hand_kept(q)); let h = hand_felt(p); let fibre = smoothstep(0.80, 0.87, ink_noise3(p * vec3f(26.0, 190.0, 40.0))) * near_; let n = hand_bump(q, h * 0.012 * g.x); let rub = dot(n - q.n, normalize(bones.sun_dir.xyz * bones.sun_dir.w + vec3f(0.0, 0.6, 0.0))) * near_;
   // A sheet is in the light, turned from it, or in the shadow of the one above.
   let key = hand_key(q); let lit = ink_cut(key.x, 0.13, 0.03) * 0.70 + ink_cut(key.x, 0.54, 0.02) * 0.30; let own = hand_dyed(hand_own(q)); let lamp = ink_grey(q.lamps); let f = lamp * 5.0; let lamps = q.lamps * (floor(f) + smoothstep(0.4, 0.6, fract(f))) / max(f, 1e-4);
   return q.glow + own * hand_sum(mix(hand_cool(q), q.warm, lit), lamps) * max(1.0 + rub * 0.9 + (h - 0.5) * 0.22 * near_, 0.2) + fibre * 0.05 * (q.warm * lit + q.lamps);

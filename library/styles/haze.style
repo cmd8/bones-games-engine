@@ -7,7 +7,7 @@ ground=#8fa3a0 paper=#dfe6e2 ink=#1d2528 main=#b5543a second=#3f6a78 accent=#e6b
 normals=smooth pattern=0
 
 # in a running game
-own clear=7 0 200 metres before the haze begins
+own clear=11 0 200 metres before the haze begins
 own veil=1 0.3 1.6 how bright the haze is
 own shine=1 0 2 how much light the haze holds around the sun
 own planes=1.6 0 4 how large the calm planes are that the brush leaves, in pixels

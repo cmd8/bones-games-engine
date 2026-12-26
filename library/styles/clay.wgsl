@@ -1,11 +1,11 @@
 //@light
 //@with hand.wgsl
 /// The nearest thumb dent: the way to its middle in xyz, its kind in w.
-fn hand_thumb(q: vec3f) -> vec4f { let c0 = floor(q - 0.5); var near_ = 9.0; var o = vec4f(9.0); for (var i = 0; i < 8; i++) { let c = c0 + vec3f(f32(i & 1), f32((i >> 1u) & 1), f32(i >> 2u)); let h = ink_hash3(c); let r = 0.2 + 0.6 * fract(vec3f(h * 57.3, h * 191.7, h * 733.1)); let v = q - c - r; let d = dot(v, v); if (d < near_) { near_ = d; o = vec4f(v, h); } } return o; }
+fn hand_thumb(q: vec3f) -> vec4f { let c0 = floor(q - 0.5); var near_ = 9.0; var o = vec4f(9.0); for (var i = 0; i < 8; i++) { let c = c0 + vec3f(f32(i & 1), f32((i >> 1u) & 1), f32(i >> 2u)); let h = ink_hash3(c); if (h < 0.30) { continue; } let r = 0.2 + 0.6 * fract(vec3f(h * 57.3, h * 191.7, h * 733.1)); let v = q - c - r; let d = dot(v, v); if (d < near_) { near_ = d; o = vec4f(v, h); } } return o; }
 /// How high the clay stands: dents with the lines of the skin in them, and lumps.
 fn hand_relief(q: vec3f, fine: f32) -> f32 {
-  let t = hand_thumb(q); let v = t.xyz; let dent = smoothstep(0.62, 0.12, length(v)) * step(0.30, t.w); let a = t.w * 6.28; let r = vec2f(v.x * cos(a) - v.y * sin(a) + v.z * 0.6, v.x * sin(a) + v.y * cos(a) + v.z * 0.8);
-  return ink_noise3(q * 1.6) * 0.32 + ink_noise3(q * 3.7) * 0.12 - dent * 0.42 + sin(length(r * vec2f(1.0, 1.7) + vec2f(0.0, 0.35)) * 46.0 + ink_noise3(q * 2.5) * 3.0) * 0.022 * dent * fine;
+  let t = hand_thumb(q); let v = t.xyz; let dent = smoothstep(0.62, 0.12, length(v)); let a = t.w * 6.28; let r = vec2f(v.x * cos(a) - v.y * sin(a) + v.z * 0.6, v.x * sin(a) + v.y * cos(a) + v.z * 0.8);
+  return hand_noise3(q * 1.6) * 0.30 + hand_noise3(q * 3.7) * 0.10 - dent * 0.42 + sin(length(r * vec2f(1.0, 1.7) + vec2f(0.0, 0.35)) * 46.0 + hand_noise3(q * 2.5) * 3.0) * 0.022 * dent * fine;
 }
 fn look_light(q: Ink) -> vec3f {
   let kept = hand_kept(q);

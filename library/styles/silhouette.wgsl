@@ -7,7 +7,7 @@ fn look_light(q: Ink) -> vec3f {
     // The floor lies in the mist and is paler than what stands on it.
     + vec3f(hand_air_of(reflect(-q.v, vec3f(0.0, 1.0, 0.0))) * smoothstep(0.55, 0.95, q.n.y) * select(LOOK_FLOOR, LOOK_FLOOR * 0.12, thing) * mix(0.35, 1.0, max(q.shadow, 1.0 - q.day)));
 }
-fn look_air(c: vec3f, w: vec3f, haze: vec4f) -> vec3f { if (bones_what == BONES_SKY) { return c; } let way = w - bones.eye.xyz; let far = length(way); let k = 1.0 - exp(-max(far - LOOK_CLEAR, 0.0) * 0.017 * LOOK_AIR); let low = exp(-max(w.y - bones.eye.y + 1.6, 0.0) * 1.1) * smoothstep(LOOK_CLEAR, LOOK_CLEAR + 16.0, far) * 0.22 * LOOK_AIR; return mix(c, vec3f(hand_air_of(way / max(far, 1e-3))), clamp(k * 0.95 + low, 0.0, 0.93)); }
+fn look_air(c: vec3f, w: vec3f, haze: vec4f) -> vec3f { if (bones_what == BONES_SKY) { return c; } let way = w - bones.eye.xyz; let far = length(way); let k = 1.0 - exp(-max(far - LOOK_CLEAR, 0.0) * 0.017 * LOOK_AIR * (1.0 - 0.75 * smoothstep(0.30, 0.75, -way.y / max(far, 1e-3)))); let low = exp(-max(w.y - bones.eye.y + 1.6, 0.0) * 1.1) * smoothstep(LOOK_CLEAR, LOOK_CLEAR + 16.0, far) * 0.22 * LOOK_AIR; return mix(c, vec3f(hand_air_of(way / max(far, 1e-3))), clamp(k * 0.95 + low, 0.0, 0.93)); }
 fn look_sky(c: vec3f, d: vec3f) -> vec3f { let low = 1.0 - smoothstep(0.0, 0.45, abs(d.y)); return vec3f(mix(ink_grey(c), hand_air_of(d), 0.20 + 0.65 * low)); }
 fn look_water(q: InkWater) -> vec3f { let r = reflect(-q.v, normalize(q.n + vec3f(0.0, 1.6, 0.0))); let flat_ = pow(1.0 - saturate(q.v.y), 2.0); return vec3f(hand_air_of(vec3f(r.x, abs(r.y), r.z)) * (0.06 + 0.75 * flat_) + step(0.12, q.foam) * 0.25 * q.day); }
 fn look_other(c: vec3f) -> vec3f { return vec3f(ink_grey(c)); }

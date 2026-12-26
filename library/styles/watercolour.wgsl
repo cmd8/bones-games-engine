@@ -7,12 +7,12 @@ fn look_light(q: Ink) -> vec3f {
   let fine = clamp(1.7 - at.foot * 60.0, 0.0, 1.0); let grain = ((ink_noise3(at.p * 34.0) - 0.5) * 0.30 + (ink_noise3(at.p * 85.0) - 0.5) * 0.2) * fine * LOOK_GRAIN;
   // Pigment lies thin on white paper: colours are clear and light, and dark ones never close up.
   let l = ink_grey(self_); let own = clamp(mix(vec3f(l), self_, 1.30) * 1.15 + 0.025, vec3f(0.012), vec3f(0.94)); var thick = 0.62 + 1.05 * LOOK_POOLS * (pool - 0.30) + grain * (0.4 + shade * 0.6) + rim * 0.22;
-  thick *= 1.0 - 0.45 * LOOK_POOLS * smoothstep(0.64, 0.68, hand_fbm(p * 1.7 + 31.0)) * (1.0 - shade);
+  thick *= 1.0 - 0.45 * LOOK_POOLS * smoothstep(0.58, 0.74, hand_fbm(p * 1.7 + 31.0)) * (1.0 - shade);
   // A strong colour keeps its pigment, and so do skin and hair: a figure then stands before pale ground.
   let most = max(self_.r, max(self_.g, self_.b)); var full = saturate((most - min(self_.r, min(self_.g, self_.b))) / (most + 0.02) * 1.25); if (q.what >= BONES_HAIR && q.what <= BONES_EYE) { full = 1.0; } full = max(full, hand_skin(q)); thick = max(thick, full * LOOK_FIRM * (0.80 + 0.2 * pool));
   var c = pow(own, vec3f(clamp(thick, 0.12, 1.25))); c *= mix(vec3f(1.0), vec3f(1.05, 0.90, 0.88), ran * 0.5 * LOOK_POOLS); c = mix(c, LOOK_PAPER, smoothstep(0.80, 0.95, k) * 0.30 * hard);
   // How wet the place was, for the page: there one colour runs into the next.
-  if (bones_line > 0.0) { bones_line = 0.3 + 0.7 * smoothstep(0.46, 0.64, ink_noise3(p * 0.55 + 4.0)); } let cool = pow(hand_cool(q) / max(q.day, 1e-3), vec3f(0.7 + 0.9 * (pool - 0.4))) * q.day; return q.glow + c * hand_sum(mix(q.warm, cool, shade), q.lamps);
+  if (bones_line > 0.0) { let wet = smoothstep(0.46, 0.64, ink_noise3(p * 0.55 + 4.0)); bones_line = select(0.3 + 0.7 * wet, 0.1 + 0.18 * wet, hand_ground(q, at)); }  // ground below 0.3: its edges between blades of grass stay soft let cool = pow(hand_cool(q) / max(q.day, 1e-3), vec3f(0.7 + 0.9 * (pool - 0.4))) * q.day; return q.glow + c * hand_sum(mix(q.warm, cool, shade), q.lamps);
 }
 fn look_sky(c0: vec3f, d: vec3f) -> vec3f {
   let c = hand_soft(c0);   let p = d * 6.0; let n = hand_fbm(p * vec3f(0.5, 1.1, 0.5) + 3.0); let m = ink_noise3(p * vec3f(2.3, 4.7, 2.3) + 11.0); let edge = n + (m - 0.5) * 0.25; let puddle = exp(-pow((edge - 0.5) / 0.012, 2.0)); let l = ink_grey(c); let blue = saturate((c.b - c.r) * 3.0);
@@ -30,7 +30,7 @@ fn look_page(q: Page) -> vec3f {
   // What is nearer keeps its own colours: only what stands about as far away runs into it.
   var close = vec3f(0.0); var wide = c; var wn = 1.0; var front = 0.0; let turn = ink_noise(p * 0.05) * 3.0;
   for (var i = 0; i < 6; i++) { let a = f32(i) * 1.0472 + turn; let e = vec2f(cos(a), sin(a)); let q1 = uv + e * 3.0 * px; let q2 = uv + e * (8.0 + 6.0 * f32(i & 1)) * px; let m1 = page_near(q1); let m2 = page_near(q2); close += page_c(q1); front = max(front, step(m1 * 1.08, m0) * step(1e-4, m0)); let m = step(abs(m2 - m0), 0.06 * m0 + 1e-6); wide += min(page_c(q2), c * 1.8 + 0.06) * m; wn += m; }
-  close /= 6.0; wide /= wn; let told = page_lined(uv); let wet = select(saturate(told * 1.43 - 0.43), 0.0, q.far > 9e4); front *= step(0.15, told); var o = mix(c, wide, wet * 0.8 * LOOK_BLEED);
+  close /= 6.0; wide /= wn; let told = page_lined(uv); let wet = select(select(told - 0.3, (told - 0.1) * 3.9, told < 0.29) * 1.43, 0.0, q.far > 9e4); front *= step(0.29, told); var o = mix(c, wide, saturate(wet) * 0.8 * LOOK_BLEED);
   // Pigment gathers at the rim of the darker wash, and a thing that stands in front ends in a firm one.
   let rim = max(ink_grey(close) - ink_grey(c), 0.0); o *= 1.0 - min(rim * 2.4, 0.42) * LOOK_EDGE; o = mix(o, o * o * vec3f(0.80, 0.82, 0.95), front * 0.45 * LOOK_EDGE);
   let gap = smoothstep(0.10, 0.26, length(close - c)) * smoothstep(0.56, 0.66, ink_noise(p * 0.05 + 60.0)) * step(ink_grey(c), ink_grey(close)) * (1.0 - front); o = mix(o, LOOK_PAPER * max(ink_grey(wide), 0.12) * 1.15, gap * 0.5 * LOOK_EDGE);

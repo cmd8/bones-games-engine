@@ -1,5 +1,11 @@
 // For looks that paint, taken in behind `//@light`: where a mark lies on a thing, how big it is, and how light falls in a painter's eyes.
 fn hand_fbm(p: vec3f) -> f32 { return ink_noise3(p) * 0.55 + ink_noise3(p * 2.03 + 17.0) * 0.29 + ink_noise3(p * 4.1 + 41.0) * 0.16; }
+/// Noise for what `hand_bump` tilts. That of `ink_noise3` is rounded a little differently on both sides of a cell, which no colour shows but every slope: this one counts in whole numbers.
+fn hand_dice(c: vec3i) -> f32 { let u = bitcast<vec3u>(c) * vec3u(0x8da6b343u, 0xd8163841u, 0xcb1ab31fu); var h = u.x ^ u.y ^ u.z; h = (h ^ (h >> 13u)) * 0x5bd1e995u; return f32((h ^ (h >> 15u)) & 0xffffffu) / 16777216.0; }
+fn hand_noise3(p: vec3f) -> f32 {
+  let i = vec3i(floor(p)); let f = fract(p); let u = f * f * (3.0 - 2.0 * f); let e = vec2i(0, 1);
+  return mix(mix(mix(hand_dice(i), hand_dice(i + e.yxx), u.x), mix(hand_dice(i + e.xyx), hand_dice(i + e.yyx), u.x), u.y), mix(mix(hand_dice(i + e.xxy), hand_dice(i + e.yxy), u.x), mix(hand_dice(i + e.xyy), hand_dice(i + e.yyy), u.x), u.y), u.z);
+}
 /// Where a mark lies: metres on the resting thing, the way it faces there, metres that a pixel covers, the turn from the resting thing to the world, and how
 /// wide the thing is if it is ground or a box of the scene, else 0.
 struct HandSpot { p: vec3f, n: vec3f, foot: f32, turn: mat3x3f, wide: f32 };
@@ -9,9 +15,9 @@ fn hand_step(q: Ink, d: vec2f) -> vec3f { let n = select(q.n, bones_flat_normal,
   let rx = dpdx(q.at); let ry = dpdy(q.at); let one = mat3x3f(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0); let wx = hand_step(q, vec2f(1.0, 0.0)); let wy = hand_step(q, vec2f(0.0, 1.0));
   if (!q.sticks || dot(rx, rx) < 1e-18 || dot(wx, wx) < 1e-18) { return HandSpot(q.w, q.n, q.foot, one, 1e3); }
   let gr = normalize(cross(rx, ry) + vec3f(0.0, 1e-20, 0.0));
-  // A box of a scene is one cube drawn out to its size: marks on it would be drawn out too, so they lie in the world.
+  // A box of a scene is one cube drawn out to its size: marks on it would be drawn out too, so they lie in the world. Its sides are half a metre from its middle, unlike the flat tip of a stone.
   let k = vec4f(dot(wx, wx) / dot(rx, rx), dot(wy, wy) / max(dot(ry, ry), 1e-18), dot(wx + wy, wx + wy) / max(dot(rx + ry, rx + ry), 1e-18), dot(wx - wy, wx - wy) / max(dot(rx - ry, rx - ry), 1e-18)); let g = abs(gr); let least = min(min(k.x, k.y), min(k.z, k.w));
-  if (max(g.x, max(g.y, g.z)) > 0.9995 && (max(max(k.x, k.y), max(k.z, k.w)) > 1.25 * least || least > 2.25)) { return HandSpot(q.w, q.n, q.foot, one, sqrt(least)); }
+  if (max(g.x, max(g.y, g.z)) > 0.9995 && (least > 2.25 || (max(max(k.x, k.y), max(k.z, k.w)) > 1.25 * least && abs(abs(dot(q.at, gr)) - 0.5) < 2e-3))) { return HandSpot(q.w, q.n, q.foot, one, sqrt(least)); }
   let unit = exp2(round(log2(q.unit) * 2.0) / 2.0); return HandSpot(q.at * unit + q.mark * 7.31, transpose(q.turn) * q.n, q.foot, q.turn, 0.0);
 }
 /// Whether this is what everything stands on: ground says so, or it is a wide box of the scene, or a mesh that rests where it was made.
