@@ -197,6 +197,7 @@ Three more kinds are played like 2D games, but their world is modelled in 3D, wi
 | sounds and music from words | `tools/bones guide sounds` | [mixer](../../engine/mixer/README.md) |
 | two players over the network | `net`: rules without clocks and chance, as in `Run`, are what it needs | [Worlds for many](worlds-for-many.md) |
 | a hero, a beast or a crowd with bones: smooth walks, clothes that change, a tail that swings | `puppet`: `tools/bones puppet show knight walk` paints one | [puppet](../../engine/puppet/README.md), [the language](../../skills/bones/references/figures.md) |
+| a flat picture of your own that bends: a flag, a fish, a plant, a paper figure | `puppet.bent` with a line for each pin | [puppet](../../engine/puppet/README.md), the recipe "A picture that bends where its pins move it" |
 | your own pictures, `.aseprite` files, Tiled maps | `art.Shelf`; [above](#your-own-pictures-and-maps) | [art](../../engine/art/README.md) |
 
 ## Speed and limits

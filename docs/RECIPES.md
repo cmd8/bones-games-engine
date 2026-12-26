@@ -14,7 +14,7 @@ counts ticks for you. For `needs { std.tasks.Tasks }`, `main` provides `std.task
 
 **Others:** [a guard that notices me](#a-guard-that-notices-me), [enemies that find their way round walls](#enemies-that-find-their-way-round-walls), [somebody to talk to](#somebody-to-talk-to), [two players over the net](#two-players-over-the-net), [a world on a server that a thousand players share](#a-world-on-a-server-that-a-thousand-players-share), [a figure from an FBX file that moves and holds things](#a-figure-from-an-fbx-file-that-moves-and-holds-things), [two to four players at one screen](#two-to-four-players-at-one-screen).
 
-**Screen, sound and story:** [a platform game in pixels](#a-platform-game-in-pixels), [a 2D figure that walks and changes clothes](#a-2d-figure-that-walks-and-changes-clothes), [a health bar](#a-health-bar), [a pause menu](#a-pause-menu), [save the game](#save-the-game), [music that follows the danger](#music-that-follows-the-danger), [footsteps that fit the ground](#footsteps-that-fit-the-ground), [a cutscene](#a-cutscene), [a line in any script, with a caret that never cuts a letter](#a-line-in-any-script-with-a-caret-that-never-cuts-a-letter), [a menu in several languages, from right to left too](#a-menu-in-several-languages-from-right-to-left-too), [a hero and a level from your own files](#a-hero-and-a-level-from-your-own-files).
+**Screen, sound and story:** [a platform game in pixels](#a-platform-game-in-pixels), [a 2D figure that walks and changes clothes](#a-2d-figure-that-walks-and-changes-clothes), [a picture that bends where its pins move it](#a-picture-that-bends-where-its-pins-move-it), [a health bar](#a-health-bar), [a pause menu](#a-pause-menu), [save the game](#save-the-game), [music that follows the danger](#music-that-follows-the-danger), [footsteps that fit the ground](#footsteps-that-fit-the-ground), [a cutscene](#a-cutscene), [a line in any script, with a caret that never cuts a letter](#a-line-in-any-script-with-a-caret-that-never-cuts-a-letter), [a menu in several languages, from right to left too](#a-menu-in-several-languages-from-right-to-left-too), [a hero and a level from your own files](#a-hero-and-a-level-from-your-own-files).
 
 ## A door that opens when I come near
 Packages: `geo` `gfx` `math` `rhi`
@@ -785,6 +785,36 @@ pub fn Keeper.tick(mut k: Keeper, move_x: f32, dress: bool) {
 }
 ```
 Change words and colours of the text; every line under `skin guard` is worn only with it. `tools/bones puppet show FILE` paints a sheet of it, `check` says what does not fit. In every picture, between `begin` and `draw` of the batch: `k.me.draw(k.kind, mut batch)`. A blow while it walks: `k.me.act(k.kind, "attack", ["chest"], 0.08)`. `k.me.point(k.kind, "hand")` is where the hand is. `puppet.recipe("fox")` gives the text of a ready figure (knight, fox, dragon, spider, imp, wolf).
+
+## A picture that bends where its pins move it
+Packages: `puppet` `sprite`
+```blood
+/// Places in pixels of the picture, 100 x 120; moves in hundredths of its height.
+const PINS: str = """
+picture flag tall=90 at=6,118
+pin foot 6 112
+pin pole 6 10
+pin low 6 58
+pin mid 50 34 on=pole stiff=0.12
+pin tip 94 34 on=mid stiff=0.08
+move wave 1.6 loop: 0 mid up 3 tip down 1; 0.4 tip up 4; 0.8 mid down 3 tip up 1; 1.2 tip down 4; 1.6 mid up 3 tip down 1
+"""
+pub struct Pennant { pub kind: puppet.Puppet, pub me: puppet.Player }
+/// Once, with your picture and the `sheet` of the game's `sprite.Batch`.
+pub fn Pennant.new(mut sheet: sprite.Sheet, move picture: sprite.Art) -> Pennant fails { puppet.Bad } {
+    let kind = puppet.bent(move picture, PINS)?
+    if !kind.pack(mut sheet) { fail puppet.Bad { why: "the sheet is full" } }
+    let me = puppet.Player.new(kind)
+    let _ = me.play(kind, "wave", 0.0)
+    Pennant { me, kind }
+}
+/// Every tick. `held` is where somebody pulls at the tip, in the world.
+pub fn Pennant.tick(mut f: Pennant, held: Option<(f32, f32)>) {
+    if held is .Some(h) { f.me.put(f.kind, "tip", h.0, h.1, 1.0) }
+    f.me.tick(f.kind, 1.0 / 60.0)
+}
+```
+Change the picture and the pins: one where it stands, one where it bends, one where a limb starts, one at each end. A picture from a file: `let flag = shelf.art(k.path("flag.png"))`, and when `shelf.tick` says it is there, `shelf.arts[flag].clone()` (`art`). Text in `flag.txt` with `flag.png` beside it: `tools/bones puppet show flag.txt` paints a strip of each move. In every picture, between `begin` and `draw` of the batch: `f.me.draw(f.kind, mut batch)`. `f.me.x`, `y`, `angle` and `left` move the whole.
 
 ## A health bar
 Packages: `logic` `ui`

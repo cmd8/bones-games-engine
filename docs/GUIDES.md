@@ -308,4 +308,5 @@ bones puppet show knight walk attack skins=armour,sword     strips of clips as o
 bones puppet check keeper.txt                   what to mend, by line; where every bone lies; points, hit shapes and events
 bones puppet sample build                       writes a small DragonBones file; show and check read such files too (figure=NAME picks one of several)
 ```
+A flat picture of your own bends too, a flag, a fish, a plant: `puppet.bent(art, PINS)` with one line for each pin, `pin tip 94 34 on=mid stiff=0.08`; `bones puppet show flag.txt` with `flag.png` beside it.
 The language, with a whole example: `skills/bones/references/figures.md`. In code: `puppet.figure(TEXT)`, see `engine/puppet/README.md` and the recipe "A 2D figure that walks and changes clothes".
