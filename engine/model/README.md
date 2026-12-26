@@ -118,6 +118,10 @@ What goes in by less than 2 % of what moves is let pass, unless the place is lon
 ```
 
 Building only keeps the line (`Kit.promises`), so a model is the same to the bit with promises and without, also with wrong ones, and a game pays nothing for them.
+
+**Finished files.** `form(model, name, up)` judges a `geo.Model` of any origin (`form.blood`; `bones assets check FILE`): bodies turned inside out, holes that a camera
+could look into, two colours in one plane, a size that is a unit off. A fault is only what is wrong for every use; open sheets, what hangs in the air, lies twice in
+one place or is never seen are notes. Of the 87 models of the library, exported, none has a fault.
 Distances are between surfaces; how deep two bodies are in each other is felt at some hundred points. In a clip 96 moments and every key are tried.
 
 **Cut open.** `look --cut x`, or `y=0.4` for a place in metres, leaves away the half towards the camera, also for shadows and mirrors, and closes what the plane goes through with

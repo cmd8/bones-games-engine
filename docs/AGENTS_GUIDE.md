@@ -66,7 +66,7 @@ bones model export crate --save build/crate.glb --lods "1,0.4,0.15" --atlas     
 bones model export crate --list              the nodes, pivots and materials such a file has, by their names in the recipe
 ```
 To add one: put the file under `library/KIND/`, a line about it in `library/words/KIND.txt`, look at it, and run `bones assets index`.
-`bones assets check|info|convert|pack` read and write model files. **FBX:** versions 6000 to 7700, with skeletons and moves. `tools/bones assets info FILE` says what was left out. Ship .glb: it is smaller and loads faster.
+`bones assets check|info|convert|pack` read and write model files; `check` judges the file and the shape: holes, inside out, flicker, size. **FBX:** versions 6000 to 7700, with skeletons and moves. `tools/bones assets info FILE` says what was left out. Ship .glb: it is smaller and loads faster.
 
 **Input** runs step by step: `hold W+Shift 2s, press Space, look left 90 0.5s, wait 1s, click left 640 360, 3x(press E, wait 0.5s)`. To overlap, use `down W, wait 1s, press Space, up W`.
 
