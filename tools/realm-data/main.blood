@@ -166,6 +166,8 @@ fn export(folder: str, file: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Pro
     some.push_str("\n{\"records\":$n,\"blake3\":\"${std.enc.base64_str(sum.finish(), .Standard)}\"}\n")
     std.sys.Fs.write_all(to, some)?
     std.sys.Fs.sync(to, .Stable)?
+    // Its name too: whoever reads the next line may delete the world.
+    std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(above(file)))?
     out("'$file': $n records\n")?
 }
 fn import(file: str, folder: str) needs { std.sys.Fs, std.sys.Stdio } fails { realm.Trouble, std.sys.IoError } {
@@ -191,10 +193,16 @@ fn import(file: str, folder: str) needs { std.sys.Fs, std.sys.Stdio } fails { re
     match went {
         .Ok(n) => {
             std.sys.Fs.rename(part, folder)?
+            std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(above(folder)))?
             out("'$folder': $n records\n")?
         }
         .Err(e) => fail realm.Trouble { why: e.why.clone() }
     }
+}
+/// The folder that `path` is in: "." for a plain name.
+fn above(path: str) -> str {
+    let p = std.path.parent(path) ?? "."
+    if p.is_empty() { "." } else { p.clone() }
 }
 fn field(row: [u8], name: str) -> Option<str> {
     let v = (try std.json.Value.parse_bytes(row)).ok() ?? return .None

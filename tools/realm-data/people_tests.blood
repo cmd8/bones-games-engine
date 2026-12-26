@@ -8,6 +8,35 @@ test "an export cut short after its header makes no world" {
         assert !std.sys.Fs.exists("/world")? && !std.sys.Fs.exists("/world.part")?
     }
 }
+/// A world with two records.
+fn small_world() needs { std.sys.Fs } fails { realm.Trouble } {
+    let d = realm.Disk.open("/w")?
+    let went = try d.write([realm.Write { key: "a", value: [65u8] }, realm.Write { key: "b", value: [66u8] }])
+    realm.Disk.close(move d)?
+    if went is .Err(e) { fail realm.Trouble { why: e.why.clone() } }
+}
+fn records(folder: str) -> u64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process } {
+    let n: u64 = 0
+    try {
+        look(folder) { _k, _v => n += 1 }?
+        n
+    } catch { _ => 99 }
+}
+test "what export and import have reported is there after a power cut" {
+    let lost: Vec<str> = []
+    for seed in 1..41u64 {
+        provide { std.sys.Host } { provide { std.sim.SimDisk, std.sys.SimFs } {
+            std.sys.Fs.make_dir_all("/safe")?
+            small_world()?
+            export("/w", "/safe/world.jsonl")?
+            std.sim.Disk.crash(seed)
+            import("/safe/world.jsonl", "/safe/back")?
+            std.sim.Disk.crash(seed)
+            if records("/safe/back") != 2 { lost.push("$seed") }
+        } }
+    }
+    assert lost.is_empty()
+}
 
 test "secrets are hidden, all of them, and the rest is shown" {
     assert hide("{\"name\":\"Alice\",\"secret\":\"abc\",\"tickets\":[{\"secret\":\"def\",\"until\":3},{\"secret\":\"\",\"until\":4}]}") == "{\"name\":\"Alice\",\"secret\":\"hidden\",\"tickets\":[{\"secret\":\"hidden\",\"until\":3},{\"secret\":\"hidden\",\"until\":4}]}"
