@@ -96,8 +96,9 @@ fn Kit.put_on(mut k: Kit) -> bool needs { rhi.Host, plat.Plat } {
 /// The first line `//@with FILE` of a shader: where it begins, the file, and where the line ends.
 fn with_of(t: str) -> Option<(u64, str, u64)> {
     let mark = "//@with "
-    let at = t.find(mark) ?? t.len()
-    if at == t.len() { return .None }
+    // At the beginning of a line: a remark may speak of it.
+    let at = if t.starts_with(mark) { 0u64 } else { (t.find("\n$mark") ?? t.len()) + 1 }
+    if at > t.len() { return .None }
     let rest = t[at + mark.len()..t.len()]
     let n = rest.find("\n") ?? rest.len()
     .Some((at, rest[0..n].trim().clone(), at + mark.len() + n))
@@ -143,4 +144,5 @@ test "numbers and colours of a style become constants of its shader" {
 test "a shader names the texts that it shares with others" {
     assert with_of("fn a() {}\n//@with paint.wgsl\n//@light\n") == .Some((10, "paint.wgsl", 28))
     assert with_of("//@with a.wgsl") == .Some((0, "a.wgsl", 14)) && with_of("//@light") is .None
+    assert with_of("// see //@with a.wgsl\n//@with b.wgsl") == .Some((22, "b.wgsl", 36))
 }
