@@ -89,7 +89,8 @@ fn Batch.fits_sheet(b: Batch, l: Lot) -> bool {
         let (part, from) = (all[at].0, at)
         while at < all.len() && all[at].0 == part { at += 1 }
         let q = b.parts[part.to_u64()]
-        if at - from == 1 && q.page != NONE && q.thin.len() == 0 && b.lots[all[from].1.to_u64()].chunks_hold(wide) {
+        // A mesh that shows another picture than the page was made for (`show_live`) is drawn alone.
+        if at - from == 1 && q.page != NONE && b.pages[q.page.to_u64()].kin == kin_of(q) && q.thin.len() == 0 && b.lots[all[from].1.to_u64()].chunks_hold(wide) {
             // Page, whether it is closed, place in the page and place in `all`: in this order, and each has room enough.
             singles.push(q.page.to_u64() << 33 | (if q.seamless { 1u64 } else { 0u64 }) << 32 | q.from.to_u64() << 13 | from)
             continue
