@@ -42,6 +42,10 @@ fn Shader.settle(mut s: Shader) -> bool needs { rhi.Host } {
             .Pending => return false
             .Failed(why) => {
                 s.state = .Broken
+                for p in [s.solid, s.clear, s.cast] { if p.id != 0 { rhi.destroy_pipeline(p) } }
+                s.solid = rhi.Pipeline {}
+                s.clear = rhi.Pipeline {}
+                s.cast = rhi.Pipeline {}
                 s.problem = explain(why, if m.1 { s.draw_text } else { s.cast_text }, s.source).text()
                 return true
             }
@@ -285,6 +289,9 @@ pub fn Painter.push_with(mut p: Painter, mesh: u32, material: u32, m: math.Mat4,
     put4(mut p.data, tint.x, tint.y, tint.z, tint.w)
     put4(mut p.data, tiles_u, tiles_v, seed, 0.0)
 }
+/// What draws for shader `s`: itself, unless it was refused. A browser answers a few pictures later, and until then its pipelines are on their way already: drawn with the checker
+/// meanwhile, the first picture would wait for the checker's.
+fn Painter.shown_by(p: Painter, s: u64) -> u64 { if p.shaders[s].state == State.Broken { S_SAFE } else { s } }
 fn Painter.late(p: Painter, skin: u32) -> bool { p.skins[skin.to_u64()].traits.transmission > 0.0 || p.shaders[p.skins[skin.to_u64()].shader].checked.blend }
 
 /// Sends this frame's items and changed materials, and moves waiting shaders along. Before `Frame.begin`.
@@ -304,8 +311,8 @@ pub fn Painter.upload(mut p: Painter) needs { rhi.Host } {
     }
     for t in p.runs {
         let s = p.skins[t.skin.to_u64()].shader
-        let i = if p.shaders[s].state == State.Ready { s } else { S_SAFE }
-        if p.shaders[i].state == State.Ready { p.build(i, p.late(t.skin)) }
+        let i = p.shown_by(s)
+        p.build(i, p.late(t.skin))
     }
     for i in 0..p.skins.len() {
         if !p.skins[i].dirty { continue }
@@ -366,7 +373,7 @@ fn Painter.run(p: Painter, mut c: rhi.Cmd, pass: Pass) {
         // Shadows of glass would be black; clear things cast none.
         if p.late(r.skin) != (pass == Pass.Clear) { continue }
         let s = p.skins[r.skin.to_u64()].shader
-        let i = if p.shaders[s].state == State.Ready { s } else { S_SAFE }
+        let i = p.shown_by(s)
         let want = if pass == Pass.Shadow { p.shaders[i].cast } else if pass == Pass.Solid { p.shaders[i].solid } else { p.shaders[i].clear }
         if want.id == 0 { continue }
         if want.id != pipe {
