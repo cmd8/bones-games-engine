@@ -17,7 +17,7 @@ PATCH goes up when things are only repaired or made faster. Entries that ask som
 * many copies of a fine model get their levels of detail by themselves: with 100,000 copies the card has 1.07 instead of 2.88 ms of work for a picture (Chromium, Linux, RTX 5090);
 * what is new in the picture, such as a first effect, no longer costs a picture when its shader is ready in time;
 * the camera of `kit` no longer jumps to the player's back at a wall: 3 jumps instead of 53 in twelve minutes of random walking through `start_third`;
-* the twelve games of `tools/bones new`, untouched, show their first picture 4 to 16 % sooner at a first visit, and the card has 3 to 24 % less work in nine of them; the longest pause in the first seconds is gone in four. The thread that draws has more to do in the first seconds of some, most in `start_first`: 1.49 instead of 0.85 ms (DGX Spark, Chromium). <!-- WAITS: final commit -->
+* in the twelve games of `tools/bones new`, untouched, the card has 6 to 25 % less work in eight, the late picture in the first seconds is gone in four, and the first picture of a first visit comes 4 to 16 % sooner. The thread that draws has more to do in the first 4 seconds of `start_first` (1.53 instead of 1.00 ms), `start_coop` (1.43 instead of 1.07), `start_top` and `start_side` (DGX Spark, Chromium).
 
 New to work with: a whole scene as one file for Blender or three.js (`bones scene export`), promises in model recipes that are measured (`must leg on ground`), models cut open and at any moment of a clip, a check of the shape of files from elsewhere, rock with flat faces, two looks for models that are no toys, a playtester that watches the camera, motion capture from `.bvh` files on every figure, and flat pictures that bend where pins move them.
 
@@ -29,8 +29,14 @@ What it costs:
 * What the levels of detail take off the card they ask in part of the thread that draws: with 40,000 large things that stand still it needs 0.69 instead of 0.44 ms a picture, the card 0.66 instead of 1.13.
 * In a browser the ground turns wet, and a new kind of effect shows, a moment later when this first happens in play.
 
-**Beside three.js** (r188, WebGPU, both drawing the same, three.js in its fastest way). The aim was 1.2 times as many pictures a second in every scene; **it is not reached**. On an RTX 5090 under Linux Bones is behind with panes that blend (0.75 times), with 4,000 things that each have a material of their own as long as it still looks at their meshes (0.35 times for the first 2.5 s, or 13.75 s at 60 pictures a second, then 1.75), and with 20,000 moving things sent in a plain loop (0.93; 1.37 with `Batch.push_all`). It is ahead with 100,000 copies (1.26), a crowd (1.5) and 40,000 large things (2.07). Of five whole games on a Mac mini M4 it is ahead in four in motion (1.2 to 1.44 times) and **behind in `show_players` (0.90)**; standing still `show_players` and `dogfight` are level. The longest gap in the first seconds of a first visit is worse there in three of them. Of twelve examples of three.js itself it is behind in six on that Mac, down to 0.67 times. It also holds more memory on the card in four of five games on an RTX 5080. We saw these scenes before we changed 0.7; the numbers of 0.6.0 are the untouched first try. [All of it, the losses first](docs/PERFORMANCE.md#beside-threejs). <!-- WAITS: final commit -->
-<!-- WAITS(judge-m4: the nine small scenes, Mac mini M4) -->
+**Beside three.js** (r188, WebGPU, both drawing the same, three.js in its fastest way). The aim was 1.2 times as many pictures a second in every scene; **it is not reached everywhere**. three.js is ahead:
+
+* on an RTX 5090 under Linux with 4,000 things that each have a material of their own (0.41 times) and with panes that blend (0.74), both only in the first seconds; with 500 moving lamps also later (0.81); and with moving things sent in a plain loop in the first seconds;
+* on a Mac mini M4 with 200,000 sparks (0.66), with panes in the first seconds (0.68), in `show_players` in motion (0.90), and in six of twelve of its own examples: `meshlets_city` (0.67), `skinning_instancing` (0.67), `loader_gltf` (0.77), `shadowmap_csm` (0.84), `performance_renderbundle` with as many materials (0.90), `instance_mesh` (0.92);
+* in the memory of the card in all four games compared on an RTX 5080, and in the longest gap of a first visit in three of the four on the M4.
+
+Bones is ahead, once a scene has settled, with 100,000 copies (1.32 times on the RTX 5090, 2.99 on the M4), 20,000 moving things with `Batch.push_all` (1.64, 2.15), 40,000 large things (1.94, 1.58), a crowd (1.44, 1.45), 50,000 2D pictures (2.32, 1.16), and in three of four whole games in motion on the M4 (1.2 to 1.44). We saw these scenes before we changed 0.7; the numbers of 0.6.0 are the untouched first try. [All of it, the losses first](docs/PERFORMANCE.md#beside-threejs).
+<!-- WAITS(judge-m4: two more rounds of the rows between 0.88 and 1.30, Mac mini M4) -->
 
 [Before and after, with machine and browser](docs/PERFORMANCE.md#070-beside-060).
 
