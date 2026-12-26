@@ -12,6 +12,7 @@ store.progress()                                     // 0..1 for a loading bar; 
 ```
 
 - **Files or a pack.** With `game.pack` beside the game, names come out of it; without one, loose files are read, so development needs no packing step.
+- **In a browser** a game carries the readers of what it has: a game with one JPEG has no PNG, WebP, glTF or FBX in it. `tools/wasm/held.mjs` looks through `assets` and the code when it builds ([how](../held/README.md#pictures)); what was left out and comes all the same fails with a sentence that says so.
 - **Dependencies** are found for you: a `.gltf` brings its buffers and pictures, an OBJ its MTL, an FBX its pictures, also from `textures/` and other folders beside it. `level.list` names one asset per line; `members` gives their handles.
 - **Hot reload** (native, loose files): save a file and its `version` goes up. A broken save keeps the last good one and logs why.
 - **Budget:** assets nobody holds stay cached until it is passed; then the least recently used go. Held assets are never dropped.

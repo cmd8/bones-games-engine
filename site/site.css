@@ -294,7 +294,7 @@ a.main { text-decoration: none; }
 .r-c { --row: 2.45rem; --w: 7.4rem; } .r-t { --row: 2.6rem; --w: 17rem; } .r-l { --row: 3.05rem; --w: 9.8rem; } .r-s { --row: 2.45rem; --w: 10.7rem; } .r-o { --row: 2.3rem; --w: 5.5rem; }
 .r-c .bone { --s: calc(.86 + var(--i) * .025); } .r-l .bone { --s: calc(.94 + var(--i) * .02); }
 .r-t .bone { --s: calc(1 - max(var(--i) - 7, 7 - var(--i)) * .03); }
-.r-s .bone { --s: calc(1 - var(--i) * .11); } .r-o .bone { --s: calc(1 - var(--i) * .17); }
+.r-s .bone { --s: calc(1 - var(--i) * .082); } .r-o .bone { --s: calc(1 - var(--i) * .095); }
 .region li.at h4 a { color: var(--poppy); text-decoration-color: currentColor; }
 .region li.at .bone { filter: grayscale(1) brightness(.72) sepia(1) hue-rotate(-46deg) saturate(6.5); }
 .shown { position: sticky; top: max(1.5rem, calc(50vh - 17rem)); align-self: start; margin: 0; }

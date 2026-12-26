@@ -283,7 +283,7 @@ fn Builder.file(b: Builder, name: str, no: u32) -> u64 fails { Bad } {
 /// The pixels of a file, decoded once.
 fn Builder.page(mut b: Builder, at: u64, name: str, no: u32) -> u64 fails { Bad } {
     for i in 0..b.pages.len() { if b.pages[i].0 == b.given[at].name { return i } }
-    let m = image.decode(b.given[at].bytes, image.Caps {}) catch { e => fail fault(no, "`${brief(name)}` ${if e is .PixelLimit { w, h } { "is $w x $h pixels, which is too large" } else if e is .Unsupported { "is no picture that can be read; save it as PNG" } else { "is broken or cut short; save it again as PNG" }}") }
+    let m = held.picture(b.given[at].bytes, image.Caps {}) catch { e => fail fault(no, "`${brief(name)}` ${if e is .PixelLimit { w, h } { "is $w x $h pixels, which is too large" } else if e is .Unsupported { "is no picture that can be read; save it as PNG" } else { "is broken or cut short; save it again as PNG" }}") }
     b.pages.push((b.given[at].name.clone(), geo.Image { w: m.w, h: m.h, pixels: m.pixels.clone() }))
     b.pages.len() - 1
 }

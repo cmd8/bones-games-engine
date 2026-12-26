@@ -232,7 +232,7 @@ fn Decals.gather(mut s: Decals, eye: View) -> Vec<(u64, u64, f32)> {
         let k = d.strength * clear_of(eye, b)
         if eye.sees(b.at, b.radius) && k > 0.003 { seen.push((rank(d.order, s.count + 1 + i.to_u32()), s.kept.len() + i, k)) }
     }
-    seen.sort_by { a, b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } }
+    sorting.by(mut seen) { a, b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } }
     seen
 }
 fn rank(order: i32, serial: u32) -> u64 { ((order.to_i64() + 2147483648).to_u64() << 32) | serial.to_u64() }

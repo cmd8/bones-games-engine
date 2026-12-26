@@ -180,7 +180,7 @@ fn SkyMap.set(mut m: SkyMap, frame: rhi.Layout, move s: Sky, drawn: bool) needs 
     let own = if s.layout.id == 0 { m.empty } else { s.layout }
     if drawn {
         let d = rhi.shader("${PRELUDE}${s.wgsl}${SKY_DRAW}")
-        m.draw = rhi.pipeline(rhi.PipelineDesc { vs: d, fs: d, layouts: [frame, own], depth_format: DEPTH, depth_write: false, depth_cmp: .Always, samples: SAMPLES, targets: [rhi.Target { format: HDR }] })
+        m.draw = rhi.pipeline(rhi.PipelineDesc { vs: d, fs: d, layouts: [frame, own], depth_format: DEPTH, depth_write: false, depth_cmp: .GreaterEqual, samples: SAMPLES, targets: [rhi.Target { format: HDR }] })
     }
     let k = rhi.shader("${PRELUDE}${s.wgsl}${CUBE_DIR}${SKY_CAPTURE}")
     m.capture = rhi.compute(k, "capture", [frame, own, m.out])

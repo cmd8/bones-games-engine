@@ -140,6 +140,9 @@ pub struct Frame {
     pub press: Option<press.Press> = Option.None
     /// The lights given to `begin`, for packages that follow their changes.
     pub lit: Vec<Light> = []
+    /// Set it to false before the first `begin` when no sun shines in this game, or none that throws a shadow, as in a street at night: the four maps of the sun, 64 MB on High,
+    /// are then never made, and `shadows` names lamps alone. Whatever asks for the shade of the sun finds itself in it.
+    pub sun_casts: bool = true
     out_w: u32 = 0
     out_h: u32 = 0
     uni: rhi.Buffer
@@ -377,7 +380,7 @@ pub fn Frame.equip(mut f: Frame) needs { rhi.Host } {
     f.sky.equip(f.layout)
     f.cluster = rhi.compute(rhi.shader("${PRELUDE}${CLUSTER_TOUCH}${if rhi.caps().compute { CLUSTER_WGSL } else { CLUSTER_TWIN }}"), "cluster", [f.layout, f.cluster_layout])
     f.chain.equip()
-    f.level = level_pipe()
+    f.chain.prepare(f.look(), false, false)
 }
 fn level_pipe() -> rhi.Pipeline needs { rhi.Host } {
     let s = rhi.shader("@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0, 0, 1); }\n@fragment fn fs() -> @location(0) vec4f { return vec4f(0, 0, 0, 1); }")
@@ -503,7 +506,7 @@ fn Frame.resize(mut f: Frame, w: u32, h: u32) needs { rhi.Host } {
     let shown = f.shown(w, h)
     // What the frame itself makes of it is no sign that somebody reads it.
     rhi.heed(f.scene_color, false)
-    f.chain.resize(f.mirrors, f.look().ao_apart(h), shown.0, shown.1, w, h, f.ms_color, f.ms_depth, f.scene_color, f.scene_depth)
+    f.chain.resize(f.look(), shown == (f.out_w, f.out_h), f.mirrors, f.look().ao_apart(h), shown.0, shown.1, w, h, f.ms_color, f.ms_depth, f.scene_color, f.scene_depth)
     rhi.heed(f.scene_color, true)
     f.regroup()
 }
@@ -562,7 +565,7 @@ fn Frame.fit_cascade(mut f: Frame, i: u64, near: f32, end: f32, fwd: math.Vec3, 
     let vp = math.Mat4.orthographic_rh_zo(cx - radius, cx + radius, cy - radius, cy + radius, -c.z - radius - CASTER_REACH, -c.z + radius).mul(basis)
     f.cascades[i] = Cascade { vp, centre: c, sun, size: radius * 2.0, depth: radius * 2.0 + CASTER_REACH, drawn: f.index + 1 }
     f.casts[i] = Cast { vp, eye: f.camera.eye, least: texel * 0.75 }
-    f.due.push(i.to_u32())
+    if f.shadow.id != f.no_maps.id { f.due.push(i.to_u32()) }
 }
 /// Chooses the lamps that cast shadows and the lamp views to draw now. Returns the shadowed slots.
 fn Frame.plan_lamps(mut f: Frame, lights: [Light], n: u64, fwd: math.Vec3, eye: View) -> Vec<u64> {
@@ -654,7 +657,7 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, camera: Camera, env:
     f.send_for()
     f.guest = f.begun > 0 && f.begun < f.eyes.len()
     if !f.guest { f.begun = 0 }
-    if f.shadow.id == f.no_maps.id { f.make_sun() }
+    if f.sun_casts && f.shadow.id == f.no_maps.id { f.make_sun() }
     f.pick_scale(time)
     f.out_w = std.num.max(w, 1)
     f.out_h = std.num.max(h, 1)
@@ -663,7 +666,8 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, camera: Camera, env:
     if swap {
         if f.chain.taa.on { f.chain.taa.free() } else { f.chain.taa.on = true }
     }
-    if rw != f.w || rh != f.h || swap || f.shown(rw, rh) != (f.chain.w, f.chain.h) || f.look().ao_apart(rh) != f.chain.ao_step {
+    if rw != f.w || rh != f.h || swap || f.shown(rw, rh) != (f.chain.w, f.chain.h) || f.look().ao_apart(rh) != f.chain.ao_step || (f.look().spreads() && !f.chain.lit) {
+        f.chain.lit = f.look().spreads()
         f.resize(rw, rh)
         f.keeps_deep = false
     } else if f.chain.ao_was.id != 0 {
@@ -671,7 +675,6 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, camera: Camera, env:
         f.regroup()
     }
     if f.made_of != f.shared_parts() { f.regroup() }
-    f.chain.prepare(f.look())
     f.fit_lens()
     f.recall = f.index > 0 && f.keeps_deep && f.cuts == f.cuts_then && !is_cut(camera, f.camera)
     f.keeps_deep = false
@@ -710,6 +713,7 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, camera: Camera, env:
     let shaped = std.num.min([l for l in lights if l.shaped()].len(), MAX_SHAPED)
     if shaped > 0 { f.fill_store() }
     f.looks_back = env.contact > 0.0 || env.mirror > 0.0 || (shaped > 0 && [l for l in lights if l.contact > 0.0].len() > 0)
+    f.chain.prepare(f.look(), f.looks_back, f.whole())
     // Each joins with the first frame that has it, and brings nothing else with it: together they take a driver twice as long as all the light of a plain surface.
     if !f.shapes && shaped > 0 {
         rhi.part_gently("shaped")
@@ -801,6 +805,7 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, camera: Camera, env:
         rhi.write_f32(f.uni, WEIGHT_AT, [weight])
     }
     f.covered = weight <= 0.0 && rhi.caps().cover_scene
+    if f.covered && f.level.id == 0 { f.level = level_pipe() }
     let metered = weight > 0.0 && f.look().auto_exposure > 0.0
     // Motion blur starts at the last frame's camera, or at the one it is given.
     let from = if f.blur_from is .Some(o) { math.Mat4.perspective_infinite_reverse_rh(o.fov, aspect, o.near).mul(math.Mat4.look_at_rh(o.eye, o.target, o.up)) } else { prev }
@@ -962,6 +967,8 @@ pub fn Frame.begin_shadow(f: Frame, mut c: rhi.Cmd, view: u32) {
     c.group_at(0, f.cast_group, view * 256)
     record_view(mut c, f.casts[i].vp, f.casts[i].eye, f.casts[i].least, if view < CASCADES || view == ROOF_VIEW { OF_SUN } else { OF_LAMP })
 }
+/// The picture is as large as what shows it.
+fn Frame.whole(f: Frame) -> bool { f.chain.w == f.out_w && f.chain.h == f.out_h }
 /// What `bones_weigh` weighs light with, the exposure, or 0 where something reads the scene that wants it plain, or draws into it without weighing. Any other number
 /// while the exposure is metered: the graphics card has it then. WebGL2 would have to wait for its card to hand the exposure on, so there metered light stays plain.
 fn Frame.weighs(f: Frame) -> f32 needs { rhi.Host } {
@@ -970,16 +977,16 @@ fn Frame.weighs(f: Frame) -> f32 needs { rhi.Host } {
     if (f.chain.effects.any { e => e.hdr && e.on }) { return 0.0 }
     if p.auto_exposure > 0.0 { if rhi.caps().compute { 1.0 } else { 0.0 } } else { f.env.exposure * (0.0f32).clamp(p.min_ev, p.max_ev).exp2() }
 }
-/// Starts the opaque pass with the sky already drawn and group 0 bound.
+/// Starts the opaque pass with group 0 bound. The sky is there for whatever lets it through, and is drawn last where nothing does: see `rhi.Cmd.at_last`.
 pub fn Frame.begin_opaque(f: Frame, mut c: rhi.Cmd) {
     // `begin` captured a lent sky before the first `compute` had filled it: without this the first picture has no ambient light.
     if f.lent is .Some(_) && f.moment == 1 && !f.guest { f.sky.record(mut c, f.sky.capture, f.build, f.uni, SH_AT) }
     c.render([rhi.Color { view: f.ms_color.view(), resolve: f.scene_mean(), clear: .Some((0.0f32, 0.0f32, 0.0f32, 1.0f32)) }], .Some(rhi.Depth { view: f.ms_depth.view(), clear: .Some(0.0f32) }), TIMER_OPAQUE)
     c.group(0, f.early)
     if f.lent is .None {
-        c.pipeline(f.sky.draw)
-        c.group(1, f.sky.own())
-        c.draw(3, 1)
+        c.at_last(f.sky.draw, f.early, f.sky.own())
+        // Notes say what a word of `c` draws: nothing may come between.
+        if f.track.on { c.settle() }
     }
     f.watch(mut c)
     f.ask_notes(mut c)
@@ -1037,9 +1044,12 @@ pub fn Frame.finish(mut f: Frame, mut c: rhi.Cmd) needs { rhi.Host } {
     // `taa` and labels read the samples and their depth afterwards.
     // A mirror reads the last picture in that very pass, so the new one cannot end in its place.
     let resolved = !f.track.on && end_on_tile(mut c, f.ms_color.view().id, f.chain.hdr[0].view(), !f.mirrors && (!look.fine_edges || f.weight > 0.0))
-    f.chain.pair(look)
+    f.chain.pair(look, f.whole())
     f.chain.settle(look, f.env.exposure, f.index <= 1)
-    f.chain.finish(mut c, look, f.looks_back, resolved)
+    // The look may have changed since `begin`, and something may only now read the samples one by one.
+    f.chain.prepare(look, f.looks_back, f.whole())
+    if !resolved && !f.chain.taa.on && f.chain.made[RESOLVE].id == 0 { f.chain.made[RESOLVE] = f.chain.make(RESOLVE, false) }
+    f.chain.finish(mut c, look, f.looks_back, f.whole(), resolved)
     f.keeps_deep = look.ao > 0.0 || f.looks_back
     // `labels` outlives frames without a request, so that the flow may lead back over them.
     if f.track.on && f.track.labels {

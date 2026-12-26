@@ -425,7 +425,7 @@ fn Quality.restart_calm(mut q: Quality) {
 /// The value that `share` of all are below.
 fn upto(mut v: Vec<f32>, share: f32) -> f32 {
     if v.is_empty() { return 0.0 }
-    v.sort()
+    sorting.few(mut v)
     v[((v.len() - 1).to_f32() * share).round().to_u64()]
 }
 /// A longer gap is late. What this machine cannot do better anyway is not.

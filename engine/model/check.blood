@@ -530,7 +530,7 @@ pub fn cost(levels: [geo.Model], shares: [f32]) -> str {
     } }
     let m = levels[0]
     let order = [i for i in 0..names.len()]
-    order.sort_by() { (a: u64, b: u64) -> Ordering => if count[a][0] != count[b][0] { count[b][0].cmp(count[a][0]) } else { a.cmp(b) } }
+    sorting.by(mut order) { (a: u64, b: u64) -> Ordering => if count[a][0] != count[b][0] { count[b][0].cmp(count[a][0]) } else { a.cmp(b) } }
     let rows: Vec<Vec<str>> = [["part", "triangles"]]
     for i in 1..levels.len() { rows[0].push(if i <= shares.len() { "at ${shares[i - 1]}" } else { "level ${i}" }) }
     rows[0].push("textures")
@@ -632,7 +632,7 @@ pub fn heaviest(m: geo.Model) -> str {
     }
     let rows: Vec<(u64, str)> = []
     of.for_each { name, v => if v.1 * 10 >= all && of.len() > 1 { rows.push((v.1, "$name${times(v.0.len())} ${v.1} (${v.1 * 100 / all} %)")) } }
-    rows.sort_by { a, b => if a.0 != b.0 { b.0.cmp(a.0) } else { a.1.cmp(b.1) } }
+    sorting.by(mut rows) { a, b => if a.0 != b.0 { b.0.cmp(a.0) } else { a.1.cmp(b.1) } }
     std.text.join([r.1.clone() for r in rows[0..std.num.min(rows.len(), 3)]], ", ")
 }
 /// The name of a part without the endings that copies get: `ivory_3` and `leg_a_1` are `ivory` and `leg`.
