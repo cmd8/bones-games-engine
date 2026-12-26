@@ -412,7 +412,12 @@ pub fn Vfx.define(mut v: Vfx, e: Effect) -> Known {
         v.looks_back = v.looks_back || (l.collide is .Scene)
         if v.def_count < MAX_DEFS {
             for x in l.record() { v.def_words.push(x) }
-            v.looks = v.looks | (1u32 << code_of(LOOKS, l.look).to_u32())
+            let look = code_of(LOOKS, l.look).to_u32()
+            v.looks = v.looks | (1u32 << look)
+            if l.kind is .Sprites && l.adds() {
+                if look != 0 { v.looks = v.looks | (1u32 << OTHER_LOOKS) }
+                if l.soft > 0.0 { v.looks = v.looks | (1u32 << FADES) }
+            }
             v.def_count += 1
         }
     }
@@ -789,10 +794,10 @@ fn Vfx.join_looks(mut v: Vfx) needs { rhi.Host } {
     if fresh == 0 { return }
     let web = std.os.target() is .Wasm
     let all = !web && v.joined != 0
-    for i in 0u32..LOOKS.len().to_u32() { if all || fresh >> i & 1 == 1 { if look_part(i) is .Some(name) { rhi.part_gently(name) } } }
+    for i in 0u32..32u32 { if all || fresh >> i & 1 == 1 { if look_part(i) is .Some(name) { rhi.part_gently(name) } } }
     v.joined = if all { 0xffffffff } else { v.joined | fresh }
 }
-/// The part of `LOOK` that draws a look, by the look's code. None for those that every shader has.
+/// The part of `LOOK` or `GLOW` that draws a look, by the look's code. None for those that every shader has.
 fn look_part(code: u32) -> Option<str> {
     for p in LOOK_PARTS { for c in p.1 { if c == code { return .Some(p.0.clone()) } } }
     .None
