@@ -9,12 +9,20 @@ namespace gfx
     /// The view of a lamp's shadow.
     pub lamp: bool = false
     planes: [math.Vec4; 5]
+    /// For the camera: where each shadow map of the sun lies and how far it reaches, and the texels in a metre of that.
+    suns: [math.Vec4; 4] = [math.Vec4 { x: 0.0, y: 0.0, z: 0.0, w: -1.0e9 }; 4]
+    grain: f32 = 0.0
 }
 /// The view of the pass that `c` is recording, or `None` when it is not one of `gfx`.
 pub fn view_of(c: rhi.Cmd) -> Option<View> {
-    if c.view.len() != 21 { return .None }
+    if c.view.len() < 21 { return .None }
     let v = c.view
-    .Some(View.from(math.Mat4.from_cols(vec4_at(v, 0), vec4_at(v, 4), vec4_at(v, 8), vec4_at(v, 12)), math.Vec3.new(v[16], v[17], v[18]), v[19], v[20]))
+    let out = View.from(math.Mat4.from_cols(vec4_at(v, 0), vec4_at(v, 4), vec4_at(v, 8), vec4_at(v, 12)), math.Vec3.new(v[16], v[17], v[18]), v[19], v[20])
+    if v.len() == 38 {
+        for i in 0..4u64 { out.suns[i] = vec4_at(v, 21 + i * 4) }
+        out.grain = v[37]
+    }
+    .Some(out)
 }
 fn vec4_at(v: [f32], i: u64) -> math.Vec4 { math.Vec4.new(v[i], v[i + 1], v[i + 2], v[i + 3]) }
 fn unit(p: math.Vec4) -> math.Vec4 { p.scale(1.0 / std.f32.max(p.truncate().length(), 0.000001)) }
@@ -73,6 +81,13 @@ pub fn View.rows(v: View, heaps: [geo.Heap], gap: u32, reach: f32) -> Vec<(u32, 
 /// Metres that one pixel, or one texel of a shadow map, covers on the near side of a sphere. Detail smaller than this is lost.
 pub fn View.pixel(v: View, centre: math.Vec3, radius: f32) -> f32 {
     if v.ortho { v.least / 0.75 } else { std.f32.max(centre.distance(v.eye) - radius, 0.0) * v.least * if v.lamp { 1.0 } else { 2.0 } }
+}
+/// Metres that a texel of the sun's shadow map covers on the near side of a sphere; in the view of a shadow map a texel of its own. A mesh that is shown in place of another
+/// must not lie much deeper than this, or the shadow of the other falls on it. Without a sun anything goes.
+fn View.shade(v: View, centre: math.Vec3, radius: f32) -> f32 {
+    if v.ortho || v.lamp { return v.pixel(centre, radius) }
+    for s in v.suns { if centre.distance(s.truncate()) - radius < s.w { return s.w * v.grain } }
+    1.0e9
 }
 
 test "views keep what is in front and drop the rest" {

@@ -8,10 +8,12 @@ struct Thin {
     ib: rhi.Buffer
     count: u32
     short: bool
-    /// It is shown where a pixel covers at least so many metres of the mesh, and in a shadow map where a texel covers so many.
+    /// It is shown where a pixel covers at least so many metres of the mesh, and a texel of the shadow map there so many. What casts a shadow asks only for the texel.
     pixel: f32
     texel: f32
 }
+/// A mesh that casts a shadow may be off by this share of a texel, and the one that is shown by a whole one: shadows let as much pass before a surface shades itself.
+const CASTING: f32 = 0.5
 /// Meshes with fewer triangles stay as they are.
 const THIN_LEAST: u64 = 64
 const THIN_STEPS: u64 = 5
@@ -80,11 +82,12 @@ fn thinned(m: geo.Mesh, middle: math.Vec3, pictured: bool) -> Vec<(Vec<u32>, f32
     }
     out
 }
-/// Which of a part's meshes to show, or to cast a shadow with, where a pixel covers `pixel` metres and the copy has this radius: 0 for the whole one, otherwise one more than its place in `thin`.
-fn Part.step(p: Part, pixel: f32, radius: f32, casting: bool) -> u64 {
-    let most = pixel * p.radius / std.f32.max(radius, 0.000001)
+/// Which of a part's meshes a view shows of a copy of this radius, with its near side `near` before its middle: 0 for the whole one, otherwise one more than its place in `thin`.
+fn Part.step(p: Part, v: View, at: math.Vec3, near: f32, radius: f32, detail: f32) -> u64 {
+    let grow = detail * p.radius / std.f32.max(radius, 0.000001)
+    let (pixel, texel): (f32, f32) = if v.ortho || v.lamp { (1.0e9, v.shade(at, near) * grow * CASTING) } else { (v.pixel(at, near) * grow, v.shade(at, near) * grow) }
     let k: u64 = 0
-    while k < p.thin.len() && (if casting { p.thin[k].texel } else { p.thin[k].pixel }) <= most { k += 1 }
+    while k < p.thin.len() && p.thin[k].pixel <= pixel && p.thin[k].texel <= texel { k += 1 }
     k
 }
 /// Corners in that mesh.
@@ -111,10 +114,14 @@ test "a copy far away shows fewer triangles than a near one" {
     let v = View.from(m, math.Vec3.ZERO, 0.0012, OF_CAMERA)
     let p = Part { vb: rhi.Buffer {}, words: 0, ib: rhi.Buffer {}, count: 6000, short: true, look: 0, casts: true, material: 0, shelf: 0, local: math.Mat4.IDENTITY, centre: math.Vec3.ZERO, radius: 1.0, glass: 0, vertices: 3000, stamp: 1
         thin: [Thin { ib: rhi.Buffer {}, count: 3000, short: true, pixel: 0.012, texel: 0.004 }, Thin { ib: rhi.Buffer {}, count: 900, short: true, pixel: 0.048, texel: 0.016 }] }
-    assert p.step(v.pixel(math.Vec3.new(0.0, 0.0, -0.5), 1.0), 1.0, false) == 0 && p.step(v.pixel(math.Vec3.new(0.0, 0.0, -3.0), 1.0), 1.0, false) == 0
-    assert p.step(v.pixel(math.Vec3.new(0.0, 0.0, -8.0), 1.0), 1.0, false) == 1 && p.step(v.pixel(math.Vec3.new(0.0, 0.0, -30.0), 1.0), 1.0, false) == 2
-    // A shadow shows less of what is wrong.
-    assert p.step(v.pixel(math.Vec3.new(0.0, 0.0, -8.0), 1.0), 1.0, true) == 2
+    assert p.step(v, math.Vec3.new(0.0, 0.0, -0.5), 1.0, 1.0, 1.0) == 0 && p.step(v, math.Vec3.new(0.0, 0.0, -3.0), 1.0, 1.0, 1.0) == 0
+    assert p.step(v, math.Vec3.new(0.0, 0.0, -8.0), 1.0, 1.0, 1.0) == 1 && p.step(v, math.Vec3.new(0.0, 0.0, -30.0), 1.0, 1.0, 1.0) == 2
+    // A shadow map asks only for the shape. Where one has fine texels, the camera must not show what lies deeper than these.
+    let sun = View.from(math.Mat4.IDENTITY, math.Vec3.ZERO, 0.018, OF_SUN)
+    assert p.step(sun, math.Vec3.ZERO, 1.0, 1.0, 1.0) == 1
+    v.suns[1] = math.Vec4.new(0.0, 0.0, -30.0, 5.0)
+    v.grain = 0.002
+    assert p.step(v, math.Vec3.new(0.0, 0.0, -30.0), 1.0, 1.0, 1.0) == 1
     // Drawn four times as large, it must be four times as fine.
-    assert p.step(v.pixel(math.Vec3.new(0.0, 0.0, -11.0), 4.0), 4.0, false) == 0
+    assert p.step(v, math.Vec3.new(0.0, 0.0, -11.0), 4.0, 4.0, 1.0) == 0
 }

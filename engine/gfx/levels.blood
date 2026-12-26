@@ -9,18 +9,18 @@ const LEVELS_WORTH: u64 = 30000
 /// takes much memory for a while.
 const LEVELS_LEAST: u64 = 128
 const LEVELS_MOST: u64 = 60000
-/// Uploads before the first mesh is looked for: the start of a game has enough to do. Then one in so many looks again.
+/// Uploads before the first mesh is looked for: the start of a game has enough to do. While there is nothing to do, one in so many looks again.
 const LEVELS_WAIT: u64 = 60
 const LEVELS_LOOK: u64 = 16
 /// Uploads between asking for a mesh and looking at it.
 const LEVELS_READ: u32 = 5
-/// What is done in one upload, in triangles read: about a millisecond in a browser.
+/// What is done in one upload, in triangles read: half a millisecond.
 const LEVELS_WORK: u64 = 16000
-/// A level is shown where its error is under this share of a pixel.
-const LEVELS_SHARE: f32 = 1.0
+/// A level is shown where what looks different on it is under a pixel, and its outline off by less than this share of one: that is where the eye looks first.
+const LEVELS_OUTLINE: f32 = 0.5
 
 /// A mesh on its way to its levels. `stamp` tells whether the part is still the same.
-struct Thinning { part: u32, stamp: u32, vertices: u32, corners: Vec<u8> = [], order: Vec<u8> = [], read: (u32, u32), waited: u32 = 0, chain: Vec<fewer.Chain> = [] }
+struct Thinning { part: u32, stamp: u32, corners: Vec<u8> = [], order: Vec<u8> = [], read: (u32, u32), waited: u32 = 0, chain: Vec<fewer.Chain> = [] }
 
 /// Whether a mesh may ever get levels: solid things with a fixed shape. Holes and what grows hair keep every triangle, and so does paint, whose contour would show it.
 fn levels_suit(triangles: u64, vertices: u64, k: geo.Material, look: u32) -> bool { look == 0 && triangles >= LEVELS_LEAST && triangles <= LEVELS_MOST && vertices < 65536 && k.paint is .Off && k.skin == 0.0 && k.strands == 0.0 }
@@ -39,17 +39,22 @@ pub fn Batch.coarser(b: Batch, model: u32) -> u64 {
 fn Batch.make_levels(mut b: Batch) needs { rhi.Host } {
     b.turns += 1
     if !b.thins || b.turns < LEVELS_WAIT { return }
-    if b.thinning.len() == 0 {
-        if b.turns % LEVELS_LOOK == 0 && b.neediest() is .Some(p) {
-            let q = b.parts[p.to_u64()]
-            let size = if q.short { (q.count + 1) / 2 * 4 } else { q.count * 4 }
-            b.thinning.push(Thinning { part: p, stamp: q.stamp, vertices: q.vertices, read: (rhi.read_start(q.vb, 0, q.words * 4), rhi.read_start(q.ib, 0, size.to_u64())), corners: Vec.filled(q.words * 4, 0u8), order: Vec.filled(size.to_u64(), 0u8) })
-            b.parts[p.to_u64()].asked = true
-        }
-        return
+    // The first is worked on, and the next is on its way from the card meanwhile.
+    let all: Vec<Thinning> = []
+    while b.thinning.len() > 0 { all.push(b.thinning.pop() ?? { break }) }
+    let first = true
+    while all.len() > 0 {
+        let t = all.pop() ?? { break }
+        if b.further(mut t, first) { b.thinning.push(t) }
+        first = false
     }
-    let t = b.thinning.pop() ?? { return }
-    if b.further(mut t) { b.thinning.push(t) }
+    let busy = b.thinning.len() > 0
+    if b.thinning.len() < 2 && (busy || b.turns % LEVELS_LOOK == 0) && b.neediest() is .Some(p) {
+        let q = b.parts[p.to_u64()]
+        let size = if q.short { (q.count + 1) / 2 * 4 } else { q.count * 4 }
+        b.thinning.push(Thinning { part: p, stamp: q.stamp, read: (rhi.read_start(q.vb, 0, q.words * 4), rhi.read_start(q.ib, 0, size.to_u64())), corners: Vec.filled(q.words * 4, 0u8), order: Vec.filled(size.to_u64(), 0u8) })
+        b.parts[p.to_u64()].asked = true
+    }
 }
 /// The part with the most triangles in all its copies, among those that could have levels and have none.
 fn Batch.neediest(b: Batch) -> Option<u32> {
@@ -66,8 +71,8 @@ fn Batch.neediest(b: Batch) -> Option<u32> {
     }
     best
 }
-/// One step for a mesh. False when it has all its levels, or will never have any.
-fn Batch.further(mut b: Batch, mut t: Thinning) -> bool needs { rhi.Host } {
+/// One step for a mesh; without `work` it only waits for the card. False when it has all its levels, or will never have any.
+fn Batch.further(mut b: Batch, mut t: Thinning, work: bool) -> bool needs { rhi.Host } {
     if t.chain.len() == 0 {
         t.waited += 1
         // After so many pictures the card is done with it, and natively always in the same one: a game played again looks the same.
@@ -76,6 +81,7 @@ fn Batch.further(mut b: Batch, mut t: Thinning) -> bool needs { rhi.Host } {
         if t.read.1 != 0 && rhi.Host.read_poll(t.read.1, 1, mut t.order) == 1 { t.read.1 = 0 }
         if t.read.0 != 0 || t.read.1 != 0 { return t.waited < 600 }
         if b.parts[t.part.to_u64()].stamp != t.stamp { return false }
+        if !work { return true }
         let q = b.parts[t.part.to_u64()]
         t.chain.push(fewer.Chain.of(soup_of(t.corners, t.order, q.count, q.radius, q.shelf != 0), q.radius, b.shine_of(q.material)))
         t.corners = []
@@ -83,10 +89,15 @@ fn Batch.further(mut b: Batch, mut t: Thinning) -> bool needs { rhi.Host } {
         return true
     }
     if b.parts[t.part.to_u64()].stamp != t.stamp { return false }
-    if t.chain[0].step(LEVELS_WORK) is .Some(l) {
-        let v = packed_soup(l.soup)
-        let thin = Thin { vb: rhi.buffer_u32(v, rhi.BUF_VERTEX), ib: index_buffer(l.soup.tri, true), count: l.soup.tri.len().to_u32(), short: true, pixel: l.error / LEVELS_SHARE, texel: l.shape / LEVELS_SHARE }
-        b.parts[t.part.to_u64()].thin.push(thin)
+    // A step goes at most once over the mesh, so a small one has room for several.
+    let (room, once) = (LEVELS_WORK, std.num.min(b.parts[t.part.to_u64()].count.to_u64() * 3, LEVELS_WORK))
+    while room >= once && !t.chain[0].over {
+        room -= once
+        if t.chain[0].step(LEVELS_WORK) is .Some(l) {
+            let v = packed_soup(l.soup)
+            let thin = Thin { vb: rhi.buffer_u32(v, rhi.BUF_VERTEX), ib: index_buffer(l.soup.tri, true), count: l.soup.tri.len().to_u32(), short: true, pixel: std.f32.max(l.error, l.shape / LEVELS_OUTLINE), texel: l.shape }
+            b.parts[t.part.to_u64()].thin.push(thin)
+        }
     }
     !t.chain[0].over
 }
