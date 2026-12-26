@@ -1,6 +1,6 @@
 # maker-moves: handover to SpaceTower
 
-Branch `v07/maker-moves`, from `v07/maker-words` a8e356f4 (that had not moved when I stopped). Of five parts, the first is finished and `--clip` of the third. Parts 2, 4, 5 and the cut view have no code yet, only the designs below. Drop `notes/` before the branch goes into main.
+Branch `v07/maker-moves`, from `v07/maker-words` a8e356f4 (which has moved on since, to f049fae4; **merge it first**, that is not done, and nothing here was run together with it). Of five parts, the first is finished and `--clip` of the third. Parts 2, 4, 5 and the cut view have no code yet, only the designs below. Drop `notes/` before the branch goes into main.
 
 ## Finished and proven
 **1. Parts are checked while they move** (`engine/model/moves.blood`, tests in `moves_tests.blood`; one line in `check.blood`: `k.collides(s, mut r)`).
