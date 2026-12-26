@@ -70,7 +70,9 @@ fn assign(params: [Param], mut block: [f32], name: str, value: [f32]) -> str {
 struct Edit { id: u64, shader: Shader }
 struct Skin { shader: u64, traits: Traits, layers: Layers, box: bool, tiles: f32, holes: bool, user: Vec<f32>, buf: rhi.Buffer, group: rhi.Group, dirty: bool, baked: Baked }
 @derive(Copy) struct Shape { vb: rhi.Buffer, ib: rhi.Buffer, count: u32 }
-struct Item { mesh: u32, skin: u32, m: math.Mat4, tint: math.Vec4, uv: math.Vec4, seed: f32 }
+@derive(Copy, Eq) struct Item { mesh: u32, skin: u32 }
+/// Numbers of an item, as `MatItem` in the shader has them.
+const ITEM_WORDS: u64 = 20
 @derive(Copy) struct Run { mesh: u32, skin: u32, first: u32, count: u32 }
 
 /// Draws meshes with baked materials and with your own surface shaders. See the README for a frame.
@@ -80,6 +82,8 @@ pub struct Painter {
     edits: Vec<Edit> = []
     shapes: Vec<Shape> = []
     items: Vec<Item> = []
+    /// `ITEM_WORDS` for each of `items`.
+    data: Vec<f32> = []
     runs: Vec<Run> = []
     item_buf: rhi.Buffer = rhi.Buffer {}
     item_cap: u64 = 0
@@ -267,11 +271,19 @@ pub fn Painter.mesh(mut p: Painter, m: geo.Mesh) -> u32 needs { rhi.Host } {
     p.shapes.push(Shape { vb: rhi.buffer_f32(v, rhi.BUF_VERTEX), ib: rhi.buffer_u32(m.idx, rhi.BUF_INDEX), count: m.idx.len().to_u32() })
     (p.shapes.len() - 1).to_u32()
 }
-pub fn Painter.clear(mut p: Painter) { p.items.clear() }
+pub fn Painter.clear(mut p: Painter) {
+    p.items.clear()
+    p.data.clear()
+}
 pub fn Painter.push(mut p: Painter, mesh: u32, material: u32, m: math.Mat4) { p.push_with(mesh, material, m, 1.0, 1.0, math.Vec4.new(1.0, 1.0, 1.0, 1.0), 0.0) }
 /// `tiles_u`, `tiles_v` repeat the material across the mesh's 0..1 coordinates; `seed` reaches shaders as `in.seed`.
 pub fn Painter.push_with(mut p: Painter, mesh: u32, material: u32, m: math.Mat4, tiles_u: f32, tiles_v: f32, tint: math.Vec4, seed: f32) {
-    p.items.push(Item { mesh, skin: material, m, tint, uv: math.Vec4.new(tiles_u, tiles_v, 0.0, 0.0), seed })
+    p.items.push(Item { mesh, skin: material })
+    put4(mut p.data, m.x_axis.x, m.y_axis.x, m.z_axis.x, m.w_axis.x)
+    put4(mut p.data, m.x_axis.y, m.y_axis.y, m.z_axis.y, m.w_axis.y)
+    put4(mut p.data, m.x_axis.z, m.y_axis.z, m.z_axis.z, m.w_axis.z)
+    put4(mut p.data, tint.x, tint.y, tint.z, tint.w)
+    put4(mut p.data, tiles_u, tiles_v, seed, 0.0)
 }
 fn Painter.late(p: Painter, skin: u32) -> bool { p.skins[skin.to_u64()].traits.transmission > 0.0 || p.shaders[p.skins[skin.to_u64()].shader].checked.blend }
 
@@ -280,7 +292,17 @@ pub fn Painter.upload(mut p: Painter) needs { rhi.Host } {
     p.frame += 1
     p.settle_edits()
     for s in mut p.shaders { let _ = s.settle() }
-    for t in p.items {
+    // Same shader, same material, same mesh: one draw. Most games push what is alike together, so it is runs that are put in order, not items.
+    p.runs.clear()
+    let was = Item { mesh: NONE, skin: NONE }
+    for i in 0..p.items.len() {
+        let t = p.items[i]
+        if t != was { p.runs.push(Run { mesh: t.mesh, skin: t.skin, first: i.to_u32(), count: 0 }) }
+        was = t
+        let r = p.runs.len() - 1
+        p.runs[r].count += 1
+    }
+    for t in p.runs {
         let s = p.skins[t.skin.to_u64()].shader
         let i = if p.shaders[s].state == State.Ready { s } else { S_SAFE }
         if p.shaders[i].state == State.Ready { p.build(i, p.late(t.skin)) }
@@ -294,24 +316,28 @@ pub fn Painter.upload(mut p: Painter) needs { rhi.Host } {
         for f in p.skins[i].user { u.push(f) }
         rhi.write_f32(p.skins[i].buf, 0, u)
     }
-    // Same shader, same material, same mesh: one draw.
-    let order: Vec<(u64, u64)> = [((p.skins[p.items[i].skin.to_u64()].shader * 1048576 + p.items[i].skin.to_u64()) * 1048576 + p.items[i].mesh.to_u64(), i) for i in 0..p.items.len()]
-    order.sort_by({ a, b => if a < b { .Less } else if b < a { .Greater } else { .Equal } })
-    let v: Vec<f32> = Vec.with_capacity(p.items.len() * 28)
-    p.runs.clear()
-    let last = std.u64.MAX
-    for o in order {
-        let t = p.items[o.1]
-        gfx.push_mat(mut v, t.m)
-        put4(mut v, t.tint)
-        put4(mut v, t.uv)
-        put4(mut v, math.Vec4.new(t.seed, 0.0, 0.0, 0.0))
-        if o.0 != last {
-            p.runs.push(Run { mesh: t.mesh, skin: t.skin, first: (v.len() / 28 - 1).to_u32(), count: 0 })
+    let order: Vec<(u64, u64)> = [((p.skins[p.runs[i].skin.to_u64()].shader * 1048576 + p.runs[i].skin.to_u64()) * 1048576 + p.runs[i].mesh.to_u64(), i) for i in 0..p.runs.len()]
+    let sorted = true
+    for i in 1..order.len() { if order[i].0 <= order[i - 1].0 { sorted = false } }
+    if !sorted {
+        order.sort_by({ a, b => if a < b { .Less } else if b < a { .Greater } else { .Equal } })
+        let data: Vec<f32> = Vec.with_capacity(p.data.len())
+        let runs: Vec<Run> = []
+        let last = std.u64.MAX
+        for o in order {
+            let r = p.runs[o.1]
+            if o.0 != last { runs.push(Run { mesh: r.mesh, skin: r.skin, first: (data.len() / ITEM_WORDS).to_u32(), count: 0 }) }
             last = o.0
+            let k = runs.len() - 1
+            runs[k].count += r.count
+            let from = r.first.to_u64() * ITEM_WORDS
+            for w in p.data[from..from + r.count.to_u64() * ITEM_WORDS] { data.push(w) }
         }
-        let r = p.runs.len() - 1
-        p.runs[r].count += 1
+        p.data = data
+        p.runs = runs
+        // Sent again without a `clear`, the items stand as their numbers do.
+        p.items.clear()
+        for r in p.runs { for _ in 0..r.count { p.items.push(Item { mesh: r.mesh, skin: r.skin }) } }
     }
     if p.items.len() > p.item_cap {
         p.item_cap = std.num.max(p.items.len() * 2, 64)
@@ -319,17 +345,17 @@ pub fn Painter.upload(mut p: Painter) needs { rhi.Host } {
             rhi.destroy_group(p.item_group)
             rhi.destroy_buffer(p.item_buf)
         }
-        p.item_buf = rhi.buffer(p.item_cap * 112, rhi.BUF_STORAGE | rhi.BUF_COPY_DST)
+        p.item_buf = rhi.buffer(p.item_cap * ITEM_WORDS * 4, rhi.BUF_STORAGE | rhi.BUF_COPY_DST)
         p.item_group = rhi.group(p.item_layout, [rhi.Bind.buffer(0, p.item_buf)])
     }
-    if v.len() > 0 { rhi.write_f32(p.item_buf, 0, v) }
+    if p.data.len() > 0 { rhi.write_f32(p.item_buf, 0, p.data) }
 }
-/// Number by number: a list of the four would be made anew for every item.
-fn put4(mut v: Vec<f32>, q: math.Vec4) {
-    v.push(q.x)
-    v.push(q.y)
-    v.push(q.z)
-    v.push(q.w)
+/// Number by number: a list of the four would be made anew each time.
+fn put4(mut v: Vec<f32>, x: f32, y: f32, z: f32, w: f32) {
+    v.push(x)
+    v.push(y)
+    v.push(z)
+    v.push(w)
 }
 @derive(Copy, Eq) enum Pass { Shadow, Solid, Clear }
 fn Painter.run(p: Painter, mut c: rhi.Cmd, pass: Pass) {

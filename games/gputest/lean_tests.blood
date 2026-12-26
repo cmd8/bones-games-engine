@@ -108,3 +108,43 @@ test "the plain sky drawn last is the sky drawn first, also behind something she
         }
     }
 }
+/// Three boxes of two materials, pushed in the order of `turn`, or once and then only sent again.
+fn placed(turn: [u64], once: bool) -> Vec<u8> needs { rhi.Host } {
+    let f = gfx.Frame.new()
+    f.post = BARE
+    let p = mat.Painter.new(f)
+    let (box, ball) = (p.mesh(geo.box(math.Vec3.ONE)), p.mesh(geo.sphere(0.5, 16)))
+    let look = p.shader("look", "param red: f32 = 0.2; // @range 0 1 how red\nfn surface(in: SurfaceIn) -> Look { return look(vec3f(red, in.seed, 0.1) * in.tint, in.normal, 0.5, 0.0); }\n")
+    let (a, b) = (p.custom(look, .None), p.custom(look, .None))
+    assert p.set(b, "red", [0.9]) == ""
+    for i in 0..4u32 {
+        if !once || i == 0 {
+            p.clear()
+            for k in turn {
+                let m = math.Mat4.from_translation(math.Vec3.new(k.to_f32() * 0.9 - 1.8, 0.0, 0.0)).mul(math.Mat4.from_rotation_y(k.to_f32() * 0.4)).mul(math.Mat4.from_scale(math.Vec3.new(0.7, 0.5 + k.to_f32() * 0.2, 0.7)))
+                p.push_with(if k == 3 { ball } else { box }, if k % 2 == 0 { a } else { b }, m, 1.0, 1.0, math.Vec4.new(1.0, 0.4 + k.to_f32() * 0.15, 1.0, 1.0), k.to_f32() * 0.2)
+            }
+        }
+        p.upload()
+        f.begin(SIDE, SIDE, i.to_f64() / 60.0, gfx.Camera { eye: math.Vec3.new(0.0, 0.8, 4.5), target: math.Vec3.ZERO }, gfx.Environment { sun_dir: math.Vec3.new(0.4, 0.8, 0.5) }, [])
+        let c = rhi.Cmd.new()
+        f.begin_opaque(mut c)
+        p.draw(mut c)
+        c.end()
+        f.skip_late(mut c)
+        f.finish(mut c)
+        assert c.submit()
+    }
+    assert rhi.take_error() == ""
+    rhi.read_pixels(rhi.SCREEN, SIDE, SIDE, true)
+}
+test "a painter draws the same in whatever order its things are pushed, also when they are only sent again" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let sorted = placed([0, 2, 4, 1, 3], false)
+        assert widest(sorted, placed([], false)) > 40
+        for turn in [[0u64, 1, 2, 3, 4], [3, 4, 1, 0, 2]] {
+            assert unchanged(sorted, placed(turn, false)) && unchanged(sorted, placed(turn, true))
+        }
+    }
+}

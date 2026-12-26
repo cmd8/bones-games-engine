@@ -298,7 +298,7 @@ test "what stands behind everything is drawn last, but before anything that lets
     c.render([], .None, 0)
     c.back_to(n)
     c.end()
-    assert c.words.len() == n + 12
+    assert c.words.len() == n + 16
     c.render([], .None, 0)
     let m = c.words.len()
     c.end()
