@@ -174,6 +174,8 @@ struct SkyMap {
     face: rhi.Group
     down: Vec<rhi.Group>
     level: Vec<rhi.Group>
+    /// The first mip of `raw` for `even`; the others are in `down`.
+    top: rhi.Group
     total: rhi.Group
     /// Instead of `harmonics` where there are no compute shaders.
     twin: Option<HarmonicsTwin> = Option.None
@@ -197,8 +199,8 @@ struct SkyMap {
 /// Without its pipelines, see `equip`.
 fn SkyMap.new() -> SkyMap needs { rhi.Host } {
     let usage = rhi.TEX_BIND | rhi.TEX_STORAGE
-    let raw = rhi.texture(rhi.TextureDesc { w: ENV_SIZE, h: ENV_SIZE, layers: 6, mips: RAW_MIPS, format: HDR, usage })
-    let cube = rhi.texture(rhi.TextureDesc { w: ENV_SIZE, h: ENV_SIZE, layers: 6, mips: ENV_MIPS, format: HDR, usage })
+    let raw = rhi.texture(rhi.TextureDesc { w: ENV_SIZE, h: ENV_SIZE, layers: 6, mips: RAW_MIPS, format: HDR, usage: usage | rhi.TEX_COPY_SRC })
+    let cube = rhi.texture(rhi.TextureDesc { w: ENV_SIZE, h: ENV_SIZE, layers: 6, mips: ENV_MIPS, format: HDR, usage: usage | rhi.TEX_COPY_DST })
     let scrap = rhi.texture(rhi.TextureDesc { w: 1, h: 1, layers: 6, format: HDR, usage })
     let sh = rhi.buffer(144, rhi.BUF_STORAGE | rhi.BUF_COPY_SRC | rhi.BUF_COPY_DST)
     let lin = rhi.sampler(rhi.SamplerDesc {})
@@ -221,6 +223,7 @@ fn SkyMap.new() -> SkyMap needs { rhi.Host } {
         face: rhi.group(out, [rhi.Bind.view(0, rhi.view(raw, rhi.ViewDesc { dim: .D2Array, mip: 0, mips: 1 })), rhi.Bind.view(1, rhi.view(cube, rhi.ViewDesc { dim: .Cube, mips: 1 }))])
         down
         level
+        top: sky_group(filter, rhi.view(raw, rhi.ViewDesc { dim: .Cube, mip: 1, mips: 1 }), lin, rhi.view(raw, rhi.ViewDesc { dim: .D2Array, mip: 0, mips: 1 }), sh)
         lin
         total: sky_group(filter, all, lin, rhi.view(scrap, rhi.ViewDesc { dim: .D2Array }), sh)
     }
@@ -317,17 +320,19 @@ fn SkyMap.blur_levels(m: SkyMap, mut c: rhi.Cmd, from: u32, to: u32) {
         c.dispatch(n, n, 6)
     }
 }
+/// Writes `raw` and copies it: every shader of the frame has `cube` at hand, so none can write there.
 fn SkyMap.record_even(m: SkyMap, mut c: rhi.Cmd, frame: rhi.Group, uni: rhi.Buffer, sh_at: u64) {
     c.compute(TIMER_SKY)
     c.pipeline(m.even)
     c.group(0, frame)
     c.group(1, m.own())
     for i in 0..ENV_MIPS {
-        c.group(2, m.level[i.to_u64()])
+        c.group(2, if i == 0 { m.top } else { m.down[i.to_u64() - 1] })
         let n = ((ENV_SIZE >> i) + 7) / 8
         c.dispatch(n, n, 6)
     }
     c.end()
+    for i in 0..ENV_MIPS { c.copy_texture(m.raw, m.cube, rhi.Region { mip: i, w: ENV_SIZE >> i, h: ENV_SIZE >> i, d: 6 }) }
     c.copy_buffer(m.sh, 0, uni, sh_at, 144)
 }
 /// Records one capture, `how` says whether it replaces the last or moves towards it. With `owes` its reflections stay sharp for now.
