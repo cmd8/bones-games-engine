@@ -39,6 +39,13 @@ test('one page teaches models, another drawings; the tools carry its beginning, 
   }
   assert.ok(all.length > 80); for (const [w, l] of Object.entries(by)) assert.ok(l.length <= all.length / 10 || has.has(w), `${l.length} recipes write ${w}, such as ${l[0]}, and the page lacks it`)
 })
+test('a set of pieces is printed, and the check names a missing piece with the line to add', async () => {
+  const f = 'build/make-test/mine.pieces', r = await tool('pieces', { do: 'print', what: 'station', save: f }); assert.ok(!r.bad, r.text)
+  const t = readFileSync(join(ROOT, f), 'utf8'); assert.match(t, /^\/\/ A station[\s\S]*\npieces station cell=4/)
+  assert.match((await tool('pieces', { do: 'check', what: f })).text, /; 0 faults, 0 hints[\s\S]*40 built, 0 not sound/)
+  writeFileSync(join(ROOT, f), t.replace(/piece fork [\s\S]*?\n(?=piece)/, '')); const b = await tool('pieces', { do: 'check', what: f }); assert.ok(b.bad); assert.match(b.text, /fault, line \d+: a way that branches is missing\. Add: piece NAME for=way front=deck right=deck back=deck left=rail on=ground,plinth/)
+  assert.match((await tool('pieces', { do: 'guide' })).text, /^# pieces[\s\S]*for=/)
+})
 test('guides answer by topic, by package and by a common word', async () => {
   for (const [k, t] of Object.entries(topics())) { assert.ok(t.about && t.text.length > 60, k); for (const q of t.packages) assert.ok(existsSync(join(ROOT, 'engine', q)), `${k}: ${q}`) }
   assert.match((await tool('guide', {})).text, /scenes: /); assert.match((await tool('guide', { topic: 'particles' })).text, /bones vfx describe[\s\S]*vfx/); assert.match((await tool('guide', { topic: 'nav' })).text, /nav/)
