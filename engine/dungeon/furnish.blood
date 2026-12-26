@@ -582,8 +582,10 @@ fn Dungeon.light(mut d: Dungeon, area: u64, p: math.Vec3, color: math.Vec3, flic
     let y = floor_of(a.storey)
     let bright = color.x.max(color.y).max(color.z)
     let range = (3.0 + 2.6 * bright.sqrt()).min(13.0)
-    let (x0, z0, x1, z1, low) = (a.x0, a.z0, a.x1, a.z1, y)
+    let (x0, z0, x1, z1, low, top) = (a.x0, a.z0, a.x1, a.z1, y, y + a.high)
     if a.kind is .Stairs { low = y - RISE }
+    // Up the whole way in, not only to the ceiling of its landing.
+    if a.kind is .Mouth { if d.mouth is .Some(m) { top = top.max(m.pos.y + (if m.kind is .Door { m.high } else { 1.0 })) } }
     if a.kind is .Hall {
         let (x, z, s, me) = (p.x.floor().to_i32(), p.z.floor().to_i32(), d.storey_at(p.y), area.to_i32())
         let run: Vec<i32> = []
@@ -599,7 +601,7 @@ fn Dungeon.light(mut d: Dungeon, area: u64, p: math.Vec3, color: math.Vec3, flic
         x0 = x - run[3]
     }
     let more: f32 = 0.98
-    let (lo, hi) = (v3(x0.to_f32() - more, low - 0.4, z0.to_f32() - more), v3(x1.to_f32() + more, y + a.high + 0.4, z1.to_f32() + more))
+    let (lo, hi) = (v3(x0.to_f32() - more, low - 0.4, z0.to_f32() - more), v3(x1.to_f32() + more, top + 0.4, z1.to_f32() + more))
     d.lamps.push(Lamp { pos: p, color, range, flicker, area: area.to_u32(), centre: lo.add(hi).scale(0.5), half: hi.sub(lo).scale(0.5) })
 }
 /// Lamps on walls or ceilings, about one for 22 m2 when `Recipe.light` is 1.

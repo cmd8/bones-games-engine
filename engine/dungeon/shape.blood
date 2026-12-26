@@ -27,7 +27,7 @@ struct Zone { area: u32, storey: u32, y: f32, high: f32, tiles: Vec<(i32, i32)>,
 /// `l` is how far along the outline it is, for pictures.
 @derive(Copy) struct Bend { d: f32, v: f32, k: u32, c: f32, l: f32 = 0.0 }
 
-struct Build { d: Dungeon, look: Look, zones: Vec<Zone>, zone_at: Vec<Vec<u16>>, meshes: Vec<geo.Mesh>, side: i32, solid: geo.Mesh, rough: bool, wall: math.Vec3, trim: math.Vec3 }
+struct Build { d: Dungeon, look: Look, zones: Vec<Zone>, zone_at: Vec<Vec<u16>>, meshes: Vec<geo.Mesh>, side: i32, solid: geo.Mesh, rough: bool, wall: math.Vec3, trim: math.Vec3, bends: Vec<f32> = [] }
 fn v2(x: f32, y: f32) -> math.Vec2 { math.Vec2 { x, y } }
 
 /// Draws the level. It takes a tenth of a second or so and does not change it.
@@ -362,6 +362,7 @@ fn Build.walls(mut b: Build, i: u64) {
     let s = z.storey
     let line = b.outline(z)
     for j in 0..line.len() { line[j].l = if j == 0 { 0.0 } else { line[j - 1].l + (line[j].d - line[j - 1].d).abs().max((line[j].v - line[j - 1].v).hypot(line[j].d - line[j - 1].d)) } }
+    b.bends = [e.v for e in line]
     // Lower stairs go through the cut: only what stands over the floor of the storey counts.
     let top = if b.look.cut > 0.0 { if z.high > RISE { if b.look.storey == s.to_i32() { b.look.cut } else { RISE + b.look.cut } } else { b.look.cut.min(z.high) } } else { z.high }
     for whole in b.rims(i) {
@@ -453,6 +454,19 @@ priv fn Build.vault(b: Build, n: math.Vec3, e: Bend, z: Zone) -> math.Vec3 {
     let a = ((e.v - (z.high - r)) / r).clamp(0.0, 1.0).asin()
     n.scale(a.cos()).sub(math.Vec3.Y.scale(a.sin()))
 }
+/// How far the rock stands in at height `v`: straight between two bends of the outline. A wall beside a door has corners at the door's height that the wall
+/// round the corner has not, and still there is no crack.
+fn Build.bulge_at(b: Build, at: math.Vec2, y: f32, v: f32) -> f32 {
+    let seed = b.d.seed + 30
+    for i in 1..b.bends.len() {
+        let (lo, hi) = (b.bends[i - 1], b.bends[i])
+        if v > hi || hi - lo < 0.001 { continue }
+        let t = ((v - lo) / (hi - lo)).clamp(0.0, 1.0)
+        let from = bulge(v3(at.x, y + lo, at.y), seed)
+        return if t <= 0.0 { from } else { from + (bulge(v3(at.x, y + hi, at.y), seed) - from) * t }
+    }
+    bulge(v3(at.x, y + v, at.y), seed)
+}
 /// Where a bend of the outline comes to stand at one end of a piece of rim, whose neighbour there is `o`. Beside a way through, the wall
 /// ends `square`.
 fn Build.bent(b: Build, q: Rim, o: Rim, z: Zone, e: Bend, end: bool, square: bool) -> math.Vec3 {
@@ -463,7 +477,7 @@ fn Build.bent(b: Build, q: Rim, o: Rim, z: Zone, e: Bend, end: bool, square: boo
         // Rock keeps off the frames of gates.
         let near: f32 = 1.0
         for r in [q, o] { if r.hi > r.lo { near = near.min(((e.v - r.hi) / 0.4).clamp(0.0, 1.0)) } }
-        d += (0.08 + 0.55 * bulge(v3(at.x, z.y + e.v, at.y), b.d.seed + 30)) * near
+        d += (0.08 + 0.55 * b.bulge_at(at, z.y, e.v)) * near
     }
     v3(at.x + m.x * d, z.y + e.v, at.y + m.y * d)
 }
@@ -531,7 +545,7 @@ fn Build.way_in(mut b: Build, z: Zone) {
                 let glow = lo.k == GLOW
                 let base = if glow { v3(0.75, 0.90, 1.0) } else { b.tone(z, lo) }
                 let (d0, d1) = if glow { (base, base) } else { (base.scale(lo.c), base.scale(hi.c)) }
-                let q = [b.way_wall(m, a, side, lo, all), b.way_wall(m, c, side, lo, all), b.way_wall(m, c, side, hi, all), b.way_wall(m, a, side, hi, all)]
+                let q = [b.way_wall(m, a, side, lo, pit, all), b.way_wall(m, c, side, lo, pit, all), b.way_wall(m, c, side, hi, pit, all), b.way_wall(m, a, side, hi, pit, all)]
                 b.quad(0, lo.k, q, [n0, n0, n1, n1], [(a.0 * side, -(lo.l)), (c.0 * side, -(lo.l)), (c.0 * side, -(hi.l)), (a.0 * side, -(hi.l))], [d0, d0, d1, d1])
             }
             let top = if cut > 0.0 { cut } else { m.high }
@@ -555,17 +569,18 @@ fn Build.way_in(mut b: Build, z: Zone) {
         hard(mut b.solid, q[0], q[1], q[2], q[3])
     }
     if cut > 0.0 { return }
-    // The wall over the vault, where the tunnel begins or the hood ends.
+    // The wall over the vault, where the tunnel begins or the hood ends, out to the stones beside it.
+    let edge = half + 0.02
     let (s, y) = (pit, m.under(pit))
     let top = if m.kind is .Stair { 0.0 } else { m.high + 0.02 }
     for side in [-1.0f32, 1.0f32] { for j in 1..line.len() {
         let (lo, hi) = (line[j - 1], line[j])
-        if hi.v - lo.v < 0.0005 || lo.d.max(hi.d) < 0.004 { continue }
-        let q = [m.point(-s, half * side, y + lo.v), m.point(-s, (half - lo.d) * side, y + lo.v), m.point(-s, (half - hi.d) * side, y + hi.v), m.point(-s, half * side, y + hi.v)]
+        if hi.v - lo.v < 0.0005 { continue }
+        let q = [m.point(-s, edge * side, y + lo.v), m.point(-s, (half - lo.d) * side, y + lo.v), m.point(-s, (half - hi.d) * side, y + hi.v), m.point(-s, edge * side, y + hi.v)]
         b.flat(0, TRIM, if side > 0.0 { q } else { [q[1], q[0], q[3], q[2]] }, out, [grey(0.8), grey(0.8), grey(0.8), grey(0.8)])
     } }
     if top > y + m.high + 0.001 {
-        let q = [m.point(-s, half, y + m.high), m.point(-s, -half, y + m.high), m.point(-s, -half, top), m.point(-s, half, top)]
+        let q = [m.point(-s, edge, y + m.high), m.point(-s, -edge, y + m.high), m.point(-s, -edge, top), m.point(-s, edge, top)]
         b.flat(0, TRIM, q, out, [grey(0.8), grey(0.8), grey(0.95), grey(0.95)])
         hard(mut b.solid, q[0], q[1], q[2], q[3])
     }
@@ -577,9 +592,9 @@ fn Mouth.under(m: Mouth, s: f32) -> f32 {
     if s <= flat || run < 0.01 { 0.0 } else { -(m.pos.y * ((s - flat) / run).min(1.0)) }
 }
 /// A bend of the way's wall, `at` metres in and at the height there. Rock bulges, but not at the ends.
-fn Build.way_wall(b: Build, m: Mouth, at: (f32, f32), side: f32, e: Bend, all: f32) -> math.Vec3 {
+fn Build.way_wall(b: Build, m: Mouth, at: (f32, f32), side: f32, e: Bend, from: f32, to: f32) -> math.Vec3 {
     let d = e.d
-    if b.rough { let p = m.point(-at.0, side, at.1 + e.v); d += (0.08 + 0.55 * bulge(p, b.d.seed + 30)) * at.0.min(all - at.0).clamp(0.0, 1.0) }
+    if b.rough { let p = m.point(-at.0, side, at.1 + e.v); d += (0.08 + 0.55 * bulge(p, b.d.seed + 30)) * (at.0 - from).min(to - at.0).clamp(0.0, 1.0) }
     m.point(-at.0, (m.wide * 0.5 - d) * side, at.1 + e.v)
 }
 /// A dressed stone, drawn and solid.
