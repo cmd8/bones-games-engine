@@ -916,7 +916,6 @@ fn Batch.part(mut b: Batch, m: geo.Mesh, mats: [geo.Material], shelves: [u64], b
     let skin = rhi.Buffer {}
     let kind = if m.morphs.len() > 0 { BENT } else if m.joints.len() > 0 { SKINNED } else { RIGID }
     let joints: Vec<u32> = if kind != RIGID { skin_from(m, 0) } else { [] }
-    if kind != RIGID { skin = rhi.buffer_u32(joints, rhi.BUF_VERTEX) }
     let short = n < 65536
     let which = std.num.min(m.material.to_u64(), mats.len() - 1)
     let k = mats[which]
@@ -929,7 +928,8 @@ fn Batch.part(mut b: Batch, m: geo.Mesh, mats: [geo.Material], shelves: [u64], b
     let heaped = kind == RIGID && look < 2 && m.triangle_count() >= DRAW_WORTH.to_u64() * 2
     let (sorted, heaps): (Vec<u32>, Vec<geo.Heap>) = if heaped { m.heaps(DRAW_WORTH.to_u64()) } else { ([], []) }
     // A mesh that may get levels is read back for that.
-    let level = kind == RIGID && levels_suit(m.triangle_count(), n, k, look) && !rhi.caps().software
+    let level = kind != BENT && levels_suit(m.triangle_count(), n, k, look) && !rhi.caps().software
+    if kind != RIGID { skin = rhi.buffer_u32(joints, if level { rhi.BUF_VERTEX | rhi.BUF_COPY_SRC } else { rhi.BUF_VERTEX }) }
     let living = k.paint is .Off && (k.skin != 0.0 || k.strands > 0.0)
     let pane = look == 3 && n > 0 && clear_pane(k, box.max.sub(box.min).mul(math.Vec3.new(local.x_axis.truncate().length(), local.y_axis.truncate().length(), local.z_axis.truncate().length())))
     let paint = look == 0 && !(k.paint is .Off)
@@ -1679,7 +1679,11 @@ fn Batch.record_run(b: Batch, mut c: rhi.Cmd, mut pen: Pen, l: u64, r: u64, look
         b.flush(mut c, mut pen, l, run.part, with)
         return
     }
-    let asks = b.lots[l].quarters.len() > 0 || part.each || (part.thin.len() > 0 && part.corners(0) - part.corners(part.thin.len()) >= DRAW_WORTH * 3)
+    let still = b.lots[l].quarters.len() > 0
+    // What a copy must save to choose for itself. What stays lies near its neighbours, so a quarter of a chunk is one place; what is pushed comes in any order, and 32 people in a row
+    // are fifty metres: the nearest would keep them all fine.
+    let worth = if still { DRAW_WORTH * 3 } else { DRAW_WORTH }
+    let asks = still || part.each || (part.thin.len() > 0 && part.corners(0) - part.corners(part.thin.len()) >= worth)
     for k in 0..(run.count.to_u64() + CHUNK - 1) / CHUNK {
         let whole = b.lots[l].chunks[run.chunk + k]
         if !v.sees(whole.at, whole.radius) { continue }
@@ -1693,10 +1697,10 @@ fn Batch.record_run(b: Batch, mut c: rhi.Cmd, mut pen: Pen, l: u64, r: u64, look
             fine = part.step(v, whole.at, whole.radius, most, b.detail)
             coarse = if asks { part.step(v, whole.at, 0.0 - whole.radius, least, b.detail) } else { fine }
         }
-        // A copy that saves as much as a call costs chooses for itself. Others go by the quarter of a chunk, and what moves by the chunk: to ask takes time as well.
+        // A copy that saves enough chooses for itself. Others go by the quarter of a chunk, and what moves by the chunk: to ask takes time as well.
         let spare = (part.corners(fine) - part.corners(coarse)).to_u64()
-        let each = spare > 0 && (part.each || spare >= DRAW_WORTH.to_u64() * 3)
-        let by: u64 = if spare * (to - from) > DRAW_WORTH.to_u64() * 6 && b.lots[l].quarters.len() > 0 { CHUNK / 4 } else { CHUNK }
+        let each = spare > 0 && (part.each || spare >= worth.to_u64())
+        let by: u64 = if spare * (to - from) > DRAW_WORTH.to_u64() * 6 && still { CHUNK / 4 } else { CHUNK }
         let singly = run.ball.is_some() && (each || !(v.holds(whole.at, whole.radius) is .Whole))
         let i = from
         while i < to {
