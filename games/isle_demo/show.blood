@@ -80,12 +80,12 @@ pub fn init() -> Game needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
     for p in t.placed { let _ = k.batch.place(ids[p.model.to_u64()], [p.at], [math.Vec4.new(p.tint.x, p.tint.y, p.tint.z, 1.0)]) }
     for d in t.doors { let _ = k.batch.place(ids[d.model.to_u64()], [d.at(0.0)], [math.Vec4.new(d.tint.x, d.tint.y, d.tint.z, 1.0)]) }
     // The crypt and its furniture, with every door open.
-    let shape = isle.crypt.shape()
+    let shape = isle.crypt.d.shape(dungeon.Look {})
     let walls = k.batch.add(shape.model)
-    let _ = k.batch.place(walls, [isle.below], [])
+    let _ = k.batch.place(walls, [isle.crypt.at], [])
     let parts: Vec<u32> = [k.batch.add(m) for m in shape.parts]
-    for p in isle.crypt.d.placed { let _ = k.batch.place(parts[p.part.to_u64()], [isle.below.mul(p.at)], [math.Vec4.new(p.tint.x, p.tint.y, p.tint.z, 1.0)]) }
-    for d in isle.crypt.d.doors { for p in d.leaves(1.0) { let _ = k.batch.place(parts[p.part.to_u64()], [isle.below.mul(p.at)], [math.Vec4.new(p.tint.x, p.tint.y, p.tint.z, 1.0)]) } }
+    for p in isle.crypt.d.placed { let _ = k.batch.place(parts[p.part.to_u64()], [isle.crypt.at.mul(p.at)], [math.Vec4.new(p.tint.x, p.tint.y, p.tint.z, 1.0)]) }
+    for d in isle.crypt.d.doors { for p in d.leaves(1.0) { let _ = k.batch.place(parts[p.part.to_u64()], [isle.crypt.at.mul(p.at)], [math.Vec4.new(p.tint.x, p.tint.y, p.tint.z, 1.0)]) } }
     for (wood, c) in [(false, v3(0.30, 0.285, 0.26)), (true, v3(0.20, 0.125, 0.07))] {
         let m = stones(isle.slabs, wood)
         let id = if wood { k.batch.add_mesh(m, geo.Material { albedo: c, rough: 0.9 }) } else {
@@ -118,13 +118,14 @@ fn Game.place(g: Game) -> (math.Vec3, math.Vec3) {
             (v3(p.x, i.map.heights.height(p.x, p.z).max(i.village.y) + 32.0, p.z), i.village.add(v3(0.0, 2.0, 0.0)))
         }
         3 => {
-            let d = math.Quat.from_rotation_y(i.turn).mul_vec3(i.crypt.dir)
-            let p = i.stair.add(d.scale(17.0)).add(v3(d.z, 0.0, -d.x).scale(8.0))
-            (v3(p.x, i.map.heights.height(p.x, p.z).max(i.stair.y) + 6.0, p.z), i.stair.sub(d.scale(7.0)).add(v3(0.0, 0.8, 0.0)))
+            let (d, gate) = (i.crypt.out, i.crypt.gate)
+            let p = gate.add(d.scale(17.0)).add(v3(d.z, 0.0, -d.x).scale(8.0))
+            (v3(p.x, i.shown.height(p.x, p.z).max(gate.y) + 6.0, p.z), gate.sub(d.scale(7.0)).add(v3(0.0, 0.8, 0.0)))
         }
         4 => {
-            let e = i.below.transform_point3(i.crypt.d.start.pos.add(v3(0.0, 1.6, 0.0)))
-            (e, i.below.transform_point3(i.crypt.d.start.pos.add(i.crypt.dir.scale(-4.0)).add(v3(0.4, 1.3, 0.3))))
+            // The room that all is about.
+            let a = i.crypt.d.areas[i.crypt.d.goal.area.to_u64()].clone()
+            (i.crypt.at.transform_point3(v3(a.x0.to_f32() + 0.7, i.goal.y - i.crypt.at.w_axis.y + 2.0, a.z0.to_f32() + 0.7)), i.goal.add(v3(0.0, 0.7, 0.0)))
         }
         5 => {
             // Down the river from its bank.
@@ -166,7 +167,7 @@ pub fn frame(mut g: Game) needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
     for l in i.town.lamps { g.k.light(gfx.Light { pos: l.pos, range: l.range, color: l.color.scale(0.5), shadow: false }) }
     // Lamps below only for somebody who is near them.
     for l in i.crypt.d.lamps {
-        let p = i.below.transform_point3(l.pos)
+        let p = i.crypt.at.transform_point3(l.pos)
         if p.distance(g.k.view.eye) < 34.0 { g.k.light(gfx.Light { pos: p, range: l.range, color: l.color, shadow: false }) }
     }
     if g.look == 0 { g.hero.draw(mut g.k) }

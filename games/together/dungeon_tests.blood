@@ -44,8 +44,33 @@ fn delve(r: dungeon.Recipe) needs { std.tasks.Tasks } {
     }
 }
 fn delves(style: str) needs { std.tasks.Tasks } { for seed in [2u32, 11u32] { delve(dungeon.Recipe { style: style.clone(), rooms: 10, storeys: 2, locks: 2, seed }) } }
+/// In through a gate, the stair or the door that lies outside, and to all that is there.
+fn from_outside(style: str, kind: dungeon.Way) needs { std.tasks.Tasks } { for seed in [4u32, 9u32] { delve(dungeon.Recipe { style: style.clone(), rooms: 9, locks: 2, seed, gate: .Some(dungeon.GateDesc { kind, up: if kind == .Stair { 6.0 } else { 1.5 }, yaw: 0.4 }), pieces: [dungeon.Piece { name: "vault", role: "treasury", place: .Far, turns: true, things: "S=shelf", drawing: "#######\n#$.S.$#\n#.....#\n#..k..#\n##+++##" }] }) } }
+test "a crypt is walked into down a stair from open ground" { provide { std.tasks.PoolTasks } { from_outside("crypt", .Stair) } }
+test "a sewer is walked into through a door in a slope" { provide { std.tasks.PoolTasks } { from_outside("sewer", .Door) } }
+test "a mine is walked into through a door in a slope" { provide { std.tasks.PoolTasks } { from_outside("mine", .Door) } }
+test "a bunker is walked into down a stair from open ground" { provide { std.tasks.PoolTasks } { from_outside("bunker", .Stair) } }
 test "a crypt can be walked from its entrance to its goal" { provide { std.tasks.PoolTasks } { delves("crypt") } }
 test "a sewer can be walked from its entrance to its goal" { provide { std.tasks.PoolTasks } { delves("sewer") } }
 test "a mine can be walked from its entrance to its goal" { provide { std.tasks.PoolTasks } { delves("mine") } }
 test "a bunker can be walked from its entrance to its goal" { provide { std.tasks.PoolTasks } { delves("bunker") } }
 test "a station can be walked from its entrance to its goal" { provide { std.tasks.PoolTasks } { delves("station") } }
+test "a level is made while the game goes on, and is the one that is made at once" {
+    let r = dungeon.Recipe { style: "mine", rooms: 20, storeys: 3, locks: 3, seed: 8, gate: .Some(dungeon.GateDesc { up: 2.0 }) }
+    let row: par.Later<dungeon.Builder> = par.Later.new()
+    let _ = row.add(r.builder())
+    // A clock that goes on by a quarter of a millisecond each time one looks at it.
+    let (now, frames, made): (f64, u32, Vec<dungeon.Dungeon>) = (0.0, 0, [])
+    while made.len() == 0 {
+        frames += 1
+        assert frames < 1000
+        let spare = par.Share {}
+        spare.begin(2.0)
+        while row.turn(mut spare, { =>
+            now += 0.25
+            now
+        }, { _t, mut b => if b.step() { par.Go.On } else { par.Go.Done } }) is .Some(done) { made.push(done.1.finish()) }
+    }
+    let d = r.build()
+    assert frames > 10 && row.len() == 0 && made[0].map(2) == d.map(2) && made[0].placed.len() == d.placed.len() && made[0].summary() == d.summary()
+}

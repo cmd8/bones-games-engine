@@ -1,95 +1,89 @@
-/// A way in. `dungeon` begins in the middle of a closed room at height 0, and `terrain` can have no hole. So the crypt gets a corridor to its rim, stands in
-/// a pit, and a lid of earth lies over both, with an open stair in it.
+/// A crypt under the slope of a hill: `dungeon` makes the level and its gate, and here it is turned, sunk and shifted until the land covers it.
 namespace isle_demo
 
-/// The crypt in its own space, with the corridor that leads out: `out` is the middle of its end on the floor, `dir` where it leads.
 pub struct Crypt {
     pub d: dungeon.Dungeon
+    /// From the crypt's own space to the world, and by how much that is turned.
+    pub at: math.Mat4
+    pub turn: f32
+    /// The middle of the sill on the ground outside, and which way one looks as one comes out.
+    pub gate: math.Vec3
     pub out: math.Vec3
-    pub dir: math.Vec3
-    /// All tiles in use, and metres from the floor to over the highest vault.
-    pub lo: math.Vec3
-    pub hi: math.Vec3
-    pub deep: f32
+    pub open: dungeon.Opening
+    /// The level ground before a door and round a stair.
+    pub porch: town.Edit
+    /// All of it as one box, the pit that it stands in.
+    pub pit: town.Plot
+    /// The hole that the land leaves open.
+    pub hole: town.Plot
 }
-/// Digs a crypt that has a way out to its rim. Tries further seeds when the entrance lies walled in.
-pub fn dig(at: seed.Seed) -> Option<Crypt> {
-    for k in 0..30u64 {
-        let d = dungeon.Recipe { name: "The Crypt", style: "crypt", rooms: 6, locks: 1, danger: 0.4, seed: at.of("crypt", k).small() }.build()
-        if d.areas.len() < 3 { continue }
-        if way_out(mut d) is .Some(e) {
-            let (lo, hi, deep) = (v3(1.0e6, 0.0, 1.0e6), v3(-1.0e6, 0.0, -1.0e6), 0.0f32)
-            for a in d.areas {
-                lo = lo.min(v3(a.x0.to_f32(), 0.0, a.z0.to_f32()))
-                hi = hi.max(v3(a.x1.to_f32(), 0.0, a.z1.to_f32()))
-                deep = deep.max(a.high)
-            }
-            return .Some(Crypt { d: move d, out: e.0, dir: e.1, lo, hi, deep: deep + 0.7 })
-        }
-    }
-    .None
-}
-/// A straight corridor two tiles wide from the entrance to beyond all else, where no other room, corridor or piece of furniture is in the way.
-fn way_out(mut d: dungeon.Dungeon) -> Option<(math.Vec3, math.Vec3)> {
-    let e = d.areas[d.start.area.to_u64()].clone()
-    let (x0, z0, x1, z1) = (1000i32, 1000i32, -1000i32, -1000i32)
+/// Metres that the lid reaches beyond the pit, so that it covers its slopes.
+const RIM: f32 = 5.5
+/// Metres before the gate at which the road to it begins.
+pub const PATH: f32 = 8.0
+
+fn crypt_of(at: seed.Seed, gate: Option<dungeon.GateDesc>) -> dungeon.Dungeon { dungeon.Recipe { name: "The Crypt", style: "crypt", rooms: 6, locks: 1, danger: 0.4, seed: at.of("crypt", 0).small(), gate }.build() }
+/// All its tiles, in its own space.
+fn extent(d: dungeon.Dungeon) -> (math.Vec3, math.Vec3) {
+    let (lo, hi) = (v3(1.0e6, 0.0, 1.0e6), v3(-1.0e6, 0.0, -1.0e6))
     for a in d.areas {
-        x0 = std.num.min(x0, a.x0)
-        z0 = std.num.min(z0, a.z0)
-        x1 = std.num.max(x1, a.x1)
-        z1 = std.num.max(z1, a.z1)
+        lo = lo.min(v3(a.x0.to_f32(), 0.0, a.z0.to_f32()))
+        hi = hi.max(v3(a.x1.to_f32(), 0.0, a.z1.to_f32()))
     }
-    let best: Option<(i32, i32, i32, i32, i32, i32)> = .None
-    let least: i32 = 1000
-    for (dx, dz) in [(0i32, 1i32), (1i32, 0i32), (0i32, -1i32), (-1i32, 0i32)] {
-        let wide = if dz != 0 { e.x1 - e.x0 } else { e.z1 - e.z0 }
-        for o in 2..wide - 3 {
-            // The corridor as a rectangle of tiles, from the wall of the room to the rim.
-            let (a0, b0, a1, b1) = if dz > 0 { (e.x0 + o, e.z1, e.x0 + o + 2, z1) } else if dz < 0 { (e.x0 + o, z0, e.x0 + o + 2, e.z0) } else if dx > 0 { (e.x1, e.z0 + o, x1, e.z0 + o + 2) } else { (x0, e.z0 + o, e.x0, e.z0 + o + 2) }
-            let long = (a1 - a0) * (b1 - b0) / 2
-            if dz > 0 { b1 = std.num.min(std.num.max(b1, b0 + 3), d.n - 1) } else if dz < 0 { b0 = std.num.max(std.num.min(b0, b1 - 3), 1) } else if dx > 0 { a1 = std.num.min(std.num.max(a1, a0 + 3), d.n - 1) } else { a0 = std.num.max(std.num.min(a0, a1 - 3), 1) }
-            if a1 - a0 < 2 || b1 - b0 < 2 || long >= least { continue }
-            let free = true
-            for z in b0 - 1..b1 + 1 { for x in a0 - 1..a1 + 1 {
-                let v = d.area_of(0, x, z)
-                if v >= 0 && !(v == d.start.area.to_i32() && (x < a0 || x >= a1 || z < b0 || z >= b1)) { free = false }
-            } }
-            // The room must be there behind the opening, and nothing may stand before it.
-            let mid = v3((a0 + a1).to_f32() * 0.5, 0.0, (b0 + b1).to_f32() * 0.5)
-            let door = if dz > 0 { v3(mid.x, 0.0, e.z1.to_f32()) } else if dz < 0 { v3(mid.x, 0.0, e.z0.to_f32()) } else if dx > 0 { v3(e.x1.to_f32(), 0.0, mid.z) } else { v3(e.x0.to_f32(), 0.0, mid.z) }
-            for t in [-0.5f32, 0.5f32] { if d.area_at(door.add(v3(dz.to_f32() * t - dx.to_f32() * 0.5, 0.1, dx.to_f32() * t - dz.to_f32() * 0.5))) != d.start.area.to_i32() { free = false } }
-            for b in d.boxes { if flat(b.pos, door.sub(v3(dx.to_f32(), 0.0, dz.to_f32()))) < 1.7 + b.half.x.max(b.half.z) { free = false } }
-            if !free { continue }
-            least = long
-            best = .Some((a0, b0, a1, b1, dx, dz))
+    (lo, hi)
+}
+/// Half the way from corner to corner: how much room it wants.
+pub fn crypt_size(at: seed.Seed) -> f32 {
+    let (lo, hi) = extent(crypt_of(at, .Some(dungeon.GateDesc { kind: .Stair, up: 7.0 })))
+    hi.sub(lo).length() * 0.5
+}
+/// Digs it in around `mid`, with its gate on the low side: a door where the slope is steep enough, else a stair, each as shallow as the land allows. Levels the
+/// ground before the gate. Refused with what was wrong with the last try.
+pub fn bury(at: seed.Seed, mid: math.Vec3, mut g: geo.Heights) -> Crypt fails { worlds.Refused } {
+    let down = g.normal(mid.x, mid.z)
+    let way = if down.x.hypot(down.z) > 0.01 { std.f32.atan2(down.x, down.z) } else { 0.0 }
+    let why = ""
+    for kind in [dungeon.Way.Door, dungeon.Way.Stair] { for k in 0..15u32 {
+        let up = (if kind is .Door { 0.0f32 } else { 5.0 }) + (k / 5).to_f32() * (if kind is .Door { 2.0f32 } else { 2.5 })
+        let yaw = way + [0.0f32, 0.35, -0.35, 1.0, -1.0][k.to_u64() % 5]
+        let d = crypt_of(at, .Some(dungeon.GateDesc { kind, up, yaw, hood: 7.0 }))
+        let .Some(m) = d.mouth.clone() else { continue }
+        let (lo, hi) = extent(d)
+        let q = math.Quat.from_rotation_y(m.rest)
+        let gate = mid.add(q.mul_vec3(m.pos.sub(lo.add(hi).scale(0.5))))
+        gate.y = g.height(gate.x, gate.z)
+        let put = m.put(gate)
+        if put.w_axis.y < 1.0 {
+            why = "its floor would lie under the sea"
+            continue
         }
-    }
-    let .Some((a0, b0, a1, b1, dx, dz)) = best else { return .None }
-    let id = d.areas.len()
-    d.areas.push(dungeon.Area { kind: .Hall, storey: 0, x0: a0, z0: b0, x1: a1, z1: b1, high: 2.9, links: [d.start.area] })
-    d.areas[d.start.area.to_u64()].links.push(id.to_u32())
-    for z in b0..b1 { for x in a0..a1 { d.tiles[0][(z * d.n + x).to_u64()] = (id + 1).to_u16() } }
-    let dir = v3(dx.to_f32(), 0.0, dz.to_f32())
-    let mid = v3((a0 + a1).to_f32() * 0.5, 0.0, (b0 + b1).to_f32() * 0.5)
-    .Some((v3(if dx > 0 { a1.to_f32() } else if dx < 0 { a0.to_f32() } else { mid.x }, 0.0, if dz > 0 { b1.to_f32() } else if dz < 0 { b0.to_f32() } else { mid.z }), dir))
-}
-/// Walls and collision of the crypt with the end of its corridor taken away.
-pub fn Crypt.shape(c: Crypt) -> dungeon.Shape {
-    let s = c.d.shape(dungeon.Look {})
-    for m in mut s.model.meshes { c.open_end(mut m) }
-    c.open_end(mut s.solid)
-    s
-}
-fn Crypt.open_end(c: Crypt, mut m: geo.Mesh) {
-    let kept: Vec<u32> = []
-    for t in 0..m.triangle_count() {
-        let end = true
-        for k in 0..3u64 {
-            let p = m.at(m.idx[t * 3 + k].to_u64()).sub(c.out)
-            let (along, off) = (p.dot(c.dir), (p.x * c.dir.z - p.z * c.dir.x).abs())
-            if along < -0.45 || along > 0.45 || off > 1.02 || p.y < -0.05 || p.y > 2.95 { end = false }
+        let out = v3(yaw.sin(), 0.0, yaw.cos())
+        let ahead = gate.add(out.scale(PATH))
+        if (g.height(ahead.x, ahead.z) - gate.y).abs() > 1.6 {
+            why = "the ground before its gate is too steep"
+            continue
         }
-        if !end { for k in 0..3u64 { kept.push(m.idx[t * 3 + k]) } }
-    }
-    m.idx = kept
+        // Level ground before a door, and all round a stair.
+        let land = geo.Heights { h: g.h.clone(), ground: [], ..g }
+        let long = if kind is .Stair { flat(m.hole[0], m.hole[1]) } else { 0.0 }
+        let spot = gate.add(out.scale(1.2 - long * 0.5))
+        let porch = town.Edit.Pad { x: spot.x, z: spot.z, half_x: m.wide * 0.5 + 1.4, half_z: long * 0.5 + 1.4, yaw, y: gate.y, blend: 5.4 }
+        porch.apply(mut land)
+        let open = d.opening(put) { x, z => land.height(x, z) }
+        if open.problems.len() > 0 {
+            why = open.problems[0].clone()
+            continue
+        }
+        g.h = move land.h
+        let c = q.mul_vec3(lo.add(hi).scale(0.5))
+        let hole = open.hole
+        let h = hole[0].add(hole[2]).scale(0.5)
+        // The corners of the hole lie along the axes of the level.
+        let (a, b) = (q.inverse().mul_vec3(hole[0].sub(hole[2])), 0.5f32)
+        return Crypt { d: move d, at: put, turn: m.rest, gate, out, open: open.clone(), porch, pit: town.Plot { x: put.w_axis.x + c.x, z: put.w_axis.z + c.z, hx: (hi.x - lo.x) * 0.5 + 0.8, hz: (hi.z - lo.z) * 0.5 + 0.8, yaw: m.rest }, hole: town.Plot { x: h.x, z: h.z, hx: a.x.abs() * b, hz: a.z.abs() * b, yaw: m.rest } }
+    } }
+    fail worlds.Refused { why: "no way to dig the crypt in at ${mid.x.round()}, ${mid.z.round()}: $why" }
 }
+pub fn Crypt.wider(c: Crypt, by: f32) -> town.Plot { town.Plot { hx: c.pit.hx + by, hz: c.pit.hz + by, ..c.pit } }
+/// Height of its uppermost floor.
+pub fn Crypt.floor_y(c: Crypt) -> f32 { c.at.w_axis.y }

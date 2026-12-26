@@ -17,16 +17,16 @@ pub struct Proof {
 /// `town`, `dungeon` and the stair each have a form of box of their own; here all of the crypt's are slabs.
 pub fn Isle.boxes(i: Isle) -> Vec<Slab> {
     let out = i.slabs.clone()
-    for b in i.crypt.d.boxes { out.push(Slab { pos: i.below.transform_point3(b.pos), half: b.half, yaw: b.yaw + i.turn }) }
-    for d in i.crypt.d.doors { for b in d.solids(1.0) { out.push(Slab { pos: i.below.transform_point3(b.pos), half: b.half, yaw: b.yaw + i.turn }) } }
+    for b in i.crypt.d.boxes { out.push(Slab { pos: i.crypt.at.transform_point3(b.pos), half: b.half, yaw: b.yaw + i.crypt.turn }) }
+    for d in i.crypt.d.doors { for b in d.solids(1.0) { out.push(Slab { pos: i.crypt.at.transform_point3(b.pos), half: b.half, yaw: b.yaw + i.crypt.turn }) } }
     out
 }
-/// The foot of the stair, one metre inside the corridor: here the land's mesh ends and the crypt's begins.
-fn Isle.foot(i: Isle) -> math.Vec3 { i.below.transform_point3(i.crypt.out.sub(i.crypt.dir.scale(1.0)).add(v3(0.0, 0.05, 0.0))) }
-/// Where the hero goes: the beach, the village, the head of the stair, its foot.
+/// Just inside the gate, in the crypt's own space: here the land's mesh ends and the crypt's begins.
+fn Crypt.inside(c: Crypt) -> math.Vec3 { if c.d.mouth is .Some(m) { m.foot.mix(m.head, 0.1) } else { c.d.start.pos } }
+/// Where the hero goes: the beach, the village, before the gate, inside.
 pub fn Isle.stops(i: Isle) -> Vec<math.Vec3> {
     let end = i.roads[1].points[i.roads[1].points.len() - 1]
-    [i.start, end, i.stair.add(v3(0.0, 0.1, 0.0)), i.foot()]
+    [i.start, end, i.crypt.gate.add(i.crypt.out.scale(1.2)), i.crypt.at.transform_point3(i.crypt.inside())]
 }
 pub fn Isle.floor(i: Isle, solid: geo.Mesh) -> nav.Mesh needs { std.tasks.Tasks } {
     let w = nav.World.new()
@@ -43,7 +43,7 @@ pub fn Isle.floor(i: Isle, solid: geo.Mesh) -> nav.Mesh needs { std.tasks.Tasks 
     for b in i.boxes() { let _ = w.place(one, b.mat().mul(math.Mat4.from_scale(b.half.scale(2.0))), nav.WALK, true) }
     for b in i.town.solids { let _ = w.place(one, math.Mat4.from_rotation_translation(b.rot, b.pos).mul(math.Mat4.from_scale(b.half.scale(2.0))), nav.WALK, true) }
     for r in i.woods.plants { if i.woods.plan.kinds[r.species.to_u64()].trunk > 0.1 && i.near_way(r.pos, 60.0) { let _ = w.place(one, math.Mat4.from_translation(r.pos.add(v3(0.0, 1.0, 0.0))).mul(math.Mat4.from_scale(v3(0.7, 2.6, 0.7))), nav.BLOCKED, true) } }
-    let _ = w.add(solid, i.below)
+    let _ = w.add(solid, i.crypt.at)
     nav.Mesh.bake(w, nav.Bake { cell: 0.3, walker: nav.Walker { radius: 0.4, step: 0.36, slope: 0.62, jump_up: 0.0, jump_far: 0.0, drop: 0.0 } })
 }
 fn Isle.near_way(i: Isle, p: math.Vec3, reach: f32) -> bool {
@@ -108,7 +108,7 @@ pub fn Isle.stand(i: Isle, mut w: phys.World, solid: geo.Mesh) {
     }
     for h in i.town.hulls { if w.hull(h) is .Some(shape) { let _ = w.add(phys.BodyDesc { shape, kind: .Static }) } }
     let rock = w.mesh(solid, [geo.ROCK.to_u8()])
-    let _ = w.add(phys.BodyDesc { shape: rock, kind: .Static, pos: i.below.w_axis.truncate(), rot: math.Quat.from_rotation_y(i.turn) })
+    let _ = w.add(phys.BodyDesc { shape: rock, kind: .Static, pos: i.crypt.at.w_axis.truncate(), rot: math.Quat.from_rotation_y(i.crypt.turn) })
     for p in i.woods.plants {
         if i.woods.plan.kinds[p.species.to_u64()].trunk <= 0.1 || !i.near_way(p.pos, 60.0) { continue }
         for t in i.woods.trunks(p.pos.x, p.pos.z, 0.1) {
@@ -119,7 +119,7 @@ pub fn Isle.stand(i: Isle, mut w: phys.World, solid: geo.Mesh) {
 }
 pub fn Isle.prove(i: Isle, body: bool) -> Proof needs { std.tasks.Tasks } {
     let out = Proof {}
-    let solid = i.crypt.shape().solid
+    let solid = i.crypt.d.shape(dungeon.Look {}).solid
     let mesh = i.floor(solid)
     let find = nav.Search.new()
     let f = nav.Filter { allow: 0xffff - (1u32 << nav.SHALLOWS.to_u32()) }
@@ -148,13 +148,13 @@ pub fn Isle.prove(i: Isle, body: bool) -> Proof needs { std.tasks.Tasks } {
         for t in p.turns { out.turns.push(t.pos) }
     }
     let inner = i.crypt.floor(solid, 0.35)
-    let p = inner.path(mut find, i.crypt.out.sub(i.crypt.dir.scale(1.0)), i.crypt.d.goal.pos, nav.Filter {})
+    let p = inner.path(mut find, i.crypt.inside(), i.crypt.d.goal.pos, nav.Filter {})
     if p.partial || p.turns.len() == 0 {
         out.report.push("no way in the crypt")
         return out
     }
     out.metres += p.length
-    for t in p.turns { out.turns.push(i.below.transform_point3(t.pos)) }
+    for t in p.turns { out.turns.push(i.crypt.at.transform_point3(t.pos)) }
     out.way = true
     if !body { return out }
     let w = phys.World.new()
@@ -188,9 +188,10 @@ fn say(p: math.Vec3) -> str { "${(p.x * 10.0).round() / 10.0} ${(p.y * 10.0).rou
 fn Isle.what(i: Isle, p: math.Vec3, to: math.Vec3) -> str {
     let s = "around it:"
     for b in i.town.solids { if flat(b.pos, p) < b.half.x.max(b.half.z) + 1.0 && (b.pos.y - p.y).abs() < b.half.y + 1.8 { s.push(" town ${say(b.half)} at ${b.pos.y - p.y}") } }
+    for h in i.town.hulls { for q in h { if flat(q, p) < 1.0 { s.push(" hull ${say(q)}") } } }
     for b in i.boxes() { if flat(b.pos, p) < b.half.x.max(b.half.z) + 0.5 && (b.pos.y - p.y).abs() < b.half.y + 1.8 { s.push(" slab ${say(b.half)} at ${b.pos.y - p.y}") } }
     for t in i.woods.plants { if flat(t.pos, p) < 1.2 && i.woods.plan.kinds[t.species.to_u64()].trunk > 0.1 { s.push(" tree") } }
-    let own = math.Quat.from_rotation_y(-i.turn).mul_vec3(p.sub(i.below.w_axis.truncate()))
+    let own = math.Quat.from_rotation_y(-i.crypt.turn).mul_vec3(p.sub(i.crypt.at.w_axis.truncate()))
     let k = i.chart.at(p.x, p.z)
     s.push(" in the crypt's space ${say(own)}, river ${i.chart.river[k].min(999.0)}, slope ${i.chart.slope[k]}; the ground ahead")
     for k in 0..=8u32 { let q = p.mix(to, k.to_f32() / 6.0); s.push(" ${((i.map.heights.height(q.x, q.z) - p.y) * 100.0).round() / 100.0}") }

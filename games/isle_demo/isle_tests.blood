@@ -2,7 +2,7 @@ namespace isle_demo
 
 priv fn whole(form: Form, n: u64) -> str needs { std.tasks.Tasks } {
     let i = Isle.new(seed.Seed.new(n), .Some(form)) catch { worlds.Refused { why } => return why }
-    if i.crypt.d.goal.pos.y > 0.5 || i.below.w_axis.y < 0.5 { return "the crypt lies in the sea" }
+    if i.crypt.floor_y() < 0.9 { return "the crypt lies in the sea" }
     let p = i.prove(true)
     if p.back && p.broken == 0 && i.tries == 1 { "" } else { "${form.name()}: tries ${i.tries}, way ${p.way}, there ${p.there}, back ${p.back}, broken ${p.broken}; ${p.report}" }
 }
