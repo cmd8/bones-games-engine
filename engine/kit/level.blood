@@ -493,6 +493,7 @@ fn Level.shape_ground(mut l: Level, mut k: Kit, f: scene.Flat) -> bool needs { r
         if over.idx.len() > 0 && bare.idx.len() > 0 {
             l.trodden = l.add_mesh(mut k, bare, geo.Material { albedo: math.Vec3.ONE, rough: 0.95 })
             k.batch.name(l.trodden, "ground", "ground")
+            k.batch.is_ground(l.trodden)
             land = over
         }
     }
@@ -508,6 +509,7 @@ fn Level.shape_ground(mut l: Level, mut k: Kit, f: scene.Flat) -> bool needs { r
         l.add_model(mut k, grain.on(land, math.Vec3.splat(lift)))
     } else { l.add_mesh(mut k, land, geo.Material { albedo: math.Vec3.ONE, rough: 0.95 }) }
     k.batch.name(l.ground_model, "ground", "ground")
+    k.batch.is_ground(l.ground_model)
     l.ground_body = l.world.add(phys.BodyDesc { shape: l.world.heights(g), kind: .Static, ground: geo.GRASS, friction: 0.8 })
     k.fx.set_ground(g)
     for i in 0..laid.len() {

@@ -216,6 +216,14 @@ fn Ink.over(k: Ink, p: Post) -> Post { Post { auto_exposure: 0.0, highlights: 1.
 struct Still { picture: u32, drawn: u32, was: Pushed }
 /// Which picture of a look with a `beat` the time `time` belongs to; without one there is none.
 pub fn Frame.beat(f: Frame, time: f64) -> Option<u32> { if f.inked is .Some(k) && k.beat > 0.0 { .Some((shader_seconds(time) * k.beat).floor().to_u32()) } else { .None } }
+/// Says that a model is the ground of a place: a drawn look then paints it as ground, with no lines close by. Nothing else changes.
+pub fn Batch.is_ground(mut b: Batch, model: u32) {
+    for p in b.models[model.to_u64()].clone() {
+        let o = b.parts[p.to_u64()].material.to_u64() * 20
+        if b.materials[o + 18] == 0.0 { b.materials[o + 19] = -1.0 }
+    }
+    b.mat_sent = 0
+}
 /// Figures keep their pose for as long as `picture` stays the same number (`f.beat(time)`), joints and faces; where they stand and turn goes on, so that a camera
 /// that follows them does not shake. Call before `upload`, every frame; `.None` lets them go. A figure is known again as `between` knows it.
 pub fn Batch.hold(mut b: Batch, picture: Option<u32>) {
