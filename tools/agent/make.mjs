@@ -148,7 +148,7 @@ export const MAKE = {
       if (a.do === 'guide') return a.what?.trim() ? answer(await program(ctx, 'model_demo', ['guide', a.what])) : { text: page('model') }
       if (a.do === 'export' && a.list && /\.glb$/i.test(a.what ?? '')) {
         const file = inside(a.what, ROOT, 'model file'); if (!existsSync(file)) throw new Refusal(`there is no file ${a.what}`, 'name a .glb file, or a recipe')
-        return answer(await program(ctx, 'studio', ['model', 'nodes', file, ...a.long ? ['all'] : []]))
+        return answer(await program(ctx, 'model_demo', ['nodes', file, ...a.long ? ['all'] : []]))
       }
       const files = need(a, 'what', 'a recipe file or a library name').split(',').map(w => source('model', w.trim()) ?? (() => { throw new Refusal(`there is no model "${w.trim()}"`, `write a recipe (bones model guide) or pick one of: ${list('model').join(', ')}`) })()), f = files[0], set = settings(a.with), out = shot(ctx, `model-${a.do}`, a.out)
       if (a.transparent && a.do !== 'look' && a.do !== 'view') throw new Refusal(`"${a.do}" makes no transparent picture`, 'use bones model look or view with --transparent')
@@ -174,9 +174,9 @@ export const MAKE = {
         case 'lods': return answer(await go('lods', f, out, ...set, ...at), [out])
         case 'compare': return answer(await go('compare', f, inside(need(a, 'ref', 'the picture it should look like'), ROOT, 'ref'), a.view ?? 'auto', ...set))
         case 'export': {
-          if (a.list && a.save === undefined) return answer(await program(ctx, 'studio', ['model', 'export', f, '', set.join(' '), levels.join(','), a.atlas ? '1024' : '', '', ...more, styled()], home()))
+          if (a.list && a.save === undefined) return answer(await program(ctx, 'model_demo', ['export', f, '', set.join(' '), levels.join(','), a.atlas ? '1024' : '', '', ...more, styled()], home()))
           const to = saving(await namedBy(go, f, set, need(a, 'save', 'the file to write, .glb or .obj; {size} in it stands for the value of the parameter size')), '.glb', '.obj'); if (to.endsWith('.obj')) { if (a.lods || a.atlas || more.length) throw new Refusal('levels of detail, atlases, --light, --joined and --list need a .glb file'); return answer(await go('obj', f, to, ...set), [], to) }
-          return answer(await program(ctx, 'studio', ['model', 'export', f, to, set.join(' '), levels.join(','), a.atlas ? '1024' : '', out, ...more, styled(to)], home()), [out], to)
+          return answer(await program(ctx, 'model_demo', ['export', f, to, set.join(' '), levels.join(','), a.atlas ? '1024' : '', out, ...more, styled(to)], home()), [out], to)
         }
         default: return answer(await go('look', f, out, ...clear, ...set, ...at, ...long), [out])
       }
