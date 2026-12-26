@@ -672,3 +672,18 @@ fn area_from_above(m: geo.Mesh) -> f32 {
     }
     sum
 }
+test "a block says which materials of its file are skin, hair and eyes, and the same file without the words stays as it was" {
+    let d = scene.parse("scene all\nentity a\n  model file=man.glb\nentity b\n  model file=man.glb skin=Body hair=none\nentity c\n  model file=man.glb eyes=auto\nentity d\n  model file=man.glb skin=Fell\n", schemas())
+    assert d.problems.len() == 0
+    let (got, keys): (Vec<str>, Vec<str>) = ([], [])
+    provide { plat.Plat } {
+        for i in d.flatten(schemas()).items { for b in i.blocks {
+            if !b.has("file") { continue }
+            let m = alive(geo.Model { materials: [geo.Material {}, geo.Material {}, geo.Material { albedo_tex: 0 }], material_names: ["Body", "Hair", "Eye"], textures: [geo.Image { w: 1, h: 1, pixels: [9, 9, 9, 255] }] }, b, true)
+            got.push(std.text.join([if k.skin > 0.0 { "s" } else if k.skin < 0.0 { "e" } else if k.strands > 0.0 { "h" } else { "-" } for k in m.materials], ""))
+            assert !keys.contains(prop_key(b))
+            keys.push(prop_key(b))
+        } }
+    }
+    assert got == ["---", "s-e", "-he", "---"] && keys[0] == "man.glb"
+}

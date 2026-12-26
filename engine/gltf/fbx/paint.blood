@@ -340,6 +340,7 @@ fn Building.paints(mut u: Building, s: Scene) fails { gltf.Error } {
         let set = if t == NOBODY { "" } else if s.prop(t, "UVSet") is .Some(v) { if v.first() is .Some(x) { x.word(s.t) } else { "" } } else { "" }
         u.lay.push((u.uv_place(s, t), set))
         u.m.materials.push(k)
+        u.m.material_names.push(s.name(i.to_u32()))
     } }
     // Before version 7 a texture hangs on the node, beside the material.
     if s.old { for i in 0..n { if s.objs[i].kind is .Model {

@@ -13,6 +13,8 @@ struct Mapping {
     none: Vec<str> = []
     /// Shapes of a mesh called after ours: ours, theirs.
     shapes: Vec<(str, str)> = []
+    /// Materials that the table calls skin, hair or eyes.
+    alive: geo.Living = geo.Living {}
     notes: Vec<str> = []
 }
 /// Without these nobody can walk.
@@ -185,6 +187,10 @@ fn Mapping.read_table(mut m: Mapping, b: [Alien], table: str, shapes: [str]) fai
             if !known.contains(shape) { fail Bad { why: "line ${n} of the table: no shape called \"${shape}\"${hint(shape, known)}" } }
             if !shapes.to_vec().contains(c) { fail Bad { why: "line ${n} of the table: the file has no shape called \"${c}\"${if shapes.len() > 0 { hint(c, shapes.to_vec()) } else { "; it has none at all" }}" } }
             m.shapes.push((shape, c))
+            continue
+        }
+        if a == "skin" || a == "hair" || a == "eyes" {
+            if a == "skin" { m.alive.skin = c.clone() } else if a == "hair" { m.alive.hair = c.clone() } else { m.alive.eyes = c.clone() }
             continue
         }
         if !ours.contains(a) { fail Bad { why: "line ${n} of the table: we have no joint called \"${a}\"${hint(a, ours)}" } }
