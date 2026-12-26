@@ -440,10 +440,13 @@ pub struct Batch {
     shy: bool = false
     /// The pushes came in the order of their parts: `words` went to the card as they are, and `sorted` has nothing.
     direct: bool = false
-    /// Of this frame's pushes: how many copies each part has, the part of the last, whether one came out of order, and what `push_all` knows of its own.
+    /// Of this frame's pushes: how many copies each part has, the part of the last, whether one came out of order, and which chunks are known already.
     tally: Vec<u32> = []
     latest: u32 = 0
     jumbled: bool = false
+    /// Where the row of `latest` began, and which copies are only written down so far: see throng.blood.
+    since: u64 = 0
+    rough: Vec<Rough> = []
     grouped: Vec<Grouped> = []
     pens: Vec<Copies> = []
     /// The lists of rolls.blood, and how many numbers they have room for.
@@ -797,6 +800,7 @@ fn Batch.rows_for(mut b: Batch, n: u32) -> u32 {
 pub fn Batch.remove(mut b: Batch, model: u32) needs { rhi.Host } {
     let m = model.to_u64()
     if m >= b.owned.len() || !b.owned[m].live { return }
+    b.finish()
     if b.waiting(model) is .Some(i) { let _ = b.awaited.try_remove(i) }
     for i in 1..b.lots.len() { if b.lots[i].live && b.lots[i].model == model { b.unplace(i.to_u32()) } }
     if m * 2 + 1 < b.names.len() {
@@ -1215,6 +1219,8 @@ pub fn Batch.clear(mut b: Batch) {
     b.keys.clear()
     b.sets.clear()
     b.grouped.clear()
+    b.rough.clear()
+    b.since = 0
     b.jumbled = false
     b.latest = 0
     for n in mut b.tally { n = 0 }
@@ -1225,8 +1231,17 @@ pub fn Batch.clear(mut b: Batch) {
 }
 pub fn Batch.push(mut b: Batch, model: u32, m: math.Mat4) { b.push_tinted(model, m, math.Vec4.splat(1.0)) }
 pub fn Batch.push_tinted(mut b: Batch, model: u32, m: math.Mat4, tint: math.Vec4) {
-    let t = (half2(tint.x, tint.y), half2(tint.z, tint.w))
     let l = b.ladder_of[model.to_u64()]
+    if l == NONE && b.count >= b.since + ROUGH_FROM && b.models[model.to_u64()].len() == 1 {
+        let p = b.models[model.to_u64()][0]
+        if p == b.latest && b.parts[p.to_u64()].plain() {
+            let i = b.enroll(p, 1)
+            rough_words(mut b.words[i * 16..i * 16 + 16], m, tint)
+            b.roughen(i)
+            return
+        }
+    }
+    let t = (half2(tint.x, tint.y), half2(tint.z, tint.w))
     if l != NONE { b.herds[l.to_u64()].push(b.ladders[l.to_u64()].ball(m)) }
     for k in 0..b.models[model.to_u64()].len() {
         let p = b.models[model.to_u64()][k]
@@ -1402,6 +1417,7 @@ fn Batch.put(mut b: Batch, part: u32, m: math.Mat4, tint: (u32, u32), palette: u
     b.count = i + n
     for k in i..i + n { b.part_of[k] = part }
     if part < b.latest { b.jumbled = true }
+    if part != b.latest || i == 0 { b.since = i }
     b.latest = part
     b.tally[part.to_u64()] += n.to_u32()
     i
@@ -1695,6 +1711,7 @@ fn Batch.ease(mut b: Batch) {
 //# Drawing them
 /// Sends this frame's instances to the GPU. Call once, before recording passes.
 pub fn Batch.upload(mut b: Batch) needs { rhi.Host } {
+    b.finish()
     if b.dyed.len() > 0 {
         let dyed = std.mem.take(mut b.dyed)
         for all in dyed { b.wear(all) }
@@ -2122,7 +2139,7 @@ pub fn Batch.draw(b: Batch, mut c: rhi.Cmd) {
     if b.painted.id != 0 || b.plainly.id != 0 { b.record(mut c, [(0, INK)], b.far_draw) }
 }
 /// How high what is drawn reaches, and how far from `eye`, at most. Exact boxes are looked at only for what might reach above `under`: the ball round a wide ground does,
-/// though the ground is flat.
+/// though the ground is flat. Ask after `upload`.
 pub fn Batch.reach(b: Batch, eye: math.Vec3, under: f32) -> (f32, f32) {
     let (top, far) = (-1.0e9f32, 0.0f32)
     for l in 0..b.lots.len() {
