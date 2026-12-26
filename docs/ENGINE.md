@@ -84,7 +84,7 @@ Games read settings from environment variables natively and URL parameters on th
 1. `tools/test.sh --changed` passes; `lint` shows nothing new from your files.
 2. The demo renders natively **and** in the browser with `"gpuErrors":0`.
 3. You opened both pictures, looked critically, and fixed what was ugly or wrong. Several rounds. A picture that merely renders is not finished.
-4. Measured: GPU time by timer slot, CPU time by `std.perf.now_ns` (always 0 in a browser: there use `plat.Plat.now_ms()`). Goals at 1080p on an M4: 16 ms for a whole game, so each system must stay small. Numbers go in the README.
+4. Measured: GPU time by timer slot, CPU time by `std.perf.now_ns` (always 0 in a browser: there use `plat.Plat.now_ms()`). Goals at 1080p on an M4: 16 ms for a whole game, so each system must stay small. Numbers go in the README. One that is still to be measured is marked with `TODO` and, in brackets right behind it, `number: what, where`; no release is made while such a mark stands in a paper.
 5. `engine/NAME/README.md`: what it does, the API by example, numbers, limits. One screen.
 6. A file of your own in `changes/`, such as `changes/quick-shadows.md`, has an entry for whatever a game maker will notice: a feature, a repair, more speed, a changed name and what to do about it.
    One line each, `- …`, below `### Added`, `### Changed`, `### Removed`, `### Faster` or `### Fixed`, in the same commit as the change ([how](../changes/README.md)); `node tools/release.mjs check` reads it.
