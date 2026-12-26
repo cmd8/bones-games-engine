@@ -23,7 +23,7 @@ pub fn Ui.finish(mut u: Ui) {
         if i > 0 { u.animate(i) }
         u.inherit(i)
     }
-    layers.sort()
+    sorting.few(mut layers)
     let s = u.scale
     u.canvas.push(0.0, 0.0, s, 1.0)
     u.hits.clear()

@@ -119,7 +119,7 @@ pub fn Built.label(b: Built, v: IdView, mut c: Canvas, least: f32) -> u32 {
     let order: Vec<u32> = []
     let all = (v.w * v.h).to_f32()
     for u in 0..n { if count[u].to_f32() * 1000.0 > all * least { order.push(u.to_u32()) } }
-    order.sort_by { p, q => if count[p.to_u64()] != count[q.to_u64()] { count[q.to_u64()].cmp(count[p.to_u64()]) } else { p.cmp(q) } }
+    sorting.by(mut order) { p, q => if count[p.to_u64()] != count[q.to_u64()] { count[q.to_u64()].cmp(count[p.to_u64()]) } else { p.cmp(q) } }
     let (sx, sy) = (c.w.to_f32() / v.w.to_f32(), c.h.to_f32() / v.h.to_f32())
     let size = std.num.max((c.w.to_i32() + 320) / 640, 1)
     let seen: Map<u32, u32> = Map.new()

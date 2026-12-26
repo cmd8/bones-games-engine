@@ -195,7 +195,7 @@ fn Mesh.count(mut m: Mesh) {
             for l in j.first[p]..j.first[p + 1] { if j.link[l.to_u64()].kind != WALK_LINK { m.arrivals.push(Arrival { to: j.link[l.to_u64()].to, from: make_ref(t, p), link: l }) } }
         }
     }
-    m.arrivals.sort_by { a, b => if a.to != b.to { a.to.cmp(b.to) } else if a.from != b.from { a.from.cmp(b.from) } else { a.link.cmp(b.link) } }
+    sorting.by(mut m.arrivals) { a, b => if a.to != b.to { a.to.cmp(b.to) } else if a.from != b.from { a.from.cmp(b.from) } else { a.link.cmp(b.link) } }
 }
 
 /// Shuts or opens a door from `World.door`. Takes effect at once; paths through it go stale by `Mesh.fresh`.
