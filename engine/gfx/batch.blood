@@ -371,6 +371,9 @@ pub struct Batch {
     count: u64 = 0
     sorted: Vec<u32> = []
     palette: Vec<f32> = []
+    /// How much of it is this frame's. It keeps its length, for to write into what is there is much faster than to push.
+    filled: u64 = 0
+    stay: Stay = Stay {}
     /// Where each set of joints begins in it, in matrices.
     sets: Vec<u32> = []
     /// See `between`.
@@ -1103,12 +1106,12 @@ fn pack_short(idx: [u32]) -> Vec<u32> {
 pub fn Batch.clear(mut b: Batch) {
     b.count = 0
     b.keys.clear()
-    b.palette.clear()
     b.sets.clear()
     b.grouped.clear()
     b.jumbled = false
     b.latest = 0
     for n in mut b.tally { n = 0 }
+    b.settle_poses()
     for h in 0..b.herds.len() { b.herds[h].clear() }
     if b.mirrors { for p in mut b.parts { p.mirrored = false } }
     b.mirrors = false
@@ -1145,15 +1148,47 @@ fn Batch.bend(mut b: Batch, part: u32, joints: u32, weights: [f32]) -> (u32, f32
     if joints == 0 && used[2] == 0.0 { return (0, 0.0) }
     while used.len() % 12 != 0 { used.push(0.0) }
     let base = b.begin_set()
-    for x in used { b.palette.push(x) }
+    b.keep_floats(used)
     (base, far)
 }
 /// The palette word for joints or weights pushed next.
 fn Batch.begin_set(mut b: Batch) -> u32 {
-    b.sets.push((b.palette.len() / 12).to_u32())
+    b.sets.push((b.filled / 12).to_u32())
     b.sets[b.sets.len() - 1] + 1
 }
-fn Batch.push_joint(mut b: Batch, j: math.Mat4) { for r in rows(j) { for f in [r.x, r.y, r.z, r.w] { b.palette.push(f) } } }
+/// Makes room for so many floats more in the palette, and says where they go.
+fn Batch.palette_room(mut b: Batch, n: u64) -> u64 {
+    let o = b.filled
+    b.filled = o + n
+    if b.filled > b.palette.len() { b.palette = widened(b.palette, std.num.max(b.filled * 2, 1024), 0.0f32) }
+    o
+}
+fn Batch.keep_floats(mut b: Batch, all: [f32]) {
+    let o = b.palette_room(all.len())
+    for i in 0..all.len() { b.palette[o + i] = all[i] }
+}
+/// Three rows for each joint.
+fn Batch.push_joints(mut b: Batch, joints: [math.Mat4]) {
+    let from = b.palette_room(joints.len() * 12)
+    fill_joints(mut b.palette[from..from + joints.len() * 12], joints)
+}
+fn fill_joints(mut out: [f32], joints: [math.Mat4]) {
+    for i in 0..joints.len() {
+        let (j, o) = (joints[i], i * 12)
+        out[o] = j.x_axis.x
+        out[o + 1] = j.y_axis.x
+        out[o + 2] = j.z_axis.x
+        out[o + 3] = j.w_axis.x
+        out[o + 4] = j.x_axis.y
+        out[o + 5] = j.y_axis.y
+        out[o + 6] = j.z_axis.y
+        out[o + 7] = j.w_axis.y
+        out[o + 8] = j.x_axis.z
+        out[o + 9] = j.y_axis.z
+        out[o + 10] = j.z_axis.z
+        out[o + 11] = j.w_axis.z
+    }
+}
 /// Shows a model as an animation left it. `nodes` are the matrices of all its nodes in model space, as `model.pose` returns
 /// them; meshes ride on their nodes and skins follow their joints. `weights` holds morph weights for each mesh of the model;
 /// leave it, or a mesh in it, empty for the resting ones.
@@ -1177,7 +1212,7 @@ pub fn Batch.push_posed_tinted(mut b: Batch, model: u32, m: math.Mat4, nodes: [m
                 let s = b.skeletons[skeleton.to_u64()]
                 let js: Vec<math.Mat4> = [nodes[s.joints[j].to_u64()].mul(s.inverse_bind[j]) for j in 0..s.joints.len()]
                 done.push((skeleton, b.begin_set(), js.clone()))
-                for j in js { b.push_joint(j) }
+                b.push_joints(js)
             }
             joints = done[i].1
             ball = .Some(carried(b.parts[p.to_u64()].centre, b.parts[p.to_u64()].radius, m, done[i].2))
@@ -1203,16 +1238,23 @@ fn joined(a: Ball, b: Ball) -> Ball {
 pub fn Batch.push_many(mut b: Batch, model: u32, at: [math.Mat4]) { for m in at { b.push(model, m) } }
 /// `joints` are skinning matrices: joint world (in model space) times inverse bind.
 pub fn Batch.push_skinned(mut b: Batch, model: u32, m: math.Mat4, joints: [math.Mat4]) {
-    let base = b.begin_set()
-    for j in joints { b.push_joint(j) }
+    let stood = b.stood(model, joints)
+    let (base, balls): (u32, u64) = (0, 0)
+    if stood is .Some(i) {
+        base = b.stay.all[i].word
+        balls = b.stay.all[i].ball.to_u64()
+    } else {
+        base = b.begin_set()
+        b.push_joints(joints)
+    }
     let white = half2(1.0, 1.0)
     let l = b.ladder_of[model.to_u64()]
-    if l != NONE { b.herds[l.to_u64()].push(carried(b.ladders[l.to_u64()].centre, b.ladders[l.to_u64()].radius, m, joints)) }
+    if l != NONE { b.herds[l.to_u64()].push(if stood is .Some(_) { b.stay.balls[balls + b.models[model.to_u64()].len()].moved(m) } else { carried(b.ladders[l.to_u64()].centre, b.ladders[l.to_u64()].radius, m, joints) }) }
     for k in 0..b.models[model.to_u64()].len() {
         let p = b.models[model.to_u64()][k]
         let (bend, swell) = b.bend(p, base, [])
         let q = b.parts[p.to_u64()]
-        let (at, ball): (math.Mat4, Option<Ball>) = if q.kind == RIGID { (m.mul(q.local), .None) } else { (m, .Some(carried(q.centre, q.radius, m, joints))) }
+        let (at, ball): (math.Mat4, Option<Ball>) = if q.kind == RIGID { (m.mul(q.local), .None) } else { (m, .Some(if stood is .Some(_) { b.stay.balls[balls + k].moved(m) } else { carried(q.centre, q.radius, m, joints) })) }
         b.put(p, at, (white, white), bend, ball, swell)
     }
 }
@@ -1504,7 +1546,7 @@ fn Batch.ease(mut b: Batch) {
     let .Some(k) = b.blend.take() else { return }
     b.grouped.clear()
     let n = b.count
-    let now = Pushed { count: n, words: b.words[0..n * 16].to_vec(), part_of: b.part_of[0..n].to_vec(), palette: b.palette.clone(), sets: b.sets.clone() }
+    let now = Pushed { count: n, words: b.words[0..n * 16].to_vec(), part_of: b.part_of[0..n].to_vec(), palette: b.palette[0..b.filled].to_vec(), sets: b.sets.clone() }
     let old = k.was
     if k.t >= 1.0 {
         b.blend = .Some(Blend { t: k.t, was: old, now })
@@ -1538,7 +1580,7 @@ fn Batch.ease(mut b: Batch) {
             }
             while head.len() % 12 != 0 { head.push(0.0) }
             b.words[i * 16 + 12] = b.begin_set()
-            for x in head { b.palette.push(x) }
+            b.keep_floats(head)
         }
     }
     b.blend = .Some(Blend { t: k.t, was: old, now })
@@ -1614,7 +1656,9 @@ pub fn Batch.upload(mut b: Batch) needs { rhi.Host } {
     }
     if n > 0 { if direct { rhi.write_u32(b.lots[0].buf, 0, b.words[0..n * 16]) } else { rhi.write_u32(b.lots[0].buf, 0, b.sorted[0..n * 16]) } }
     b.sync_lot(0)
-    if b.palette.len() > 0 { rhi.write_f32(b.pal_buf, 0, b.palette) }
+    // Poses that stand are sent once.
+    if b.filled > b.stay.sent { rhi.write_f32(b.pal_buf, b.stay.sent * 4, b.palette[b.stay.sent..b.filled]) }
+    b.stay.sent = b.stay.floats
     b.gather()
     b.supply_rolls()
     b.make_levels()
@@ -1628,10 +1672,11 @@ fn Batch.sync_lot(mut b: Batch, l: u64) needs { rhi.Host } { if b.supply() { b.b
 /// What all lots read. True when they have to be bound again.
 fn Batch.supply(mut b: Batch) -> bool needs { rhi.Host } {
     let stale = false
-    if b.pal_room == 0 || b.palette.len() > b.pal_room {
-        b.pal_room = std.num.max(b.palette.len() * 2, 48)
+    if b.pal_room == 0 || b.filled > b.pal_room {
+        b.pal_room = std.num.max(b.filled * 2, 48)
         if b.pal_buf.id != 0 { rhi.destroy_buffer(b.pal_buf) }
         b.pal_buf = rhi.buffer(b.pal_room * 4, rhi.BUF_STORAGE | rhi.BUF_COPY_DST)
+        b.stay.sent = 0
         stale = true
     }
     if b.mat_room == 0 || b.materials.len() > b.mat_room {
