@@ -1234,7 +1234,8 @@ pub fn Batch.clear(mut b: Batch) {
 }
 pub fn Batch.push(mut b: Batch, model: u32, m: math.Mat4) { b.push_tinted(model, m, math.Vec4.splat(1.0)) }
 pub fn Batch.push_tinted(mut b: Batch, model: u32, m: math.Mat4, tint: math.Vec4) {
-    if model == b.again && b.count < b.part_of.len() && b.parts[b.latest.to_u64()].plain() {
+    if (model != b.again || b.count == b.part_of.len()) && b.count >= b.since + ROUGH_FROM { b.open_row(model) }
+    if model == b.again && b.parts[b.latest.to_u64()].plain() {
         let i = b.count
         b.count = i + 1
         b.part_of[i] = b.latest
@@ -1244,16 +1245,6 @@ pub fn Batch.push_tinted(mut b: Batch, model: u32, m: math.Mat4, tint: math.Vec4
         return
     }
     let l = b.ladder_of[model.to_u64()]
-    if l == NONE && b.count >= b.since + ROUGH_FROM && b.models[model.to_u64()].len() == 1 {
-        let p = b.models[model.to_u64()][0]
-        if p == b.latest && b.parts[p.to_u64()].plain() {
-            let i = b.enroll(p, 1)
-            rough_words(mut b.words[i * 16..i * 16 + 16], m, tint)
-            b.roughen(i)
-            b.again = model
-            return
-        }
-    }
     let t = (half2(tint.x, tint.y), half2(tint.z, tint.w))
     if l != NONE { b.herds[l.to_u64()].push(b.ladders[l.to_u64()].ball(m)) }
     for k in 0..b.models[model.to_u64()].len() {
@@ -1528,7 +1519,7 @@ pub fn Batch.unplace(mut b: Batch, handle: u32) needs { rhi.Host } {
     if i == 0 || i >= b.lots.len() || !b.lots[i].live { return }
     b.unsheet(i)
     rhi.destroy_buffer(b.lots[i].buf)
-    for g in [b.lots[i].group, b.lots[i].roll] { if g.id != 0 { rhi.destroy_group(g) } }
+    b.lots[i].unbind()
     b.lots[i] = Lot { live: false, listed: b.lots[i].listed }
     b.spare_lots.push(handle)
     for k in 0..b.awaited.len() {
@@ -1788,10 +1779,7 @@ pub fn Batch.upload(mut b: Batch) needs { rhi.Host } {
         if b.lots[0].room > 0 { rhi.destroy_buffer(b.lots[0].buf) }
         b.lots[0].room = std.num.max(n * 2, 16)
         b.lots[0].buf = rhi.buffer(b.lots[0].room * 64, rhi.BUF_STORAGE | rhi.BUF_COPY_DST)
-        if b.lots[0].group.id != 0 { rhi.destroy_group(b.lots[0].group) }
-        if b.lots[0].roll.id != 0 { rhi.destroy_group(b.lots[0].roll) }
-        b.lots[0].group = rhi.Group {}
-        b.lots[0].roll = rhi.Group {}
+        b.lots[0].unbind()
     }
     if n > 0 { if direct { rhi.write_u32(b.lots[0].buf, 0, b.words[0..n * 16]) } else { rhi.write_u32(b.lots[0].buf, 0, b.sorted[0..n * 16]) } }
     b.sync_lot(0)
@@ -1837,13 +1825,24 @@ fn Batch.supply(mut b: Batch) -> bool needs { rhi.Host } {
     }
     stale
 }
+/// What a lot is drawn with goes. It is bound again before it is drawn.
+@cold fn Lot.unbind(mut l: Lot) needs { rhi.Host } {
+    if l.group.id != 0 { rhi.destroy_group(l.group) }
+    l.group = rhi.Group {}
+    l.unroll()
+}
+@cold fn Lot.unroll(mut l: Lot) needs { rhi.Host } {
+    if l.roll.id != 0 { rhi.destroy_group(l.roll) }
+    l.roll = rhi.Group {}
+}
+/// Items, palette, materials, and what else a lot needs.
+@cold fn Batch.bound(b: Batch, items: rhi.Buffer, more: rhi.Buffer) -> rhi.Group needs { rhi.Host } { rhi.group(b.layout, [rhi.Bind.buffer(0, items), rhi.Bind.buffer(1, b.pal_buf), rhi.Bind.buffer(2, b.mat_buf), rhi.Bind.buffer(3, more)]) }
 fn Batch.bind_lots(mut b: Batch, stale: bool, from: u64, to: u64) needs { rhi.Host } {
     if stale { for s in 0..b.sheets.len() { b.bind_sheet(s) } }
     for i in from..to {
         if !b.lots[i].live || b.lots[i].buf.id == 0 || (!stale && b.lots[i].group.id != 0) { continue }
-        for g in [b.lots[i].group, b.lots[i].roll] { if g.id != 0 { rhi.destroy_group(g) } }
-        b.lots[i].roll = rhi.Group {}
-        b.lots[i].group = rhi.group(b.layout, [rhi.Bind.buffer(0, b.lots[i].buf), rhi.Bind.buffer(1, b.pal_buf), rhi.Bind.buffer(2, b.mat_buf), rhi.Bind.buffer(3, b.shift_buf)])
+        b.lots[i].unbind()
+        b.lots[i].group = b.bound(b.lots[i].buf, b.shift_buf)
     }
 }
 

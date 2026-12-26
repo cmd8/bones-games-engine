@@ -46,10 +46,19 @@ struct Grouped { first: u64, count: u64, chunks: Vec<(Ball, (f32, f32))> }
 }
 /// Whether copies of a part may be written down first. How thick glass is depends on its size, and what bends has more to say than where it is.
 @inline(always) fn Part.plain(p: Part) -> bool { p.kind == RIGID && p.look != 3 && p.count > 0 }
-/// The slots from `from` on, just enrolled, are only written down.
-fn Batch.roughen(mut b: Batch, from: u64) {
+/// The slots from `from` up to `to` are only written down.
+@inline(never) fn Batch.roughen(mut b: Batch, from: u64, to: u64) {
     let last = b.rough.len()
-    if last > 0 && b.rough[last - 1].to == from && b.rough[last - 1].first == b.since { b.rough[last - 1].to = b.count } else { b.rough.push(Rough { first: b.since, from, to: b.count }) }
+    if last > 0 && b.rough[last - 1].to == from && b.rough[last - 1].first == b.since { b.rough[last - 1].to = to } else { b.rough.push(Rough { first: b.since, from, to }) }
+}
+/// Looks whether the next copy of a model, which comes in a long row, only has to be written down, and makes room for it.
+@inline(never) fn Batch.open_row(mut b: Batch, model: u32) {
+    b.again = NONE
+    let m = model.to_u64()
+    if b.ladder_of[m] != NONE || b.models[m].len() != 1 || b.models[m][0] != b.latest || !b.parts[b.latest.to_u64()].plain() { return }
+    if b.count == b.part_of.len() { b.widen(b.count + 1) }
+    b.roughen(b.count, b.count)
+    b.again = model
 }
 /// Works out all that was only written down: its balls, their chunks, and the words as the card wants them.
 fn Batch.finish(mut b: Batch) { provide { par.Web } { b.pack_rough() } }
@@ -152,7 +161,7 @@ pub fn Batch.push_all(mut b: Batch, model: u32, count: u64, f: |u64, mut [Copies
             }
         }
         b.words = words
-        b.roughen(first)
+        b.roughen(first, first + total)
     } }
     b.pens = pens
     // Natively only who pushes has threads to give, and `upload` would do it alone: 1.0 ms and not 0.3 for 20,000 copies.

@@ -69,18 +69,12 @@ fn Batch.paged(b: Batch, m: geo.Mesh, kind: u64, look: u32) -> bool needs { rhi.
     for i in 0..b.pages.len() {
         if b.pages[i].kin != kin || b.pages[i].vb.id == 0 { continue }
         all = std.num.min(all + b.pages[i].room, PAGE_MOST)
-        let corner = claim_row(mut b.pages[i].spare, n) ?? { if b.pages[i].top + n > b.pages[i].room { continue }; b.pages[i].top }
-        let index = claim_row(mut b.pages[i].spare_idx, t) ?? {
-            if b.pages[i].top_idx + t > b.pages[i].room_idx {
-                if corner < b.pages[i].top { give_row(mut b.pages[i].spare, corner, n) }
-                continue
-            }
-            b.pages[i].top_idx
+        if b.pages[i].claim(n, t) is .Some(row) {
+            at = i
+            base = row.0
+            first = row.1
+            break
         }
-        at = i
-        base = corner
-        first = index
-        break
     }
     if at == b.pages.len() {
         let room = up_to(std.num.min(std.num.max(std.num.max(all, PAGE_LEAST), n), PAGE_MOST), PAGE_BLOCK)
@@ -90,18 +84,46 @@ fn Batch.paged(b: Batch, m: geo.Mesh, kind: u64, look: u32) -> bool needs { rhi.
         for i in 0..b.pages.len() { if b.pages[i].vb.id == 0 { at = i } }
         if at < b.pages.len() { b.pages[at] = page } else { b.pages.push(page) }
     }
-    b.pages[at].top = std.num.max(b.pages[at].top, base + n)
-    b.pages[at].top_idx = std.num.max(b.pages[at].top_idx, first + t)
-    b.pages[at].parts += 1
-    rhi.write_u32(b.pages[at].vb, base.to_u64() * 32, v)
-    rhi.write_u32(b.pages[at].ib, first.to_u64() * 2, pack_from(idx, base, t))
-    if b.pages[at].outline.id != 0 { rhi.write_u32(b.pages[at].outline, first.to_u64() * 2, pack_from(if outline.len() > 0 { outline } else { idx }, base, t)) }
-    p.vb = b.pages[at].vb
-    p.ib = b.pages[at].ib
-    p.outline = b.pages[at].outline
+    b.pages[at].house(mut p, base, first, n, t)
     p.page = at.to_u32()
+    rhi.write_u32(p.vb, base.to_u64() * 32, v)
+    rhi.write_u32(p.ib, first.to_u64() * 2, pack_from(idx, base, t))
+    if p.outline.id != 0 { rhi.write_u32(p.outline, first.to_u64() * 2, pack_from(if outline.len() > 0 { outline } else { idx }, base, t)) }
+}
+/// Where a page has room for `n` corners and `t` indices.
+@cold fn Page.claim(mut g: Page, n: u32, t: u32) -> Option<(u32, u32)> {
+    let corner = claim_row(mut g.spare, n) ?? { if g.top + n > g.room { return .None }; g.top }
+    let index = claim_row(mut g.spare_idx, t) ?? {
+        if g.top_idx + t > g.room_idx {
+            if corner < g.top { give_row(mut g.spare, corner, n) }
+            return .None
+        }
+        g.top_idx
+    }
+    .Some((corner, index))
+}
+/// A part moves in at corner `base` and index `first`.
+@cold fn Page.house(mut g: Page, mut p: Part, base: u32, first: u32, n: u32, t: u32) {
+    g.top = std.num.max(g.top, base + n)
+    g.top_idx = std.num.max(g.top_idx, first + t)
+    g.parts += 1
+    p.vb = g.vb
+    p.ib = g.ib
+    p.outline = g.outline
     p.base = base
     p.from = first
+}
+/// And out again. It has no mesh then.
+@cold fn Page.empty(mut g: Page, mut p: Part) {
+    give_row(mut g.spare, p.base, up_to(p.vertices, PAGE_BLOCK))
+    give_row(mut g.spare_idx, p.from, up_to(p.count, PAGE_STEP))
+    g.parts -= 1
+    p.vb = rhi.Buffer {}
+    p.ib = rhi.Buffer {}
+    p.outline = rhi.Buffer {}
+    p.page = NONE
+    p.base = 0
+    p.from = 0
 }
 /// Indices that count from `base`, two a word, up to `room` of them: what is left over is a triangle without a size.
 @cold fn pack_from(idx: [u32], base: u32, room: u32) -> Vec<u32> {
@@ -125,15 +147,7 @@ fn Batch.paged(b: Batch, m: geo.Mesh, kind: u64, look: u32) -> bool needs { rhi.
     let at = b.parts[part].page.to_u64()
     if at == NONE.to_u64() { return }
     b.unsheet_part(part.to_u32())
-    give_row(mut b.pages[at].spare, b.parts[part].base, up_to(b.parts[part].vertices, PAGE_BLOCK))
-    give_row(mut b.pages[at].spare_idx, b.parts[part].from, up_to(b.parts[part].count, PAGE_STEP))
-    b.pages[at].parts -= 1
-    b.parts[part].vb = rhi.Buffer {}
-    b.parts[part].ib = rhi.Buffer {}
-    b.parts[part].outline = rhi.Buffer {}
-    b.parts[part].page = NONE
-    b.parts[part].base = 0
-    b.parts[part].from = 0
+    b.pages[at].empty(mut b.parts[part])
     if b.pages[at].parts == 0 {
         for x in [b.pages[at].vb, b.pages[at].ib, b.pages[at].outline] { if x.id != 0 { rhi.destroy_buffer(x) } }
         b.pages[at] = Page { kin: 0, vb: rhi.Buffer {}, ib: rhi.Buffer {}, room: 0, room_idx: 0 }
