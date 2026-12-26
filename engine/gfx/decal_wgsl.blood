@@ -13,7 +13,7 @@ const DECAL_GROUPS: str = """
 /// Optional: the groups of decals this surface takes, a bit each (`gfx.ON_WORLD` 1, `gfx.ON_ACTORS` 2). 0 takes none. Set before `bones_light`.
 var<private> bones_decal_groups: u32 = 1u;
 """
-/// The part of `PRELUDE`, left out until the first picture is loaded (`rhi.more`), that lays decals onto a surface before it is lit.
+/// The part of `PRELUDE`, `//#decals`, left out until the first picture is loaded, that lays decals onto a surface before it is lit.
 const DECAL_LIGHT: str = """
 /// Colour with coverage, and normal, roughness and metal (below the middle) or glow (above it), from a picture of `side` texels.
 /// A stretched pixel takes up to six looks along its long side. Every look stays inside the picture at its own mip, so neighbours never show.
