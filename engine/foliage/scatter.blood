@@ -136,10 +136,13 @@ pub fn Planting.clearing_at(d: Planting, x: f32, z: f32) -> f32 {
 }
 /// Empty when the plan can be planted; otherwise what to change.
 pub fn Planting.problem(d: Planting, g: geo.Heights) -> str {
-    if d.rules.len() > 15 { return "at most 15 rules" }
     if d.damp.len() > 0 && d.damp.len() != g.h.len() { return "damp needs one number for each of the land's ${g.h.len()} samples" }
+    d.problem_of((g.n - 1).to_f32() * g.cell)
+}
+/// What is wrong with a plan on a land of `size` metres.
+fn Planting.problem_of(d: Planting, size: f32) -> str {
+    if d.rules.len() > 15 { return "at most 15 rules" }
     if d.kinds.len() == 0 || d.kinds.len() > 32 { return "kinds must list 1..32 species" }
-    let size = (g.n - 1).to_f32() * g.cell
     for i in 0..d.rules.len() {
         let r = d.rules[i]
         if r.species.len() == 0 { return "rule ${i} names no species" }

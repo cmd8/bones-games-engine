@@ -3,7 +3,8 @@
 // differ only because of that key.
 import { writeFileSync, rmSync } from 'node:fs'
 import { Refusal, rel, busy, gpuBusy, reads } from './core.mjs'
-import { start, Link, forget, readLog } from './link.mjs'
+import { start, Link, forget, wholeLog } from './link.mjs'
+import { troubles } from './shaders.mjs'
 import { compile, fromFile, isFile, toFile, keyName, padName, EV, chunks } from './script.mjs'
 import { Lab, Run, EVERY, PAD, AXIS, SIZE, heldAt, released, onPad } from './lab.mjs'
 import { suspicious, load, save, sheet } from './png.mjs'
@@ -367,7 +368,7 @@ async function film(w, h, ticks, seconds = 8) {
       // The first picture waits for shaders: that is not play.
       if (state.tick <= EVERY) t0 = Date.now()
     }
-    return { times: (await r.link.ask('profile stop')).frames.map(f => [f[0], f[2]]), row, errors, state, log: readLog(r.p.r, 400) }
+    return { times: (await r.link.ask('profile stop')).frames.map(f => [f[0], f[2]]), row, errors, state, log: wholeLog(r.p.r) }
   } finally { r.close() }
 }
 
@@ -468,7 +469,7 @@ export async function playtest(ctx, g, o = {}) {
       if (spikes.length && o.crowded === undefined) { await new Promise(r => setTimeout(r, 1500)); crowded = gpuBusy() }   // others may have begun since; our own games are closed by now
       judge(o.load ?? busy())
       if (spikes.length) { const [k, ms] = spikes.toSorted((x, y) => y[1] - x[1])[0]; w.report('frame spike', `${spikes.length} slow frame${spikes.length > 1 ? 's' : ''}, every time the run was drawn; worst ${ms.toFixed(0)} ms at ${secs(k)}, usual ${mid.toFixed(1)} ms`, { events: best.events, t: k }, `profile it: bones profile ${g}`) }
-      if (one.errors.length) w.report('GPU error', `${one.errors.reduce((s, e) => s + e.n, 0)} errors, first at ${secs(one.errors[0].t)}: ${/\[bones gpu\] (.*)/.exec(one.log)?.[1]?.slice(0, 200) || 'see the log'}`, { events: best.events, t: one.errors[0].t }, 'the message names the call; look for bad handles, sizes and layouts')
+      if (one.errors.length) w.report('GPU error', `${one.errors.reduce((s, e) => s + e.n, 0)} errors, first at ${secs(one.errors[0].t)}: ${troubles(one.log, g).find(t => /shader refused|\[bones gpu\]/.test(t))?.replace('[bones gpu] ', '').slice(0, 900) || 'see the log'}`, { events: best.events, t: one.errors[0].t }, 'the message names the call; look for bad handles, sizes and layouts')
     }
     if (w.web && !broken && sure) {
       say('the browser'); const alive = model.controls.filter(c => c.alive), buttons = zero.pads ?? {}

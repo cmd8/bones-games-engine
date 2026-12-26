@@ -12,18 +12,27 @@ const OLIVE: math.Vec3 = math.Vec3 { x: 0.115, y: 0.135, z: 0.07 }
 
 /// Every part of a style. What a style has under a name another one has too looks like that style.
 fn make(style: str) -> Vec<Part> {
-    let b = Bench.new()
     let out: Vec<Part> = []
-    b.common(mut out)
-    b.frames(mut out, style)
-    match style {
-        "sewer" => b.sewer(mut out)
-        "mine" => b.mine(mut out)
-        "bunker" => b.bunker(mut out)
-        "station" => b.station(mut out)
-        _ => b.crypt(mut out)
-    }
+    let i: u32 = 0
+    while make_some(style, i, mut out) { i += 1 }
     out
+}
+/// The parts of a style in three goes; false when `i` is past them.
+fn make_some(style: str, i: u32, mut out: Vec<Part>) -> bool {
+    let b = Bench.new()
+    match i {
+        0 => b.common(mut out)
+        1 => b.frames(mut out, style)
+        2 => match style {
+            "sewer" => b.sewer(mut out)
+            "mine" => b.mine(mut out)
+            "bunker" => b.bunker(mut out)
+            "station" => b.station(mut out)
+            _ => b.crypt(mut out)
+        }
+        _ => return false
+    }
+    true
 }
 fn cube(x: f32, y: f32, z: f32) -> (math.Vec3, math.Vec3) { (v3(-x * 0.5, 0.0, -z * 0.5), v3(x * 0.5, y, z * 0.5)) }
 fn Bench.common(mut b: Bench, mut out: Vec<Part>) {
