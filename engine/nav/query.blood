@@ -367,10 +367,10 @@ fn Mesh.pull_stretch(m: Mesh, mut p: Path, from: math.Vec3, to: math.Vec3, i: u6
             let e = m.link_of(p, k)
             (e.b, e.a)
         }
-        // As in `Reach.narrow`: a side on the apex takes any corner.
+        // As in `Reach.narrow`: a side on the apex takes any corner, and a tie bends nothing. Who starts on a tile border has its two ends on one line.
         let (at_r, at_l) = (flat_same(f.apex, f.right), flat_same(f.apex, f.left))
         if at_r || side_of(f.apex, f.right, r) >= 0.0 {
-            if at_r || side_of(f.apex, f.left, r) < 0.0 {
+            if at_r || side_of(f.apex, f.left, r) <= 0.0 {
                 f.right = r
                 f.right_at = k
             } else {
@@ -380,7 +380,7 @@ fn Mesh.pull_stretch(m: Mesh, mut p: Path, from: math.Vec3, to: math.Vec3, i: u6
             }
         }
         if at_l || side_of(f.apex, f.left, l) <= 0.0 {
-            if at_l || side_of(f.apex, f.right, l) > 0.0 {
+            if at_l || side_of(f.apex, f.right, l) >= 0.0 {
                 f.left = l
                 f.left_at = k
             } else {
