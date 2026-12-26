@@ -405,7 +405,7 @@ pub fn encode_model(m: geo.Model, o: Compact) -> Vec<u8> {
         for t in c.morphs { put_keys(mut b, t.mesh, t.step, t.times, t.values, std.num.max(t.values.len() / std.num.max(t.times.len(), 1), 1)) }
     }
     // Behind everything, where older readers do not look: what is known of the far sides of each mesh. Of the mesh as it is read, for its places are rounded.
-    if m.meshes.any { g => g.verdict != 0 } { for g in m.meshes {
+    if m.meshes.any({ g => g.verdict != 0 }) { for g in m.meshes {
         let one = std.bytes.Bytes.new()
         put_mesh(mut one, g, o)
         let r = In { left: std.u64.MAX }

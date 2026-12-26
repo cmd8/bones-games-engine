@@ -305,7 +305,7 @@ fn Level.fetch(mut l: Level, mut k: Kit, d: scene.Doc) -> bool needs { rhi.Host,
         if n > 0 && a.name == baked_file(l.path) {
             l.shelf = kept.Shelf.read(a.bytes)
             // Files made before 0.8 have none.
-            let known: Vec<u64> = kept.read(l.shelf.find(sides_key())) ?? []
+            let known = kept.read<Vec<u64>>(l.shelf.find(sides_key())) ?? []
             k.batch.know(known)
             a.bytes = []
         }

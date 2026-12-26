@@ -605,7 +605,7 @@ test "a level knows from its baked file what a batch would have to find out abou
         let all = [model.File { name: "ball.glb", bytes: gltf.write(geo.Model { meshes: [hollow], materials: [geo.Material { sides: .Any }] })? }]
         let (file, recipes) = bake(text, [], PRICE) { name => given(all, name) }
         assert recipes == 0 && bake(text, [], PRICE) { name => given(all, name) }.0 == file
-        let known: Vec<u64> = kept.read(kept.Shelf.read(file).find(sides_key())) ?? []
+        let known = kept.read<Vec<u64>>(kept.Shelf.read(file).find(sides_key())) ?? []
         let s = Sides {}
         let m = gltf.read(all[0].bytes, gltf.Options {})?.model
         s.note(m)

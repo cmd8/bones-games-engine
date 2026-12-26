@@ -102,7 +102,8 @@ fn Batch.moved(mut b: Batch, p: u64, v: [u32], stamp: u32) {
 fn Batch.look_again(mut b: Batch, all: [(u32, u32, Vec<u32>)], m: geo.Model) {
     let order: Vec<u64> = if m.nodes.len() == 0 { [i for i in 0..m.meshes.len()] } else { [n.mesh.to_u64() for n in m.nodes if n.mesh >= 0] }
     for i in 0..all.len() {
-        let (p, g) = (b.parts[all[i].1.to_u64()], m.meshes[order[i]])
+        let p = b.parts[all[i].1.to_u64()]
+        let g = m.meshes[order[i]]
         // Not of what did not take the new corners, or has other triangles.
         if p.places == 0 || p.seamless || p.stamp != b.changed || geo.sum_of([], g.idx) != p.order { continue }
         // Whether the eye is outside is asked of the box that it had when it came.
@@ -192,7 +193,7 @@ pub fn Batch.far_sides_left_out(b: Batch, model: u32) -> Vec<Vec<bool>> {
     let out: Vec<Vec<bool>> = []
     for p in b.models[model.to_u64()] {
         let q = b.parts[p.to_u64()]
-        let one = [q.front || q.shut]
+        let one: Vec<bool> = [q.front || q.shut]
         for t in q.thin { one.push(q.front || t.shut) }
         out.push(one)
     }

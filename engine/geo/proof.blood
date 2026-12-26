@@ -11,21 +11,21 @@ const TINY: f64 = 0.000002
 const LEAF: u64 = 4
 const NOBODY: u32 = 0xffffffff
 
-@derive(Copy) struct Spot { x: f64, y: f64, z: f64 }
-@inline(always) fn Spot.sub(a: Spot, b: Spot) -> Spot { Spot { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
-@inline(always) fn Spot.dot(a: Spot, b: Spot) -> f64 { a.x * b.x + a.y * b.y + a.z * b.z }
-@inline(always) fn Spot.cross(a: Spot, b: Spot) -> Spot { Spot { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x } }
+@derive(Copy) struct Wide { x: f64, y: f64, z: f64 }
+@inline(always) fn Wide.sub(a: Wide, b: Wide) -> Wide { Wide { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
+@inline(always) fn Wide.dot(a: Wide, b: Wide) -> f64 { a.x * b.x + a.y * b.y + a.z * b.z }
+@inline(always) fn Wide.cross(a: Wide, b: Wide) -> Wide { Wide { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x } }
 /// The place `t` of the way from `a` along `d`.
-@inline(always) fn Spot.on(a: Spot, d: Spot, t: f64) -> Spot { Spot { x: a.x + d.x * t, y: a.y + d.y * t, z: a.z + d.z * t } }
-@inline(always) fn Spot.length(a: Spot) -> f64 { a.dot(a).sqrt() }
+@inline(always) fn Wide.on(a: Wide, d: Wide, t: f64) -> Wide { Wide { x: a.x + d.x * t, y: a.y + d.y * t, z: a.z + d.z * t } }
+@inline(always) fn Wide.length(a: Wide) -> f64 { a.dot(a).sqrt() }
 
 /// The plane of a triangle: its normal, 1 long, and where it lies along that. `thin`: it has no width to speak of, cuts nothing and hides nothing.
-@derive(Copy) struct Plane { n: Spot, d: f64, thin: bool }
+@derive(Copy) struct Plane { n: Wide, d: f64, thin: bool }
 /// A line in triangle `of` along which another one cuts it.
-@derive(Copy) struct Cut { of: u32, p: Spot, q: Spot }
+@derive(Copy) struct Cut { of: u32, p: Wide, q: Wide }
 
 /// A place on triangle `of`.
-@derive(Copy) struct Ask { of: u32, at: Spot }
+@derive(Copy) struct Ask { of: u32, at: Wide }
 
 /// What is known: there is something behind every triangle, there is not, or numbers do not tell.
 @derive(Copy, Eq) pub enum Backed { All, NotAll, Unclear }
@@ -52,9 +52,9 @@ pub struct Proof {
 }
 /// `first` has for every corner the first in its place, see `places_of`; the mesh must be `seamless`.
 pub fn Proof.of(idx: [u32], pos: [f32], first: [u32]) -> Proof { Proof { pos: pos.to_vec(), idx: [first[i.to_u64()] for i in idx] } }
-@inline(always) fn Proof.at(s: Proof, i: u64) -> Spot {
+@inline(always) fn Proof.at(s: Proof, i: u64) -> Wide {
     let o = s.idx[i].to_u64() * 3
-    Spot { x: s.pos[o].to_f64(), y: s.pos[o + 1].to_f64(), z: s.pos[o + 2].to_f64() }
+    Wide { x: s.pos[o].to_f64(), y: s.pos[o + 1].to_f64(), z: s.pos[o + 2].to_f64() }
 }
 fn Proof.begin(mut s: Proof) {
     let n = s.idx.len() / 3
@@ -85,8 +85,8 @@ fn Proof.begin(mut s: Proof) {
         let c = g.cross(h)
         let (len, wide) = (c.length(), std.f64.max(g.length(), std.f64.max(h.length(), g.sub(h).length())))
         // Twice the surface over the longest side is the height.
-        if len <= wide * s.tiny { s.planes.push(Plane { n: Spot { x: 0.0, y: 0.0, z: 0.0 }, d: 0.0, thin: true }) } else {
-            let u = Spot { x: c.x / len, y: c.y / len, z: c.z / len }
+        if len <= wide * s.tiny { s.planes.push(Plane { n: Wide { x: 0.0, y: 0.0, z: 0.0 }, d: 0.0, thin: true }) } else {
+            let u = Wide { x: c.x / len, y: c.y / len, z: c.z / len }
             s.planes.push(Plane { n: u, d: u.dot(a), thin: false })
         }
     }
@@ -94,7 +94,7 @@ fn Proof.begin(mut s: Proof) {
 }
 /// Where the triangle `b` cuts the triangle `a`, if behind or through it: the way of `b` through the plane of `a`, as far as that lies in `a`.
 fn Proof.cut(mut s: Proof, a: u64, b: u64, far: [f64; 3]) {
-    let p: [Spot; 3] = [s.at(b * 3), s.at(b * 3 + 1), s.at(b * 3 + 2)]
+    let p: [Wide; 3] = [s.at(b * 3), s.at(b * 3 + 1), s.at(b * 3 + 2)]
     let (ends, n) = ([p[0], p[0]], 0u64)
     for k in 0..3u64 {
         let (d, e) = (far[k], far[(k + 1) % 3])
@@ -187,18 +187,18 @@ fn Proof.seek(mut s: Proof, mut left: u64) -> bool {
 /// Rays go in one of these ways, none of them along anything that people build.
 const WAYS: [[f64; 3]; 6] = [[0.1371, 0.9879, 0.0713], [0.9732, -0.1693, 0.1557], [-0.2217, 0.0918, 0.9708], [0.6113, 0.5311, -0.5867], [-0.5231, 0.6397, 0.5632], [0.5519, -0.6071, 0.5717]]
 /// How often the mesh lies around what is right behind this place on triangle `of`. None where a ray runs too close along a side to tell.
-fn Proof.behind(s: Proof, of: u64, at: Spot) -> Option<i32> {
+fn Proof.behind(s: Proof, of: u64, at: Wide) -> Option<i32> {
     let normal = s.planes[of].n
     for w in WAYS {
-        let d = Spot { x: w[0], y: w[1], z: w[2] }
+        let d = Wide { x: w[0], y: w[1], z: w[2] }
         let slope = d.dot(normal)
         if slope.abs() < 0.2 { continue }
-        if slope > 0.0 { d = Spot { x: 0.0 - d.x, y: 0.0 - d.y, z: 0.0 - d.z } }
+        if slope > 0.0 { d = Wide { x: 0.0 - d.x, y: 0.0 - d.y, z: 0.0 - d.z } }
         if s.count(of, at, d, s.tiny * 2.0 / slope.abs()) is .Some(n) { return .Some(n) }
     }
     .None
 }
-fn Proof.count(s: Proof, of: u64, at: Spot, d: Spot, from: f64) -> Option<i32> {
+fn Proof.count(s: Proof, of: u64, at: Wide, d: Wide, from: f64) -> Option<i32> {
     let (n, sum): (u64, i32) = (s.idx.len() / 3, 0)
     let (ix, iy, iz) = (1.0 / d.x, 1.0 / d.y, 1.0 / d.z)
     let open: Vec<u32> = [1]
@@ -306,7 +306,7 @@ fn Proof.ask_beside(mut s: Proof, from: u64, to: u64, i: u64) {
     let (of, way) = (c.of.to_u64(), c.q.sub(c.p))
     let long = way.length()
     let across = s.planes[of].n.cross(way)
-    let u = Spot { x: across.x / long, y: across.y / long, z: across.z / long }
+    let u = Wide { x: across.x / long, y: across.y / long, z: across.z / long }
     // How far a place lies beside the line of this cut.
     let beside: Vec<(f64, f64)> = [(u.dot(s.cuts[k].p.sub(c.p)), u.dot(s.cuts[k].q.sub(c.p))) for k in from..to]
     let ends: Vec<f64> = [0.0, 1.0]

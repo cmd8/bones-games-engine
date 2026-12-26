@@ -55,7 +55,8 @@ test "a mesh with a verdict keeps it until it changes" {
     let open = m.clone()
     open.idx.truncate(open.idx.len() - 3)
     assert !open.settle() && open.settled() == .Some(false)
-    assert !(Mesh {}).settle()
+    let nothing = Mesh {}
+    assert !nothing.settle()
 }
 /// A closed tube from y = 0 to 4, bent about its middle by as much as this, as a card does with two joints: matrices mixed by weights that go from one to the other over `soft` metres.
 fn bent(by: f32, soft: f32) -> Mesh {
