@@ -25,6 +25,7 @@ pub fn Ui.finish(mut u: Ui) {
     }
     sorting.few(mut layers)
     let s = u.scale
+    u.canvas.grain = 1.0
     u.canvas.push(0.0, 0.0, s, 1.0)
     u.hits.clear()
     for l in layers {
@@ -190,7 +191,7 @@ fn Ui.line_in(mut u: Ui, i: u64, t: str, r: Rect, s: TextStyle) {
         return
     }
     let k = r.w / m.0
-    if k > 0.8 {
+    if k > 0.8 && u.canvas.whole(s).size == s.size {
         let q = TextStyle { size: s.size * k * 0.995, ..s }
         u.canvas.text(t, x, r.cy() - m.1 * k * 0.5, q, 0.0)
         return
@@ -248,6 +249,7 @@ fn Ui.paint(mut u: Ui, i: u64) {
         .Stick => u.paint_stick(i)
         .Pad => u.paint_touch_button(i)
         .PadPicture => u.paint_drawing(i)
+        .Free => u.paint_free(i)
         .Swatch => {
             let (r, c, on) = (u.nodes[i].r, u.nodes[i].color, u.nodes[i].on)
             let s = u.states[u.nodes[i].state]
@@ -268,7 +270,7 @@ fn Ui.paint_group(mut u: Ui, i: u64) {
             let k = (std.f32.min(r.w, r.h) / 120.0).clamp(0.35, 1.0)
             let q = std.f32.min(t.radius * (if k < 0.9 { 0.7 } else { 1.0 }), std.f32.min(r.w, r.h) * 0.5)
             if t.shadow.a > 0.0 { u.canvas.shadow(r.shift(0.0, t.shadow_drop * k), q, t.shadow_blur * k, t.shadow) }
-            u.canvas.rect(r, Paint { fill: t.surface, radius: q, cut: t.cut, border: t.border_width, border_color: t.border, blur: t.surface.a < 1.0 })
+            u.canvas.rect(r, Paint { fill: t.surface, radius: q, cut: t.cut, border: t.border_width, border_color: t.border, blur: t.surface.a < 1.0, gloss: t.gloss })
             u.wrote(i, CLEAR, .Some(t.surface))
             if k >= 0.9 { u.ornament(r, q) }
         }
@@ -389,26 +391,26 @@ fn Ui.paint_button(mut u: Ui, i: u64) {
             face = Rect { y: r.y + s.press * 3.0, h: r.h - drop, ..r }
             if !quiet { u.canvas.rect(Rect { y: r.y + drop, h: r.h - drop, ..r }, Paint { fill: a.darker(0.28).fade(fade), radius: q }) }
             let fill = if quiet { t.text.alpha(hot * 0.1) } else { a.lighter(hot * 0.1) }
-            u.canvas.rect(face, Paint { fill: fill.fade(fade), radius: q })
+            u.canvas.rect(face, Paint { fill: fill.fade(fade), radius: q, gloss: if quiet { 0.0 } else { t.gloss * fade } })
         }
         .Outline => {
             let solid = !(tone is .Normal) && !quiet
             let fill = if solid { a.lighter(hot * 0.25) } else { a.mix(t.accent.alpha(1.0), hot * 0.22).fade(if quiet { hot } else { 1.0 }) }
             paper = if quiet { CLEAR } else { fill.alpha(1.0) }
             if hot > 0.01 && !quiet { u.canvas.shadow(r, q, 14.0, a.alpha(0.0).mix(t.accent.alpha(0.5), hot)) }
-            u.canvas.rect(r, Paint { fill: fill.fade(fade), radius: q, cut: t.cut, border: if quiet { 0.0 } else { t.border_width }, border_color: (if solid { a } else { t.border.mix(t.accent, hot) }).fade(fade) })
+            u.canvas.rect(r, Paint { fill: fill.fade(fade), radius: q, cut: t.cut, border: if quiet { 0.0 } else { t.border_width }, gloss: if quiet { 0.0 } else { t.gloss * fade }, border_color: (if solid { a } else { t.border.mix(t.accent, hot) }).fade(fade) })
         }
         .Flat => {
             let fill = if quiet { t.text.alpha(hot * 0.1) } else { a.mix(t.accent.alpha(1.0), if tone is .Normal { hot * 0.14 } else { 0.0 }).lighter(if tone is .Normal { 0.0 } else { hot * 0.12 }) }
             if !quiet && !off { u.canvas.shadow(r.shift(0.0, 2.0 - push), q, 6.0, t.shadow.fade(0.7)) }
-            u.canvas.rect(r, Paint { fill: fill.fade(fade), radius: q, cut: t.cut, border: if quiet { 0.0 } else { t.border_width * 0.75 }, border_color: (if tone is .Normal { t.border } else { a.darker(0.25) }).fade(fade) })
+            u.canvas.rect(r, Paint { fill: fill.fade(fade), radius: q, cut: t.cut, border: if quiet { 0.0 } else { t.border_width * 0.75 }, gloss: if quiet { 0.0 } else { t.gloss * fade }, border_color: (if tone is .Normal { t.border } else { a.darker(0.25) }).fade(fade) })
         }
         .Gradient => {
             if quiet {
                 u.canvas.rect(r, Paint { fill: t.text.alpha(hot * 0.1), radius: q, cut: t.cut })
             } else {
                 if !(tone is .Normal) && !off { u.canvas.shadow(r.shift(0.0, 4.0 - push), q, 16.0 + hot * 8.0, a.alpha(0.22 + hot * 0.2)) }
-                u.canvas.rect(r, Paint { fill: a.lighter(hot * 0.14).fade(fade), fill2: .Some(b.lighter(hot * 0.1).fade(fade)), radius: q, cut: t.cut, border: t.border_width, border_color: edge.fade(fade) })
+                u.canvas.rect(r, Paint { fill: a.lighter(hot * 0.14).fade(fade), fill2: .Some(b.lighter(hot * 0.1).fade(fade)), radius: q, cut: t.cut, border: t.border_width, border_color: edge.fade(fade), gloss: t.gloss * fade })
             }
         }
     }
@@ -417,7 +419,7 @@ fn Ui.paint_button(mut u: Ui, i: u64) {
     let label = u.nodes[i].text.clone()
     let icon = u.nodes[i].icon
     let side = st.size * 1.2
-    u.wrote(i, if off || label.is_empty() { CLEAR } else { ink }, if paper.a > 0.0 { .Some(paper.alpha(1.0)) } else { .None })
+    u.wrote(i, if off || label.is_empty() { CLEAR } else { ink }, if paper.a > 0.0 { .Some(paper.alpha(1.0).lighter(t.gloss * 0.25)) } else { .None })
     let cap = u.nodes[i].more.clone()
     if !cap.is_empty() {
         // The key that takes it sits at the right end; the words keep the middle, or that of what is left where they would touch it.
@@ -518,9 +520,9 @@ fn Ui.paint_tab(mut u: Ui, i: u64) {
     let q = std.f32.min(t.radius * 0.7, r.h * 0.5)
     let ink = t.dim.mix(t.text, s.hover).mix(t.on_accent, s.on)
     u.canvas.rect(r, Paint { fill: t.raised.alpha(0.35 + s.hover * 0.4), radius: q, cut: t.cut })
-    if s.on > 0.01 { u.canvas.rect(r, Paint { fill: t.accent.fade(s.on), fill2: .Some(t.accent2.fade(s.on)), radius: q, cut: t.cut }) }
+    if s.on > 0.01 { u.canvas.rect(r, Paint { fill: t.accent.fade(s.on), fill2: .Some(t.accent2.fade(s.on)), radius: q, cut: t.cut, gloss: t.gloss * s.on }) }
     let on = u.nodes[i].on
-    u.wrote(i, if on { t.on_accent } else { t.dim }, if on { .Some(t.accent2) } else { .None })
+    u.wrote(i, if on { t.on_accent } else { t.dim }, if on { .Some(t.accent2.lighter(t.gloss * 0.25)) } else { .None })
     let (label, st) = (u.nodes[i].text.clone(), u.nodes[i].style)
     u.line_in(i, label, r.inset(6.0), TextStyle { color: ink, ..st })
     u.ring(r, q, s.focus)
@@ -550,7 +552,7 @@ fn Ui.paint_bar(mut u: Ui, i: u64) {
     let q: f32 = if t.radius < 8.0 { 2.0 } else { r.h * 0.5 }
     if u.nodes[i].on {
         u.canvas.rect(r, Paint { fill: t.well, radius: q, cut: t.cut, border: 1.0, border_color: t.dim.alpha(0.4) })
-        if v > 0.0 { u.canvas.rect(Rect { w: std.f32.max(r.w * v, r.h), ..r }.inset(2.0), Paint { fill: t.accent2, fill2: .Some(t.accent), angle: 0.0, radius: q - 2.0 }) }
+        if v > 0.0 { u.canvas.rect(Rect { w: std.f32.max(r.w * v, r.h), ..r }.inset(2.0), Paint { fill: t.accent2, fill2: .Some(t.accent), angle: 0.0, radius: q - 2.0, gloss: t.gloss }) }
         return
     }
     let c = bright(t.toned(u.nodes[i].tone))
@@ -567,7 +569,7 @@ fn Ui.paint_bar(mut u: Ui, i: u64) {
     if v > 0.0 {
         let low: f32 = if v < 0.25 && !u.access.reduced_motion { (u.time * 7.0).sin() * 0.5 + 0.5 } else { 0.0 }
         let f = Rect { w: std.f32.max(start + room * v, inner.h), ..inner }
-        u.canvas.rect(f, Paint { fill: c.lighter(0.22 + low * 0.3), fill2: .Some(c.darker(0.12)), radius: qi, cut: t.cut })
+        u.canvas.rect(f, Paint { fill: c.lighter(0.22 + low * 0.3), fill2: .Some(c.darker(0.12)), radius: qi, cut: t.cut, gloss: t.gloss })
     }
     let text = u.nodes[i].text.clone()
     let st = u.nodes[i].style

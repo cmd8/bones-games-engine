@@ -37,7 +37,7 @@ pub struct KitDesc {
     pub tagline: str = ""
     /// Folder of the game's files, such as `games/mine/assets`. `$BONES_ASSETS` replaces it unless it is a full path.
     pub assets: str = ""
-    /// How menus and words look: `Midnight`, `Parchment`, `Redline`, `Meadow` or `Relay` (`ui.themes()`). Empty takes the first.
+    /// How menus and words look: `Midnight`, `Parchment`, `Redline`, `Meadow`, `Relay` or `Lagoon` (`ui.themes()`). Empty takes the first.
     pub theme: str = ""
     /// Draws the whole game in an art style: `pencil`, or with what differs from it `pencil line=3 main=#c04020`. `bones style list` names those of library/styles/, and
     /// styles/NAME.style among the game's files is one of its own. A scene says it with `style art=pencil`. `Kit.draw_as` changes it while the game runs. Empty draws as ever.

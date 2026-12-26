@@ -45,6 +45,8 @@ pub struct Theme {
     pub spacing: f32 = 0.0
     pub title_glow: f32 = 0.0
     pub title_outline: f32 = 0.0
+    /// The shine of panels, buttons and bars, see `Paint.gloss`.
+    pub gloss: f32 = 0.0
 }
 
 /// The built-in themes, in the text form of `Theme.parse`. Copy one and change it.
@@ -159,6 +161,30 @@ display 1
 upper true
 spacing 0.08
 title_glow 0.9
+
+theme Lagoon
+bg #7cc8ee
+bg2 #d6f3c4
+surface #f2fbffb8
+raised #dff1fa
+well #b4d3e2
+border #ffffffd0
+text #0b2a40
+dim #2f5068
+accent #064170
+accent2 #084c78
+on_accent #ffffff
+good #17602a
+warn #704400
+bad #9a1c1c
+shadow #0b3a5a66
+shadow_blur 24
+shadow_drop 8
+radius 24
+border_width 1.5
+strong 1
+display 1
+gloss 1
 """
 /// All built-in themes.
 pub fn themes() -> Vec<Theme> {
@@ -214,7 +240,7 @@ fn Theme.set(mut t: Theme, key: str, v: str) -> bool {
     }
     let x = (std.num.parse_f64(v) catch { std.Malformed { .. } => return false }).to_f32()
     if !(x.abs() < 10000.0) { return false }
-    if key == "radius" { t.radius = x } else if key == "border_width" { t.border_width = x } else if key == "shadow_blur" { t.shadow_blur = x } else if key == "shadow_drop" { t.shadow_drop = x } else if key == "spacing" { t.spacing = x } else if key == "title_glow" { t.title_glow = x } else if key == "title_outline" { t.title_outline = x } else if key == "body" { t.body = x.to_u32() } else if key == "strong" { t.strong = x.to_u32() } else if key == "display" { t.display = x.to_u32() } else { return false }
+    if key == "radius" { t.radius = x } else if key == "border_width" { t.border_width = x } else if key == "shadow_blur" { t.shadow_blur = x } else if key == "shadow_drop" { t.shadow_drop = x } else if key == "spacing" { t.spacing = x } else if key == "title_glow" { t.title_glow = x } else if key == "title_outline" { t.title_outline = x } else if key == "gloss" { t.gloss = x } else if key == "body" { t.body = x.to_u32() } else if key == "strong" { t.strong = x.to_u32() } else if key == "display" { t.display = x.to_u32() } else { return false }
     true
 }
 /// The theme as text that `Theme.parse` reads back.
@@ -224,7 +250,7 @@ pub fn Theme.text(t: Theme) -> str {
     let out = "theme ${t.name}\n"
     let colors: Vec<(str, Color)> = [("bg", t.bg), ("bg2", t.bg2), ("surface", t.surface), ("raised", t.raised), ("well", t.well), ("border", t.border), ("text", t.text), ("dim", t.dim), ("accent", t.accent), ("accent2", t.accent2), ("on_accent", t.on_accent), ("good", t.good), ("warn", t.warn), ("bad", t.bad), ("shadow", t.shadow)]
     for c in colors { out.push("${c.0} ${c.1.hex()}\n") }
-    let nums: Vec<(str, f32)> = [("shadow_blur", t.shadow_blur), ("shadow_drop", t.shadow_drop), ("radius", t.radius), ("border_width", t.border_width), ("spacing", t.spacing), ("title_glow", t.title_glow), ("title_outline", t.title_outline)]
+    let nums: Vec<(str, f32)> = [("shadow_blur", t.shadow_blur), ("shadow_drop", t.shadow_drop), ("radius", t.radius), ("border_width", t.border_width), ("spacing", t.spacing), ("title_glow", t.title_glow), ("title_outline", t.title_outline), ("gloss", t.gloss)]
     for n in nums { out.push("${n.0} ${n.1}\n") }
     out.push("body ${t.body}\nstrong ${t.strong}\ndisplay ${t.display}\ncut ${t.cut}\nupper ${t.upper}\nbutton $b\nornament $o\n")
     out

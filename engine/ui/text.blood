@@ -15,12 +15,14 @@ namespace ui
     pub spacing: f32 = 0.0
     /// All in capitals.
     pub upper: bool = false
-    /// Outline width, up to 0.14 of the size.
+    /// Outline width, up to half the size.
     pub outline: f32 = 0.0
     pub outline_color: Color = Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }
     /// A soft dark or glowing halo behind the letters, 0 to 1.
     pub glow: f32 = 0.0
     pub glow_color: Color = Color { r: 0.0, g: 0.0, b: 0.0, a: 0.6 }
+    /// How much of the light the dark bars keep in the faces `seven` and `fourteen`; 0 hides them.
+    pub unlit: f32 = 0.1
     /// Draws only this many letters, for words that type themselves out without moving.
     pub reveal: u64 = 0xffffffff
 }
@@ -162,7 +164,7 @@ pub fn Fonts.layout(mut f: Fonts, t: str, s: TextStyle, width: f32, markup: Opti
         out.carets.push(0.0)
         for g in from..to {
             out.carets.push(ends[g] - x0)
-            if soft[g] != 3 { out.glyphs.push(Glyph { x: placed[g].x - x0, y, ..placed[g] }) }
+            if soft[g] != 3 || f.faces[placed[g].face.to_u64()].bars > 0 { out.glyphs.push(Glyph { x: placed[g].x - x0, y, ..placed[g] }) }
         }
         from = next
         if next >= n && !hard { break }
