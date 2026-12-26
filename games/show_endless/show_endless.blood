@@ -190,7 +190,7 @@ fn walk(seconds: u32) needs { rhi.Host, plat.Plat, std.tasks.Tasks, std.sys.Fs }
         size = std.num.max(size, g.w.waiting())
         if f % 3600 == 0 {
             let (shown, have, stands) = g.w.count()
-            let pages = std.sys.Fs.read_text("/proc/self/statm") catch { std.sys.IoError { .. } => "", std.Malformed { .. } => "" }
+            let pages = std.sys.Fs.read_text("/proc/self/statm") catch { std.sys.IoError { .. } => "? ?", std.Malformed { .. } => "? ?" }
             let part = pages.split(" ")
             app.log("minute ${f / 3600}: at ${g.hero.pos.x} ${g.hero.pos.z} in ${g.w.country(g.hero.pos.x, g.hero.pos.z)}, $shown tiles, $have pieces, $stands plants, pages ${if part.len() > 1 { part[1].clone() } else { "" }}, made ${g.w.made}, again ${g.w.again}, other ${g.w.other}, late frames $late, longest row $size, foot late ${g.foot.late}, ways wait ${g.ways.waiting()}")
         }
@@ -204,10 +204,6 @@ fn walk(seconds: u32) needs { rhi.Host, plat.Plat, std.tasks.Tasks, std.sys.Fs }
     app.log("longest step of the land ${g.w.worst} ms; $late frames with coarse land in place of fine, ground made in haste ${g.foot.late} times, $fell ticks below the ground, foe without ground $lost ticks, near the hero ${near * 100 / (n * 2)} %")
     app.log("$far m out, ${g.hero.pos.distance(trail[0])} m from the start at the end; again ${g.w.again}, other than before ${g.w.other}; $cuts trees felled, ${g.w.log.digs.len()} holes and heaps, ${g.w.log.text().len()} bytes to save; ${g.w.made} made in all")
 }
-/// The same land natively and in wasm: a number for a seed.
-@export("land_hash") pub fn land_hash(n: u64) -> u64 { worlds.land_hash(seed.Seed.new(n), rules(names())) }
-/// The things without their models, for a land that nobody looks at.
-fn names() -> Vec<worlds.Thing> { [worlds.Thing { name: n.clone() } for n in ["oak", "giant", "birch", "pine", "spruce", "willow", "dead", "fern", "bush", "tuft", "flowers", "reeds", "heather", "stone", "plank", "house", "barn", "well", "keep", "menhir", "nave", "grave", "fence", "tent", "fire", "bench", "lamp"]] }
 pub fn main() -> u8 {
     provide { rhi.Host, plat.Plat, std.sys.SystemFs, std.tasks.PoolTasks } {
         if app.env("WALK").is_some() { walk(count(app.env("WALK"), 60)) } else {

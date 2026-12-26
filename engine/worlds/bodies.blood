@@ -3,7 +3,6 @@ namespace worlds
 
 /// Metres round a walker in which the ground and what stands on it is solid.
 const SOLID: f32 = 40.0
-/// Metres he may go before it is looked at again.
 const STRIDE: f32 = 6.0
 
 /// A body, with the age of the piece it was made from and the look in which it was last wanted.

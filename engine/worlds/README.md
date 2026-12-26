@@ -1,0 +1,57 @@
+# worlds
+
+What joins the makers of land, villages and crypts. `Endless`: a land without an end that a game describes and walks through. `Chart`: one plain map of a finite land that every maker reads and writes, with roads on it (`chart.blood`, `road.blood`, `join.blood`).
+
+## A land without an end
+
+```blood
+let rules = worlds.Rules {
+    height: worlds.hills()                                       // peaks, fens, moors, mesas, or waves of your own
+    things: [worlds.Thing { name: "oak", model: oak, solids: [worlds.trunk(0.35, 5.0)] }, worlds.Thing { name: "fern", model: fern }, worlds.Thing { name: "hut", model: hut, room: 5.0 }]
+    plants: [worlds.Plant { thing: "oak", tall: true, high: 70.0 }, worlds.Plant { thing: "fern", woods: 1.0 }]
+    places: [worlds.PlaceRule { name: "village", radius: 26.0, seat: true, parts: [worlds.Part { thing: "hut", least: 5, most: 8, near: 16.0, yaw: 3.14 }] }]
+    regions: [worlds.Region { name: "hills" }, worlds.Region { name: "mountains", height: worlds.peaks(), woods: 1.5 }]
+}
+let w = worlds.Endless.new(seed.Seed.new(7), rules)              // rules.problem() says what is wrong, "" if nothing
+
+w.follow(mut k.batch, eye, mut k.spare)                          // once a frame. par.Share.whole() before the first picture
+if w.meadow(eye) is .Some(m) { k.grows(m.land, m.look, "meadow") }   // grass near the eye, in the colours of the land
+foot.follow(mut w, mut world, [hero.pos])                        // worlds.Footing: ground, trunks and houses for phys, before the characters step
+ways.follow(w, hero.pos, mut k.spare)                            // worlds.Ways: ways.mesh is a nav.Mesh that goes along; crowds and paths as ever
+
+w.dig(x, z, 3.0, -1.0); w.fell(x, z, 4.0)                        // seen a few frames later, everywhere at once
+let saved = w.log.text(); w.load(saved)                          // only what players changed
+w.height(x, z); w.spot(x, z); w.country(x, z)                    // ground; metres to road and place; name of the region
+w.nearest(x, z, "village", 12); w.roads_from(site)               // where to go, and along what
+w.chart(x, z, 800.0)                                             // a piece as a Chart: water, slopes, claims, roads
+w.attend([a, b], mut share, now); w.follow_all(mut batch, [a, b], mut share)   // without a card, for a server; for several who look
+```
+
+Rules are plain data: a game in a browser can keep them, and `Rules.mark` is one number for all that decides where something is.
+
+**How it works.** `layers.blood` has the table: regions and bare land, then the best ground of every cell of 360 m, the seats of regions, places, trails between neighbouring cells, great roads between neighbouring regions, roads, ground, and last plants and furniture. A layer reads only lower ones, from a distance that is known, so everything comes out the same in any order and from any side, also a road over kilometres. What is far away is forgotten and made again. Ground comes in tiles of 64 m to 1 km. A tile is made when the eye is a third farther off than where it will be seen, so that no coarse land shows. A job is cut into steps of 0.1 to 0.4 ms, and `follow` stops at `slice` (1.9 ms) or when the frame's `Share` is spent.
+
+**Changes.** The log is text with whole numbers: `cut` a plant's cell and place, `dig` middle, radius and depth. A save from other rules, or from an engine that makes another land (`MAKER`), keeps all of it: holes stay where they are, and where a tree was felled nothing tall grows. Broken or hostile text is refused in a sentence.
+
+## Numbers
+
+NUMBERS
+
+## Two players far apart
+
+`follow_all` and `attend` take several eyes: pieces are made and kept round each, those they share once. Two who are more than 6 km apart cost twice the memory and twice the work; the slice stays, so each gets new land half as fast. Bodies: `Footing.follow` takes all walkers. `nav`: one `Ways` for each. Over a net only the seed and the log need to go, and then each change as one line; the land itself never. Who changes the same spot at the same time must be put in one order by the host, for digs add up.
+
+## Limits
+
+- Positions are 32-bit floats: a millimetre at 16 km from the middle, 8 mm at 100 km. Farther out things begin to tremble. Moving the middle along is not done.
+- One height for each place: no caves and no overhangs. All water lies at one height, so there are no waterfalls; draw the water yourself at y = 0.
+- A road that finds no way with 33 % climb, 13 m of cutting and bridges of 64 m is not built; about four in ten neighbouring seats have none.
+- Tiles from 1 km on show no roads and places. Places and tall plants end at `tall_sight`; beyond, ground wears the colour of crowns.
+- Grass reaches 60 m. `Ways` is a square of up to 400 m; whoever is outside of it stands still.
+- Rules have no functions of your own. A new form of ground is a new `Form`.
+- `chart` is for reading: what other makers do on it does not change the land.
+- `foliage.Woods` plants closer and draws from the card's own lists; `Endless` keeps its own planting, whose models are things in the `Batch`. Both can stand on one land.
+
+## Where ideas come from
+
+Layers with margins: Johansen's LayerProcGen (2023), read as a description, no code. Places by jittered cells: Worley 1996. Rivers along the zero lines of noise: Perlin's noise as used by many. Ways: Dijkstra 1959 over lanes, prices in the manner of Galin et al. 2010. Tiles that halve: Ulrich's chunked level of detail, 2002. The first version was the trial `games/trial_endless` (`notes/next/procgen-3d.md`).

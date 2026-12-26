@@ -115,6 +115,10 @@ fn rock() -> Vec<worlds.Plant> {
     let q = worlds.Plant { thing: "" }
     [worlds.Plant { thing: "spruce", tall: true, high: 150.0, steep: 0.8 }, worlds.Plant { thing: "pine", tall: true, share: 0.4, steep: 0.9, high: 130.0 }, worlds.Plant { thing: "tuft", share: 0.6, high: 135.0, ..q }, worlds.Plant { thing: "stone", high: 900.0, steep: 3.0, share: 0.25, flock: 0.4, ..q }, worlds.Plant { thing: "fern", woods: 1.0, ..q }]
 }
+fn desert() -> Vec<worlds.Plant> {
+    let q = worlds.Plant { thing: "" }
+    [worlds.Plant { thing: "dead", tall: true, share: 0.5 }, worlds.Plant { thing: "tuft", share: 0.35, flock: 0.8, ..q }, worlds.Plant { thing: "bush", share: 0.05, flock: 0.7, ..q }, worlds.Plant { thing: "stone", high: 900.0, steep: 3.0, share: 0.2, flock: 0.5, ..q }]
+}
 /// The whole land in one screen.
 pub fn rules(move stock: Vec<worlds.Thing>) -> worlds.Rules {
     worlds.Rules {
@@ -133,6 +137,7 @@ pub fn rules(move stock: Vec<worlds.Thing>) -> worlds.Rules {
             worlds.Region { name: "the mountains", height: worlds.peaks(), woods: 1.3, plants: rock(), places: ["a watchtower", "a ring of stones", "a camp", "a ruined chapel"], look: .Some(worlds.Look { grass: v3(0.1, 0.15, 0.05), dry: v3(0.2, 0.2, 0.1), snowline: 118.0 }) }
             worlds.Region { name: "the fens", height: worlds.fens(), woods: 0.6, plants: mire(), look: .Some(worlds.Look { grass: v3(0.13, 0.16, 0.05), dry: v3(0.23, 0.2, 0.08), shore: v3(0.13, 0.1, 0.06), floor: v3(0.07, 0.075, 0.035) }) }
             worlds.Region { name: "the moors", height: worlds.moors(), woods: 0.25, plants: heath(), places: ["a watchtower", "a ring of stones", "a camp", "the old tree", "a hamlet"], look: .Some(worlds.Look { grass: v3(0.17, 0.14, 0.07), dry: v3(0.24, 0.15, 0.12), rock: v3(0.2, 0.19, 0.19) }) }
+            worlds.Region { name: "the red land", share: 0.8, height: worlds.mesas(), woods: 0.1, plants: desert(), places: ["a camp", "a ring of stones", "a watchtower", "a farm"], look: .Some(worlds.Look { grass: v3(0.36, 0.19, 0.09), dry: v3(0.42, 0.24, 0.12), rock: v3(0.4, 0.14, 0.07), shore: v3(0.44, 0.27, 0.15), earth: v3(0.42, 0.24, 0.14), snowline: 400.0, blades: 0.12 }) }
         ]
     }
 }

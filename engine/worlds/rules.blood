@@ -6,7 +6,7 @@ pub struct Thing {
     pub name: str
     pub model: u32 = 0
     pub solids: Vec<Block> = []
-    /// Metres that must lie between its middle and the middle of a road.
+    /// Metres that must lie between its middle and the edge of a road. Things that want more than 3 also keep off each other.
     pub room: f32 = 2.2
 }
 /// An upright box or post of a thing, in its own axes. `radius` above 0 makes it a post, and of `half` only `y` counts.
@@ -98,7 +98,7 @@ pub struct PlaceRule {
     pub patch: f32 = 0.0
 }
 /// The colours of the ground. Linear, as everywhere.
-@derive(Copy) pub struct Look {
+pub struct Look {
     pub grass: math.Vec3 = math.Vec3 { x: 0.115, y: 0.19, z: 0.045 }
     pub dry: math.Vec3 = math.Vec3 { x: 0.27, y: 0.25, z: 0.1 }
     /// Below trees, and their crowns from afar.

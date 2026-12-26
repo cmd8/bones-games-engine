@@ -161,7 +161,9 @@ fn colour(r: Rules, s: Seeds, p: Spot, nrm: math.Vec3, x: f32, z: f32, size: i32
     let trees = wood(r, x, z, s, p.mix) * ease(1.6, 3.0, p.y) * ease(q.snowline - 4.0, q.snowline - 36.0, p.y) * ease(0.76, 0.86, nrm.y) * ease(1.6, 4.0, p.road) * ease(2.0, 8.0, p.place)
     c = c.mix(q.floor, trees * 0.7)
     if size >= 4 { c = c.mix(q.crown, trees * 0.8) }
-    c = c.mix(q.rock.scale(0.8 + 0.4 * tone), ease(0.87, 0.74, nrm.y))
+    let steep = ease(0.87, 0.74, nrm.y)
+    // Rock lies in layers, bent a little, and is worn along cracks.
+    if steep > 0.0 { c = c.mix(q.rock.scale(0.62 + 0.3 * tone + 0.34 * ease(-0.35, 0.45, terrain.fbm(x * 0.006 + z * 0.004, p.y * 0.055 + tone, s.look + 11, 3, 0.55))), steep) }
     c = c.mix(q.shore, ease(1.7, 0.7, p.y))
     c = c.mix(q.snow, ease(q.snowline, q.snowline + 22.0, p.y + tone * 16.0) * ease(0.6, 0.8, nrm.y))
     let trod = (1.0 - ease(-0.5, 1.2, p.road + tone - 0.5)).max((1.0 - ease(-9.0, 1.0, p.place + tone * 6.0)) * 0.55)
@@ -252,6 +254,8 @@ fn Job.furnish(mut b: Job, r: Rules, s: Seeds, p: Site) -> bool {
     let bad: u32 = 0
     for q in y.out {
         let room = r.things[q.thing.to_u64()].room
+        // Large things do not stand in each other: the one that came first stays.
+        if room > 3.0 && free.any({ o => r.things[o.thing.to_u64()].room > 3.0 && o.at.distance(q.at) < (r.things[o.thing.to_u64()].room + room) * 0.8 }) { continue }
         // `road` counts from the edge.
         if b.near.road_at(q.at.x, q.at.z) >= room { free.push(q) } else { bad += if room > 3.0 { 10u32 } else { 1 } }
     }
