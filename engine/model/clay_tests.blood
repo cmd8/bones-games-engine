@@ -57,6 +57,7 @@ fn odd_clay(n: i32) -> Clay {
         if i % 3 == 2 { place = math.Transform.from_scale_rotation_translation(v3(0.5, 1.2, 0.8), math.Quat.IDENTITY, math.Vec3.ZERO).mul(place) }
         c.add(Lump { form: [Form.Ball, .Box, .Limb, .Disc, .Ring][((i + n) % 5).to_u64()], mode, size, place, round: d[10] * 0.1, blend: if i % 2 == 0 { 0.0 } else { d[11] * 0.3 }, tint: v3(d[2], d[5], d[8]) })
     }
+    if n % 4 == 1 { c.chip(0.3, 14) }
     c
 }
 test "what is left out of a blob's grid was not needed" {
@@ -91,6 +92,43 @@ test "a hole deep in a thick body is not forgotten" {
         for cell in [0.06f32, 0.03, 0.02] {
             let s = c.mesh(cell)
             assert sound(s) && shells(s) == 2 && s.volume() < 7.98
+        }
+    }
+}
+test "broken faces make a rock of a blob, and it still stands" {
+    provide { std.tasks.PoolTasks } {
+        let rock = """
+            model rock
+            blob a blend=0.1 cell=0.05 CHIPS bumps=(0.04,0.3)
+              b: ball (0.6,0.5,0.5) at=(0,0.3,0)
+              moss: ball (0.3,0.1,0.3) at=(0,0.78,0) color=#5f7434
+              cut low: box (4,1,4) at=(0,-0.5,0) blend=0.01
+            """
+        let (whole, none) = (try_build(rock.replace("CHIPS", ""), ""), try_build(rock.replace("CHIPS", "chips=0"), ""))
+        let (some, more) = (try_build(rock.replace("CHIPS", "chips=0.3"), ""), try_build(rock.replace("CHIPS", "chips=(0.5,20)"), ""))
+        for k in [whole.clone(), none.clone(), some.clone(), more.clone()] { assert k.1 == "" && sound(k.0.parts[0].body) && shells(k.0.parts[0].body) == 1 && near(k.0.bounds().min.y, whole.0.bounds().min.y, 0.02) }
+        let (w, s, m) = (whole.0.parts[0].body.clone(), some.0.parts[0].body.clone(), more.0.parts[0].body.clone())
+        assert w.p == none.0.parts[0].body.p
+        // Less stone, and flat faces take fewer triangles.
+        assert s.volume() < w.volume() * 0.97 && s.volume() > w.volume() * 0.6 && m.volume() < s.volume()
+        assert s.triangles().to_f32() < w.triangles().to_f32() * 0.8
+        for bad in ["chips=1", "chips=(0.3,0)", "chips=(-0.1,9)"] { assert try_build(rock.replace("CHIPS", bad), "").1.contains("chips is how deep") }
+    }
+}
+test "the clay ends where its lumps say, whatever the direction" {
+    let turn = math.Transform.from_rotation_translation(math.Quat.from_rotation_arc(math.Vec3.Y, v3(0.6, 0.8, 0.0)), v3(1.0, 0.0, 0.0))
+    for l in [Lump { size: v3(0.4, 0.2, 0.3) }, Lump { form: .Box, size: v3(0.3, 0.4, 0.2) }, Lump { form: .Limb, size: v3(0.2, 0.5, 0.1) }, Lump { form: .Disc, size: v3(0.4, 0.1, 0.4) }, Lump { form: .Ring, size: v3(0.4, 0.1, 0.4) }] {
+        let c = Clay {}
+        c.add(Lump { place: turn, ..l })
+        let all = [0u32]
+        for u in [math.Vec3.X, math.Vec3.Y, v3(0.0, 0.0, -1.0), v3(0.48, 0.6, 0.64)] {
+            // The farthest of many places that are just inside.
+            let far = -9.0f32
+            for x in 0..60 { for y in 0..60 { for z in 0..60 {
+                let p = v3(x.to_f32() * 0.03 + 0.1, y.to_f32() * 0.03 - 0.9, z.to_f32() * 0.03 - 0.9)
+                if c.field(p, all, [1.0f32]).0 < 0.0 { far = fmax(far, p.dot(u)) }
+            } } }
+            assert near(c.reach(u), far, 0.045)
         }
     }
 }

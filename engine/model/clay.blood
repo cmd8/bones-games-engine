@@ -1,7 +1,8 @@
 namespace model
 
 /// Shapes of the sculpting field. `Limb` runs from (0, -h, 0) to (0, h, 0) with radius `size.x` below and `size.z` above.
-@derive(Copy, Eq) pub enum Form { Ball, Box, Limb, Disc, Ring, Mesh }
+/// `Flat` is everything below y = 0, for `Mode.Keep`: a broken face, see `Clay.chip`. Bumps are pushed out before the first one, so it stays flat.
+@derive(Copy, Eq) pub enum Form { Ball, Box, Limb, Disc, Ring, Mesh, Flat }
 @derive(Copy, Eq) pub enum Mode { Add, Carve, Keep }
 
 /// One lump of clay. Lumps are applied in order.
@@ -73,7 +74,7 @@ fn Clay.told(c: Clay, i: u64, at: math.Vec3) -> (f32, f32) {
 }
 fn Lump.away(l: Lump, p: math.Vec3, trees: [Bvh]) -> f32 {
     let s = l.size
-    if l.form is .Box {
+    if l.form is .Flat { p.y } else if l.form is .Box {
         let r = fmin(l.round, fmin(s.x, fmin(s.y, s.z)))
         let q = p.abs().sub(s).add(math.Vec3.splat(r))
         q.max(math.Vec3.ZERO).length() + fmin(fmax(q.x, fmax(q.y, q.z)), 0.0) - r
@@ -115,9 +116,14 @@ fn Clay.lean(c: Clay, i: u64) -> f32 {
 fn Clay.field(c: Clay, p: math.Vec3, use_: [u32], scale: [f32]) -> (f32, math.Vec3) {
     let d = std.f32.MAX
     let col = math.Vec3.ONE
+    let bare = c.rough != 0.0
     for u in use_ {
         let i = u.to_u64()
         let l = c.lumps[i]
+        if bare && l.form is .Flat {
+            d = c.bump(p, d)
+            bare = false
+        }
         let e = c.lump(i, p) * scale[i]
         if d == std.f32.MAX {
             if l.mode is .Add {
@@ -135,11 +141,41 @@ fn Clay.field(c: Clay, p: math.Vec3, use_: [u32], scale: [f32]) -> (f32, math.Ve
             let g = if l.mode is .Carve { -e } else { e }
             let h = unit(0.5 - 0.5 * (d - g) / k)
             d = mix(d, g, h) + k * h * (1.0 - h)
-            col = col.mix(l.tint, step(0.3, 0.7, h))
+            // Moss and dirt stay on a broken face.
+            if !(l.form is .Flat) { col = col.mix(l.tint, step(0.3, 0.7, h)) }
         }
     }
-    if c.rough != 0.0 && d < c.rough.abs() * 4.0 { d -= c.rough * fractal(p.scale(1.0 / fmax(c.rough_size, 0.0001)), c.seed) }
-    (d, col)
+    (if bare { c.bump(p, d) } else { d }, col)
+}
+fn Clay.bump(c: Clay, p: math.Vec3, d: f32) -> f32 { if d < c.rough.abs() * 4.0 { d - c.rough * fractal(p.scale(1.0 / fmax(c.rough_size, 0.0001)), c.seed) } else { d } }
+/// How far the lumps reach towards `u`, a direction of length 1, before anything is cut away.
+fn Clay.reach(c: Clay, u: math.Vec3) -> f32 {
+    let far = -std.f32.MAX
+    for l in c.lumps {
+        if !(l.mode is .Add) { continue }
+        let (m, s) = (l.place, l.size)
+        let q = v3(m.x_axis.dot(u), m.y_axis.dot(u), m.z_axis.dot(u))
+        let e = if l.form is .Ball { v3(q.x * s.x, q.y * s.y, q.z * s.z).length() } else if l.form is .Limb { fmax(s.x * q.length() - s.y * q.y, s.z * q.length() + s.y * q.y) } else if l.form is .Disc { v2(q.x, q.z).length() * s.x + q.y.abs() * s.y } else if l.form is .Ring { v2(q.x, q.z).length() * s.x + q.length() * s.y } else { q.x.abs() * s.x + q.y.abs() * s.y + q.z.abs() * s.z }
+        far = fmax(far, m.translation.dot(u) + e)
+    }
+    far
+}
+/// Breaks flat faces out of the clay, which makes stone of what looks like dough. `depth`: how deep the deepest go, as a share of half the width there; `n`: how many
+/// there are all round. None faces down, so what stands on the ground still does. Call it after all lumps are there.
+pub fn Clay.chip(mut c: Clay, depth: f32, n: u32) {
+    let flats: Vec<Lump> = []
+    for i in 0..n {
+        // Even all round, each a little off its place.
+        let k = i.to_i32()
+        let y = 1.0 - (i.to_f32() + 0.5) * 2.0 / n.to_f32()
+        let (s, x) = (i.to_f32() * 2.3999632 + hash3(k, 1, 5, c.seed) * 0.9).sin_cos()
+        let w = std.f32.sqrt(fmax(1.0 - y * y, 0.0))
+        let u = v3(x * w, y + hash3(k, 2, 5, c.seed) * 0.25, s * w).normalize_or_zero()
+        if u.y < -0.25 { continue }
+        let (far, half) = (c.reach(u), (c.reach(u) + c.reach(u.scale(-1.0))) * 0.5)
+        flats.push(Lump { form: .Flat, mode: .Keep, blend: half * 0.02, place: math.Transform.from_rotation_translation(math.Quat.from_rotation_arc(math.Vec3.Y, u), u.scale(far - half * depth * (0.55 + 0.45 * hash3(k, 3, 5, c.seed)))) })
+    }
+    for l in flats { c.add(l) }
 }
 fn Clay.bounds(c: Clay) -> math.Aabb {
     let (lo, hi) = (math.Vec3.splat(std.f32.MAX), math.Vec3.splat(-std.f32.MAX))
@@ -393,9 +429,16 @@ fn Casting.ask(m: Casting, c: Clay, p: math.Vec3, use_: [u32], mut told: Vec<(f3
 fn Casting.sift(m: Casting, c: Clay, p: math.Vec3, use_: [u32], told: [(f32, f32)], reach: f32, mut to: Vec<u32>) -> (f32, f32) {
     to.clear()
     let (lo, hi) = (std.f32.MAX, std.f32.MAX)
+    let bare = true
     for n in 0..use_.len() {
         let i = use_[n].to_u64()
         let l = c.lumps[i]
+        if bare && l.form is .Flat {
+            let q = c.bumped(lo, hi)
+            lo = q.0
+            hi = q.1
+            bare = false
+        }
         if to.is_empty() && !(l.mode is .Add) { continue }
         let r = m.range(c, i, p, told[n], reach)
         let (a, b) = if l.mode is .Carve { (-r.1, -r.0) } else { r }
@@ -414,12 +457,12 @@ fn Casting.sift(m: Casting, c: Clay, p: math.Vec3, use_: [u32], told: [(f32, f32
         }
         to.push(use_[n])
     }
-    let bump = c.rough.abs()
-    if bump > 0.0 {
-        if hi < bump * 4.1 { hi += bump * 1.01 }
-        if lo < bump * 4.1 { lo -= bump * 1.01 }
-    }
-    (lo, hi)
+    if bare { c.bumped(lo, hi) } else { (lo, hi) }
+}
+/// The least and the most that bumps make of these.
+fn Clay.bumped(c: Clay, lo: f32, hi: f32) -> (f32, f32) {
+    let most = c.rough.abs()
+    (if lo < most * 4.1 { lo - most * 1.01 } else { lo }, if hi < most * 4.1 { hi + most * 1.01 } else { hi })
 }
 /// The softer of two distances: less than both within `k` of each other. It never falls when one of them grows.
 fn melt(d: f32, e: f32, k: f32) -> f32 {

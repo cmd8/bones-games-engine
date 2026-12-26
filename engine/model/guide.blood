@@ -146,6 +146,7 @@ Soft bodies, creatures, clouds, rock: lumps that melt together.
     belly: ball 0.2 at=(0,0.9,-0.12) color=cream       colours melt too
     cut mouth: box (0.2,0.02,0.2) at=(0,1.5,-0.2) blend=0.01
 Lumps: ball limb box cylinder torus; blend= is the width of the seam. cell is the detail in metres; bumps=(0.01,0.05) roughens.
+For rock write chips=0.3 on the blob: flat broken faces instead of dough, up to 0.3 of half its width deep; chips=(0.3,20) for more of them than 12.
 Add eyes, teeth, claws and horns as ordinary parts: on=body.surface(…) or at=.
 """
 const GUIDE_RIG: str = """
