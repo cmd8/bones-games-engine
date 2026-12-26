@@ -94,8 +94,8 @@ fn Planting.margins(d: Planting, rules: [u64]) -> Vec<(f32, f32)> {
         let far = out[r].0 + q.spacing * ROUNDS.to_f32()
         out[r].1 = far
         for e in 0..r {
-            let d = if q.near == e.to_i32() { std.f32.max(q.near_max, q.clear) } else { q.clear }
-            if d > 0.0 { out[e].0 = std.f32.max(out[e].0, far + d) }
+            let wide = if q.near == e.to_i32() { std.f32.max(q.near_max, q.clear) } else { q.clear }
+            if wide > 0.0 { out[e].0 = std.f32.max(out[e].0, far + wide) }
         }
     }
     out
@@ -169,8 +169,9 @@ pub struct Woods {
     gone: Set<u64>
     past: Vec<Change> = []
     plots: Map<u64, Plot>
-    /// For the picture: plots that came (0), went (1) or changed (2).
+    /// For the picture: plots that came (0), went (1) or changed (2) since it looked. Kept only once a `Forest` follows.
     news: Vec<(u64, u8)> = []
+    watched: bool = false
 }
 /// `log`: what an earlier game saved, or `Changes {}`. `Planting.problem_anywhere` says what is wrong with a plan.
 pub fn Woods.new(move plan: Planting, move log: Changes) -> Woods {
@@ -464,17 +465,15 @@ fn Plot.follow(mut p: Plot, plan: Planting, c: Change) -> bool {
         .Fell(id, x, z) => {
             if p.area.away(x, z) > SHADED * 1.5 { return false }
             for k in p.near(x, z, 0.01) { if p.stems[k].id == id { p.strike(k) } }
-            for i in 0..p.crowns.len() { if p.crowns[i].id == id {
-                p.reshade(p.crowns[i], false)
-                let _ = try p.crowns.swap_remove(i)
-                break
-            } }
+            let felled = [q for q in p.crowns if q.id == id]
+            for q in felled { p.reshade(q, false) }
+            if felled.len() > 0 { p.crowns = [q for q in p.crowns if q.id != id] }
         }
-        .Clear(c) => {
-            if p.area.away(c.x, c.z) > c.radius + SHADED * 1.5 { return false }
-            for k in p.near(c.x, c.z, c.radius) { if c.covers(p.stems[k].pos.x, p.stems[k].pos.z) { p.strike(k) } }
+        .Clear(o) => {
+            if p.area.away(o.x, o.z) > o.radius + SHADED * 1.5 { return false }
+            for k in p.near(o.x, o.z, o.radius) { if o.covers(p.stems[k].pos.x, p.stems[k].pos.z) { p.strike(k) } }
             let rest: Vec<Canopy> = []
-            for q in std.mem.take(mut p.crowns) { if c.covers(q.x, q.z) { p.reshade(q, false) } else { rest.push(q) } }
+            for q in std.mem.take(mut p.crowns) { if o.covers(q.x, q.z) { p.reshade(q, false) } else { rest.push(q) } }
             p.crowns = rest
         }
         .Plant(s) => {
@@ -504,25 +503,26 @@ pub fn Woods.put(mut w: Woods, key: u64, move s: Sowing) -> bool {
     for i in p.knows..w.past.len() { let _ = p.follow(w.plan, w.past[i]) }
     p.stale.clear()
     w.plots.insert(key, p)
-    w.news.push((key, 0))
+    w.tell(key, 0)
     true
 }
 /// Lets a plot go. What was changed in it is remembered.
 pub fn Woods.drop(mut w: Woods, key: u64) -> bool {
     if w.plots.remove(key).is_none() { return false }
-    w.news.push((key, 1))
+    w.tell(key, 1)
     true
 }
 pub fn Woods.has(w: Woods, key: u64) -> bool { w.plots.contains(key) }
 /// A plot that stands, to read its `stems`; those with `scale` 0 are gone.
 pub fn Woods.plot(w: Woods, key: u64) -> Option<view Plot> { w.plots.get_view(key) }
+fn Woods.tell(mut w: Woods, key: u64, what: u8) { if w.watched { w.news.push((key, what)) } }
 fn Woods.change(mut w: Woods, c: Change) {
     w.past.push(c)
     let keys = [k for k in w.plots.keys_view()]
     for k in keys {
         if w.plots.remove(k) is .Some(q) {
             let p = q
-            if p.follow(w.plan, c) { w.news.push((k, 2)) }
+            if p.follow(w.plan, c) { w.tell(k, 2) }
             w.plots.insert(k, p)
         }
     }

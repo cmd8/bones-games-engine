@@ -20,8 +20,10 @@ const NOBODY: [u32; 8] = [0, 0, 0, 0xce6e6b28, 0, 0, 0, 0]
 /// Shows the plants of `w`: sends what came, went and changed since the last call. Call it once a frame, before `compute`; it costs nothing when
 /// nothing changed. Room for more is made when it is needed, half as much again, and stays. A forest shows a `Scatter` (`place`) or `Woods`.
 pub fn Forest.follow(mut o: Forest, mut w: Woods) needs { rhi.Host } {
-    if !o.held.on {
+    // Also woods that it has not shown yet, such as those of a loaded game.
+    if !o.held.on || !w.watched {
         o.open(w)
+        w.watched = true
         w.news.clear()
         return
     }
