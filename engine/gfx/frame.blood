@@ -374,7 +374,7 @@ pub fn Frame.equip(mut f: Frame) needs { rhi.Host } {
 }
 fn level_pipe() -> rhi.Pipeline needs { rhi.Host } {
     let s = rhi.shader("@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0, 0, 1); }\n@fragment fn fs() -> @location(0) vec4f { return vec4f(0, 0, 0, 1); }")
-    rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, cull: .None, depth_format: DEPTH, depth_write: false, depth_cmp: .Always, samples: SAMPLES, targets: [rhi.Target { format: HDR, mask: 8 }] })
+    rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, cull: .None, depth_format: DEPTH, depth_write: false, depth_cmp: .Always, samples: SAMPLES, targets: [rhi.Target { format: HDR, blend: .Max, mask: 8 }] })
 }
 fn lean_of(layout: rhi.Layout, uni: rhi.Buffer, shadow: rhi.Texture, cmp: rhi.Sampler, lights: rhi.Buffer, linear: rhi.Sampler) -> rhi.Group needs { rhi.Host } {
     rhi.group(layout, [rhi.Bind.buffer(0, uni), rhi.Bind.view(1, shadow.view()), rhi.Bind.sampler(2, cmp), rhi.Bind.buffer(3, lights), rhi.Bind.sampler(4, linear)])
@@ -787,6 +787,7 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, camera: Camera, env:
     let metered = weight > 0.0 && f.look().auto_exposure > 0.0
     // Motion blur starts at the last frame's camera, or at the one it is given.
     let from = if f.blur_from is .Some(o) { math.Mat4.perspective_infinite_reverse_rh(o.fov, aspect, o.near).mul(math.Mat4.look_at_rh(o.eye, o.target, o.up)) } else { prev }
+    f.be_exact()
     f.send_look(proj, turn, from.mul(inv), (time - f.time).clamp(0.0, 0.25).to_f32())
     if f.chain.taa.on { f.send_taa(aspect, shift) }
     f.time = time
@@ -909,12 +910,12 @@ fn Frame.send_look(mut f: Frame, proj: math.Mat4, turn: f32, back: math.Mat4, dt
     let u: Vec<f32> = [w, h, 1.0 / w, 1.0 / h, f.out_w.to_f32(), f.out_h.to_f32(), (f.index % 64).to_f32() * 5.588238, p.motion_blur, p.auto_exposure, p.min_ev, p.max_ev, dt, p.highlights, p.shadows, p.adapt_bright, p.adapt_dark, p.bloom, p.bloom_spread, p.vignette, p.grain]
     push4(mut u, math.Vec3.new((t + g * 0.5).exp2(), (-g).exp2(), (g * 0.5 - t).exp2()), p.saturation)
     push4(mut u, p.lift, p.contrast)
-    push4(mut u, p.gamma, p.sharpen.clamp(0.0, 1.0) * (if p.quick { -1.0 } else { 1.0 }))
+    push4(mut u, p.gamma, p.sharpness(f.chain.w == f.out_w && f.chain.h == f.out_h) * (if p.quick { -1.0 } else { 1.0 }))
     push4(mut u, p.gain, p.lens)
     for v in [p.aperture, std.f32.max(p.focus, 0.05), 1.0 / proj.x_axis.x, 1.0 / proj.y_axis.y, p.ao_radius, f.env.exposure, if f.index == 0 { 1.0 } else { std.f32.fract(turn) * 0.4 }, f.camera.near] { u.push(v) }
     push_mat(mut u, back)
     let step = f.chain.ao_step.to_f32()
-    for v in [step, step, if f.weight > 0.0 { 1.0 } else { 0.0 }, 0.0] { u.push(v) }
+    for v in [step, step, if f.weight > 0.0 { 1.0 } else { 0.0 }, 0.0, if p.flat { 1.0 } else { 0.0 }, if f.chain.taa.on { 1.0 } else { 0.0 }, 0.0, 0.0] { u.push(v) }
     f.chain.sent.begin(LOOK_BYTES)
     let _ = f.chain.sent.write_f32(u)
     f.chain.dt = dt

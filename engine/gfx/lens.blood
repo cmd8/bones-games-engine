@@ -4,7 +4,7 @@ namespace gfx
 // so neither bleeds into the other and sharp things keep their edges. Each side is gathered twice: 48 samples over the whole
 // disc, then 12 over the gaps between them.
 const LENS_WGSL: str = """
-struct Look { size: vec4f, out: vec4f, meter: vec4f, local: vec4f, bloom: vec4f, white: vec4f, lift: vec4f, gamma: vec4f, gain: vec4f, lens: vec4f, ao: vec4f, reproject: mat4x4f };
+struct Look { size: vec4f, out: vec4f, meter: vec4f, local: vec4f, bloom: vec4f, white: vec4f, lift: vec4f, gamma: vec4f, gain: vec4f, lens: vec4f, ao: vec4f, reproject: mat4x4f, step: vec4f, more: vec4f };
 @group(0) @binding(0) var<uniform> look: Look;
 @group(0) @binding(1) var lin: sampler;
 @group(0) @binding(2) var sharp: texture_2d<f32>;
@@ -58,6 +58,10 @@ fn spiral(k: i32, n: f32) -> vec2f { let a = f32(k) * 2.3999632; return vec2f(co
 }
 @fragment fn blend(i: O) -> @location(0) vec4f {
   let p = vec2i(i.p.xy); let c = textureLoad(sharp, p, 0).rgb;
+//#written
+  // Finished colours stay sharp, see exact.blood.
+  let mark = select(saturate((textureLoad(sharp, p, 0).a - 1.0) * 8.0), floor(textureLoad(depth_map, p, 0).y * 0.5) / 1000.0, look.more.y > 0.5); if (mark > 0.0) { return vec4f(c, 1.0 + mark * 0.125); }
+//#end
   // Averaged over neighbours, so that the border of a sharp thing stays as smooth as it was drawn.
   var b = 0.0; for (var k = 0; k < 5; k++) { let q = array<vec2i, 5>(vec2i(0), vec2i(1, 0), vec2i(-1, 0), vec2i(0, 1), vec2i(0, -1))[k]; b += smoothstep(0.35, 1.1, abs(size_of(p + q))) * select(0.125, 0.5, k == 0); }
   let f = textureSampleLevel(far_map, lin, i.uv, 0.0); let n = textureSampleLevel(near_map, lin, i.uv, 0.0);

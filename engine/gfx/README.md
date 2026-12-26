@@ -36,6 +36,7 @@ f.finish(mut c); let _ = c.submit()
 - **Your own sky from the start**: `let f = gfx.Frame.bare()`, then your `set_sky` or `sky.Sky.new`, then `f.equip()`: `Frame.new` would first compile a plain sky that you throw away. The kit and the stage do it so.
 - **Sky**: `f.set_sky(gfx.Sky { wgsl: "fn sky(d: vec3f) -> vec3f {...}", layout, group, every })` replaces it. It is captured for reflections and ambient light when it changes, easing from one capture to the next when `every` is set; `f.refresh_sky()` forces that at once. `gfx.SKY_PAINTED` is a ready one with soft clouds, for games without a sky system. `f.set_gi(view)` binds a volume at `bones_gi`.
 - **Picture**: `f.post` has exposure, local exposure, bloom, grade, vignette, grain, AO, `aperture`/`focus`, `motion_blur`, FXAA, sharpen, `scale`, and `target_ms` with `least_scale` for dynamic resolution: it falls as soon as frames are late, climbs after three calm seconds, and leaves a scale that was too slow alone, longer after every try. The defaults are meant to look good.
+- **Drawn styles**: `f.post.flat`, `geo.Paint.Written` and `bones_written` let colours arrive as they are written, see [below](#colours-as-they-are-written).
 - **Quality**: `f.grade(tier, scale)` every frame fits pixels, enlargement, shadow maps and sky captures to an [`app.Quality`](../app/README.md#quality). `post.quick` enlarges a smaller `scale` without looking for edges: 0.03 ms instead of 0.82 at 1080p on a GB10. `sharpen: 0` only stretches.
 - **One scene pass**: `begin_late` copies the scene and begins a second pass over it. A frame that needs neither can end with the opaque one: `Frame.seam`, `rejoins`, `rejoin` and `skip_late`, shown at the top of [one_pass.blood](one_pass.blood). `Kit.show` and `stage` do so by themselves. Flat clear glass needs neither: `transmission` with `rough` up to 0.05, no normal or ORM map, and no thicker than 3 % of its width, or hollow (`alpha: .Blend`), only colours what is there and adds its own light. Frost, lenses, bumps and slabs bend or blur the scene, and keep the late pass while they are drawn. What reads the scene outside the late pass, such as an effect of yours that names `bones_scene_color` or a group with `scene_color`, is noticed when it is made (`rhi.Caps.reads_scene`), and the late pass stays.
   Why water and frosted glass keep it: the picture of the frame before has them in it already, so glass would tint its own tint again and a sea would find its own surface in place of its bed; and water needs the depth behind it in this very frame, for its colour, its soft shore and its foam.
@@ -120,6 +121,25 @@ A clear coat, against 16384 rays: rectangle 1.0, half under the floor 0.6, disc 
 What they cost, opaque pass at 1920x1080 with three lights that each reach the whole picture ([`light_demo`](https://github.com/spacemandev-git/bones-games-engine/tree/v0.4.0/games/light_demo), a busy NVIDIA GPU, the best tenth of 70 to 180 frames, all in turn in one program): no light 1.3 ms, three points 1.5, three shapes 2.1, with contact shadows 3.3, with mirrors 2.9. Their soft shadows are the dear part: 3.1 ms more for all three.
 
 Limits of these: one colour for the whole shape, no pictures on it. Tubes are dark at their ends. `Light.room` keeps only plain point lights in. Fog, water, fluids, grass and hair see plain lights only; bounce light (`gi`) takes them, but leaves out lights whose groups lack 1 and follows no patterns finer than its volume. Pictures and profiles have one level of detail, so a picture seen from far away can shimmer. Contact shadows and mirrors know what was on screen a frame ago and nothing else. A point light's highlight on a mirror is capped, a shape's is not.
+
+## Colours as they are written
+
+Exposure and the tone curve are for light. A drawn style has a palette, and wants to see it.
+
+| For | How | What is left of the lens |
+| --- | --- | --- |
+| a whole game or scene | `f.post.flat = true`, or `picture flat 1` in a look | `bloom` as a glow of what is brighter than 1, added; `grain`; focus, motion blur, fxaa, `taa` |
+| one model | `geo.Material { paint: .Written }`: `albedo` with its texture, vertex colours and tint, plus `emissive`; `contour` draws round it | nothing: it goes by exposure, curve, grade, bloom, lens and your effects on light, and the meter does not count it |
+| a material of [`mat`](../mat/README.md) | `return written(color);` | the same |
+| a shader of your own | `return bones_written(color);` in place of `bones_weigh` | the same |
+
+Colours are linear as everywhere (`geo` and the scene files turn `#e23b2e` into that), 0 to 1, and come out within 1 of 255 on every quality level, with `taa` and at a smaller `scale`.
+
+- With `flat`, light still works: a lit surface of colour `c` in full light `l` shows `c * l`. A sun of `sun_color` 3.14 (pi) and no sky shows `c` where it falls straight on. Brighter than 1 is cut off, so keep the sum of the lights near that. `Environment.exposure`, and with it the player's setting for brightness in `kit`, does nothing.
+- Written things are opaque. What is blended over them, smoke or glass, mixes as colours of the screen there. Water and frosted glass see them behind themselves as things in light of 1.
+- A shader of your own that is solid and returns neither `bones_weigh` nor `bones_written` does not wipe the mark of a written thing behind it, and would be taken for one. Use one of the two.
+- Written things need the plain averaging of samples (`Post.fine_edges`), like any shader without `bones_weigh`: that is a pass more on Apple GPUs and phones. `flat` alone does not.
+- Both are parts of the shaders that join when first used. Without them every picture is the same to the bit.
 
 ## Decals: pictures laid onto what is there
 

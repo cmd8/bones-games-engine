@@ -31,8 +31,15 @@ fn past(uv: vec2f) -> vec4f {
 @fragment fn taa_fs(i: O) -> Out {
   let at = i.uv * taa.scene.xy + taa.jitter.xy; let c = vec2i(floor(at)); let last = vec2i(taa.scene.xy) - 1; let ratio = taa.out.xy * taa.scene.zw;
   var sum = vec3f(0); var t = 0.0; var near_: array<f32, 9>; var now_late: array<f32, 9>; var old_late: array<f32, 9>; var m1 = vec3f(0); var m2 = vec3f(0); var lo = vec3f(1e9); var hi = vec3f(-1e9); var z = 0.0; var zc = 0.0; var zp = c; var late = 0.0; var thin = vec2f(1, 0); var was_thin = vec2f(1, 0); var best = 0.0;
+//#written
+  var mark = 0.0; var marks = vec2f(1, 0); var old_mark = 0.0;  // finished colour, see exact.blood
+//#end
   for (var k = 0; k < 9; k++) {
-    let q = clamp(c + vec2i(k % 3 - 1, k / 3 - 1), vec2i(0), last); let s = textureLoad(now, q, 0); let v = squeeze(s.rgb); let d = (vec2f(q) + 0.5 - at) * ratio; let w = exp(-taa.near.z * dot(d, d));
+    let q = clamp(c + vec2i(k % 3 - 1, k / 3 - 1), vec2i(0), last); var s = textureLoad(now, q, 0);
+//#written
+    let own_mark = floor(s.a * 0.5); s.a -= own_mark * 2.0; { let d = (vec2f(q) + 0.5 - at) * ratio; mark += own_mark * 0.25 * exp(-taa.near.z * dot(d, d)); } marks = vec2f(min(marks.x, own_mark * 0.25), max(marks.y, own_mark * 0.25));
+//#end
+    let v = squeeze(s.rgb); let d = (vec2f(q) + 0.5 - at) * ratio; let w = exp(-taa.near.z * dot(d, d));
     sum += v * w; t += w; best = max(best, w); m1 += v; m2 += v * v; near_[k] = v.x; now_late[k] = s.a; lo = min(lo, v); hi = max(hi, v); late += s.a * w; thin = vec2f(min(thin.x, s.a), max(thin.y, s.a)); let e = textureLoad(ms_depth, q, 0); if (k == 4) { zc = e; } if (e > z) { z = e; zp = q; }
   }
   let fresh = sum / max(t, 1e-5); late /= max(t, 1e-5); m1 /= 9.0; let dev = sqrt(max(m2 / 9.0 - m1 * m1, vec3f(0)));
@@ -42,7 +49,11 @@ fn past(uv: vec2f) -> vec4f {
   var keep = taa.jitter.z < 0.5 && all(before >= vec2f(0)) && all(before < vec2f(1));
   if (keep) {
     // It was hidden when nothing around that place was as far away as it is.
-    let p = vec2i(before * taa.out.xy); let m = vec2i(taa.out.xy) - 1; var deep = 0.0; for (var k = 0; k < 9; k++) { let e = textureLoad(old_depth, clamp(p + vec2i(k % 3 - 1, k / 3 - 1), vec2i(0), m), 0).xy; deep = max(deep, 1.0 / max(e.x, 1e-7)); was_thin = vec2f(min(was_thin.x, e.y), max(was_thin.y, e.y)); old_late[k] = e.y; }
+    let p = vec2i(before * taa.out.xy); let m = vec2i(taa.out.xy) - 1; var deep = 0.0; for (var k = 0; k < 9; k++) { var e = textureLoad(old_depth, clamp(p + vec2i(k % 3 - 1, k / 3 - 1), vec2i(0), m), 0).xy;
+//#written
+      { let q = floor(e.y * 0.5); e.y -= q * 2.0; if (k == 4) { old_mark = q * 0.001; } }
+//#end
+      deep = max(deep, 1.0 / max(e.x, 1e-7)); was_thin = vec2f(min(was_thin.x, e.y), max(was_thin.y, e.y)); old_late[k] = e.y; }
     keep = min(deep * taa.near.y, 1e5) > far * 0.96 - 0.05;
   }
   var color = fresh; var held = 0.0; var soft = 0.0;
@@ -63,6 +74,9 @@ fn past(uv: vec2f) -> vec4f {
     let mid = (a + e) * 0.5; let half = max((e - a) * 0.5, vec3f(1e-4)); let o = h.xyz - mid; let over = max(abs(o.x / half.x), max(abs(o.y / half.y), abs(o.z / half.z))); let was = select(h.xyz, mid + o / over, over > 1.0);
     held = min(n_, mix(STILL_FRAMES, mix(taa.near.w, 2.0, smoothstep(8.0, 40.0, speed)), going)); color = mix(was, fresh, best / (held + best)); soft = going * saturate(held * 0.25);
   }
+//#written
+  late += 2.0 * round(1000.0 * mix(clamp(old_mark, marks.x, marks.y), mark / max(t, 1e-5), best / max(held + best, 1e-5)));
+//#end
   return Out(vec4f(release(color), round((held + best) * 8.0) + soft * 0.4), vec4f(zc, late, 0, 1));
 }
 """
@@ -75,6 +89,14 @@ const SETTLE_WGSL: str = """
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0, 0.0, 1.0); }
 /// Like `resolve`, and in alpha how much the late pass has added without leaving a depth to follow it by.
 @fragment fn settle(@builtin(position) p: vec4f) -> @location(0) vec4f {
+  var o_ = settled(p);
+//#written
+  // How many of the four samples are finished colour, above the point.
+  for (var i = 0; i < 4; i++) { o_.a += 2.0 * round(saturate((textureLoad(ms, vec2i(p.xy), i).a - 1.0) * 8.0)); }
+//#end
+  return o_;
+}
+fn settled(p: vec4f) -> vec4f {
   var c = vec3f(0); var t = 0.0; var flat = vec3f(0); for (var i = 0; i < 4; i++) { var s = textureLoad(ms, vec2i(p.xy), i).rgb; s = select(vec3f(0), clamp(s, vec3f(0), vec3f(6e4)), s == s); let w = 1.0 / (1.0 + max(s.r, max(s.g, s.b)) * meter.x); c += s * w; t += w; flat += s * 0.25; }
   let o = textureLoad(solid, vec2i(p.xy), 0).rgb; let d = abs(flat - o) * meter.x / (1.0 + max(flat, o) * meter.x); let deep = textureLoad(ms_depth, vec2i(p.xy), 0) > textureLoad(solid_depth, vec2i(p.xy), 0).x; return vec4f(c / t, select(max(max(d.r, max(d.g, d.b)) - 0.01, 0.0), 0.0, deep));
 }
