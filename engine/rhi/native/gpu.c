@@ -230,7 +230,7 @@ uint32_t bones_gpu_caps(uint32_t *o, size_t n) { if (!D) lim = (WGPULimits){ .ma
   uint32_t k = sizeof v / 4; for (uint32_t i = 0; i < k && i < n; i++) o[i] = v[i]; return k; }
 uint32_t bones_gpu_error(uint8_t *o, size_t n) { uint32_t k = errn < n ? errn : (uint32_t)n; memcpy(o, err, k); errn = 0; return k; }
 uint32_t bones_gpu_error_count(void) { return errcount; }
-uint32_t bones_gpu_note(const uint8_t *p, size_t n) { if (n > 15 && !memcmp(p, "without WebGPU ", 15)) { static uint32_t said[64]; uint32_t h = 2166136261u, i = 0; for (size_t k = 0; k < n; k++) h = (h ^ p[k]) * 16777619u; h |= 1; while (i < 63 && said[i] && said[i] != h) i++; if (said[i] != h) { said[i] = h; fprintf(stderr, "[bones] %.*s\n", (int)n, (const char *)p); } return 0; }
+uint32_t bones_gpu_note(const uint8_t *p, size_t n) { if (n > 15 && (!memcmp(p, "without WebGPU ", 15) || !memcmp(p, "shader refused:", 15))) { static uint32_t said[64]; uint32_t h = 2166136261u, i = 0; for (size_t k = 0; k < n; k++) h = (h ^ p[k]) * 16777619u; h |= 1; while (i < 63 && said[i] && said[i] != h) i++; if (said[i] != h) { said[i] = h; fprintf(stderr, "[bones] %.*s\n", (int)n, (const char *)p); } return 0; }
   const char *e = getenv("BONES_MODELS"); if (!e || *e != '1') return 0; if (n) fprintf(stderr, "[model] %.*s\n", (int)(n > 4000 ? 4000 : n), (const char *)p); return 1; }
 uint32_t bones_gpu_buffer(uint32_t size, uint32_t usage) { if (!D) return 0; if (size > 0xfffffffcu || !usage || usage >> 10) { bones_fail("buffer: %u bytes with usage %u make no sense", size, usage); return 0; } WGPUBufferDescriptor d = { .usage = usage, .size = (size + 3u) & ~3u }; uint32_t e = errcount;
 #ifdef RAYS
@@ -263,7 +263,9 @@ uint32_t bones_gpu_sampler(const uint32_t *d, size_t n) { if (!D) return 0; SHOR
   if (d[6] > 8) bones_fail("bad comparison %u", d[6]); if (errcount != e) return 0; WGPUSampler x = wgpuDeviceCreateSampler(D, &s); if (errcount != e) { wgpuSamplerRelease(x); return 0; } return put(SAMP, x); }
 // Compiler messages belong to the slot of a shader, and go when it is used again.
 static void message(uint32_t id, char *m) { uint32_t i = id & (SLOTS - 1); if (i >= smsgn) { if (!m) return; smsg = realloc(smsg, (i + 64) * sizeof *smsg); memset(smsg + smsgn, 0, (i + 64 - smsgn) * sizeof *smsg); smsgn = i + 64; } free(smsg[i]); smsg[i] = m; }
-static WGPUShaderModule module(const char *p, size_t n) { WGPUShaderSourceWGSL w = { .chain = { .sType = WGPUSType_ShaderSourceWGSL }, .code = sv(p, n) }; WGPUShaderModuleDescriptor d = { .nextInChain = &w.chain }; return wgpuDeviceCreateShaderModule(D, &d); }
+// BONES_SHADERS=FILE: every shader text as it goes to the driver, each behind its length, for tools that try them by a browser's rules.
+static void show_text(const char *p, size_t n) { static FILE *f; static int asked_; if (!asked_) { asked_ = 1; const char *e = getenv("BONES_SHADERS"); if (e && *e) f = fopen(e, "wb"); } if (f) { fprintf(f, "%zu\n", n); fwrite(p, 1, n, f); fflush(f); } }
+static WGPUShaderModule module(const char *p, size_t n) { show_text(p, n); WGPUShaderSourceWGSL w = { .chain = { .sType = WGPUSType_ShaderSourceWGSL }, .code = sv(p, n) }; WGPUShaderModuleDescriptor d = { .nextInChain = &w.chain }; return wgpuDeviceCreateShaderModule(D, &d); }
 static Whole **wholes; static uint32_t wholen; static uint64_t asked;
 static void drop_whole(Whole *w) { if (!w || --w->refs) return; if (w->now) wgpuShaderModuleRelease(w->now); free(w); }
 static void set_whole(uint32_t id, Whole *w) { uint32_t i = id & (SLOTS - 1); if (i >= wholen) { if (!w) return; wholes = realloc(wholes, (i + 64) * sizeof *wholes); memset(wholes + wholen, 0, (i + 64 - wholen) * sizeof *wholes); wholen = i + 64; } drop_whole(wholes[i]); wholes[i] = w; }

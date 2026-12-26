@@ -29,7 +29,8 @@ priv struct Worn { word: str = "", ticket: u32 = 0, done: bool = false, face: Op
 /// A word with a letter the face lacks, as in Greek or Thai, is written whole in the built-in one.
 pub fn Ui.wear(mut u: Ui, word: str) needs { rhi.Host } {
     if u.worn.word != word { u.worn = Worn { word: word.clone(), done: word.is_empty() } }
-    if u.worn.done { return }
+    // The first word of all may be none too.
+    if u.worn.done || word.is_empty() { return }
     let file = face_file(word)
     if u.worn.ticket == 0 { u.worn.ticket = rhi.Host.font_open(std.bytes.of_str(file)) }
     let t = u.worn.ticket
