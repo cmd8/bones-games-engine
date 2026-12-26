@@ -31,6 +31,7 @@ try {
     ['let c = style.Choice {}', 'styles'], ['style.gather(t)', 'styles'], ['model.build(r) // art=x', ''], ['let m = k.model(r, "")', 'making'], ['g.k.models.ask(mut b, mut s, m)', 'making'], ['let t = Track.build(mut k)\nfn Track.build(mut k: kit.Kit) {}\na.entity("rival", at)', ''], ['kit.Kit.model(mut k, R, "")', 'making'], ['k.actor(n, o)', 'dressing']].entries()) { game(`word${i}`, { 'main.blood': code }); expect(`word${i}`, parts) }
   game('staged', { 'main.blood': 'let m = s.build(R, "")' }, 'Dep { name: "stage" }'); expect('staged', 'making')
   game('theme', { 'main.blood': '', 'assets/own.txt': 'theme Mine\nstrong 3\ndisplay 1\n' }); expect('theme', 'serif')
+  game('folk', { 'main.blood': 'k.model(t, "")', 'assets/folk/smith.txt': 'body height=1.8\nlook painted\n' }); expect('folk', 'painted making')
 } finally { rmSync(home, { recursive: true }) }
 
 // Comments: what goes, what stays, and nothing moves.

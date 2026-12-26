@@ -47,9 +47,9 @@ export function named(game, base = root) {
     const open = /\/assets\/grafts\//.test(f) || /\bgraft\.|\brealm\./.test(text)
     // The display face of a game may be called by the name of a theme (engine/ui/faces.blood), and is another file.
     const plain = text.replace(/(\bletters:\s*|\.wear\()"[^"]*"/g, '')
-    // A theme and a recipe may lie in a text file.
+    // A theme and a recipe may lie in a text file, and a recipe may say `look painted` where no scene and no code does.
     const theme = /\/assets\/.*\.(txt|theme|json)$/.test(f) && statSync(f).size < 1e6 ? readFileSync(f, 'utf8') : ''
-    if (theme) for (const p of ['styles', ...LETTERS]) if (!why[p] && PARTS[p].test(theme)) why[p] = name
+    if (theme) for (const p of ['styles', 'painted', ...LETTERS]) if (!why[p] && PARTS[p].test(theme)) why[p] = name
     for (const [part, words] of Object.entries(PARTS)) if (!why[part] && (open && !LETTERS.includes(part) || words.test(LETTERS.includes(part) ? plain : part === 'making' && !staged ? text.replace(/\.build\s*\(/g, '(') : text) || /\/assets\//.test(f) && words.test(name))) why[part] = name
   }
   return why
