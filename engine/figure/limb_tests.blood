@@ -253,10 +253,42 @@ fn blankets(c: Cast) -> Vec<Blanket> {
     } }
     out
 }
-fn bent(name: str, mut lost: Ledger, mut folds: Ledger, mut hidden: Ledger) fails { Bad } {
+/// The left flank: skin and clothes of the trunk 10 to 24 cm below the shoulder, without the arm, and how far out it goes at rest.
+/// Metres for a person whose hips are 0.93 m high.
+struct Flank { used: Vec<(u64, u32)> = [], wide: f32 = 0.0 }
+fn flank_of(c: Cast) -> Flank {
+    let f = Flank {}
+    let (size, o) = (c.rig.hip_height / 0.93, c.rig.world[c.rig.find("arm_l").to_u64()].p)
+    // An adopted figure has no parts with names: there every mesh counts.
+    let on: Vec<(u64, u64, u64)> = if c.parts.is_empty() { [(g, 0, c.models[0].meshes[g].idx.len()) for g in 0..c.models[0].meshes.len()] } else { [(s.mesh, s.first.to_u64(), (s.first + s.count - s.hid).to_u64()) for s in c.surfaces(0) if one_of(s.name, "skin torso shirt tunic robe coat vest jerkin")] }
+    for q in on {
+        let m = c.models[0].meshes[q.0]
+        let seen: Vec<bool> = Vec.filled(m.vertex_count(), false)
+        for t in q.1..q.2 {
+            let i = m.idx[t]
+            let p = m.at(i.to_u64())
+            if seen[i.to_u64()] || p.x > -0.05 * size || p.x < o.x - 0.02 * size || p.y > o.y - 0.10 * size || p.y < o.y - 0.24 * size || p.sub(o).dot(palm_dir(0)) < 0.085 * size { continue }
+            seen[i.to_u64()] = true
+            f.used.push((q.0, i))
+            f.wide = std.f32.max(f.wide, -p.x)
+        }
+    }
+    f
+}
+/// How much wider than at rest the flank stands from the middle of the chest, percent.
+fn Flank.flare(f: Flank, a: Actor, at: [Vec<math.Vec3>]) -> f32 {
+    let j = a.cast.rig.find("chest").to_u64()
+    let back = a.cast.rig.world[j].mul(a.world[j].inverse())
+    let w: f32 = 0.0
+    for u in f.used { w = std.f32.max(w, -back.point(at[u.0][u.1.to_u64()]).x) }
+    100.0 * (w / f.wide - 1.0)
+}
+fn bent(name: str, mut lost: Ledger, mut folds: Ledger, mut hidden: Ledger, mut flares: Ledger) fails { Bad } {
     let c = whole_cast(name)?
     let (cuts, hinges) = limbs(c)
     let over = blankets(c)
+    let flank = flank_of(c)
+    if flank.used.len() < 5 { fail Bad { why: "${name}: too little to see at the flank" } }
     let solid: Vec<Husk> = [q.husk.clone() for q in over]
     let used: Vec<Vec<u32>> = [[] for _m in c.models[0].meshes]
     for g in 0..used.len() {
@@ -264,6 +296,7 @@ fn bent(name: str, mut lost: Ledger, mut folds: Ledger, mut hidden: Ledger) fail
         for s in cuts { if s.mesh == g { for w in s.way { for v in [w.0, w.1, w.3, w.4] { on[v.to_u64()] = true } } } }
         for h in hinges { if h.mesh == g { for v in [h.a, h.b, h.c, h.d] { on[v.to_u64()] = true } } }
         for o in solid { if o.mesh == g { for v in o.idx { on[v.to_u64()] = true } } }
+        for u in flank.used { if u.0 == g { on[u.1.to_u64()] = true } }
         used[g] = [i.to_u32() for i in 0..on.len() if on[i]]
     }
     // A robe hides the legs of the mender, and lined trousers those of the painted, whose arms and trunk are one piece.
@@ -279,6 +312,7 @@ fn bent(name: str, mut lost: Ledger, mut folds: Ledger, mut hidden: Ledger) fail
         a.finish(Act {}, 1.0 / 60.0)
         let at: Vec<Vec<math.Vec3>> = []
         for g in 0..used.len() { at.push(skinned(c.models[0].meshes[g], used[g], a.skin)) }
+        flares.note("${name} flank", pose.0, flank.flare(a, at))
         let hand = pose.0 == "fists" || pose.0 == "wrists"
         // An arm that hangs shuts the armpit, as it does on anybody: only sleeves of their own have nothing to fold there.
         let hangs = a.world[c.rig.find("fore_l").to_u64()].p.sub(a.world[c.rig.find("arm_l").to_u64()].p).normalize_or_zero().y < -0.85
@@ -307,21 +341,22 @@ fn bent(name: str, mut lost: Ledger, mut folds: Ledger, mut hidden: Ledger) fail
         }
     }
 }
-/// How much of the area of a cut across a limb may be lost, percent.
+/// How much of the area of a cut across a limb may be lost, percent. Limits below the wanted value hold what was won; one or two percent are
+/// left for machines that round differently.
 const LOST_WANTED: f32 = 20.0
 const LOST: [(str, str); 12] = [
-    ("ranger elbow", "elbows 23")
-    ("knight elbow", "elbows 23")
-    ("fighter fingers", "fists 42")
-    ("archer elbow", "elbows 31")
-    ("archer fingers", "fists 42")
-    ("mender fingers", "fists 42")
-    ("veteran fingers", "fists 42")
-    ("smith fingers", "fists 42")
-    ("wayfarer fingers", "fists 42")
-    ("wanderer fingers", "fists 42")
-    ("rambler fingers", "fists 42")
-    ("courier fingers", "fists 23")
+    ("ranger elbow", "elbows 8")
+    ("knight elbow", "elbows 8")
+    ("fighter fingers", "fists 16")
+    ("archer elbow", "elbows 19")
+    ("archer fingers", "fists 16")
+    ("mender fingers", "fists 16")
+    ("veteran fingers", "fists 16")
+    ("smith fingers", "fists 16")
+    ("wayfarer fingers", "fists 16")
+    ("wanderer fingers", "fists 16")
+    ("rambler fingers", "fists 16")
+    ("courier fingers", "fists 21")
 ]
 /// Hard creases at the inner side of a joint: how long the edges are, all together, at which two neighbouring triangles fold
 /// more than a right angle towards each other. Millimetres for a person whose hips are 0.93 m high. A limb whose bend is spread
@@ -381,10 +416,18 @@ const FOLDS: [(str, str); 52] = [
     ("ferryman knee", "squat 61 heel_up 48")
     ("ferryman shoulder", "arms_up 73 arms_forward 37")
 ]
+/// How much wider the flank may stand under a raised arm, percent. On a living body it widens a little; far more is a cobra's hood, which
+/// is seen from any distance and creases nowhere. People whose arms are pieces of their own keep the trunk as it is.
+const FLARES_WANTED: f32 = 10.0
+const FLARES: [(str, str); 3] = [
+    ("bare flank", "arms_up 52 arm_roll 35")
+    ("ranger flank", "arms_up 40 arm_roll 29")
+    ("giant flank", "arms_up 27 arm_roll 28")
+]
 fn keeps_shape(name: str) needs { std.sys.Stdio } fails { Bad } {
     say("limbs of ${name}")
-    let (lost, folds, hidden) = (Ledger {}, Ledger {}, Ledger {})
-    let blind = try { bent(name, mut lost, mut folds, mut hidden)?
+    let (lost, folds, hidden, flares) = (Ledger {}, Ledger {}, Ledger {}, Ledger {})
+    let blind = try { bent(name, mut lost, mut folds, mut hidden, mut flares)?
         "" } catch { Bad { why } => why }
     if !blind.is_empty() {
         say("BLIND ${blind}")
@@ -392,10 +435,14 @@ fn keeps_shape(name: str) needs { std.sys.Stdio } fails { Bad } {
     }
     let thin = try { lost.close(LOST, LOST_WANTED, "% lost")?
         "" } catch { Bad { why } => why }
+    say("flank of ${name}")
+    let hood = try { flares.close(FLARES, FLARES_WANTED, "% wider")?
+        "" } catch { Bad { why } => why }
     say("creases of ${name}")
     for h in hidden.rows { if h.2 > FOLDS_WANTED { say("HIDDEN ${h.0}, ${h.1}: ${h.2.round()} mm of crease inside other cloth, only a note") } }
     folds.close(FOLDS, FOLDS_WANTED, "mm of crease")?
     if !thin.is_empty() { fail Bad { why: thin } }
+    if !hood.is_empty() { fail Bad { why: hood } }
 }
 test "a bare body keeps its limbs in hard poses" { provide { std.sys.Host } { keeps_shape("bare")? } }
 test "ranger keeps the limbs in hard poses" { provide { std.sys.Host } { keeps_shape("ranger")? } }

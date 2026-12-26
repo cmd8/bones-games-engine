@@ -464,13 +464,18 @@ fn Taking.share(mut t: Taking, g: u64) {
     let no_toe = [t.bare("toe_${s}") for s in LR]
     // A hand without fingers of its own gets ours, if there is a hand to speak of.
     let no_digits = [t.bare("fingers_${LR[s]}") && t.bare("index_${LR[s]}") && t.reach[s] > 0.13 * k for s in 0..2u64]
-    let (joints, weights): (Vec<u32>, Vec<f32>) = ([], [])
+    let (joints, weights, loose): (Vec<u32>, Vec<f32>, Vec<f32>) = ([], [], [])
     for v in 0..t.skins[g].on.len() {
         for i in 0..n { w[i] = 0.0 }
         for q in t.skins[g].on[v] { w[q.j.to_u64()] += q.w }
         let p = t.skins[g].mesh.at(v)
+        // The armpit draws in when the arm rises, as on our own people: see `Body.held_bones`.
+        let slack: f32 = 0.0
         for s in 0..2u64 {
             let l = limb[s]
+            let q = p.sub(t.at[l[0]])
+            let along = q.dot(t.at[l[2]].sub(t.at[l[0]]).normalize_or_zero())
+            if w[l[0]] + w[l[1]] > 0.0 { slack = std.f32.max(slack, 0.85 * anim.smooth(-0.01 * k, 0.05 * k, q.dot(palm_dir(s))) * anim.smooth(0.24 * k, 0.14 * k, along)) }
             for (a, b, end, from, long) in [(0u64, 1u64, 2u64, 0.105f32, 0.65f32), (3, 2, 4, 0.196, 0.686), (5, 6, 7, 0.05, 0.70)] {
                 // Twist joints lead at the shoulder and the hip, and towards the hand.
                 let sum = w[l[a]] + w[l[b]]
@@ -531,6 +536,7 @@ fn Taking.share(mut t: Taking, g: u64) {
             w[id[3]] += w[id[4]] * x
             w[id[4]] *= 1.0 - x
         }
+        loose.push(slack)
         // The four that count.
         let sum: f32 = 0.0
         let best: Vec<Share> = []
@@ -553,6 +559,7 @@ fn Taking.share(mut t: Taking, g: u64) {
     t.skins[g].mesh.weights = weights
     // Limbs keep their thickness where they bend, as those of our people do.
     t.skins[g].mesh.firm = true
+    t.skins[g].mesh.loose = loose
 }
 
 fn Taking.finish(mut t: Taking, m: geo.Model, name: str, o: Adopt, slot: [i32]) -> Adopted fails { Bad } {
