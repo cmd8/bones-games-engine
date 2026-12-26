@@ -54,6 +54,16 @@ Movement, physics and paths use no clock and no random numbers: the same input g
 
 Enlarging to the screen adds 0.31 ms at 4K without gliding; the small bloom passes are not timed. All sprites are one draw, but for layers of a map that stay on the card. Two such layers with 16 000 tiles in view under a camera that moves take 0.06 ms a frame in Chromium on Linux instead of 0.73, and 0.007 instead of 0.32 natively; every 160th frame, when they are put anew, 2.3 and 0.9 ms. 200 stacked boxes take 1.5 ms a tick, a path across 116 x 32 cells 0.12 ms, a new `Field` for that map 7.6 ms. Timer slots 63 (lights) and 64 (sprites). Several pages of the sheet cost nothing that can be measured: sprites from 1, 3 and 5 pages take the same time and are still one draw.
 
+50,000 pictures of 24 pixels that fly and turn, all given anew with `put_all` in every picture, in Chromium at 1920x1080 on a rented RTX 5090 (Linux, 16 cores of a shared host), for comparing the sides: middle of three runs by turns, in brackets the least and the most; the last column is one run a side.
+
+| | thread | card | from picture to picture | sprites at 60 a second |
+|---|---|---|---|---|
+| Bones before, with 48 bytes a sprite | 2.71 ms (1.96 to 3.00) | 0.16 ms | 2.89 ms | 356,000 |
+| Bones (56b5ef08) | 0.93 ms (0.74 to 1.22) | 0.16 ms | 1.96 ms | 841,000 |
+| three.js 0.188.0 | 2.38 ms (2.37 to 2.40) | 0.23 ms | 2.54 ms | 334,000 |
+
+Most of what is left on the thread is the scene's own loop, which works out where each one flies. From picture to picture, Chromium without a window takes up to about 2.5 ms for itself on Linux, so that column says little; thread, card and the number at 60 a second do.
+
 The glow (seven small steps down and up again) is one compute pass, 0.011 instead of 0.021 ms at 1920x1080 on an RTX 5090 in Chromium, and is left out where `Sky.bloom` is 0. WebGL2 has no compute passes and draws the steps one by one.
 
 ## Limits
