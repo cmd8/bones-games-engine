@@ -226,21 +226,24 @@ fn bones_cascade(world: vec3f) -> vec2f {
   for (var i = 0u; i < 4u; i++) { let p = bones.cascade_vp[i] * vec4f(world, 1.0); let e = max(max(abs(p.x), abs(p.y)), 1.0 - (1.0 - p.z) * bones.cascade_depth[i] * 2.0 / bones.cascade_size[i]); if (e < 0.97 && p.z > 0.0) { return vec2f(f32(i), saturate((e - 0.87) * 10.0)); } } return vec2f(4.0, 0.0);
 }
 //#if bones_veiled
+/// How a surface leans in the eyes of the sun: across in x and y, towards it in -z; in w how far, in texels, its shadow has to stand off. The same for every cascade, for all look the same way.
+fn bones_lean(m: mat4x4f, n: vec3f, size: f32, deep: f32) -> vec4f {
+  let l = vec3f(dot(vec3f(m[0].x, m[1].x, m[2].x), n), dot(vec3f(m[0].y, m[1].y, m[2].y), n), dot(vec3f(m[0].z, m[1].z, m[2].z), n)) * vec3f(size * 0.5, size * 0.5, deep); return vec4f(l, 0.5 + 0.6 * length(l.xy) / max(-l.z, 0.12));
+}
 /// The same for what is blended over the scene, where many layers lie behind each other and each shows a part of its light: four looks at fixed places and never more, in one
-/// cascade. At its rim every pixel takes one of the two, more of them the next the further out, so nothing jumps where a thing goes from one to the other. The near shadows
-/// of `Post.soft_sun` keep their own filter, for they would come out sharp.
-/// All four places are worked out, and the one that counts is weighed out of them: on Apple's cards asking the uniforms for the matrix with a number that only the pixel knows takes longer
-/// than the looks themselves.
+/// cascade. That is the one made for things so far ahead, for on Apple's cards the search for the finest that has the place takes longer than the looks. Towards its end every pixel
+/// takes one of the two, more of them the next the further out, so nothing jumps where a thing goes from one to the other. The near shadows of `Post.soft_sun` keep their search
+/// and their own filter, for they would come out sharp.
 fn bones_shadow_veiled(world: vec3f, n: vec3f) -> f32 {
-  let at = vec4f(world, 1.0); let p0 = (bones.cascade_vp[0] * at).xyz; let p1 = (bones.cascade_vp[1] * at).xyz; let p2 = (bones.cascade_vp[2] * at).xyz; let p3 = (bones.cascade_vp[3] * at).xyz;
-  let x = vec4f(p0.x, p1.x, p2.x, p3.x); let y = vec4f(p0.y, p1.y, p2.y, p3.y); let z = vec4f(p0.z, p1.z, p2.z, p3.z); let sizes = bones.cascade_size; let deeps = bones.cascade_depth;
-  let e = max(max(abs(x), abs(y)), 1.0 - (1.0 - z) * deeps * 2.0 / sizes); let lies = select(vec4f(0.0), vec4f(1.0), (e < vec4f(0.97)) & (z > vec4f(0.0))); let gone = 1.0 - lies;
-  var w = lies * vec4f(1.0, gone.x, gone.x * gone.y, gone.x * gone.y * gone.z); if (bones_noise(bones_pixel) < saturate((dot(e, w) - 0.87) * 10.0)) { w = vec4f(0.0, w.xyz); } if (dot(w, vec4f(1.0)) < 0.5) { return 1.0; }
-  let c = u32(dot(w, vec4f(0.0, 1.0, 2.0, 3.0)) + 0.5); if (c < 2u && bones.sky_horizon.w > 0.0) { return bones_cascade_tap(c, world, n); }
-  let size = dot(sizes, w); let deep = dot(deeps, w); let part = 1.0 / f32(textureDimensions(bones_shadow_map).x); let texel = size * part;
-  // The cascades look the same way, so the first tells for all how the surface leans: across in x and y, away from the sun in z.
-  let m = bones.cascade_vp[0]; let lean = vec3f(dot(vec3f(m[0].x, m[1].x, m[2].x), n), dot(vec3f(m[0].y, m[1].y, m[2].y), n), dot(vec3f(m[0].z, m[1].z, m[2].z), n)) * vec3f(sizes.x * 0.5, sizes.x * 0.5, deeps.x);
-  let tilt = vec2f(lean.x, -lean.y) / max(-lean.z, 0.12); let bias = texel * (0.5 + 0.6 * length(tilt)); let uv = vec2f(dot(x, w), -dot(y, w)) * 0.5 + 0.5 + vec2f(lean.x, -lean.y) * part * 1.5; let far = dot(z, w) + (lean.z * texel * 1.5 - bias) / deep;
+  let at = vec4f(world, 1.0); let v = bones.vp; let ahead = dot(vec4f(v[0].w, v[1].w, v[2].w, v[3].w), at); let turn = bones_noise(bones_pixel); let soft = bones.sky_horizon.w > 0.0;
+  var c = min(u32(dot(select(vec4f(0.0), vec4f(1.0), vec4f(ahead) > bones.cascade_far * (1.0 - 0.1 * turn)), vec4f(1.0))), 3u); var m = bones.cascade_vp[c]; var p = (m * at).xyz;
+  let e = max(max(abs(p.x), abs(p.y)), 1.0 - (1.0 - p.z) * bones.cascade_depth[c] * 2.0 / bones.cascade_size[c]);
+  // A parallel camera has no such distance, and another camera than that of the cascades another one.
+  if (soft || !(e < 0.97) || p.z <= 0.0 || bones.proj[3][3] > 0.0) {
+    let k = bones_cascade(world); c = u32(k.x); if (turn < k.y) { c++; } if (c > 3u) { return 1.0; } if (soft && c < 2u) { return bones_cascade_tap(c, world, n); } m = bones.cascade_vp[c]; p = (m * at).xyz;
+  } else if (c == 3u && turn < (e - 0.87) * 10.0) { return 1.0; }
+  let size = bones.cascade_size[c]; let deep = bones.cascade_depth[c]; let part = 1.0 / f32(textureDimensions(bones_shadow_map).x); let texel = size * part;
+  let lean = bones_lean(m, n, size, deep); let tilt = vec2f(lean.x, -lean.y) / max(-lean.z, 0.12); let uv = p.xy * vec2f(0.5, -0.5) + 0.5 + vec2f(lean.x, -lean.y) * part * 1.5; let far = p.z + (lean.z * 1.5 - lean.w) * texel / deep;
   let q = vec2f(part, -part); let k = vec2f(tilt.x + tilt.y, tilt.x - tilt.y) * texel / deep;
   return 0.25 * (textureSampleCompareLevel(bones_shadow_map, bones_shadow_cmp, uv + q.xx, c, far + k.x) + textureSampleCompareLevel(bones_shadow_map, bones_shadow_cmp, uv - q.xx, c, far - k.x)
     + textureSampleCompareLevel(bones_shadow_map, bones_shadow_cmp, uv + q, c, far + k.y) + textureSampleCompareLevel(bones_shadow_map, bones_shadow_cmp, uv - q, c, far - k.y));

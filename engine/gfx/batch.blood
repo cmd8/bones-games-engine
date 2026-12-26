@@ -73,16 +73,19 @@ const MAPS: str = "const KNOWS_MAPS = true;\n"
 const RICH: str = "const KNOWS_MAPS = true; const KNOWS_COATS = true;\n"
 const ALIVE: str = "const KNOWS_MAPS = true; const KNOWS_COATS = true; const KNOWS_LIVING = true;\n"
 /// Said in the place of the same words of `PRELUDE` and `BATCH_DRAW` for a blended sheet in one plane without textures, see `flat_sheet`. What is one for all of it is worked out at its
-/// corners: the light of the sky from either side of it. And its normal turns nowhere, so nothing asks how fast it does.
-const SHEET_WORDS: [(str, str); 5] = [
-    ("@location(8) spot: vec4f };", "@location(8) spot: vec4f, @location(9) @interpolate(flat) day: vec3f, @location(10) @interpolate(flat) dusk: vec3f };\nvar<private> sheet_sky: vec3f;"),
-    ("vec4f(v.p * k, c.a));", "vec4f(v.p * k, c.a), bones_sky_irradiance(up, w), bones_sky_irradiance(-up, w));"),
-    ("vec4f(v.p, c.a)); }", "vec4f(v.p, c.a), bones_sky_irradiance(up, w), bones_sky_irradiance(-up, w)); }"),
+/// corners: the light of the sky from either side of it, and how it leans in the eyes of the sun. And its normal turns nowhere, so nothing asks how fast it does.
+const SHEET_WORDS: [(str, str); 6] = [
+    ("let lean = bones_lean(m, n, size, deep);", "let lean = sheet_lean;"),
+    ("@location(8) spot: vec4f };", "@location(8) spot: vec4f, @location(9) @interpolate(flat) day: vec3f, @location(10) @interpolate(flat) dusk: vec3f, @location(11) @interpolate(flat) lean: vec4f };\nvar<private> sheet_sky: vec3f; var<private> sheet_lean: vec4f;"),
+    ("vec4f(v.p * k, c.a));", "vec4f(v.p * k, c.a), bones_sky_irradiance(up, w), bones_sky_irradiance(-up, w), sheet_leans(up));"),
+    ("vec4f(v.p, c.a)); }", "vec4f(v.p, c.a), bones_sky_irradiance(up, w), bones_sky_irradiance(-up, w), sheet_leans(up)); }"),
     ("let nx = dpdx(turn); let ny = dpdy(turn);", "let nx = vec3f(0); let ny = nx;"),
-    ("bones_veiled = true; let q = shade(i, front);", "bones_veiled = true; sheet_sky = select(i.dusk, i.day, front); let q = shade(i, front);"),
+    ("bones_veiled = true; let q = shade(i, front);", "bones_veiled = true; sheet_sky = select(i.dusk, i.day, front); sheet_lean = i.lean; let q = shade(i, front);"),
 ]
 /// The light of the sky on a sheet. Whatever may turn a normal, puts another light in its place or lets a game do so has a part of its own here, and then each pixel asks as everywhere else.
 const SHEET_SKY: str = """
+/// Of the side that the sun shines on, for only there anybody asks for its shadow.
+fn sheet_leans(up: vec3f) -> vec4f { return bones_lean(bones.cascade_vp[0], select(-up, up, dot(up, bones.sun_dir.xyz) >= 0.0), bones.cascade_size.x, bones.cascade_depth.x); }
 fn sheet_around(n: vec3f, world: vec3f) -> vec3f {
 //#gi
   if (!WEBGL2 && bones_gi_info.size.w != 0u) { return bones_irradiance(n, world); }
