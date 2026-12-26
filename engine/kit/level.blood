@@ -322,6 +322,12 @@ fn make_prop(b: scene.Block, files: Vec<model.File>, shelf: kept.Shelf, mut wove
     let key = model.key_of(file, files, with, BAKE, HULL)
     (key, model.make(file, files.clone(), with, BAKE, HULL, mut woven, shelf.find(key), price)?)
 }
+/// All of a long list helps nobody in a log; `bones model check` shows it.
+fn cannot_build(file: str, why: str) -> str {
+    let all = why.lines()
+    let some = std.text.join([l.trim() for l in all.slice(0, std.num.min(all.len(), 3))], "; ")
+    "level: $file cannot be built: $some${if all.len() > 3 { "; and ${all.len() - 3} more" } else { "" }}"
+}
 /// Where a level looks for what its recipes had worked out when the game was built, beside the scene.
 fn baked_file(scene: str) -> str { "$scene.baked" }
 /// Nanoseconds that a byte has to save to be worth its way: at 50 Mbit/s it is under way for 160, and half of the work may be done on other
@@ -391,10 +397,10 @@ fn Level.rebuild(mut l: Level, mut k: Kit) needs { rhi.Host, plat.Plat, std.task
     l.bad_placement = false
     for p in bad {
         if p.severity is .Error { l.bad_placement = true }
-        app.log(p.text())
+        app.log("${l.path}: ${p.text()}")
     }
     let b = e.doc.build(l.schemas, { m => box_of(boxes, m) }, { x, z => height_of(map, land, x, z) })
-    for p in b.flat.problems { app.log(p.text()) }
+    for p in b.flat.problems { app.log("${l.path}: ${p.text()}") }
     let habit_was = l.habit
     l.habit = Habit {}
     for i in b.flat.items { if i.block("terrain").is_some() { if i.block("vary") is .Some(v) { l.habit = habit(v, l.schemas) } } }
@@ -600,8 +606,8 @@ fn Level.load_prop(mut l: Level, mut k: Kit, b: scene.Block, mut woven: model.We
         let files = l.recipe_files(b)
         let (kept_as, t) = (model.key_of(file, files, b.raw("with"), BAKE, HULL).text("ready"), plat.Plat.now_ms())
         let made = app.recall<Ready>(kept_as) ?? {
-            let (_, m) = make_prop(b, files, l.shelf, mut woven, std.f32.MAX) catch { model.Bad { .. } => {
-                app.log("level: $file cannot be built; try: tools/bones model check $file")
+            let (_, m) = make_prop(b, files, l.shelf, mut woven, std.f32.MAX) catch { model.Bad { text } => {
+                app.log(cannot_build(file, text))
                 return
             } }
             let box = m.kit.bounds()
@@ -911,7 +917,12 @@ fn Level.learn(l: Level, mut k: Kit, name: str, file: str, words: str) needs { p
         }
     } else if !held.sounds() {
         app.log("level: $file: ${held.missing("recordings")}")
-    } else if mixer.decode(file, l.bytes(file)) is .Ok(c) { k.sounds.push(Known { name: name.clone(), sound: k.mix.add(c) }) }
+    } else if !l.bytes(file).is_empty() {
+        match mixer.decode(file, l.bytes(file)) {
+            .Ok(c) => { k.sounds.push(Known { name: name.clone(), sound: k.mix.add(c) }) }
+            .Err(why) => app.log("level: $file cannot be heard: $why")
+        }
+    }
 }
 /// The effect of a `.vfx` file.
 fn Level.recipe(l: Level, file: view str) -> vfx.Effect needs { plat.Plat } {

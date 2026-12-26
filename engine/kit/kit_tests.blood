@@ -607,3 +607,8 @@ fn area_from_above(m: geo.Mesh) -> f32 {
     }
     sum
 }
+
+test "a recipe that cannot be built says why in one line" {
+    assert cannot_build("a.txt", "line 1: this\n  line 2: that") == "level: a.txt cannot be built: line 1: this; line 2: that"
+    assert cannot_build("a.txt", "1\n2\n3\n4\n5") == "level: a.txt cannot be built: 1; 2; 3; and 2 more"
+}
