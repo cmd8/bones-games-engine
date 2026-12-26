@@ -666,9 +666,9 @@ fn Level.load_prop(mut l: Level, mut k: Kit, b: scene.Block, mut woven: model.We
         let q = (gltf.read_any(file, bytes, gltf.Options { level: i }) ?? { break }).model
         gltf.turn(mut q)
         let from = coarse_from(hi.sub(lo).length(), triangles(q).to_f32() / std.num.max(triangles(m), 1).to_f32())
-        coarse.push(Coarse { model: k.batch.add(still(move q)), from })
+        coarse.push(Coarse { model: k.batch.add(alive(still(move q), b, true)), from })
     }
-    let id = l.add_model(mut k, still(move m))
+    let id = l.add_model(mut k, alive(still(move m), b, false))
     k.batch.name(id, stem(file), class_of(file))
     for c in coarse { k.batch.name(c.model, stem(file), class_of(file)) }
     l.props.push(Prop { key, model: id, hulls: parts, box: math.Aabb { min: lo, max: hi }, coarse })
@@ -685,6 +685,17 @@ fn still(move m: geo.Model) -> geo.Model {
         g.joints = []
         g.weights = []
     }
+    o
+}
+/// The model with the skin, hair and eyes that its block speaks of.
+fn alive(move m: geo.Model, b: scene.Block, quiet: bool) -> geo.Model needs { plat.Plat } {
+    let o = move m
+    if !b.has("skin") && !b.has("hair") && !b.has("eyes") { return o }
+    let e = o.enliven(geo.Living { skin: b.raw("skin").to_owned(), hair: b.raw("hair").to_owned(), eyes: b.raw("eyes").to_owned() }) catch { geo.NoMaterial { why } => {
+        if !quiet { app.log("level: ${b.raw("file")}: $why") }
+        return o
+    } }
+    if !quiet { for w in e.notes { app.log("level: ${b.raw("file")}: $w") } }
     o
 }
 fn triangles(m: geo.Model) -> u64 {
@@ -736,7 +747,11 @@ fn varied(h: Habit, grown: bool, n: u32, block: u32, at: math.Mat4) -> (math.Mat
     let lean = math.Quat.from_rotation_x((scene.chance(n, block, 35) - 0.5) * 0.08).mul(math.Quat.from_rotation_z((scene.chance(n, block, 36) - 0.5) * 0.08))
     (math.Mat4.from_scale_rotation_translation(math.Vec3.splat(big), lean.mul(math.Quat.from_rotation_y(yaw)), math.Vec3.ZERO), tint, big)
 }
-fn prop_key(b: scene.Block) -> str { if b.has("with") { "${b.raw("file")} ${b.raw("with")}" } else { b.raw("file").to_owned() } }
+fn prop_key(b: scene.Block) -> str {
+    let key = b.raw("file").to_owned()
+    for w in ["with", "skin", "hair", "eyes"] { if b.has(w) { key = if w == "with" { "$key ${b.raw(w)}" } else { "$key $w=${b.raw(w)}" } } }
+    key
+}
 
 /// Place, turn and size of a matrix without shear.
 fn split(m: math.Mat4) -> (math.Vec3, math.Quat, math.Vec3) {

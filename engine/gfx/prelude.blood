@@ -62,7 +62,7 @@ var<private> bones_coat_normal: vec3f;
 /// Optional: the normal of the mesh itself, when `normal` comes from a normal map. Keeps shadows clean.
 var<private> bones_flat_normal: vec3f;
 //#if bones_skin
-/// Optional: 1 for living skin, whose light spreads inside. Needs `bones_flat_normal` as well. Set before `bones_light`.
+/// Optional: 1 for living skin, whose light spreads inside; 0.4 when the sun shall hardly come through it, for hair close to a scanned head counts as flesh. Needs `bones_flat_normal` as well. Set before `bones_light`.
 var<private> bones_skin: f32;
 //#end if
 //#if bones_strand
@@ -346,7 +346,7 @@ fn bones_light(surface: BonesSurface, world: vec3f, pixel: vec2f) -> vec3f {
     var d = bones_brdf_front(s, v, sun); if (max(d.x, max(d.y, d.z)) > 0.0) {
       let shade = bones_shadow(world, flat_n);
 //#if bones_skin
-      if (bones_skin > 0.0 && shade < 0.99) { let thin = bones_sun_near(world, 90.0, 0.003); d *= max(vec3f(shade), vec3f(0.85, 0.80, 0.80) * pow(vec3f(thin), vec3f(1.0, 1.7, 2.1))); } else
+      if (bones_skin > 0.0 && shade < 0.99) { let thin = bones_sun_near(world, select(300.0, 90.0, bones_skin > 0.5), 0.003); d *= max(vec3f(shade), vec3f(0.85, 0.80, 0.80) * pow(vec3f(thin), vec3f(1.0, 1.7, 2.1))); } else
 //#end if
       { d *= shade; }
 //#contact
