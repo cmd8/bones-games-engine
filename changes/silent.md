@@ -1,5 +1,6 @@
 ### Added
 - `bones screenshot` and `bones sheet` try a game's own shaders by the rules of a browser after a native run. A shader that runs on your card and would fail for players is named with its file, its line and what to write instead.
+- A recipe in a scene may be in an art style (`style art=comic-ink`) and may use models of the library by name (`use barrel`). Browser builds and packed games bring those files along.
 - `rhi.refused(why)`: for a package that draws something else in the place of a shader that will not do.
 
 ### Changed

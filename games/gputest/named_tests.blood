@@ -4,6 +4,7 @@ namespace gputest
 
 const BARE: str = "scene a min=-20,-2,-20 max=20,20,20\n\nentity one\n  model file=one.txt\n"
 const BOX: str = "model box\na: box 1 at=(0,0.5,0)\n"
+const TONES: str = "ground=#808080 paper=#ffffff ink=#101010 second=#3060d0 accent=#ffcc30 dark=#000040"
 fn put(dir: std.r#test.TempDir, file: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     let _ = std.sys.Fs.make_dir_all(std.path.parent("${dir.path()}/$file") ?? "") ?? ()
     std.sys.write_text("${dir.path()}/$file", text)?
@@ -55,5 +56,21 @@ test "an edit of a running scene waits for files that are still on their way" {
         k.show()
         play_until(mut k, mut l, 2)
         assert l.model("two.txt").is_some()
+    }
+}
+test "a scene builds a recipe in an art style, the game's own before that of the library" {
+    provide { rhi.Host, plat.Plat, std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.with_prefix("named")?
+        defer dir.close_quiet()
+        put(dir, "a.scene", BARE)?
+        put(dir, "one.txt", "model one\nstyle art=ours\na: box 1 at=(0,0.5,0) color=main\nb: box 1 at=(3,0.5,0) color=light\n")?
+        put(dir, "library/styles/ours.style", "style ours version=1\nabout Of the library.\nfor 3d\n$TONES main=#0000ff light=#ffffff\n")?
+        put(dir, "styles/ours.style", "style ours version=1\nabout Our own.\nfor 3d\n$TONES main=#ff0000 light=#00ff00\n")?
+        let k = in_folder(dir)
+        let l = kit.Level.open(k, "a")
+        k.start()
+        play_until(mut k, mut l, 1)
+        assert l.model("one.txt").is_some()
+        assert rhi.take_error() == ""
     }
 }

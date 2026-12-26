@@ -147,7 +147,9 @@ until something breaks them in: three blows of 1,000 J or two of 2,000, `wrecks.
 `model` (recipe or GLB), `material`, `decal` (recipe or PNG), `building`, `effect`, `sound`, `vehicle`, `npc`, `pickup`, `cover`, `vary`, `script` (bob, sway, spin, flicker, lift, slide), beside the standard `mesh`, `light`,
 `terrain`, `water`, `path`, `body`, `spawn`, `trigger`, `goal`, `sun`, `sky`. `tools/bones scene blocks` prints every field.
 `npc who=witch color=#2c4a63 does=wander say="Good morning!"` is a character of `cast` who lives there; without `who` the seed chooses one.
-A recipe brings the recipes that it uses and the pictures that it prints; they lie in the assets of the game too.
+A recipe brings the recipes that it uses and the pictures that it prints; they lie in the assets of the game too. Two things may come from the library of the checkout by their name alone: `use barrel` (`library/models/barrel.txt`) and `style art=comic-ink`
+(`library/styles/comic-ink.style`; the game's own `styles/comic-ink.style` counts before it). `tools/build-web.sh` and `tools/pack.sh` lay them among the files of the game. The name has to stand in the recipe itself, and a scene does not follow `styles.txt`.
+A recipe that cannot be built is left out of the scene, and the log says why.
 `tools/build-web.sh` and `tools/pack.sh` work out beforehand what recipes of a scene take longest for, and lay it beside the scene as SCENE.scene.baked ([kept](../kept/README.md)): nothing to do or to look after, and the same picture without it. Recipes that a game's own code builds are not in it.
 A GLB with levels of detail (`tools/bones model export X --lods 1,0.3,0.08`) changes level with distance, where the difference is about a pixel.
 ### Ground that is not bare

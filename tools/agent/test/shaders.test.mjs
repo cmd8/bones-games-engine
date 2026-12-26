@@ -4,10 +4,11 @@ import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ROOT } from '../core.mjs'
+import { ROOT, exec } from '../core.mjs'
 import { browserRules, shown, troubles, TROUBLE } from '../shaders.mjs'
 import { load, suspicious } from '../png.mjs'
 import { start, Link, forget } from '../link.mjs'
+import { named } from '../../library-files.mjs'
 
 const DIR = 'build/shaders-test', GAME = `../${DIR}/game`, at = f => join(ROOT, DIR, f)
 const OWN = `namespace game
@@ -89,4 +90,10 @@ test('a picture of a page waits for the shaders that are being made, and an erro
     const l = await Link.open(p.r, { dead: () => p.code !== undefined }); await l.ask('picture ' + at('page.png')); const f = await l.ask('frames 1'); l.close()
     const im = load(at('page.png')); assert.ok(!(im.px[0] > 200 && im.px[1] < 50 && im.px[2] > 200), 'the picture shows what stands in'); assert.ok(!suspicious(im)); assert.equal(f.errors, 1); assert.match(readFileSync(p.r.log, 'utf8'), /:404:12/); assert.doesNotMatch(readFileSync(p.r.log, 'utf8'), /nothing\.png|Failed to load/)
   } finally { forget(p.r); rmSync(dir, { recursive: true, force: true }) }
+})
+test('what recipes take from the library by name goes along with a game that has scenes', async () => {
+  const put = (f, t) => { mkdirSync(join(at(f), '..'), { recursive: true }); writeFileSync(at(f), t) }, a = at('lib')
+  put('lib/one.txt', 'model one\nstyle art=low-poly@1 main=red\nuse barrel   # of the library\nuse "own"\nuse parts/leg\nb: barrel\n'); put('lib/own.txt', 'model own\na: box 1\n'); put('lib/two.txt', '  style art="ours"\n# style art=real\nuse nothing_like_it\n')
+  assert.deepEqual(named(a), []); put('lib/a.scene', 'scene a\n'); assert.deepEqual(named(a), ['library/models/barrel.txt', 'library/styles/low-poly.style'])
+  const r = await exec('node', ['tools/library-files.mjs', a, at('out')]); assert.equal(r.code, 0, r.all); assert.equal(readFileSync(at('out/library/models/barrel.txt'), 'utf8'), readFileSync(join(ROOT, 'library/models/barrel.txt'), 'utf8'))
 })
