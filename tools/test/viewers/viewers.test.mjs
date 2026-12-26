@@ -65,6 +65,13 @@ test('a door swings about its hinge and a wheel about its axle', async () => {
   assert.ok(r.shut[3] - r.shut[0] > .9 && r.open[3] - r.open[0] < .12 && r.open[5] - r.open[2] > .9, JSON.stringify(r)); assert.ok(near([r.open[1], r.open[4]], [r.shut[1], r.shut[4]]))
   assert.ok(Math.max(r.open[3], r.open[0]) > .4 && near(r.round, r.turned, .01), JSON.stringify(r))
 })
+test('a whole scene stands in three.js where the scene file puts it, with its lamps', async () => {
+  const to = join(dir, 'yard.glb'); await run(join(ROOT, 'tools/bones'), ['scene', 'export', 'games/scene_view/assets/yard.scene', '--save', to], { cwd: ROOT })
+  const { validateBytes } = createRequire(import.meta.url)('gltf-validator'), v = await validateBytes(new Uint8Array(bytes('yard')), { maxIssues: 1000 }); assert.equal(v.issues.numErrors, 0)
+  const r = await page.evaluate(async () => { const { scene } = await open3('yard'), at = {}, lights = {}; scene.updateMatrixWorld(true); scene.traverse(n => { if (n.name) at[n.name] ??= n.getWorldPosition(new THREE.Vector3()).toArray(); if (n.isLight) lights[n.type] = (lights[n.type] ?? 0) + 1 }); const b = new THREE.Box3().setFromObject(scene.getObjectByName('terrace'), true); return { at, lights, box: [...b.min.toArray(), ...b.max.toArray()] } })
+  assert.ok(near(r.box, [1.5, 0, -10.5, 10.5, .35, -3.5], 1e-3), `terrace: ${r.box}`); assert.ok(near(r.at.rider, [-12, .2, -11], 1e-3), `rider: ${r.at.rider}`); assert.ok(near(r.at.house, [-15, 0, -3], 1e-3))
+  assert.equal(r.lights.DirectionalLight, 1); assert.ok(r.lights.PointLight >= 2)
+})
 test('every way to export has the same shape in three.js, and is seen', async () => {
   const seen = {}
   for (const n of Object.keys(FILES)) seen[n] = await page.evaluate(async f => {

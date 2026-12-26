@@ -15,6 +15,9 @@ let hills = gltf.read_heights(png, 2.0, 0.0, 300.0)?           // cell size, hei
 **Names**: nodes and meshes keep theirs, materials those in `geo.Model.material_names`. A node whose mesh has several materials comes in as a node and children `NAME part 2`, …, and goes out as one mesh again.
 `gltf.outline(glb, [])` prints the tree with pivots in the file's own metres, triangles and materials: `bones model export FILE.glb --list`.
 
+**A whole stage** in one file: `gltf.Stage` takes things by `node(name, parent, local)`, models by `show(id, model, name, parent, local, tint)` and lamps by `light(...)`, and `write()` gives the .glb. A model that stands ten times is in the file once, in another tint its corners are, and equal materials and pictures are one.
+`kit.Level.hand_over` fills it from a scene, which is `bones scene export`. `gltf.write_lit(m, lights)` writes the lights of any model as KHR_lights_punctual, and `read` gives those of a file in `Import.lights`: points, spots and suns.
+
 **Levels of detail** share one file the way the extension MSFT_lod has them: `gltf.write_lods([fine, coarse, far])` puts the finest into the scene and names the others from it (top nodes `NAME_LOD0`, `NAME_LOD1`, …), so other programs show the finest.
 `gltf.levels(bytes)` counts them, `gltf.Options { level: 2 }` reads one alone, with only its own meshes, materials and textures. `gltf.turn(mut m)` turns a model half round, between recipes (-Z) and files (+Z).
 `tools/bones model export NAME --save x.glb --lods "1,0.4,0.15" --atlas` does all of it for a recipe, reads the file back and compares.
@@ -89,7 +92,7 @@ It draws with `gfx.Batch`: `batch.add(import.model)` is all a file needs.
 
 ## Limits
 - glTF models face +Z and are kept so; the engine's forward is -Z. `gltf.turn` changes that; scenes of `engine/kit` do it for you.
-- Not read: Draco, meshopt and supercompressed KTX2 data (Basis Universal, Zstandard; the warning says how to make a file that works), cameras and lights of a glTF, points, lines. `Import.warnings` says what was left out.
+- Not read: Draco, meshopt and supercompressed KTX2 data (Basis Universal, Zstandard; the warning says how to make a file that works), cameras of a glTF, points, lines. `Import.warnings` says what was left out.
 - FBX, not read, with a warning where the file says so: NURBS and patches, point caches, subdivision (the cage is shown), dual quaternion skinning (done linearly), pictures as EXR or PSD, node materials of single renderers, takes that move the look of a material.
   Without a warning: moves that go on past their last key by a rule hold still there, and uneven scale of a parent under "scale of the parent is not inherited" is only near. A skinned mesh follows its bones alone, as in most engines; Maya moves it once more if its own node was moved too. Versions before 6000 are refused with a sentence.
 - An FBX says its own unit. Old Blender text files (6100) call their metres centimetres, so a model comes out 100 times too small; a warning says so when it is less than 30 cm at its widest, and `Options.unit: 1.0` sets it right.

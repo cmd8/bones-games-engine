@@ -20,7 +20,7 @@ test "colours brighter than their finish look the same in a file, and nobody los
         for v in 0..m.meshes[g].vertex_count() { for c in 0..4u64 { m.meshes[g].color.push(if c == 3 || v % 2 == 1 { 1.0 } else { tones[g][c] }) } }
     }
     let was = m.clone()
-    within_white(mut m)
+    gltf.within_white(mut m)
     for q in m.materials { assert q.albedo.x <= 1.0 && q.albedo.y <= 1.0 && q.albedo.z <= 1.0 }
     for g in m.meshes { for x in g.color { assert x <= 1.0 } }
     for g in 0..2u64 { for c in 0..3u64 { assert (seen(m, g, c) / seen(was, g, c) - 1.0).abs() < 0.02 } }

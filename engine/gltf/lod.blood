@@ -102,7 +102,7 @@ pub fn write_lods(levels: [geo.Model], small: bool = false, lean: bool = false) 
             }
         }
     }
-    emit(o, tops[1..tops.len()].to_vec(), small, lean)?
+    emit(o, tops[1..tops.len()].to_vec(), small, lean, [])?
 }
 
 /// The place of a picture among others, put there unless it is there already.
