@@ -513,8 +513,9 @@ struct Chain {
 /// `deep`: it looks at the depth. `raw`: it reads the picture itself and not by `src_at`, so it must be plain light. `last`: the same with the development of the picture behind it, in one pass, made from `wgsl` when a look first allows it. See `Chain.join`.
 struct Effect { pipe: rhi.Pipeline, uni: rhi.Buffer, group: rhi.Group, hdr: bool, on: bool, timer: u32 = 0, deep: bool = true, raw: bool = true, wgsl: str = "", last: rhi.Pipeline = rhi.Pipeline {} }
 
-fn post_pipe(s: rhi.Shader, move entry: str, l: rhi.Layout, format: rhi.Format, blend: rhi.Blend) -> rhi.Pipeline needs { rhi.Host } {
-    rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, fs_entry: entry, layouts: [l], targets: [rhi.Target { format, blend }] })
+/// `own`: group 1.
+@inline(never) fn post_pipe(s: rhi.Shader, move entry: str, l: rhi.Layout, format: rhi.Format, blend: rhi.Blend, own: Option<rhi.Layout> = .None) -> rhi.Pipeline needs { rhi.Host } {
+    rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, fs_entry: entry, layouts: if own is .Some(o) { [l, o] } else { [l] }, targets: [rhi.Target { format, blend }] })
 }
 const RG16F: rhi.Format = rhi.Format.RG16F
 const LOOK_BYTES: u64 = 272
@@ -749,7 +750,7 @@ fn Chain.join(mut p: Chain, s: Post, whole: bool, mirrors: bool) needs { rhi.Hos
         if p.effects[i].wgsl != "" {
             let code = std.mem.take(mut p.effects[i].wgsl)
             let own = rhi.shader("${POST_IO}\n${MARK_WGSL}\n${code}\n${EXACT_WGSL}\n${TONE_WGSL}\n${LAST_END}")
-            p.effects[i].last = rhi.pipeline(rhi.PipelineDesc { vs: own, fs: own, layouts: [p.io, p.fx_io], targets: [rhi.Target { format: rhi.Format.BGRA8 }] })
+            p.effects[i].last = post_pipe(own, "fs", p.io, rhi.Format.BGRA8, .None, .Some(p.fx_io))
         }
         if p.effects[i].on && p.effects[i].hdr { p.joined = if p.effects[i].timer == 0 && p.effects[i].last.id != 0 { i } else { NO_EFFECT } }
     }
@@ -760,7 +761,7 @@ fn Post.ao_apart(p: Post, h: u32) -> u32 { if p.ao_step != 0 { std.num.min(std.n
 /// Mips of the scene colour that late surfaces may read.
 fn scene_mips(w: u32, h: u32) -> u32 { if std.num.min(w, h) >= 32 { 5 } else { 1 } }
 
-fn draw_to(mut c: rhi.Cmd, to: rhi.View, keep: bool, p: rhi.Pipeline, g: rhi.Group, timer: u32) {
+@inline(never) fn draw_to(mut c: rhi.Cmd, to: rhi.View, keep: bool, p: rhi.Pipeline, g: rhi.Group, timer: u32) {
     c.render([rhi.Color { view: to, clear: if keep { .None } else { .Some((0.0f32, 0.0f32, 0.0f32, 1.0f32)) } }], .None, timer)
     c.pipeline(p)
     c.group(0, g)
@@ -946,7 +947,7 @@ fn Chain.measure(p: Chain, mut c: rhi.Cmd, m: Metering) {
     }
     c.end()
 }
-fn Chain.effect(p: Chain, mut c: rhi.Cmd, e: Effect, pipe: rhi.Pipeline, to: rhi.View, from: rhi.Group, timer: u32) {
+@inline(never) fn Chain.effect(p: Chain, mut c: rhi.Cmd, e: Effect, pipe: rhi.Pipeline, to: rhi.View, from: rhi.Group, timer: u32) {
     c.render([rhi.Color { view: to, clear: .Some((0.0f32, 0.0f32, 0.0f32, 1.0f32)) }], .None, timer)
     c.pipeline(pipe)
     c.group(0, from)
@@ -1006,7 +1007,7 @@ fn Frame.effect_of(f: Frame, wgsl: str, hdr: bool) -> Effect needs { rhi.Host } 
     let s = rhi.shader(if hdr { "${POST_IO}\n${MARK_WGSL}\n${wgsl}\n${LIGHT_END}" } else { "${POST_IO}${wgsl}${EFFECT_END}" })
     let uni = rhi.buffer_f32([0.0, 0.0, 0.0, 0.0], rhi.BUF_UNIFORM)
     let format = if hdr { HDR } else { rhi.Format.RGBA8 }
-    let pipe = rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, layouts: [f.chain.io, f.chain.fx_io], targets: [rhi.Target { format }] })
+    let pipe = post_pipe(s, "fs", f.chain.io, format, .None, .Some(f.chain.fx_io))
     Effect { pipe, uni, group: rhi.group(f.chain.fx_io, [rhi.Bind.buffer(0, uni)]), hdr, on: pipe.id != 0, deep: wgsl.contains("depth_"), raw: names_src(wgsl), wgsl: if hdr && pipe.id != 0 { wgsl.clone() } else { "" } }
 }
 /// Switches an effect on or off and sets its `params`. Call before recording `finish`.

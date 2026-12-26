@@ -47,9 +47,7 @@ fn drop_deep(mut c: rhi.Cmd, scene: u32, deep: rhi.Texture, late: u32) -> bool {
         if op == 3 && c.words[at + 2] == late || (op == 18 || op == 19) && c.words[at + 1] == deep.id { return false }
         at = command_end(c.words, at)
     }
-    let rest = c.words[to..n].to_vec()
-    c.back_to(from)
-    c.words.append_copy(rest)
+    c.cut(from, to)
     true
 }
 

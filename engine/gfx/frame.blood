@@ -178,6 +178,8 @@ pub struct Frame {
     slots: Vec<Slot>
     /// By lamp layer: the frame that drew it last, and whether its lamp is new or has moved since.
     lamp_drawn: Vec<u32>
+    /// By shadow view: what its map shows, see `rest_maps`.
+    shown: Vec<Shown>
     lamp_stale: Vec<bool>
     /// Middle of the view from above, and the frame that drew it.
     roof: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
@@ -371,6 +373,7 @@ pub fn Frame.bare() -> Frame needs { rhi.Host } {
         cascades: Vec.filled(CASCADES.to_u64(), Cascade {})
         slots: Vec.filled((SHADOW_POINTS + SHADOW_SPOTS).to_u64(), Slot {})
         lamp_drawn: Vec.filled(LAMP_LAYERS.to_u64(), 0u32)
+        shown: Vec.filled((ROOF_VIEW + 1).to_u64(), Shown {})
         lamp_stale: Vec.filled(LAMP_LAYERS.to_u64(), true)
         cmp
         linear
@@ -428,6 +431,7 @@ pub fn Frame.renew(mut f: Frame) {
     for c in mut f.cascades { c.drawn = 0 }
     for i in 0..f.slots.len() { f.slots[i].drawn = 0 }
     for i in 0..f.lamp_drawn.len() { f.lamp_drawn[i] = 0 }
+    for s in mut f.shown { s = Shown {} }
 }
 /// Captures the sky again at the next `begin`. Call it when something your own sky reads has changed.
 pub fn Frame.refresh_sky(mut f: Frame) { f.sky_turn += 1.0 }
@@ -587,6 +591,12 @@ fn Frame.fit_cascade(mut f: Frame, i: u64, near: f32, end: f32, fwd: math.Vec3, 
         let q = c.sub(old.centre)
         let fits = q.truncate().length() < radius - tight && q.z.abs() < 20.0 && old.size == radius * 2.0 && old.sun.dot(sun) > 0.99995
         if fits && (f.index + i.to_u32()) % every != 0 { return }
+        // What stands still and is wholly inside stays as it was drawn. It is looked through once more in this picture, as something may have come: see `rest_maps`.
+        if fits && f.shown[i].sum != 0 && old.sun == sun && f.shadow.id != f.no_maps.id {
+            f.casts[i] = Cast { eye: f.camera.eye, ..f.casts[i] }
+            f.due.push(i.to_u32())
+            return
+        }
     }
     let texel = radius * 2.0 / f.shadow_size.to_f32()
     let (cx, cy) = ((c.x / texel).floor() * texel, (c.y / texel).floor() * texel)
@@ -1079,6 +1089,7 @@ fn Frame.reads_deep(f: Frame, look: Post) -> bool needs { rhi.Host } {
 /// Resolves the scene, then runs the post passes set in `post`, up to the screen.
 pub fn Frame.finish(mut f: Frame, mut c: rhi.Cmd) needs { rhi.Host } {
     if f.track.on { f.draw_again(mut c) }
+    f.rest_maps(mut c)
     f.keep_right(c)
     let look = f.look()
     let spare = !f.reads_deep(look) && drop_deep(mut c, f.ms_color.view().id, f.scene_depth, f.late.id)
