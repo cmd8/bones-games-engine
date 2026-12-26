@@ -3,7 +3,7 @@ namespace art
 /// A file on its way or in memory.
 struct Held { name: str, ticket: u32 = 0, bytes: Vec<u8> = [], state: Reading = Reading.Asked, time: f64 = -1.0, seen: f64 = -1.0 }
 @derive(Copy, Eq) enum Reading { Asked, Here, Missing }
-struct Order { name: str, map: bool, raw: bool = false, at: u64, options: Options, files: Vec<u64> = [], asked: u64 = 0, busy: bool = true, good: bool = false, error: str = "" }
+struct Order { name: str, map: bool, at: u64, options: Options, files: Vec<u64> = [], asked: u64 = 0, busy: bool = true, good: bool = false, error: str = "" }
 /// Loads looks and maps by name in the background, with all files they name, and reads them again when one of them is saved while the
 /// game runs. A file that is broken keeps the last good one on the screen and says what is wrong.
 ///
@@ -17,8 +17,6 @@ struct Order { name: str, map: bool, raw: bool = false, at: u64, options: Option
 pub struct Shelf {
     pub looks: Vec<sprite.Look> = []
     pub maps: Vec<Map> = []
-    /// Pictures of `art`: 0 x 0 pixels until they are there.
-    pub arts: Vec<sprite.Art> = []
     /// Goes up with everything that was read anew: build a `sprite.Field` from `map.rules` again when it changes.
     pub version: u32 = 0
     /// Look for saved files. Only where there are files: natively, not on the web.
@@ -34,12 +32,6 @@ pub fn Shelf.look_with(mut s: Shelf, name: str, move o: Options) -> u64 {
     s.looks.push(sprite.Look {})
     s.orders.push(Order { name: name.clone(), map: false, at: s.looks.len() - 1, options: o })
     s.looks.len() - 1
-}
-/// Asks for one picture as it is, uncut and in no sheet, for what is made of pictures: `puppet.bent(shelf.arts[flag].clone(), PINS)`. Gives its place in `arts`.
-pub fn Shelf.art(mut s: Shelf, name: str) -> u64 {
-    s.arts.push(sprite.Art.new(0, 0))
-    s.orders.push(Order { name: name.clone(), map: false, raw: true, at: s.arts.len() - 1, options: Options { whole: true } })
-    s.arts.len() - 1
 }
 /// Asks for a map. Gives its place in `maps`.
 pub fn Shelf.map(mut s: Shelf, name: str) -> u64 {
@@ -164,13 +156,6 @@ fn Shelf.take(mut s: Shelf, i: u64, main: u64, o: Options, mut sheet: sprite.She
         m.place(mut sheet)
         notes = m.notes.clone()
         s.maps[at] = m
-    } else if s.orders[i].raw {
-        let q = read(s.orders[i].name, s.files[main].bytes, o)?
-        let f = q.frames[0]
-        let a = sprite.Art.new(f.w, f.h)
-        for y in 0..f.picture.h { for x in 0..f.picture.w { a.set(f.x + x, f.y + y, f.picture.get(x, y)) } }
-        s.arts[at] = a
-        return ""
     } else {
         let q = read(s.orders[i].name, s.files[main].bytes, o)?
         lift(s.looks[at], mut sheet)

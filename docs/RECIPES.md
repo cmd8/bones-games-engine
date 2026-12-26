@@ -814,7 +814,7 @@ pub fn Pennant.tick(mut f: Pennant, held: Option<(f32, f32)>) {
     f.me.tick(f.kind, 1.0 / 60.0)
 }
 ```
-Change the picture and the pins: one where it stands, one where it bends, one where a limb starts, one at each end. A picture from a file: `let flag = shelf.art(k.path("flag.png"))`, and when `shelf.tick` says it is there, `shelf.arts[flag].clone()` (`art`). Text in `flag.txt` with `flag.png` beside it: `tools/bones puppet show flag.txt` paints a strip of each move. In every picture, between `begin` and `draw` of the batch: `f.me.draw(f.kind, mut batch)`. `f.me.x`, `y`, `angle` and `left` move the whole.
+Change the picture and the pins: one where it stands, one where it bends, one where a limb starts, one at each end. A picture from a file: `let flag = art.Png.ask(k.path("flag.png"))` once, and every frame `if flag.take() is .Some(a) { … Pennant.new(mut b.sheet, a) }`. Text in `flag.txt` with `flag.png` beside it: `tools/bones puppet show flag.txt` paints a strip of each move. In every picture, between `begin` and `draw` of the batch: `f.me.draw(f.kind, mut batch)`. `f.me.x`, `y`, `angle` and `left` move the whole.
 
 ## A health bar
 Packages: `logic` `ui`

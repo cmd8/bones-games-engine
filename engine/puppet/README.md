@@ -39,7 +39,7 @@ pin mid 50 34 on=pole stiff=0.12       # swings around the pole; keep= and weigh
 pin tip 94 34 on=mid stiff=0.08
 move wave 1.6 loop: 0 mid up 3 tip down 1; 0.4 tip up 4; 0.8 mid down 3 tip up 1; 1.2 tip down 4; 1.6 mid up 3 tip down 1
 """
-let flag = puppet.bent(art, PINS)?                    // a `sprite.Art`: painted in code, or a file by way of `art.Shelf.art`
+let flag = puppet.bent(art, PINS)?                    // a `sprite.Art`: painted in code, or a file by way of `art.Png`
 let me = puppet.Player.new(flag)
 me.put(flag, "tip", hand.x, hand.y, 1.0)              // every tick, as long as the hand holds it
 ```
