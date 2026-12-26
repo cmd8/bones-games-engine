@@ -8,5 +8,5 @@
 - `nav.Walker.hop` and `run`: how far above `jump_up` a leap may rise, and how fast it is. They begin with what was fixed before.
 
 ### Fixed
-- `nav`: walkable ground no longer runs through walls and banks. Where the outline of a piece of ground began in the middle of a curved wall, one side of it was drawn straight across whatever lay between; and no side now cuts more than 0.8 of a voxel into a wall.
+- `nav`: no side of a piece of walkable ground cuts more than 0.8 of a voxel into a wall.
 - `phys`: a character that walked down a slope along the foot of a bank too steep for it stood still for good. It now follows the foot of the bank.

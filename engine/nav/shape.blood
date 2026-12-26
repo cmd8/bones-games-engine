@@ -232,6 +232,7 @@ const MAX_INTO: f32 = 0.8
 /// Straightens an outline within `error` voxels, and into walls within `MAX_INTO`. Corners where the far side changes stay, so neighbours agree.
 fn straighten(c: [Corner], error: f32) -> Vec<Corner> {
     let n = c.len()
+    if n == 0 { return [] }
     let keep: Vec<bool> = Vec.filled(n, false)
     let anchors: u64 = 0
     for i in 0..n {
