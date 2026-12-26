@@ -168,6 +168,8 @@ A shader with a line `//#later` holds what a picture can do without for a moment
 
 In Chrome the pipelines come in this order: what a submit cannot do without, at once; what it can; the others, when the first picture stands; and the marked ones that nothing asked for, when the game runs. A game that builds its world in one long frame gets the others during it. The page remembers which pipelines the first picture needed (`~drawn` in the storage of the game), and on the next visit it makes those as soon as the game names them and the others only when the picture stands. A list that no longer fits changes the order and nothing else.
 
+A picture with `App.loading` set, as `agent.loading` sets it, is a loading screen and not that first picture. A world that is first drawn after it would hold the last loading screen still until all its pipelines are there, a third to half a second for a street in the rain. `App.rehearse` lets a game draw its world unseen for three frames instead. What these submits still lack they wait for in `late`, and the frames of the loading screen are sent above them, writes and all (`above` in `host.js`), until `App.making` is 0. Only Chrome does this; elsewhere `making` stays 0 and all is as without it.
+
 ## Windows
 [docs/WINDOWS.md](../../docs/WINDOWS.md) tells how a game is built for Windows, what a player needs, and what was tried. For work on this package:
 
