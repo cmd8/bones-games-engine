@@ -11,7 +11,7 @@ struct Taa { how: vec4f, back: mat4x4f, past: mat4x4f, scene: vec4f, out: vec4f,
 @group(0) @binding(2) var now: texture_2d<f32>;  // resolved scene, see `now_at`
 @group(0) @binding(3) var deep_now: texture_2d<f32>;  // of the first sample of each pixel
 @group(0) @binding(4) var old: texture_2d<f32>;  // a = eighths of frames it holds, and below the point how much moving has softened it
-@group(0) @binding(5) var old_depth: texture_2d<f32>;  // y = `now.a` then
+@group(0) @binding(5) var old_depth: texture_2d<f32>;  // y = `now.a` then, nothing where it was the only number
 @group(0) @binding(6) var moved: texture_2d<f32>;  // where something moved by itself: its place in the frame before, and its depth now
 @group(0) @binding(7) var<storage, read> meter: vec4f;
 @group(0) @binding(8) var solid: texture_2d<f32>;  // the scene before the late pass
@@ -181,6 +181,8 @@ struct Taa {
     settle_io: rhi.Layout = rhi.Layout {}
     settle: rhi.Pipeline = rhi.Pipeline {}
     pipe: rhi.Pipeline = rhi.Pipeline {}
+    /// The same for a picture over which nothing came late, nor over the one before: it asks for nothing of that sort and keeps the depth alone.
+    plain: rhi.Pipeline = rhi.Pipeline {}
     /// The scene as drawn, at its size, and the depth of what the late pass left.
     now: rhi.Texture = rhi.Texture {}
     deep: rhi.Texture = rhi.Texture {}
@@ -189,7 +191,12 @@ struct Taa {
     solid: rhi.View = rhi.View {}
     /// Two of each, the size of the screen, to swap between.
     color: Vec<rhi.Texture> = []
+    /// The depths for `plain`, then the two that `pipe` writes, which hold what came late as well. The latter are the first ones until `widen` makes them.
     depth: Vec<rhi.Texture> = []
+    wide: bool = false
+    /// Which two of `depth` this picture reads and which it writes: 0 or 2.
+    read: u64 = 0
+    write: u64 = 0
     w: u32 = 0
     h: u32 = 0
     settle_group: rhi.Group = rhi.Group {}
@@ -267,6 +274,9 @@ fn Taa.build(mut t: Taa) needs { rhi.Host } {
     t.settle_io = rhi.layout([rhi.Slot.texture_raw(0, fs, .D2).multisampled(), rhi.Slot.texture_raw(1, fs, .D2), rhi.Slot.read(2, fs), rhi.Slot.depth(3, fs, .D2).multisampled(), rhi.Slot.texture_raw(4, fs, .D2)])
     let s = rhi.shader(TAA_WGSL)
     t.pipe = rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, fs_entry: "taa_fs", layouts: [t.layout], targets: [rhi.Target { format: HDR }, rhi.Target { format: rhi.Format.RG32F }] })
+    // Known when it is compiled and not only when it runs: nine pixels ask for it each.
+    let p = rhi.shader(TAA_WGSL.replace("taa.how.x", "1.0").replace("taa.how.z", "0.0"))
+    t.plain = rhi.pipeline(rhi.PipelineDesc { vs: p, fs: p, fs_entry: "taa_fs", layouts: [t.layout], targets: [rhi.Target { format: HDR }, rhi.Target { format: rhi.Format.R32F }] })
 }
 fn Taa.prepare(mut t: Taa, way: Settling) needs { rhi.Host } {
     if way != .Samples || t.settle.id != 0 { return }
@@ -275,13 +285,26 @@ fn Taa.prepare(mut t: Taa, way: Settling) needs { rhi.Host } {
 }
 fn Taa.free(mut t: Taa) needs { rhi.Host } {
     t.release()
-    for x in t.color { rhi.destroy_texture(x) }
-    for x in t.depth { rhi.destroy_texture(x) }
+    t.drop_past()
     // Its pipelines stay: another camera may use them, see `Eye`.
     t = t.tools()
 }
 /// What all cameras share.
-fn Taa.tools(t: Taa) -> Taa { Taa { uni: t.uni, layout: t.layout, settle_io: t.settle_io, settle: t.settle, pipe: t.pipe } }
+fn Taa.tools(t: Taa) -> Taa { Taa { uni: t.uni, layout: t.layout, settle_io: t.settle_io, settle: t.settle, pipe: t.pipe, plain: t.plain } }
+fn Taa.drop_past(mut t: Taa) needs { rhi.Host } {
+    for x in t.color { rhi.destroy_texture(x) }
+    for i in 0..(if t.wide { t.depth.len() } else { t.depth.len() / 2 }) { rhi.destroy_texture(t.depth[i]) }
+    t.color.clear()
+    t.depth.clear()
+    t.wide = false
+    t.read = 0
+    t.write = 0
+}
+/// Makes room for what comes late, for the first picture that has it. Groups that read `depth` have to follow.
+fn Taa.widen(mut t: Taa) needs { rhi.Host } {
+    for k in 2..4u64 { t.depth[k] = rhi.texture(rhi.TextureDesc { w: t.w, h: t.h, format: rhi.Format.RG32F, usage: rhi.TEX_RENDER | rhi.TEX_BIND }) }
+    t.wide = true
+}
 /// Hands the scene of the last frame to somebody who destroys it. `release` or `resize` has to follow.
 fn Taa.lend(mut t: Taa) -> rhi.Texture { std.mem.replace(mut t.now, rhi.Texture {}) }
 /// Gives back what has the size of the scene.
@@ -302,10 +325,10 @@ fn Taa.resize(mut t: Taa, w: u32, h: u32, pw: u32, ph: u32, ms: rhi.Texture, ms_
     t.release()
     let both = rhi.TEX_RENDER | rhi.TEX_BIND
     if t.w != pw || t.h != ph {
-        for x in t.color { rhi.destroy_texture(x) }
-        for x in t.depth { rhi.destroy_texture(x) }
+        t.drop_past()
         t.color = [rhi.texture(rhi.TextureDesc { w: pw, h: ph, format: HDR, usage: both }) for _ in 0..2]
-        t.depth = [rhi.texture(rhi.TextureDesc { w: pw, h: ph, format: rhi.Format.RG32F, usage: both }) for _ in 0..2]
+        t.depth = [rhi.texture(rhi.TextureDesc { w: pw, h: ph, format: rhi.Format.R32F, usage: both }) for _ in 0..2]
+        for k in 0..2u64 { t.depth.push(t.depth[k]) }
         t.w = pw
         t.h = ph
         t.fresh = true
@@ -316,19 +339,21 @@ fn Taa.resize(mut t: Taa, w: u32, h: u32, pw: u32, ph: u32, ms: rhi.Texture, ms_
     t.solid = solid
     t.settle_group = rhi.group(t.settle_io, [rhi.Bind.texture(0, ms), rhi.Bind.view(1, solid), rhi.Bind.buffer(2, meter), rhi.Bind.texture(3, ms_depth), rhi.Bind.texture(4, solid_depth)])
 }
+/// Group k writes picture k and reads the other one; 2 to 5 have the depth of a scene whose late pass left none, and from 4 on the mean of its samples. From 8 on the same
+/// with a past that `pipe` has written.
+fn Frame.group_taa(f: Frame, mut t: Taa) needs { rhi.Host } {
+    for g in t.groups { rhi.destroy_group(g) }
+    rhi.heed(f.scene_depth, .None)
+    rhi.heed(f.scene_color, .None)
+    t.groups = [rhi.group(t.layout, [rhi.Bind.buffer(0, t.uni), rhi.Bind.sampler(1, f.chain.lin), rhi.Bind.texture(2, if k % 8 < 4 { t.now } else { t.mean }), rhi.Bind.texture(3, if k % 8 < 2 || k % 8 > 5 { t.deep } else { f.scene_depth }), rhi.Bind.texture(4, t.color[1 - k % 2]), rhi.Bind.texture(5, t.depth[1 - k % 2 + k / 8 * 2]), rhi.Bind.texture(6, f.track.was), rhi.Bind.buffer(7, f.chain.meter), rhi.Bind.view(8, t.solid), rhi.Bind.texture(9, f.scene_depth)]) for k in 0..(if t.wide { 16u64 } else { 8u64 })]
+    rhi.heed(f.scene_depth, .Depth)
+    rhi.heed(f.scene_color, .Scene)
+    t.moved = f.track.was.id
+}
 /// Keeps what the pass needs to know of this frame, after `start_track`. `shift` is the jitter in pixels of the scene.
 fn Frame.tell_taa(mut f: Frame, aspect: f32, shift: (f32, f32)) needs { rhi.Host } {
     let t = std.mem.replace(mut f.chain.taa, Taa {})
-    if t.moved != f.track.was.id {
-        for g in t.groups { rhi.destroy_group(g) }
-        // Group k writes picture k and reads the other one; 2 to 5 have the depth of a scene whose late pass left none, and from 4 on the mean of its samples.
-        rhi.heed(f.scene_depth, .None)
-        rhi.heed(f.scene_color, .None)
-        t.groups = [rhi.group(t.layout, [rhi.Bind.buffer(0, t.uni), rhi.Bind.sampler(1, f.chain.lin), rhi.Bind.texture(2, if k < 4 { t.now } else { t.mean }), rhi.Bind.texture(3, if k < 2 || k > 5 { t.deep } else { f.scene_depth }), rhi.Bind.texture(4, t.color[1 - k % 2]), rhi.Bind.texture(5, t.depth[1 - k % 2]), rhi.Bind.texture(6, f.track.was), rhi.Bind.buffer(7, f.chain.meter), rhi.Bind.view(8, t.solid), rhi.Bind.texture(9, f.scene_depth)]) for k in 0..8u64]
-        rhi.heed(f.scene_depth, .Depth)
-        rhi.heed(f.scene_color, .Scene)
-        t.moved = f.track.was.id
-    }
+    if t.moved != f.track.was.id { f.group_taa(mut t) }
     let past = if f.track.has { t.was } else { f.camera }
     let forget = !f.track.has || t.fresh || is_cut(f.camera, past)
     let reach = taa_reach(t.w.to_f32() / f.w.to_f32())
@@ -345,6 +370,24 @@ fn Frame.tell_taa(mut f: Frame, aspect: f32, shift: (f32, f32)) needs { rhi.Host
     f.chain.taa = t
 }
 /// `moves`: something was drawn into the map of what moved by itself.
+fn Frame.send_taa(mut f: Frame, way: Settling, moves: bool) needs { rhi.Host } {
+    let t = std.mem.replace(mut f.chain.taa, Taa {})
+    t.read = t.write
+    t.write = if way != .Ready || t.veiled { 2 } else { 0 }
+    let grown = t.write > 0 && !t.wide
+    if grown {
+        t.widen()
+        f.group_taa(mut t)
+    }
+    f.chain.taa = t
+    if grown {
+        f.chain.read_all()
+        // The groups of the lens hold them, too.
+        f.chain.lens.of = 0
+        f.fit_lens()
+    }
+    f.chain.send_taa(way, moves)
+}
 fn Chain.send_taa(mut p: Chain, way: Settling, moves: bool) needs { rhi.Host } {
     p.taa.prepare(way)
     p.taa.way = way
@@ -365,9 +408,9 @@ fn Taa.record(t: Taa, mut c: rhi.Cmd) {
         c.draw(3, 1)
         c.end()
     }
-    c.render([rhi.Color { view: t.color[t.turn].view(), clear: black }, rhi.Color { view: t.depth[t.turn].view(), clear: black }], .None, TIMER_RESOLVE)
-    c.pipeline(t.pipe)
-    c.group(0, t.groups[t.turn + t.way.code() * 2])
+    c.render([rhi.Color { view: t.color[t.turn].view(), clear: black }, rhi.Color { view: t.depth[t.turn + t.write].view(), clear: black }], .None, TIMER_RESOLVE)
+    c.pipeline(if t.write > 0 { t.pipe } else { t.plain })
+    c.group(0, t.groups[t.turn + t.way.code() * 2 + t.read * 4])
     c.draw(3, 1)
     c.end()
 }

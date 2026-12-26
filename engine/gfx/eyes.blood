@@ -257,8 +257,7 @@ pub fn Frame.close_eye(mut f: Frame, mut e: Eye) needs { rhi.Host } {
     for t in [s.ms_color, s.ms_depth, s.scene_color, s.scene_depth, s.chain.ao] { rhi.destroy_texture(t) }
     s.chain.drop_old_ao()
     s.chain.taa.release()
-    for x in s.chain.taa.color { rhi.destroy_texture(x) }
-    for x in s.chain.taa.depth { rhi.destroy_texture(x) }
+    s.chain.taa.drop_past()
     for g in s.chain.groups { rhi.destroy_group(g) }
     for v in s.chain.views { rhi.destroy_view(v) }
     for x in s.chain.sized { rhi.destroy_texture(x.t) }
