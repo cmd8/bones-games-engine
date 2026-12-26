@@ -364,6 +364,8 @@ fn Writer.material(mut w: Writer, m: geo.Model, k: geo.Material, name: str) -> s
     if k.alpha is .Mask { s.push(",\"alphaMode\":\"MASK\",\"alphaCutoff\":${std.f32.max(k.cutoff, 0.0)}") }
     if k.alpha is .Blend { s.push(",\"alphaMode\":\"BLEND\"") }
     if k.double_sided { s.push(",\"doubleSided\":true") }
+    // Far sides may be seen in the game this comes from, so whoever reads it into one again must not lose them.
+    if k.sides is .Any && !k.double_sided { s.push(",\"extras\":{\"sides\":\"any\"}") }
     let x = list()
     if peak > 1.0 {
         x.add("\"KHR_materials_emissive_strength\":{\"emissiveStrength\":$peak}")

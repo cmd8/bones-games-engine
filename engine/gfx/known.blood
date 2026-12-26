@@ -92,7 +92,7 @@ fn Batch.note(b: Batch, mut c: rhi.Cmd, p: Part) {
     if p.look == 1 && pipe != b.pipe_for(p, SHAPE).id { return }
     let layouts: Vec<rhi.Layout> = [b.scene[1], b.scene[2]]
     let desc = if p.look == LOOK_FAR { rhi.PipelineDesc { vs: rhi.Shader {}, vs_entry: "label", fs_entry: "fs_far", layouts, cull: .None } } else {
-        rhi.PipelineDesc { vs: rhi.Shader {}, vs_entry: ["label", "label_skin", "label_bent"][p.kind].clone(), fs_entry: if p.look == 1 { "fs_cut" } else { "fs" }, layouts, cull: .None, buffers: batch_vertices(p.kind != RIGID) }
+        rhi.PipelineDesc { vs: rhi.Shader {}, vs_entry: ["label", "label_skin", "label_bent"][p.kind].clone(), fs_entry: if p.look == 1 { "fs_cut" } else { "fs" }, layouts, cull: if p.look == 0 && pipe == b.shut_pipe(p).id { .Back } else { .None }, buffers: batch_vertices(p.kind != RIGID) }
     }
     let twin: Option<rhi.Twin> = if c.known.contains(pipe) { .None } else {
         let past = "${BATCH_SKIN}${BATCH_BEND}".replace("palette", "past_palette").replace("skin_at(", "past_skin_at(").replace("firm_at(", "past_firm_at(").replace("mixed_at(", "past_mixed_at(").replace("bent(", "past_bent(")
