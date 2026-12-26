@@ -22,6 +22,10 @@ test "what has no texture is drawn by a pipeline that reads none, and looks the 
         assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
         let f = plain()
         let (none, all, some) = (gfx.Batch.new(f), gfx.Batch.new(f), gfx.Batch.new(f))
+        // Natively it is asked for, see `Batch.apart`.
+        none.apart = true
+        all.apart = true
+        some.apart = true
         stall(mut none, false, false)
         stall(mut all, true, false)
         stall(mut some, true, true)

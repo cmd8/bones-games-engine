@@ -306,7 +306,7 @@ struct Part {
     living: bool = false
     /// Has a clear coat, sheen, or light that shines through: drawn by a shader that knows those. Not beside `living`, whose shader knows them too.
     rich: bool = false
-    /// No texture on it, and no other part of a shader needed: drawn by one that asks for none. Not where the processor draws, nor with WebGL2.
+    /// No texture on it, and no other part of a shader needed: drawn by one that asks for none, see `Batch.apart`.
     bare: bool = false
     ink: bool = false
     /// Room in the buffers for so many vertices and indices, once `remesh` had to make larger ones.
@@ -462,6 +462,10 @@ pub struct Batch {
     /// Models that are drawn in great numbers get coarser meshes by themselves, shown where nobody can tell: see levels.blood. False: none are made from now on, and
     /// those that are there rest.
     pub thins: bool = true
+    /// Whether what has no textures gets a shader that knows none, which lights it a seventh to a fifth faster. In a browser it does: there the other one draws until
+    /// this one is made. Natively every shader is made before the first picture, which comes 0.1 to 0.45 s later with one more, until the driver has kept it: say so
+    /// before the first model is added. It changes nothing with WebGL2 and where the processor draws.
+    pub apart: bool = false
     /// Whether any part is `mirrored`.
     mirrors: bool = false
     /// Uploads so far, and the mesh that is being thinned out, if any.
@@ -484,7 +488,7 @@ pub fn Batch.new(f: Frame) -> Batch needs { rhi.Host } {
     let own = rhi.layout([rhi.Slot.read(0, vf), rhi.Slot.read(1, rhi.VERTEX), rhi.Slot.read(2, vf), rhi.Slot.read(3, rhi.VERTEX)])
     let shelf = Shelf.new(f.press)
     let maps = shelf.layout
-    Batch { shelf, layout: own, scene: [f.layout, own, maps], shadow: [f.cast_layout, own, maps], pipes: Vec.filled(PIPES * 12, rhi.Pipeline {}), lots: [Lot {}], shot: rhi.layout([rhi.Slot.uniform_dynamic(0, vf)]), traced: rhi.has_rays() }
+    Batch { shelf, layout: own, scene: [f.layout, own, maps], shadow: [f.cast_layout, own, maps], pipes: Vec.filled(PIPES * 12, rhi.Pipeline {}), lots: [Lot {}], shot: rhi.layout([rhi.Slot.uniform_dynamic(0, vf)]), traced: rhi.has_rays(), apart: std.os.target() is .Wasm }
 }
 /// Asks for what nearly every game in space draws its ground, walls and things with, before the first of them comes. In a browser it is then made while the game still
 /// builds its world, where the first picture would wait for it afterwards. For a batch with a prelude of its own, call it after `extend`. Natively it does nothing.
@@ -1024,7 +1028,7 @@ fn Batch.part(mut b: Batch, m: geo.Mesh, mats: [geo.Material], shelves: [(u64, b
     let pane = look == 3 && n > 0 && clear_pane(k, box.max.sub(box.min).mul(math.Vec3.new(local.x_axis.truncate().length(), local.y_axis.truncate().length(), local.z_axis.truncate().length())))
     let paint = look == 0 && !(k.paint is .Off)
     let rich = !living && !paint && is_rich(k)
-    let bare = !living && !rich && !paint && look != 1 && !shelves[which].1 && rhi.caps().compute && !rhi.caps().software
+    let bare = b.apart && !living && !rich && !paint && look != 1 && !shelves[which].1 && rhi.caps().compute && !rhi.caps().software
     b.prepare(look, kind, if living { LIVING } else if rich { COATED } else if bare { BARE } else { PLAIN }, pane)
     if paint { b.prepare_paint(kind) }
     let morph = if kind == BENT { b.keep_morphs(m) } else { NONE }
