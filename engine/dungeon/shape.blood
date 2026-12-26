@@ -19,7 +19,7 @@ pub struct Shape {
 const PIECE: i32 = 16
 
 /// A part of an area with one floor and one ceiling.
-struct Zone { area: u32, storey: u32, y: f32, high: f32, tiles: Vec<(i32, i32)>, floor: bool, ceil: bool, hall: bool, gate: bool }
+struct Zone { area: u32, storey: u32, y: f32, high: f32, tiles: Vec<(i32, i32)>, floor: bool, ceil: bool, hall: bool, gate: bool, mouth: bool = false }
 /// One metre of a zone's rim, or a piece of a rounded corner. `n` points into the room; between `lo` and `hi` above the floor it is open.
 /// Where that cuts into a vault the wall goes up straight over it, and the vault stops on both sides up to `tall`.
 @derive(Copy) struct Rim { a: math.Vec2, b: math.Vec2, n: math.Vec2, lo: f32, hi: f32, round: bool = false, tall: f32 = 0.0 }
@@ -38,6 +38,10 @@ pub fn Dungeon.shape(d: Dungeon, look: Look) -> Shape {
     for i in 0..b.zones.len() {
         let z = b.zones[i]
         // Stairs belong to both their storeys.
+        if z.mouth {
+            if look.storey <= 0 { b.way_in(z) }
+            continue
+        }
         if look.storey >= 0 && z.storey.to_i32() != look.storey && !(z.storey.to_i32() == look.storey + 1 && z.high > RISE) { continue }
         b.floors(i)
         b.walls(i)
@@ -75,6 +79,16 @@ fn Build.find_zones(mut b: Build) {
             if part != 1 || s == q.storey { b.zones[id].tiles.push((x, z)) }
             continue
         }
+        if q.kind is .Mouth { if b.d.mouth is .Some(m) {
+            // The landing is a floor like others, the stair and what lies before the sill are drawn in one go.
+            let t = (x.to_f32() + 0.5 - m.foot.x) * m.yaw.sin() + (z.to_f32() + 0.5 - m.foot.z) * m.yaw.cos() > 0.0
+            let id = b.zones.len()
+            for i in 0..b.zones.len() { if b.zones[i].area == a.to_u32() && b.zones[i].mouth == t { id = i } }
+            if id == b.zones.len() { b.zones.push(Zone { area: a.to_u32(), storey: s, y: 0.0, high: q.high, tiles: [], floor: !t, ceil: !t, hall: true, gate: false, mouth: t }) }
+            b.zones[id].tiles.push((x, z))
+            b.zone_at[s.to_u64()][k] = (id + 1).to_u16()
+            continue
+        } }
         if whole[a.to_u64()] < 0 {
             whole[a.to_u64()] = b.zones.len().to_i32()
             b.zones.push(Zone { area: a.to_u32(), storey: s, y: floor_of(s), high: q.high, tiles: [], floor: true, ceil: true, hall: q.kind is .Hall, gate: q.kind is .Gate })
@@ -353,7 +367,7 @@ fn Build.walls(mut b: Build, i: u64) {
     for whole in b.rims(i) {
         // Rock is bent metre by metre; other walls run through from corner to corner.
         let found = if b.rough && !z.gate { whole.clone() } else { straightened(whole) }
-        let r = if z.gate || (z.high > RISE) { found.clone() } else { match b.d.style { "mine" => rounded(found, 4, 1.0), "sewer" => if z.hall { found.clone() } else { rounded(found, 4, 1.0) }, "station" => rounded(found, 1, 0.5), _ => found.clone() } }
+        let r = if z.gate || z.high > RISE || b.d.areas[z.area.to_u64()].name != "" { found.clone() } else { match b.d.style { "mine" => rounded(found, 4, 1.0), "sewer" => if z.hall { found.clone() } else { rounded(found, 4, 1.0) }, "station" => rounded(found, 1, 0.5), _ => found.clone() } }
         let n = r.len()
         for j in 0..n { if r[j].hi > r[j].lo {
             let over = part(line, r[j].hi, z.high)
@@ -380,7 +394,7 @@ fn Build.walls(mut b: Build, i: u64) {
                 if band.0 > 0.0 && band.0 == q.hi && o.len() > 0 && o[0].d > 0.005 {
                     let e = q.n.scale(o[0].d)
                     let y = z.y + o[0].v
-                    b.flat(s, o[0].k, [v3(q.b.x, y, q.b.y), v3(q.a.x, y, q.a.y), v3(q.a.x + e.x, y, q.a.y + e.y), v3(q.b.x + e.x, y, q.b.y + e.y)], math.Vec3.NEG_Y, [grey(0.6), grey(0.6), grey(0.6), grey(0.6)])
+                    b.flat(s, o[0].k, [v3(q.a.x, y, q.a.y), v3(q.b.x, y, q.b.y), v3(q.b.x + e.x, y, q.b.y + e.y), v3(q.a.x + e.x, y, q.a.y + e.y)], math.Vec3.NEG_Y, [grey(0.6), grey(0.6), grey(0.6), grey(0.6)])
                 }
                 for m in 0..o.len() / 2 {
                     let (lo, hi) = (o[m * 2], o[m * 2 + 1])
@@ -465,13 +479,133 @@ fn Build.rock_normal(b: Build, q: Rim, o: Rim, z: Zone, e: Bend, end: bool) -> m
     let lean = b.vault(n, e, z)
     lean.sub(t.scale((r - l) * 0.55 / (2.0 * a))).sub(math.Vec3.Y.scale((u - w) * 0.55 / (2.0 * a))).normalize_or_zero()
 }
+/// The way in: the outline of a corridor's walls, drawn out along the stair and the piece before the sill, the walls of the pit, and the stones round the
+/// opening.
+fn Build.way_in(mut b: Build, z: Zone) {
+    let .Some(m) = b.d.mouth.clone() else { return }
+    let cut = b.look.cut
+    let line = b.outline(z)
+    for j in 1..line.len() { line[j].l = line[j - 1].l + (line[j].v - line[j - 1].v).hypot(line[j].d - line[j - 1].d) }
+    if cut > 0.0 {
+        let o = part(line, 0.0, cut.min(z.high))
+        line = [o[i] for i in 0..o.len() if i % 2 == 0]
+        if o.len() > 0 { line.push(o[o.len() - 1]) }
+    }
+    let half = m.wide * 0.5
+    // `s` counts from the sill inwards as -s.
+    let (flat, run) = (m.hood(), v3(m.head.x - m.foot.x, 0.0, m.head.z - m.foot.z).length())
+    let all = flat + run
+    let pit = if m.kind is .Stair && cut <= 0.0 { m.pit() } else { 0.0 }
+    let at: Vec<f32> = [0.0f32]
+    for k in 1..all.ceil().to_u32() { at.push(k.to_f32()) }
+    at.push(all)
+    if flat > 0.0 { at.push(flat) }
+    if pit > 0.0 { at.push(pit) }
+    at.sort_by { p, q => if p < q { .Less } else if p > q { .Greater } else { .Equal } }
+    let out = v3(m.yaw.sin(), 0.0, m.yaw.cos())
+    for i in 1..at.len() {
+        let (s0, s1) = (at[i - 1], at[i])
+        if s1 - s0 < 0.01 { continue }
+        let (y0, y1) = (m.under(s0), m.under(s1))
+        let open = pit > 0.0 && s1 <= pit + 0.001
+        for side in [-1.0f32, 1.0f32] {
+            // Seen from inside, the wall runs from `a` to `c` with the room on its right hand.
+            let (a, c) = if side > 0.0 { ((s0, y0), (s1, y1)) } else { ((s1, y1), (s0, y0)) }
+            let n = m.point(0.0, -side, 0.0).sub(m.pos)
+            if open {
+                // Up to the ground, straight.
+                let top = 0.0f32
+                let (la, lc) = (a.1.min(-0.02), c.1.min(-0.02))
+                let q = [m.point(-a.0, half * side, la), m.point(-c.0, half * side, lc), m.point(-c.0, half * side, top), m.point(-a.0, half * side, top)]
+                b.quad(0, WALL, q, [n, n, n, n], [(a.0 * side, -la), (c.0 * side, -lc), (c.0 * side, -top), (a.0 * side, -top)], [grey(0.6), grey(0.6), grey(1.0), grey(1.0)])
+                hard(mut b.solid, q[0], q[1], q[2], q[3])
+                continue
+            }
+            for j in 1..line.len() {
+                let (lo, hi) = (line[j - 1], line[j])
+                let c_ = v2(hi.d - lo.d, hi.v - lo.v).length()
+                if c_ < 0.0005 { continue }
+                let lean = n.scale((hi.v - lo.v) / c_).sub(math.Vec3.Y.scale((hi.d - lo.d) / c_))
+                let soft = lo.k == WALL && b.d.style != "bunker" && b.d.style != "station" && lo.v > 1.0
+                let (n0, n1) = if soft { (b.vault(n, lo, z), b.vault(n, hi, z)) } else { (lean, lean) }
+                let glow = lo.k == GLOW
+                let base = if glow { v3(0.75, 0.90, 1.0) } else { b.tone(z, lo) }
+                let (d0, d1) = if glow { (base, base) } else { (base.scale(lo.c), base.scale(hi.c)) }
+                let q = [b.way_wall(m, a, side, lo, all), b.way_wall(m, c, side, lo, all), b.way_wall(m, c, side, hi, all), b.way_wall(m, a, side, hi, all)]
+                b.quad(0, lo.k, q, [n0, n0, n1, n1], [(a.0 * side, -(lo.l)), (c.0 * side, -(lo.l)), (c.0 * side, -(hi.l)), (a.0 * side, -(hi.l))], [d0, d0, d1, d1])
+            }
+            let top = if cut > 0.0 { cut } else { m.high }
+            hard(mut b.solid, m.point(-a.0, half * side, a.1), m.point(-c.0, half * side, c.1), m.point(-c.0, half * side, c.1 + top), m.point(-a.0, half * side, a.1 + top))
+        }
+        if s1 <= flat + 0.001 {
+            let w = m.wide.round().to_u32()
+            for k in 0..w {
+                let (t0, t1) = (k.to_f32() - half, k.to_f32() + 1.0 - half)
+                let (e0, e1) = (if k == 0 { 0.62f32 } else { 1.0f32 }, if k + 1 == w { 0.62f32 } else { 1.0f32 })
+                let q = [m.point(-s1, t0, 0.0), m.point(-s1, t1, 0.0), m.point(-s0, t1, 0.0), m.point(-s0, t0, 0.0)]
+                b.flat(0, FLOOR, q, math.Vec3.Y, [grey(e0), grey(e1), grey(e1), grey(e0)])
+                hard(mut b.solid, q[0], q[1], q[2], q[3])
+            }
+        }
+        if open || cut > 0.0 { continue }
+        let k = if b.d.style == "station" { TRIM } else { WALL }
+        let q = [m.point(-s0, -half, y0 + m.high), m.point(-s0, half, y0 + m.high), m.point(-s1, half, y1 + m.high), m.point(-s1, -half, y1 + m.high)]
+        let n = q[2].sub(q[0]).cross(q[3].sub(q[1])).normalize_or_zero()
+        b.quad(0, k, q, [n, n, n, n], [(-half, s0), (half, s0), (half, s1), (-half, s1)], [grey(0.6), grey(0.6), grey(0.6), grey(0.6)])
+        hard(mut b.solid, q[0], q[1], q[2], q[3])
+    }
+    if cut > 0.0 { return }
+    // The wall over the vault, where the tunnel begins or the hood ends.
+    let (s, y) = (pit, m.under(pit))
+    let top = if m.kind is .Stair { 0.0 } else { m.high + 0.02 }
+    for side in [-1.0f32, 1.0f32] { for j in 1..line.len() {
+        let (lo, hi) = (line[j - 1], line[j])
+        if hi.v - lo.v < 0.0005 || lo.d.max(hi.d) < 0.004 { continue }
+        let q = [m.point(-s, half * side, y + lo.v), m.point(-s, (half - lo.d) * side, y + lo.v), m.point(-s, (half - hi.d) * side, y + hi.v), m.point(-s, half * side, y + hi.v)]
+        b.flat(0, TRIM, if side > 0.0 { q } else { [q[1], q[0], q[3], q[2]] }, out, [grey(0.8), grey(0.8), grey(0.8), grey(0.8)])
+    } }
+    if top > y + m.high + 0.001 {
+        let q = [m.point(-s, half, y + m.high), m.point(-s, -half, y + m.high), m.point(-s, -half, top), m.point(-s, half, top)]
+        b.flat(0, TRIM, q, out, [grey(0.8), grey(0.8), grey(0.95), grey(0.95)])
+        hard(mut b.solid, q[0], q[1], q[2], q[3])
+    }
+    for f in m.frame { b.stone(f) }
+}
+/// Height over the sill of the floor `s` metres in from it.
+fn Mouth.under(m: Mouth, s: f32) -> f32 {
+    let (flat, run) = (m.hood(), v3(m.head.x - m.foot.x, 0.0, m.head.z - m.foot.z).length())
+    if s <= flat || run < 0.01 { 0.0 } else { -(m.pos.y * ((s - flat) / run).min(1.0)) }
+}
+/// A bend of the way's wall, `at` metres in and at the height there. Rock bulges, but not at the ends.
+fn Build.way_wall(b: Build, m: Mouth, at: (f32, f32), side: f32, e: Bend, all: f32) -> math.Vec3 {
+    let d = e.d
+    if b.rough { let p = m.point(-at.0, side, at.1 + e.v); d += (0.08 + 0.55 * bulge(p, b.d.seed + 30)) * at.0.min(all - at.0).clamp(0.0, 1.0) }
+    m.point(-at.0, (m.wide * 0.5 - d) * side, at.1 + e.v)
+}
+/// A dressed stone, drawn and solid.
+fn Build.stone(mut b: Build, f: Solid) {
+    let q = math.Quat.from_rotation_y(f.yaw)
+    let axes = [q.mul_vec3(math.Vec3.X), math.Vec3.Y, q.mul_vec3(math.Vec3.Z)]
+    let half = [f.half.x, f.half.y, f.half.z]
+    for i in 0..3u64 {
+        let (j, k) = ((i + 1) % 3, (i + 2) % 3)
+        for s in [-1.0f32, 1.0f32] {
+            let n = axes[i].scale(s)
+            let (u, w, o) = (axes[j].scale(half[j] * s), axes[k].scale(half[k]), f.pos.add(n.scale(half[i])))
+            let c = [o.sub(u).sub(w), o.add(u).sub(w), o.add(u).add(w), o.sub(u).add(w)]
+            b.flat(0, TRIM, c, n, [grey(0.9), grey(0.9), grey(0.9), grey(0.9)])
+            hard(mut b.solid, c[0], c[1], c[2], c[3])
+        }
+    }
+}
 /// Steps as wide as the shaft, and the ramp under feet.
 fn Build.steps(mut b: Build, f: Flight) {
-    let s = b.d.areas[f.area.to_u64()].storey + 1
+    let s = if b.d.areas[f.area.to_u64()].kind is .Mouth { 0 } else { b.d.areas[f.area.to_u64()].storey + 1 }
     let d = v3(f.foot.x - f.head.x, 0.0, f.foot.z - f.head.z).normalize_or_zero()
     let t = d.cross(math.Vec3.Y).scale(f.wide * 0.5)
-    let n: u32 = 24
-    let (rise, go) = (RISE / n.to_f32(), RUN.to_f32() / n.to_f32())
+    let (all, run) = (f.head.y - f.foot.y, v3(f.foot.x - f.head.x, 0.0, f.foot.z - f.head.z).length())
+    let n = (all / 0.1917).round().max(1.0).to_u32()
+    let (rise, go) = (all / n.to_f32(), run / n.to_f32())
     let k = if b.d.style == "mine" { WOOD } else if b.d.style == "station" { FLOOR } else { TRIM }
     for i in 0..n {
         // From the foot up, facing the one who climbs.
@@ -483,7 +617,7 @@ fn Build.steps(mut b: Build, f: Flight) {
         b.flat(s, k, [l0, r0, r0.add(up), l0.add(up)], d, [c.scale(0.5), c.scale(0.5), c.scale(0.75), c.scale(0.75)])
         b.flat(s, k, [l0.add(up), r0.add(up), r0.add(up).add(back), l0.add(up).add(back)], math.Vec3.Y, [c, c, c.scale(0.7), c.scale(0.7)])
     }
-    let e = d.scale(-RUN.to_f32()).add(v3(0.0, RISE, 0.0))
+    let e = d.scale(-run).add(v3(0.0, all, 0.0))
     hard(mut b.solid, f.foot.add(t), f.foot.sub(t), f.foot.sub(t).add(e), f.foot.add(t).add(e))
 }
 /// The rock between rooms, cut open, two metres past the outermost.

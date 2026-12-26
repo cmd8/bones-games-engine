@@ -239,7 +239,7 @@ fn downtown(ground: geo.Heights) -> (city.City, city.Traffic) {
 ```
 Collide with `c.collision(lo, hi)` (streets and buildings) and `c.solids(lo, hi)` (boxes: parked cars, posts, trunks, benches).
 
-### dungeon: crypts, sewers, mines, bunkers, space stations
+### dungeon: crypts, sewers, mines, bunkers, space stations, for a roguelike too
 Rooms, corridors, stairs, locked doors with keys that can always be had, foes, chests, lamps, furniture. Draw `s.parts[p.part]` for each of `d.placed`, and the leaves of `d.doors`. `engine/dungeon/README.md` shows doors and lamps, `games/together/dungeon_tests.blood` walking.
 ```blood
 fn below(seed: u32) -> (dungeon.Dungeon, dungeon.Shape) {
@@ -248,6 +248,7 @@ fn below(seed: u32) -> (dungeon.Dungeon, dungeon.Shape) {
     (d, s)
 }   // d.start, d.goal, d.keys, d.foes, d.chests say where; d.map(0) prints a storey in letters
 ```
+Another `seed`, another level. Rooms you draw by hand (`pieces`, or `room` in the text of a recipe), a gate in a hillside or a stair down from open ground (`gate`), and a level made in steps while the game goes on (`r.builder()`): `engine/dungeon/README.md`.
 
 ### floorplan, plans: a drawing of a floor plan becomes a house
 Reads walls, doors, windows and rooms from a PNG, crooked scans included; one storey, no stairs.
