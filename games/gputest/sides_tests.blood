@@ -287,7 +287,8 @@ test "sides: where the processor draws, each coarser mesh loses its far sides on
         for m in [wire(0.03), wire(0.2), geo.sphere(1.0, 48)] {
             let id = b.add_mesh(m, geo.Material {})
             b.push(id, math.Mat4.IDENTITY)
-            for _ in 0..3 { let _ = shoot(mut f, mut b, dim(), []) }
+            // Until it is looked through: some thousand triangles are more than one picture has time for.
+            for _ in 0..40 { let _ = shoot(mut f, mut b, dim(), []) }
             let known = b.far_sides_left_out(id)[0]
             let rough = gfx.rough_levels_of(m)
             // Only with BONES_GPU=software there are any.
