@@ -855,7 +855,7 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, given: Camera, env: 
     let from = if f.blur_from is .Some(o) { o.lens(aspect).mul(o.view()) } else { prev }
     f.be_exact()
     f.send_look(proj, turn, from.mul(inv), (time - f.time).clamp(0.0, 0.25).to_f32())
-    if f.chain.taa.on { f.send_taa(aspect, shift) }
+    if f.chain.taa.on { f.tell_taa(aspect, shift) }
     f.time = time
     let c = rhi.Cmd { untimed: f.guest }
     // The exposure that the last picture was shown with.
@@ -981,8 +981,8 @@ fn Frame.send_look(mut f: Frame, proj: math.Mat4, turn: f32, back: math.Mat4, dt
     for v in [p.aperture, std.f32.max(p.focus, 0.05), 1.0 / proj.x_axis.x, 1.0 / proj.y_axis.y, p.ao_radius, f.env.exposure, if f.index == 0 { 1.0 } else { std.f32.fract(turn) * 0.4 }, f.camera.near] { u.push(v) }
     push_mat(mut u, back)
     let step = f.chain.ao_step.to_f32()
-    for v in [step, step, if f.weight > 0.0 { 1.0 } else { 0.0 }, f.camera.reach(), if p.flat { 1.0 } else { 0.0 }, if f.chain.taa.on { 1.0 } else { 0.0 }, f.camera.far(), f.camera.far() - f.camera.near] { u.push(v) }
-    f.chain.sent.begin(LOOK_BYTES)
+    for v in [step, step, if f.weight <= 0.0 { 0.0 } else if f.chain.taa.on { 2.0 } else { 1.0 }, f.camera.reach(), if p.flat { 1.0 } else { 0.0 }, if f.chain.taa.on { 1.0 } else { 0.0 }, f.camera.far(), f.camera.far() - f.camera.near] { u.push(v) }
+    f.chain.sent.begin(LOOK_BYTES + TAA_BYTES)
     let _ = f.chain.sent.write_f32(u)
     f.chain.dt = dt
 }
@@ -1018,8 +1018,10 @@ fn Frame.whole(f: Frame) -> bool { f.chain.w == f.out_w && f.chain.h == f.out_h 
 /// while the exposure is metered: the graphics card has it then. WebGL2 would have to wait for its card to hand the exposure on, so there metered light stays plain.
 fn Frame.weighs(f: Frame) -> f32 needs { rhi.Host } {
     let p = f.look()
-    if !p.fine_edges || p.lens > 0.0 || p.aperture > 0.0 || p.motion_blur > 0.0 || f.track.on || f.mirrors || f.chain.bare || rhi.caps().plain_scene { return 0.0 }
-    if (f.chain.effects.any { e => e.hdr && e.on && e.raw }) { return 0.0 }
+    if f.mirrors || f.chain.bare || rhi.caps().plain_scene { return 0.0 }
+    // What reads the light of the picture finds that which `taa` has made of it, and that is plain. Motion and labels look at the scene itself. `taa` has always weighed its samples:
+    // a bright bar thinner than a pixel flickers without.
+    if f.chain.taa.on { if !f.track.lean { return 0.0 } } else if !p.fine_edges || p.lens > 0.0 || p.aperture > 0.0 || p.motion_blur > 0.0 || f.track.on || f.chain.effects.any({ e => e.hdr && e.on && e.raw }) { return 0.0 }
     if p.auto_exposure > 0.0 { if rhi.caps().compute { 1.0 } else { 0.0 } } else { f.env.exposure * (0.0f32).clamp(p.min_ev, p.max_ev).exp2() }
 }
 /// Starts the opaque pass with group 0 bound. The sky is there for whatever lets it through, and is drawn last where nothing does: see `rhi.Cmd.at_last`.
@@ -1054,11 +1056,11 @@ pub fn Frame.resolve_scene(f: Frame, mut c: rhi.Cmd) {
     f.chain.before_late(mut c, f.scene_depth)
 }
 /// Where the samples of the scene are averaged into before the late pass: weighed light goes where the finished scene will be, and is made plain from there.
-fn Frame.scene_mean(f: Frame) -> rhi.View { if f.weight > 0.0 { f.chain.hdr[0].view() } else { f.chain.haze[0] } }
+fn Frame.scene_mean(f: Frame) -> rhi.View { if f.weight > 0.0 { f.chain.mean.view() } else { f.chain.haze[0] } }
 fn Frame.plain_scene(f: Frame, mut c: rhi.Cmd) {
     if f.weight <= 0.0 { return }
     f.chain.look_now(mut c)
-    draw_to(mut c, f.chain.haze[0], false, f.chain.copy, f.chain.read[0], 0)
+    draw_to(mut c, f.chain.haze[0], false, f.chain.copy, f.chain.mean_read, 0)
 }
 pub fn Frame.resume_late(f: Frame, mut c: rhi.Cmd) {
     f.keep_plain(mut c)
@@ -1088,13 +1090,21 @@ fn Frame.reads_deep(f: Frame, look: Post) -> bool needs { rhi.Host } {
 }
 /// Resolves the scene, then runs the post passes set in `post`, up to the screen.
 pub fn Frame.finish(mut f: Frame, mut c: rhi.Cmd) needs { rhi.Host } {
-    if f.track.on { f.draw_again(mut c) }
+    // Only `taa` wants the scene once more: a late pass in which nothing was drawn goes, and all that was made for it.
+    let alone = f.chain.taa.on && f.track.lean && f.drop_late(mut c)
+    let moves = f.track.on && f.draw_again(mut c)
     f.rest_maps(mut c)
     f.keep_right(c)
     let look = f.look()
     let spare = !f.reads_deep(look) && drop_deep(mut c, f.ms_color.view().id, f.scene_depth, f.late.id)
     f.fresh_deep = false
-    // `taa` and labels read the samples and their depth afterwards.
+    // Labels read the samples and their depth afterwards, and so does `taa` where nobody has weighed them.
+    if f.chain.taa.on {
+        let quick = f.weight > 0.0
+        let way: Settling = if !quick { .Samples } else if alone { .Ready } else if late_deepens(c, f.ms_color.view().id) { .Deeper } else { .Over }
+        if quick { samples_to(mut c, f.ms_color.view().id, if alone { f.chain.taa.now.view() } else { f.chain.mean.view() }, way != .Over) }
+        f.chain.send_taa(way, moves)
+    }
     // A mirror reads the last picture in that very pass, so the new one cannot end in its place.
     let resolved = !f.track.on && end_on_tile(mut c, f.ms_color.view().id, f.chain.hdr[0].view(), !f.mirrors && (!look.fine_edges || f.weight > 0.0), spare)
     // Its groups hold the depth for whatever step may want it; which of them do, `reads_deep` knows.

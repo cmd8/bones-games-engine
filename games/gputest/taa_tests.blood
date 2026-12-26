@@ -87,10 +87,17 @@ test "taa: a still picture stands still, and switching off brings back every bit
         f.post.taa = true
         let last: Vec<u8> = []
         for i in 6..60u32 { last = taken(mut f, mut b, i, facing(0.0)) }
-        assert far_apart(last, taken(mut f, mut b, 60, facing(0.0))) <= 12
+        // The camera looks at eight places within a pixel, one after the other: between two of them the bars may be steady and between the next two not.
+        let most: i32 = 0
+        for i in 60..69u32 {
+            let now = taken(mut f, mut b, i, facing(0.0))
+            most = std.num.max(most, far_apart(last, now))
+            last = now
+        }
+        assert most <= 32
         f.post.taa = false
         let after: Vec<u8> = []
-        for i in 61..67u32 { after = taken(mut f, mut b, i, facing(0.0)) }
+        for i in 69..75u32 { after = taken(mut f, mut b, i, facing(0.0)) }
         assert far_apart(before, after) == 0
     }
 }
@@ -223,6 +230,72 @@ test "taa: a shadow over speckled ground comes and goes at once, though its colo
         let (lit, soon, late) = (seen[0], seen[1], seen[2])
         assert late < lit * 0.8
         assert (soon - late).abs() < (lit - late) * 0.1
+    }
+}
+/// The speckled wall in the light of a warm sun and a blue sky after `n` frames; with `veil` a pane of glass behind the wall, which nobody sees but which is drawn over the scene.
+fn wall_after(n: u32, p: gfx.Post, veil: bool) -> Vec<u8> needs { rhi.Host } {
+    let f = plain()
+    f.post = p
+    let b = gfx.Batch.new(f)
+    b.push(speckled(mut b), placed_at(0.0, 0.0, 1.8))
+    if veil { b.push(b.add_mesh(geo.box(math.Vec3.new(1.0, 1.0, 0.01)), geo.Material { opacity: 0.5, alpha: .Blend }), placed_at(0.0, 0.0, 0.5)) }
+    let px: Vec<u8> = []
+    for i in 0..n { px = taken_in(mut f, mut b, i, facing(0.0), gfx.Environment { sun_dir: math.Vec3.new(0.5, 0.8, 0.6) }, []) }
+    px
+}
+test "taa: fine speckles stay as sharp as they are, whether or not something is drawn over the scene" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let p = gfx.Post { auto_exposure: 0.0, sharpen: 0.0, bloom: 0.0, fxaa: false }
+        let (large, now, veiled) = (wall_after(8, gfx.Post { scale: 2.0, ..p }, false), wall_after(48, gfx.Post { taa: true, ..p }, false), wall_after(48, gfx.Post { taa: true, ..p }, true))
+        assert mean_off(large, now) < 2.5 && mean_off(now, veiled) < 0.5
+    }
+}
+test "taa: what comes after it in the chain finds plain light" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let p = gfx.Post { auto_exposure: 0.0, sharpen: 0.0 }
+        for x in [p, gfx.Post { lens: 0.02, focus: 4.0, ..p }, gfx.Post { aperture: 0.05, focus: 4.0, ..p }, gfx.Post { motion_blur: 0.5, ..p }, gfx.Post { flat: true, ..p }, gfx.Post { scale: 0.7, ..p }] { for veil in [false, true] {
+            let (without, with) = (bright(wall_after(8, x, veil)), bright(wall_after(8, gfx.Post { taa: true, ..x }, veil)))
+            assert (without - with).abs() < 2.0
+        } }
+    }
+}
+test "taa: what is drawn late and leaves its depth looks as it does without, while a thing passes behind it" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let shots: Vec<Vec<u8>> = []
+        for taa in [false, true] {
+            let f = plain()
+            f.post.sharpen = 0.0
+            f.post.taa = taa
+            let own = rhi.layout([rhi.Slot.uniform(0, rhi.VERTEX | rhi.FRAGMENT)])
+            let code = rhi.shader("${gfx.PRELUDE}${SHEET_WGSL}")
+            let pipe = rhi.pipeline(rhi.PipelineDesc { vs: code, fs: code, vs_entry: "sheet_vs", fs_entry: "lay", layouts: [f.layout, own], topology: .TriangleStrip, cull: .None, depth_format: gfx.DEPTH, samples: gfx.SAMPLES, targets: [rhi.Target { format: gfx.HDR }] })
+            let group = rhi.group(own, [rhi.Bind.buffer(0, rhi.buffer_u32([(0.0f32 - 0.8).to_bits(), (0.8f32).to_bits(), (0.05f32).to_bits(), 0], rhi.BUF_UNIFORM))])
+            let b = gfx.Batch.new(f)
+            let brick = b.add_mesh(geo.box(math.Vec3.splat(0.7)), glowing(math.Vec3.new(1.0, 0.25, 0.02)))
+            for i in 0..24u32 {
+                b.clear()
+                b.push(brick, placed_at(i.to_f32() * 0.05 - 1.0, 0.0, 0.0))
+                b.upload()
+                f.begin(SIDE, SIDE, i.to_f64() * 0.016, facing(0.0), dim(), [])
+                let c = rhi.Cmd.new()
+                f.begin_opaque(mut c)
+                b.draw(mut c)
+                c.end()
+                f.begin_late(mut c)
+                c.pipeline(pipe)
+                c.group(1, group)
+                c.draw(4, 1)
+                c.end()
+                f.finish(mut c)
+                assert c.submit()
+                assert rhi.take_error() == ""
+            }
+            shots.push(rhi.read_pixels(rhi.SCREEN, SIDE, SIDE, true))
+        }
+        assert mean_off(shots[0], shots[1]) < 1.5
     }
 }
 fn bright(a: [u8]) -> f32 {

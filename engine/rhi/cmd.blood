@@ -25,6 +25,8 @@ pub struct Cmd {
     /// Whoever leaves out such passes has looked at the words before this one already.
     pub judged: u64 = 0
     last: Last = Last {}
+    /// No pipeline that leaves its depth in the scene was set after this word.
+    pub deep_until: u64 = 0
 }
 /// The words from `from` up to `to`, and what they do not tell of what they draw. From 0, where no part of a pass begins, once they were taken out.
 @derive(Copy) pub struct Still { pub from: u64, pub to: u64, pub stamp: u64 }
@@ -63,6 +65,7 @@ pub fn Cmd.new() -> Cmd { Cmd {} }
     c.held = [0, 0, 0, 0]
     c.held_at = 0
     c.last = Last {}
+    c.deep_until = 0
     c.view.clear()
     c.noting = false
     c.notes.clear()
@@ -81,6 +84,7 @@ pub fn Cmd.new() -> Cmd { Cmd {} }
     c.judged = std.num.min(c.judged, n)
     c.held = [0, 0, 0, 0]
     c.held_at = n
+    c.deep_until = std.num.min(c.deep_until, n)
     if n < c.last.from { c.last = Last {} } else if c.last.pipe != 0 && c.last.at >= n { c.last.waits = true }
 }
 /// Takes out the whole passes from word `from` up to `to`, in which nothing was noted, and leaves what was recorded after them as it is.
@@ -97,6 +101,7 @@ pub fn Cmd.new() -> Cmd { Cmd {} }
     if c.last.at >= to { c.last.at -= by }
     if c.held_at == n { c.held_at = n - by }
     if c.judged >= to { c.judged -= by }
+    if c.deep_until >= to { c.deep_until -= by } else { c.deep_until = std.num.min(c.deep_until, from) }
 }
 fn put(mut c: Cmd, words: [u32]) {
     let ours = c.held_at == c.words.len()
@@ -189,6 +194,7 @@ fn Cmd.holds(mut c: Cmd, index: u32, group: u64) -> bool {
 @inline(never) pub fn Cmd.pipeline(mut c: Cmd, p: Pipeline) {
     if c.last.waits { c.meet(p) }
     put(mut c, [2, p.id])
+    if p.deepens { c.deep_until = c.words.len() }
 }
 /// Costs nothing when the group is bound there already in this pass: groups outlive a change of pipeline.
 @inline(never) pub fn Cmd.group(mut c: Cmd, index: u32, g: Group) { if !c.holds(index, g.id.to_u64()) { put(mut c, [3, index, g.id, 0]) } }
@@ -381,10 +387,11 @@ test "passes that are taken out leave the rest where it belongs, one after anoth
         ends.push(c.words.len())
     }
     let last = c.words[ends[3]..ends[4]].to_vec()
+    c.deep_until = ends[4] - 1
     c.cut(ends[2], ends[3])
     c.cut(ends[0], ends[1])
     c.cut(0, ends[2] - ends[1])
-    assert c.words == last
+    assert c.words == last && c.deep_until == last.len() - 1
     let kept = [s for s in c.stills if s.from > 0]
     assert kept.len() == 1 && kept[0].stamp == 3 && kept[0].from == 8 && kept[0].to == last.len() - 1
     c.back_to(0)

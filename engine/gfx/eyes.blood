@@ -192,7 +192,8 @@ fn Frame.new_sight(f: Frame) -> Sight needs { rhi.Host } {
     p.lens.maps = []
     p.lens.groups = []
     p.lens.of = 0
-    p.taa = Taa { uni: p.taa.uni, layout: p.taa.layout, settle_io: p.taa.settle_io, settle: p.taa.settle, pipe: p.taa.pipe }
+    p.taa = p.taa.tools()
+    p.mean = rhi.Texture {}
     let t = f.track
     Sight {
         borrows: true
@@ -225,7 +226,8 @@ fn lend_tools(mut a: Chain, mut b: Chain) {
     if a.gauge.id == 0 { a.gauge = b.gauge } else { b.gauge = a.gauge }
     if a.twin.is_none() { a.twin = b.twin } else { b.twin = a.twin }
     if b.lens.layout.id == 0 { b.lens = Lens { maps: [], groups: [], of: 0, ..a.lens.clone() } }
-    if b.taa.uni.id == 0 { b.taa = Taa { on: b.taa.on, uni: a.taa.uni, layout: a.taa.layout, settle_io: a.taa.settle_io, settle: a.taa.settle, pipe: a.taa.pipe } }
+    if b.taa.uni.id == 0 { b.taa = Taa { on: b.taa.on, ..a.taa.tools() } }
+    if a.taa.settle.id == 0 { a.taa.settle = b.taa.settle } else { b.taa.settle = a.taa.settle }
 }
 fn lend_covers(mut a: Behind, mut b: Behind) {
     if b.code.id == 0 {

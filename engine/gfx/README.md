@@ -278,11 +278,14 @@ while g.frame.take_labels(false) is .Some(shot) { save(shot) }
 `f.post.taa = true` moves the camera by part of a pixel every frame and adds each picture to the ones before it, moved to where every surface is now. Railings, cables, leaves, hair, highlights, dither and soft shadows stop flickering in motion.
 
 - **How**: 4x MSAA stays (WebGPU knows 1 and 4 samples only) with half a pixel of shift. The past is moved by the camera and depth, and by `Frame.was_map` where pushed models, joints, morphs, grass and trees moved by themselves; kept within the colours around the pixel; and dropped where a surface was hidden. Smoke, rain, sparks and glass have no depth: where they come or go, only the present frame counts. Motion blur, depth of field, bloom and your effects work on the result. `taa` takes the place of FXAA, reads the textures of a `Batch` finer, and the last pass sharpens what moving has softened.
-- **Smaller scenes**: the past has the size of the screen, so `post.scale` below 1, or `target_ms`, gets filled up instead of blurred, and a change of scale does not show as a jump. 0.7 with `taa` costs less than full size without, but `taa` itself works at the size of the screen: 0.7 ms at 1080p on a GB10, as much as half a million pixels more. So `f.grade` does without. Choose it at the start: switched on later it makes every pipeline a second time, which held Chromium for 7 s. Drawing without MSAA at full size was tried and costs more than that (0.98 against 0.89 ms in `show_neon`, 1.84 against 1.50 in `show_ruins`, 0.72 against 0.58 in `foliage_demo`), and every package would need its pipelines twice.
+- **Smaller scenes**: the past has the size of the screen, so `post.scale` below 1, or `target_ms`, gets filled up instead of blurred, and a change of scale does not show as a jump. 0.7 with `taa` costs less than full size without, but `taa` itself works at the size of the screen: 0.2 ms at 1080p on a GB10, 0.5 where smoke or glass is in the picture, and the late pass is one of its own again. So `f.grade` does without. Choose it at the start: switched on later it makes every pipeline a second time, which held Chromium for 7 s. Drawing without MSAA at full size was tried and costs more than that (0.98 against 0.89 ms in `show_neon`, 1.84 against 1.50 in `show_ruins`, 0.72 against 0.58 in `foliage_demo`), and every package would need its pipelines twice.
+- **What it asks of the card**: the samples are averaged in the tile where every shader of the scene returns `bones_weigh(light)` (see `Post.fine_edges`), and are then never written to memory. A late pass in which nothing was drawn goes, and so does the map of motion when nothing moved. A late pass that writes depth, as water does, costs one more copy of it.
 - **What to do**: `f.cut()` where the picture jumps to another place (jumps over 12 m or 37 degrees are noticed). `f.rebase` as always. A pipeline of your own whose surface moves by itself needs a `gfx.twin`; without one it is followed as if it stood still. A twin with `still: true` is left out.
 - **Films** that average subframes set `blur_from`; `taa` is then off by itself, as it is for labels. Switched off it costs nothing: no pass, no memory, the same bits.
 
 GPU milliseconds of a whole frame at 1920x1080 on an RTX 5090 under Linux, one frame at a time, the least of 2 x 110 frames in turn; two rounds differed by at most 0.04. Eleven other programs ran beside it (load 76 to 118 on 24 cores). Not measured on Apple GPUs nor in browsers, where only pictures and errors were checked.
+
+The table is from before 0.8, when the pass still read every sample; on a GB10 `start_third` pays 1.10 ms for `taa` at 1080p instead of 1.35, `start_race` 1.06 instead of 1.29.
 
 | | today | `taa` | today, scale 0.7 | `taa`, scale 0.7 |
 |---|---|---|---|---|
@@ -293,7 +296,7 @@ GPU milliseconds of a whole frame at 1920x1080 on an RTX 5090 under Linux, one f
 | `town_demo` | 0.88 | 0.97 | 0.70 | 0.78 |
 | `foliage_demo` | 0.70 | 0.91 | 0.44 | 0.59 |
 
-The pass itself takes 0.06; the rest is drawing what moves once more, most of all grass and trees. At 1080p it holds 60 bytes a pixel, 124 MB.
+The pass itself takes 0.06; the rest is drawing what moves once more, most of all grass and trees. At 1080p it holds 64 bytes a pixel, 133 MB.
 
 The picture in a pan of about a pixel a frame, `start_third` walking; 0 to 255. *Shimmer* is the mean change from frame to frame after moving each frame along the motion, *jumps* the share of pixels that change by more than 12. *Sharpness* is how much of the fine detail of a picture drawn at twice the size is there. Rain and fire change by themselves and are in the numbers.
 
