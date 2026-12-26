@@ -205,6 +205,8 @@ pub fn Woods.sow(w: Woods, area: Area, rules: [u64]) -> Sowing {
     s.plot.cover = Vec.filled(s.plot.shade.len(), 0.0f32)
     s
 }
+/// What it planted, once it is finished.
+pub fn Sowing.stems(s: Sowing) -> [Stem] { s.plot.stems }
 /// Whether a plant of rule `e` stands within `d` metres.
 fn Sowing.any_near(mut s: Sowing, plan: Planting, e: u64, x: f32, z: f32, d: f32, ground: |f32, f32, u64| -> Soil from {}) -> bool {
     let cell = s.lots[e].cell
