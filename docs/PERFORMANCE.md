@@ -59,7 +59,7 @@ The thread is given twice, for the work of 0.7 at the start differs from that la
 - **Dearer: the thread that draws, in the first seconds.** `start_first` needs 1.49 instead of 0.85 ms there, `start_coop`, `start_top` and `start_side` a fifth to a quarter more. Later `start_first` and `start_side` are back where they were; `start_third`, `start_top` and `start_coop` keep 11 to 14 % more. All of it is far below the 16.7 ms that a picture has at 60 Hz.
 - **The second visit** is quicker in `start_side` (by a fifth), `start_third` and `start_top` (by 7 %), and slower in `starter` (by 6 %). The others are where they were.
 
-At a first visit, with nothing kept from before, the first picture comes sooner in all twelve, by 4 to 16 %. Two runs of each on the same machine, the later one counts:
+At a first visit, with nothing kept from before, the first picture comes sooner in all twelve, by 4 to 16 %. Two runs of each on the same machine, the slower one counts:
 
 <!-- WAITS: final commit -->
 
@@ -200,7 +200,7 @@ The aim for 0.7 was 1.2 times as many pictures a second in every scene, and a st
 **The start and the memory**, with 0.7:
 - **The first visit** of `show_players` on the RTX 5080: ready after 2.45 against 1.85 s.
 - **The second visit** of `show_sprites` (0.28 against 0.19 s on the RTX 5080, 0.16 against 0.07 on the M4) and of `show_players` on the M4 (0.51 against 0.22).
-- **The longest pause of a first visit**: on the M4 `show_worlds` stands still for 1.1 to 1.4 s behind its loading screen, `show_players` once for 0.12 to 0.32 s in play.
+- **The longest pause of a first visit**: on the M4 `show_worlds` stands still for 1.1 to 1.4 s behind its loading screen, `show_players` once for 0.12 to 0.32 s in play (0.10 to 0.17 with 0.6.0).
 - **The first picture of very small pages**: `instance_mesh` 0.27 against 0.19 s, `mesh_batch` 0.28 against 0.19 (RTX 5090). Bones makes pipelines that a game may need, three.js only those that it draws with. Compiling a lit material takes 39 ms now where it took 80; in three.js it takes 18.
 - **Memory of the card**: `show_players` 544 against 319 MB, `show_worlds` 539 against 434, `show_isle` 353 against 288 and `show_sprites` 137 against 75 on the RTX 5080. On the M4 only `show_players` holds more.
 
@@ -216,8 +216,8 @@ Each scene has one load and hardly anything else. RTX 5090, Core Ultra 9 285K, L
 | --- | --- | --- | --- | --- | --- |
 | 4,000 things, each with mesh and material of its own | one `BatchedMesh` | 2.81 / 1.00 | **0.35** | 0.57 / 0.99 after 20 s (1) | 1.75 |
 | 400 panes that blend | sorted, one by one | 1.12 / 0.85 | **0.75** | – | |
-| 20,000 copies, each moving, sent in a plain loop | `InstancedMesh` | 2.05 / 1.91 | **0.93** | 2.31 / 1.91 after 8 s | **0.83** |
-| the same with `Batch.push_all` | `InstancedMesh` | 1.40 / 1.91 | 1.37 | 1.36 / 1.91 after 8 s | 1.40 |
+| 20,000 copies, each moving, sent in a plain loop | `InstancedMesh` | 2.05 / 1.91 | **0.93** | – (4) | |
+| the same with `Batch.push_all` | `InstancedMesh` | 1.40 / 1.91 | 1.37 | – (4) | |
 | 100,000 copies of one mesh, standing still | meshlets | 1.50 / 1.89 | 1.26 | – | |
 | 1,000 people who walk | one baked walk for all | 0.67 / 1.01 | 1.50 (2) | – | |
 | 40,000 large things of 16 kinds, standing still | `InstancedMesh` | 0.57 / 1.19 | 2.07 | 0.65 / 1.48 after 8 s (3) | 2.28 |
@@ -225,6 +225,7 @@ Each scene has one load and hardly anything else. RTX 5090, Core Ultra 9 285K, L
 1. After 5 s it is the same: 0.57 / 1.00. The start of this scene lasts 2.5 s without a limit, and 13.75 s at 60 pictures a second.
 2. three.js is a little quicker here with an opaque canvas, 0.96 ms: then 1.43 times.
 3. Both sides need more later: Bones 0.57 → 0.65 ms, three.js 1.19 → 1.48.
+4. After 8 s only Bones was measured: 1.36 ms with `push_all`, 2.31 (2.08 to 2.75) with the plain loop.
 
 The work behind these times, ms a picture, **Bones / three.js**:
 
@@ -240,7 +241,7 @@ The work behind these times, ms a picture, **Bones / three.js**:
 | 1,000 people | **0.37** / 0.12 | 0.48 / 0.66 |
 | 40,000 large things, after 1.2 s | 0.32 / 1.05 | 0.28 / 0.36 |
 
-- **The canvas of three.js** is the one that it makes by itself (premultiplied). An opaque one costs Chrome a pass more: panes 0.92 instead of 0.85 ms, things of their own 1.10 instead of 1.00, copies 2.03 instead of 1.89.
+- **The canvas of three.js** is the one that it makes by itself (premultiplied). An opaque one costs Chrome a pass more, which shows in most scenes: panes 0.92 instead of 0.85 ms, things of their own 1.10 instead of 1.00, copies 2.03 instead of 1.89. With 20,000 moving copies it makes no difference, and the crowd is quicker with it.
 - **Bones runs on the page here**, as three.js does (`BONES_WORKER=0`). As people get it, it runs in a worker, and in a window Chrome gives a worker its pictures at the pace of the screen, so no limit can be lifted there.
 - Three scenes are missing. **Sprites**: 50,000 pictures given anew in every picture take the thread 0.93 ms where 0.6.0 took 2.71 and three.js takes 2.38 ([more](../engine/sprite/README.md)). **Lamps** and **sparks** were not measured in a window with this state.
 
@@ -261,9 +262,9 @@ The work behind these times, ms a picture, **Bones / three.js**:
 | 50,000 pictures in 2D, given anew in every picture | **3.49** | 2.47 | 0.16 | 0.23 |
 | 500 lamps that move | 0.40 | 1.16, `ClusteredLighting` | **0.95** | 0.71 |
 | 400 panes that blend | 0.78 | 1.82 | **1.22** | 0.60 |
-| 200,000 sparks, moved by the card (4) | 0.23 | 0.41 | **0.40** | 0.19 |
+| 200,000 sparks, moved by the card (8) | 0.23 | 0.41 | **0.40** | 0.19 |
 
-4. The sparks of the two sides did not end alike then: no verdict.
+8. The sparks of the two sides did not end alike then: no verdict.
 
 A rented machine shares its processor with others, so the times of the thread compare the two sides, measured in turns, and say little about how fast either is elsewhere. The last seven were measured while others used it much.
 
@@ -380,7 +381,7 @@ Twelve pages of the examples of three.js, built again with Bones. Our agents cho
 
 The M4: Chrome 160 in a window, one round; `meshlets_city`, `loader_gltf` and `postprocessing_ao` with b74385f0. The RTX 5090: Chromium 148 in a window, one round, five for `instance_mesh` and `skinning_instancing`. The RTX 5080: Chrome 148 without a window, three rounds, the first try.
 
-- **The RTX 5090's rows are older than the canvas of 0.7**, which saves a pass. A trial with it brought the heads (a pass of their own) to 0.50 / 0.49 ms and the helmet (a tone curve of its own) to 0.47 / 0.47: level. At 3840x2160 both stay 7 % behind.
+- **The RTX 5090's rows are older than the canvas of 0.7**, which saves Chrome a pass and helps very light pictures. A trial with it brought the heads (a pass of their own) to 0.50 / 0.49 ms and the helmet (a tone curve of its own) to 0.47 / 0.47: level. At 3840x2160 both stay 7 % behind.
 - **First pictures on the RTX 5090**, first visit, 0.6.0 → 0.7 / three.js, s: `instance_mesh` 0.56 → 0.27 / 0.19, `skinning_instancing` 0.58 → 0.37 / 0.30, `loader_gltf` 0.90 → 0.53 / 0.55, `mesh_batch` with 0.7 0.28 / 0.19, `compute_particles` 0.24 / 0.23.
 - **With 64,000 heads** the thread decides: 7.2 ms with 0.7, 12.4 with 0.6.0, 4.9 in three.js (RTX 5090).
 
