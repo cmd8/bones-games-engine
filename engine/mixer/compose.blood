@@ -340,7 +340,7 @@ pub fn compose(d: SongDesc) -> Song {
         if on_b { w.melody(form[s], second, 4, s == 3, if s == 3 { 1 } else { 0 }) } else { w.melody(form[s], first, 2, s == 1, if top { 2 } else { 0 }) }
         w.counter(form[s])
         w.beat(bars, top || s == 3)
-        w.notes.sort_by { x, y => if x.at < y.at { Ordering.Less } else if x.at > y.at { Ordering.Greater } else { Ordering.Equal } }
+        sorting.by(mut w.notes) { x, y => if x.at < y.at { Ordering.Less } else if x.at > y.at { Ordering.Greater } else { Ordering.Equal } }
         song.sections.push(Section { name: ["A", "A2", "B", "B2", "C"][s].clone(), bars: st.bars, notes: w.notes.clone(), chords: form[s].clone() })
     }
     song

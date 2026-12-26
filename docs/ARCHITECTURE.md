@@ -21,6 +21,7 @@ engine/rhi         typed GPU API over the host ABI of the graphics card; uses pl
   web/webgl.js     a device over WebGL2 for browsers without WebGPU
 engine/wgsl        WGSL to GLSL, for that device
 engine/held        parts that a browser build leaves out when no file of the game names them (PERFORMANCE.md, Size)
+engine/sorting     lists in order, one copy of the code for all types
 ```
 
 ## Conventions

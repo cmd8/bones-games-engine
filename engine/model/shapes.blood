@@ -460,7 +460,7 @@ fn fit_rim(loops: [Vec<math.Vec2>], d: f32, mut way: Vec<Vec<math.Vec2>>) {
         let bad: Vec<bool> = Vec.filled(q.len(), false)
         for i in 0..q.len() { if p[next[i]].sub(p[i]).dot(q[next[i]].sub(q[i])) < 0.0 { for k in [i, next[i]] { bad[k] = true } } }
         let row = [(fmin(p[i].x, p[next[i]].x), i) for i in 0..q.len()]
-        row.sort_by() { (a: (f32, u64), b: (f32, u64)) -> Ordering => if a.0 < b.0 || (a.0 == b.0 && a.1 < b.1) { Ordering.Less } else { Ordering.Greater } }
+        sorting.by(mut row) { (a: (f32, u64), b: (f32, u64)) -> Ordering => if a.0 < b.0 || (a.0 == b.0 && a.1 < b.1) { Ordering.Less } else { Ordering.Greater } }
         for k in 0..row.len() {
             let i = row[k].1
             let end = fmax(p[i].x, p[next[i]].x)

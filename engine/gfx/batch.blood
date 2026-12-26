@@ -1662,7 +1662,7 @@ fn Batch.nearest_first(b: Batch, view: Option<View>) -> Vec<(u32, u64, u64)> {
             if far < 1.0e12 { out.push((((std.f32.max(far, 0.01) * 100.0).log2() * 4.0).to_u32(), l, r)) }
         }
     }
-    out.sort()
+    sorting.by(mut out) { p, q => if p.0 != q.0 { p.0.cmp(q.0) } else if p.1 != q.1 { p.1.cmp(q.1) } else { p.2.cmp(q.2) } }
     out
 }
 /// One run of copies, as far as a view sees it.
@@ -1850,7 +1850,7 @@ pub fn Batch.draw_late(b: Batch, mut c: rhi.Cmd) {
             order.push((far, l.to_u32(), g.to_u32()))
         }
     }
-    order.sort_by() { p, q => if p.0 > q.0 { .Less } else if p.0 < q.0 { .Greater } else if p.1 != q.1 { p.1.cmp(q.1) } else { p.2.cmp(q.2) } }
+    sorting.by(mut order) { p, q => if p.0 > q.0 { .Less } else if p.0 < q.0 { .Greater } else if p.1 != q.1 { p.1.cmp(q.1) } else { p.2.cmp(q.2) } }
     let pen = Pen {}
     b.bind_extra(mut c)
     for o in order {
