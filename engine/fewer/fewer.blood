@@ -608,7 +608,7 @@ fn Reducer.off(mut r: Reducer, was: Soup, w: u64) -> (f32, f32) {
             let t = c.to_u64() / 3 * 3
             if !r.gone[t / 3] {
                 let k = nearest(p, r.s.at(r.corner(t)), r.s.at(r.corner(t + 1)), r.s.at(r.corner(t + 2)))
-                let (far, wrong) = r.off_on(was, w, p, t, k)
+                let (far, wrong) = r.off_on(was, w, p, t, k, best)
                 best = std.f32.min(best, wrong)
                 if far < near {
                     near = far
@@ -626,10 +626,11 @@ fn Reducer.off(mut r: Reducer, was: Soup, w: u64) -> (f32, f32) {
         (gone, gone)
     } else { (near, best) }
 }
-/// The same for one place on one triangle, and how far that is away.
-fn Reducer.off_on(r: Reducer, was: Soup, w: u64, p: math.Vec3, t: u64, k: math.Vec3) -> (f32, f32) {
+/// The same for one place on one triangle. What is further away than `best` is not looked at closer.
+fn Reducer.off_on(r: Reducer, was: Soup, w: u64, p: math.Vec3, t: u64, k: math.Vec3, best: f32) -> (f32, f32) {
     let (a, b, d) = (r.s.at(r.corner(t)), r.s.at(r.corner(t + 1)), r.s.at(r.corner(t + 2)))
     let far = a.scale(k.x).add(b.scale(k.y)).add(d.scale(k.z)).distance(p)
+    if far >= best { return (far, best) }
     let o = w * ATTRS
     let (x, y, z) = (r.s.tri[t].to_u64() * ATTRS, r.s.tri[t + 1].to_u64() * ATTRS, r.s.tri[t + 2].to_u64() * ATTRS)
     let at: [f32; 9] = [0.0f32; 9]
@@ -679,21 +680,10 @@ const LEAST_GAIN: f32 = 0.7
 const FEWEST: u64 = 12
 /// So many of the corners may look more wrong than the error of their level says: nobody finds them. None may lie further off.
 const STRANGE: f32 = 0.02
-/// Errors are counted in slots, each a tenth larger than the one before: from a ten-thousandth of the size on.
-const SLOTS: u64 = 96
-fn top_of(k: u64) -> f32 {
-    let x: f32 = 0.0001
-    for _ in 0..k { x *= 1.1 }
-    x
-}
-fn slot_of(x: f32) -> u64 {
-    let (k, top): (u64, f32) = (0, 0.0001)
-    while k + 1 < SLOTS && x > top {
-        top *= 1.1
-        k += 1
-    }
-    k
-}
+/// Errors are counted in slots, eight for every doubling, from a ten-thousandth of the size on: the upper bits of the number itself.
+const SLOTS: u64 = 112
+fn top_of(k: u64) -> f32 { std.f32.from_bits((0.0001f32.to_bits() >> 20) + k.to_u32() + 1 << 20) }
+fn slot_of(x: f32) -> u64 { let (k, first) = (x.to_bits() >> 20, 0.0001f32.to_bits() >> 20); if k <= first { 0 } else { std.num.min((k - first).to_u64(), SLOTS - 1) } }
 /// `size` is the radius of the mesh: a level that is wrong by half of it is the last. `shine` is how much brighter or darker a place gets when its normal turns by one: 1 for
 /// what is matt, and more the smaller and brighter the highlights are.
 pub fn Chain.of(move s: Soup, size: f32, shine: f32) -> Chain {
@@ -707,7 +697,7 @@ pub fn Chain.of(move s: Soup, size: f32, shine: f32) -> Chain {
 pub fn Chain.step(mut c: Chain, work: u64) -> Option<Level> {
     if c.over { return .None }
     if c.measuring {
-        let to = std.num.min(c.at + std.num.max(work / 4, 1), c.was.wpos.len())
+        let to = std.num.min(c.at + std.num.max(work / 8, 1), c.was.wpos.len())
         for w in c.at..to {
             let (far, wrong) = c.r.off(c.was, w)
             c.shape = std.f32.max(c.shape, far)
@@ -728,8 +718,8 @@ pub fn Chain.step(mut c: Chain, work: u64) -> Option<Level> {
         c.over = c.over || c.last <= FEWEST || c.error > c.size * 0.5
         return .Some(Level { soup: c.r.soup(), error: c.error, shape: c.shape })
     }
-    // Reading a triangle, looking for borders, weighing an edge, taking one out.
-    let some = std.num.max(work / [1u64, 2u64, 4u64, 8u64][c.r.stage.to_u64()], 1)
+    // Reading a triangle, looking for borders, weighing an edge, taking one out: each takes its time.
+    let some = std.num.max(work / [1u64, 1u64, 2u64, 16u64][c.r.stage.to_u64()], 1)
     let target = std.num.max((c.last.to_f32() * SHARE).to_u64(), FEWEST)
     if c.r.step(target, c.size, some) { return .None }
     let n = c.r.live
