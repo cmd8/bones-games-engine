@@ -146,9 +146,9 @@ Measured on an M-series laptop (10 cores) that was busy with other builds, so th
 
 | | |
 |---|---|
-| Recipe to solids (1) | 1–20 ms; with metaballs or many cuts 60–300 ms; the same blob again costs nothing. TODO(number: solids of the 87 library recipes, least, middle and most, M4) |
+| Recipe to solids (1) | 1–20 ms; with metaballs or many cuts 60–300 ms; the same blob again costs nothing |
 | Full bake (40 rays, 256² patterns) | 0.06–1.5 s for 3k–48k triangles |
-| Light bake (12 rays, 128²) | 20–390 ms; the 31 models that the library had then 14 s in a browser on one thread, room included (1). TODO(number: the 87 of today, Chrome, M4) |
+| Light bake (12 rays, 128²) | 20–390 ms; the 31 models that the library had then 14 s in a browser on one thread, room included (1) |
 | Made-up parts, 300 with cuts, in 0.7 | cut: no open edge, none used twice, none passes through itself; rounded after the cuts: the same; hollowed: 299 the same, 1 refused with its reason |
 | LODs of a 48k model, 3 levels | 0.26 s |
 | `model` in `games/same`, before and after the work on 0.5 (as wasm on one thread, NVIDIA GB10 (20 arm64 cores, Linux, shared with other work), Node 24, median of five) | 659 → 535 ms |
@@ -178,7 +178,7 @@ between them, colours stay on them. In code `Clay.chip`. Milliseconds from lumps
 | `treehouse`, two blobs | 88, 35 | 916 → 77 | 1722 → 161 |
 | `dragon` | 102 | 1012 → 49 | 1534 → 79 |
 
-What is around it stays: `bones model check dragon` took 60 instead of 103 ms when this was measured, before `check` looked at clips too (TODO(number: `look dragon` and `check dragon`, program alone, Core Ultra 9 285K)); a level that `tools/bake.sh` worked out beforehand
+What is around it stays: `bones model check dragon` took 60 instead of 103 ms when this was measured, before `check` looked at clips too, which makes it about a fifth longer; a level that `tools/bake.sh` worked out beforehand
 has its blobs already and starts no faster. `start_coop` without that file: 1.7 instead of 2.5 s of code until its first frames, in Node on one thread.
 
 **Cuts, rounding, walls.** Rounding a block after cuts takes about 3.4 ms, hollowing one with cuts about 21; without cuts they cost what they always did. What `cut`, `join` and `common` leave is closed, its flat faces whole again and without spare corners: a plate with 8 by 8 round

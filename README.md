@@ -401,7 +401,7 @@ Unless a line says otherwise: one Apple M4 with 10 cores, 1920 × 1080, before 0
 
 What 0.7.0 changed, the losses too: [docs/PERFORMANCE.md](docs/PERFORMANCE.md#070-beside-060).
 
-**Beside three.js** (r188, WebGPU, both drawing the same): `show_isle` shows 1.35 times as many pictures a second on a Mac mini M4 and 2.7 times on an RTX 5080, `show_worlds` 1.37 times there, `show_players` 1.36 on a MacBook M4 Max, all with Bones 0.6.0. Bones is behind where thousands of small things each move or have a material of their own, in the memory of the card, and in the longest pause of a first visit; with next to nothing on the screen the browser's own work decides, and nobody can be much faster. TODO(number: the same with 0.7.0, Mac mini M4 and RTX 5080). [All scenes, the losses first](docs/PERFORMANCE.md#beside-threejs).
+**Beside three.js** (r188, WebGPU, both drawing the same, three.js in its fastest way) Bones 0.7 is ahead in some scenes and behind in others. On an RTX 5090 it shows 2.07 times as many pictures a second with 40,000 large things, 1.5 times with a crowd, 1.26 with 100,000 copies, but 0.75 times with panes that blend, and 0.35 times with 4,000 materials for the first seconds, then 1.75. Of twelve examples of three.js itself it is behind in six on a Mac mini M4, and on an RTX 5080 it holds more memory on the card in four of five games. With next to nothing on the screen the browser's own work decides, and nobody can be much faster. [All scenes, the losses first](docs/PERFORMANCE.md#beside-threejs). <!-- WAITS: final commit -->
 
 | What | Cost | Conditions |
 | --- | --- | --- |

@@ -1,5 +1,6 @@
 ### Changed
 - In a browser the first lamp with a shape, decal, contact shadow or mirror of a running game shows a moment later: its shaders are made while the picture goes on. Natively the picture waits once, as before. Whoever wants it at once has one in the first frame, or says `rhi.part("shaped")`, `"decals"`, `"contact"` or `"mirror"` while loading; `rhi.more()` still joins all of them.
+- **For makers of shaders:** a shader of your own that calls `bones_shaped` between `//#more` and `//#end` should call it between `//#shaped` and `//#end` now. `gfx` no longer says `rhi.more()` when the first lamp with a shape comes, so without the change such lamps can be missing on what your shader draws. In the same way `bones_decals` belongs under `//#decals`, `bones_contact` under `//#contact`, and the mirror's functions under `//#mirror`. A shader that only calls `bones_light` needs no change.
 - A spot with `inner` that throws no shadow is a plain lamp now. It also lights what only plain lamps light: fog, water, fluids and strands. On surfaces it looks as before but for the edge of its glint on polished metal (by at most 11 of 255 on some 20 pixels in the test).
 
 ### Faster
