@@ -82,7 +82,7 @@ Behind the name stand settings: the colours by role, those of `style.game_settin
 
 Each `library/styles/NAME.style` has all its settings with their bounds. `//@with strokes.wgsl` behind `//@light` gives your own look the marks they share: strokes, dots, flat skies, waves.
 
-**What looks poor**: `one-bit` changes about twice as much from picture to picture as the game without a look, for its big pixels jump; small figures far away are hard to read in it. `woodcut` changes as much, but its cuts stay on the things. `folded-paper` is close to plain low-poly. People in the dark stay dark in `ink-wash` and `comic-ink`. Lamps have hard circles in `cel`. Loud colours of `flow-bands` hide what a player should see.
+**What looks poor**: `one-bit` changes about twice as much from picture to picture as the game without a look, for its big pixels jump; small figures far away are hard to read in it. `woodcut` changes as much, but its cuts stay on the things. `folded-paper` is close to plain low-poly. People in the dark stay dark in `ink-wash` and `comic-ink`. Lamps have hard circles in `cel`. Small red flowers are dark blobs in `cel`, `halftone` and `clear-line` in a picture 720 high: their lines leave little of the petals. Loud colours of `flow-bands` hide what a player should see.
 
 ### The painted looks
 
