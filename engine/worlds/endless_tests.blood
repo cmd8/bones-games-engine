@@ -1,0 +1,123 @@
+namespace worlds
+
+fn hut(mut y: Yard) {
+    for k in 0..6u32 { y.put("hut", k.to_f32() * 1.05, 15.0, 3.1415927, 1.0) }
+    y.put("oak", y.unit() * 6.0, 9.0, 0.0, 1.0)
+}
+fn stones(mut y: Yard) { for k in 0..9u32 { y.put("stone", k.to_f32() * 0.7, 8.0, 0.0, 1.0) } }
+fn sample_rules() -> Rules {
+    Rules {
+        things: [Thing { name: "oak", solids: [trunk(0.35, 5.0)] }, Thing { name: "pine", solids: [trunk(0.3, 6.0)] }, Thing { name: "fern" }, Thing { name: "stone" }, Thing { name: "hut", room: 5.0, solids: [Block { at: v3(0.0, 2.0, 0.0), half: v3(3.0, 2.0, 2.5) }] }, Thing { name: "plank" }]
+        places: [Place { name: "village", furnish: hut, radius: 26.0, rough: 6.0, seat: true }, Place { name: "ring", furnish: stones, radius: 12.0 }]
+        plants: [Plant { thing: "oak", tall: true, high: 70.0 }, Plant { thing: "pine", tall: true, low: 40.0 }, Plant { thing: "fern", woods: 0.8 }, Plant { thing: "stone", share: 0.05, steep: 3.0 }]
+        regions: [Region { name: "hills" }, Region { name: "peaks", height: .Some(peaks), places: ["ring", "village"] }, Region { name: "fen", height: .Some(fens), woods: 0.3 }]
+        deck: "plank"
+    }
+}
+fn build(t: Want, mut l: Land, r: Rules, log: Log) -> Job {
+    let j = Job { want: t }
+    while !j.step(mut l, r, log) {}
+    j
+}
+/// Some hundred metres of everything as one number, asked for in the order `turn`; with `forgets` all is forgotten in between.
+@overflow(wrap) fn sum_of(n: u64, turn: u64, forgets: bool, i0: i32, j0: i32) -> u64 {
+    let (l, r) = (Land.new(seed.Seed.new(n)), sample_rules())
+    let (log, all): (Log, Vec<Want>) = (Log.new(n, 1), [])
+    log.dig(Dig { x: i0 * 128 + 10, z: j0 * 128 + 3, r: 9, up: -150 })
+    for j in 0i32..3 { for i in 0i32..3 { for (kind, size) in [(Kind.Ground, 0i32), (Kind.Tall, 0i32), (Kind.Small, 0i32), (Kind.Goods, 0i32), (Kind.Ground, 3i32)] { all.push(Want { kind, size, i: i + i0, j: j + j0 }) } } }
+    let h: u64 = 0
+    for k in 0..all.len() {
+        let j = build(all[(k * turn + 3) % all.len()], mut l, r, log)
+        // Sums do not know an order.
+        h += j.hash() * ((std.i64.cast_unsigned(j.want.id()) | 1) * 0x9e3779b97f4a7c15)
+        if forgets && k % 9 == 0 { l.forget([v3(1.0e6, 0.0, 1.0e6)], 10.0) }
+    }
+    h
+}
+test "a piece of land is the same in any order, and after it was forgotten" {
+    assert sample_rules().problem() == ""
+    for n in 1..4u64 { assert sum_of(n, 1, false, 5, -3) == sum_of(n, 7, true, 5, -3) }
+    assert sum_of(1, 1, false, 5, -3) != sum_of(2, 1, false, 5, -3)
+}
+test "neighbouring tiles meet without a gap, dug or not" {
+    let (l, r, log) = (Land.new(seed.Seed.new(4)), sample_rules(), Log.new(4, 1))
+    log.dig(Dig { x: 128, z: 30, r: 12, up: 200 })
+    for j in -2i32..2 {
+        let a = build(Want { kind: .Ground, size: 0, i: 0, j }, mut l, r, log)
+        let b = build(Want { kind: .Ground, size: 0, i: 1, j }, mut l, r, log)
+        for k in 0..33u64 {
+            let (p, q) = (a.mesh.at(k * 33 + 32), b.mesh.at(k * 33))
+            assert p.y.to_bits() == q.y.to_bits() && a.mesh.normal_at(k * 33 + 32) == b.mesh.normal_at(k * 33)
+        }
+    }
+}
+test "great roads join the seats of neighbouring regions, in one piece" {
+    let (r, met): (Rules, u32) = (sample_rules(), 0)
+    for n in 1..4u64 {
+        let l = Land.new(seed.Seed.new(n))
+        for (i, j, way) in [(0i32, 0i32, 0i32), (0, 0, 1), (-1, -1, 0), (-1, -1, 1), (2, 1, 0)] {
+            while l.route(r, i, j, way) {}
+            let list = l.great.lookup(key(i * 2 + way, j)) ?? []
+            if list.is_empty() { continue }
+            met += 1
+            assert list.len() >= 2
+            for e in list {
+                let (a, y) = unkey(e)
+                while l.survey(r, a >> 1, y, a & 1) {}
+                if l.tracks.get_view(e) is .Some(t) { assert t.line.len() > 4 && t.half == GREAT_HALF } else { assert false }
+            }
+        }
+    }
+    dbg(met)
+    assert met >= 4
+}
+test "what players changed goes into a text and comes back; broken texts are refused" {
+    let l = Log.new(7, 1)
+    l.cut.insert(key(-3, 9), (-162, 486))
+    l.dig(Dig { x: -5, z: 6, r: 4, up: -100 })
+    l.dig(Dig { x: -5, z: 6, r: 4, up: -100 })
+    l.dig(Dig { x: 50, z: 6, r: 4, up: 30 })
+    assert l.digs.len() == 2 && l.digs[0].up == -200
+    let t = l.text()
+    assert t == "land 7 maker $MAKER rules 1\ncut -3 9 -162 486\ndig -5 6 4 -200\ndig 50 6 4 30\n"
+    let back = Log.read(t, 7, 1) catch { Refused { .. } => Log.new(0, 0) }
+    assert back.text() == t && back.cut.contains(key(-3, 9))
+    // Another version keeps every change, by where it was.
+    let other = Log.read(t, 7, 2) catch { Refused { .. } => Log.new(0, 0) }
+    assert other.felled() == 1 && !other.cut.contains(key(-3, 9)) && other.bald_at(-16.0, 48.0) && other.digs.len() == 2
+    for bad in ["hello", "land 8 maker 1 rules 1", "land 7 maker 1 rules 1\ndig 1 2 0 5", "land 7 maker 1 rules 1\ndig 1 2 3", "land 7 maker 1 rules 1\ncut 99999999999 1 1 1", "land 7 maker 1 rules 1\ndig 1 2 nan 4", "land"] {
+        let r: Result<Log, Refused> = try Log.read(bad, 7, 1)
+        assert r.is_err()
+    }
+}
+test "digging and felling, seen a little later, and the same after a save" {
+    let (w, t) = (Endless.new(seed.Seed.new(3), sample_rules()), 0.0f64)
+    let share = par.Share.whole()
+    let s = w.nearest(0.0, 0.0, "", 6) ?? Site { kind: 0, i: 0, j: 0, at: v3(0.0, 0.0, 0.0), radius: 0.0, turn: 0.0 }
+    let eye = s.at
+    w.attend([eye], mut share, { => t })
+    assert w.waiting() == 0
+    let before = w.height(eye.x, eye.z)
+    w.dig(eye.x, eye.z, 4.0, -1.5)
+    w.dig(eye.x + 3.0, eye.z, 3.0, 1.0)
+    let felled = w.fell(eye.x, eye.z, 100.0)
+    assert felled.is_some() && w.log.felled() == 1
+    w.attend([eye], mut share, { => t })
+    assert w.waiting() == 0 && w.height(eye.x, eye.z) < before - 1.0
+    let saved = w.log.text()
+    let v = Endless.new(seed.Seed.new(3), sample_rules())
+    v.load(saved) catch { Refused { .. } => { assert false } }
+    v.attend([eye], mut share, { => t })
+    assert v.log.text() == saved
+    let same: u64 = 0
+    for id in w.have.keys_view() {
+        let (a, b) = (w.have.lookup(id), v.have.lookup(id))
+        if a is .Some(p) && b is .Some(q) {
+            same += 1
+            assert p.stands.len() == q.stands.len()
+            let (g, h) = (p.heights ?? geo.Heights.flat(2, 1.0), q.heights ?? geo.Heights.flat(2, 1.0))
+            assert g.h == h.h
+        }
+    }
+    assert same == w.have.len() && same > 10
+}

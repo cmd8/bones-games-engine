@@ -1,0 +1,184 @@
+/// What a game says about its land without an end. Everything else follows from these rules, a seed and the place asked for.
+namespace worlds
+
+/// A model with what a body bumps into. `model` is its handle in the `Batch`; without a card any number will do.
+pub struct Thing {
+    pub name: str
+    pub model: u32 = 0
+    pub solids: Vec<Block> = []
+    /// Metres that must lie between its middle and the middle of a road.
+    pub room: f32 = 2.2
+}
+/// An upright box or post of a thing, in its own axes. `radius` above 0 makes it a post, and of `half` only `y` counts.
+@derive(Copy) pub struct Block { pub at: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }, pub half: math.Vec3 = math.Vec3 { x: 0.5, y: 0.5, z: 0.5 }, pub yaw: f32 = 0.0, pub radius: f32 = 0.0 }
+/// A post in the middle of a thing: the trunk of a tree.
+pub fn trunk(radius: f32, high: f32) -> Block { Block { at: v3(0.0, high * 0.5, 0.0), half: v3(radius, high * 0.5, radius), radius } }
+
+/// A kind of plant, or of stones: it stands wherever its conditions hold, one at most in each cell of a grid that has no end.
+pub struct Plant {
+    pub thing: str
+    /// Tall ones stand 5.4 m apart and are seen from afar, the others 2 m apart and only near the eye.
+    pub tall: bool = false
+    /// How often, against the others that would like the same spot.
+    pub share: f32 = 1.0
+    /// 1: only in woods. -1: only in the open. 0: both.
+    pub woods: f32 = 0.0
+    /// Metres above the water, and the steepest ground, in metres up for each metre ahead.
+    pub low: f32 = 1.6
+    pub high: f32 = 120.0
+    pub steep: f32 = 0.6
+    /// 0: evenly mixed. 1: in groups of its own kind.
+    pub flock: f32 = 0.5
+    pub small: f32 = 0.7
+    pub large: f32 = 1.3
+}
+/// A kind of place: a village, a ruin, a ring of stones. `furnish` says what stands there: see `Yard`.
+pub struct Place {
+    pub name: str
+    pub furnish: fn(mut Yard) -> ()
+    pub share: f32 = 1.0
+    /// Metres of level ground from its middle. At most 40.
+    pub radius: f32 = 16.0
+    /// Metres above the water where it may lie.
+    pub low: f32 = 1.5
+    pub high: f32 = 1000.0
+    /// Metres that the ground may rise and fall within 22 m of its middle, before it is levelled.
+    pub rough: f32 = 13.0
+    /// The great roads lead from one such place to the next. A region has one of them, in its middle, if there is ground for it.
+    pub seat: bool = false
+}
+/// The colours of the ground. Linear, as everywhere.
+@derive(Copy) pub struct Look {
+    pub grass: math.Vec3 = math.Vec3 { x: 0.115, y: 0.19, z: 0.045 }
+    pub dry: math.Vec3 = math.Vec3 { x: 0.27, y: 0.25, z: 0.1 }
+    /// Below trees, and their crowns from afar.
+    pub floor: math.Vec3 = math.Vec3 { x: 0.085, y: 0.1, z: 0.04 }
+    pub crown: math.Vec3 = math.Vec3 { x: 0.035, y: 0.065, z: 0.022 }
+    pub rock: math.Vec3 = math.Vec3 { x: 0.27, y: 0.255, z: 0.235 }
+    pub shore: math.Vec3 = math.Vec3 { x: 0.5, y: 0.43, z: 0.29 }
+    pub snow: math.Vec3 = math.Vec3 { x: 0.75, y: 0.78, z: 0.82 }
+    pub earth: math.Vec3 = math.Vec3 { x: 0.34, y: 0.27, z: 0.18 }
+    /// Metres above the water where snow begins to lie.
+    pub snowline: f32 = 128.0
+}
+/// A kind of country, one or two kilometres across, with a border that nobody could draw. What it leaves empty it takes from the rules.
+pub struct Region {
+    pub name: str
+    pub share: f32 = 1.0
+    pub height: Option<fn(u32, f32, f32) -> f32> = .None
+    pub look: Option<Look> = .None
+    /// How much of it is wood: 0 none, 1 as in the rules, 3 nearly all.
+    pub woods: f32 = 1.0
+    /// Names of the places that may lie here.
+    pub places: Vec<str> = []
+    pub plants: Vec<Plant> = []
+}
+/// A land. `Rules {}` is hills and rivers with nothing on them.
+pub struct Rules {
+    /// Metres above the water at a place, from a seed: a function of nothing else, for it is asked in any order. Rivers and lakes are cut into it afterwards; they all lie at 0.
+    pub height: fn(u32, f32, f32) -> f32 = plain()
+    pub places: Vec<Place> = []
+    pub plants: Vec<Plant> = []
+    pub things: Vec<Thing> = []
+    pub regions: Vec<Region> = []
+    pub look: Look = Look {}
+    /// 0: no rivers. 1: one about every 1.5 km.
+    pub rivers: f32 = 1.0
+    /// How many of the neighbouring places have a road between them, 0..1. The great roads are always there.
+    pub roads: f32 = 0.7
+    /// The thing that is laid for each metre of a bridge, along its own x: planks, 1 m long and at least 3.6 m wide. Without it no road crosses water.
+    pub deck: str = ""
+    /// Raise it when your own functions give another land than before: then the log of an old save is read with care.
+    pub version: u32 = 1
+    /// Metres that one sees of the land, of tall plants and places, and of small plants. These change nothing in the land itself.
+    pub sight: f32 = 3000.0
+    pub tall_sight: f32 = 900.0
+    pub small_sight: f32 = 120.0
+}
+fn plain() -> fn(u32, f32, f32) -> f32 { hills }
+/// Why these rules cannot work, in a sentence; "" when they can.
+pub fn Rules.problem(r: Rules) -> str {
+    let names: Vec<str> = []
+    for t in r.things {
+        if names.contains(t.name) { return "two things are called '${t.name}'" }
+        names.push(t.name.clone())
+    }
+    if r.things.len() > 250 { return "at most 250 things" }
+    if r.regions.len() > 30 { return "at most 30 regions" }
+    if !r.deck.is_empty() && !names.contains(r.deck) { return "the bridges want '${r.deck}' (`deck`), which is not among the `things`" }
+    let known: Vec<str> = []
+    for p in r.places {
+        if known.contains(p.name) { return "two places are called '${p.name}'" }
+        if !(p.radius > 0.0 && p.radius <= 40.0) { return "the place '${p.name}' has a `radius` of ${p.radius} m: 1 to 40" }
+        known.push(p.name.clone())
+    }
+    for p in r.plants { if !names.contains(p.thing) { return "a plant is '${p.thing}', which is not among the `things`" } }
+    for g in r.regions {
+        for p in g.places { if !known.contains(p) { return "the region '${g.name}' names the place '$p', which is not among the `places`" } }
+        for p in g.plants { if !names.contains(p.thing) { return "a plant of the region '${g.name}' is '${p.thing}', which is not among the `things`" } }
+    }
+    if !(r.sight >= 200.0 && r.sight <= 8000.0) { return "`sight` is ${r.sight} m: 200 to 8000" }
+    if !(r.tall_sight >= 0.0 && r.tall_sight <= 3000.0 && r.small_sight >= 0.0 && r.small_sight <= 400.0) { return "`tall_sight` goes up to 3000 m and `small_sight` to 400" }
+    ""
+}
+
+/// Rolling hills with mountains here and there: up to about 250 m.
+pub fn hills(s: u32, x: f32, z: f32) -> f32 {
+    let high = ease(0.0, 0.5, terrain.fbm(x * 0.0005, z * 0.0005, s + 20, 2, 0.5))
+    let crest = if high > 0.0 { terrain.ridged(x * 0.0012, z * 0.0012, s + 30, 5, 0.48) * high * 210.0 } else { 0.0 }
+    17.0 + terrain.fbm(x * 0.00038, z * 0.00038, s, 3, 0.5) * 24.0 + crest + terrain.fbm(x * 0.0038, z * 0.0038, s + 40, 4, 0.42) * (9.0 + 9.0 * high)
+}
+/// Rock and snow: long ridges of 150 to 300 m, with valleys between them wide enough for a road.
+pub fn peaks(s: u32, x: f32, z: f32) -> f32 {
+    let t = terrain.ridged(x * 0.0007, z * 0.0007, s + 31, 5, 0.36)
+    24.0 + t * t * 330.0 + terrain.fbm(x * 0.004, z * 0.004, s + 41, 4, 0.42) * (6.0 + 12.0 * t)
+}
+/// Low ground full of pools, hardly above the water.
+pub fn fens(s: u32, x: f32, z: f32) -> f32 {
+    let h = 2.6 + terrain.fbm(x * 0.0016, z * 0.0016, s + 32, 2, 0.5) * 2.4 + terrain.fbm(x * 0.011, z * 0.011, s + 42, 3, 0.5) * 2.6
+    // Banks are flat, and so are the beds of the pools.
+    if h < 0.8 { (h - 0.8) * 0.8 + 0.8 } else { 0.8 + (h - 0.8) * 0.7 }
+}
+/// Wide bare heights, cut off by steep edges.
+pub fn moors(s: u32, x: f32, z: f32) -> f32 {
+    let t = terrain.fbm(x * 0.0009, z * 0.0009, s + 33, 3, 0.45)
+    20.0 + 34.0 * ease(-0.12, 0.05, t) + 26.0 * ease(0.2, 0.34, t) + terrain.fbm(x * 0.005, z * 0.005, s + 43, 4, 0.45) * 6.0
+}
+fn ease(lo: f32, hi: f32, x: f32) -> f32 {
+    let t = ((x - lo) / (hi - lo)).clamp(0.0, 1.0)
+    t * t * (3.0 - 2.0 * t)
+}
+fn blend(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+/// 0..1 from a cell and a seed.
+fn chance(i: i32, j: i32, s: u32) -> f32 { (terrain.hash(i, j, s) >> 8).to_f32() * (1.0 / 16777216.0) }
+
+/// Something that stands somewhere. `thing` is its number in `Rules.things`, `cell` its own for ever.
+@derive(Copy) pub struct Stand { pub thing: u32, pub cell: i64, pub at: math.Vec3, pub yaw: f32 = 0.0, pub scale: f32 = 1.0, pub long: f32 = 1.0 }
+/// `long` stretches it along its x alone.
+pub fn Stand.matrix(s: Stand) -> math.Mat4 { math.Mat4.from_translation(s.at).mul(math.Mat4.from_rotation_y(s.yaw)).mul(math.Mat4.from_scale(v3(s.scale * s.long, s.scale, s.scale))) }
+
+/// A place while it is furnished. Directions are in radians and turn with the place; distances in metres from its middle.
+/// Leave the middle free, for roads end there. What stands in the way of a road is left out, and the place turns so that this is as little as can be.
+pub struct Yard {
+    names: Vec<str>
+    at: math.Vec3
+    pub radius: f32
+    turn: f32
+    dice: seed.Dice
+    cell: i64
+    out: Vec<Stand> = []
+    unknown: Vec<str> = []
+}
+/// Puts a thing down. Its back is to the middle when `yaw` is 0, its front (+z) when `yaw` is half a turn.
+pub fn Yard.put(mut y: Yard, thing: str, way: f32, metres: f32, yaw: f32, scale: f32) {
+    let a = y.turn + way
+    for k in 0..y.names.len() { if y.names[k] == thing {
+        y.out.push(Stand { thing: k.to_u32(), cell: y.cell * 256 + y.out.len().to_i64(), at: v3(y.at.x + a.sin() * metres, y.at.y, y.at.z + a.cos() * metres), yaw: a + yaw, scale })
+        return
+    } }
+    if !y.unknown.contains(thing) { y.unknown.push(thing.clone()) }
+}
+/// Chance of this place alone: 0 up to 1.
+pub fn Yard.unit(mut y: Yard) -> f32 { y.dice.unit() }
+/// A whole number from `a` to `b`, both included.
+pub fn Yard.count(mut y: Yard, a: i32, b: i32) -> i32 { y.dice.between(a, b) }
