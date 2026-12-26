@@ -466,7 +466,9 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   const settle = () => { fresh = false; behind = true; ahead = heap = 0; calm = new Promise(r => { const go = () => { above = false; qnow = new Set(); if (!quit) show(); soonest(t => { behind = false; r(); if (t && t === missed) round(t) }) }; settled().then(go, go) }) }
   // A picture among what waits is shown in its turn, but not when another came a moment ago and one more follows. `state.frames`, by
   // which pages know that there is a picture, leaves out the frames that run ahead of it.
-  let pictures = 0, last = 0, ran = false; const hang = () => { let hung = false; due = false; pictures++; late.push(() => { if (hung) return; hung = true; if (--pictures && performance.now() - last < 200) return; coming = true; const put = () => new Promise(r => { if (!quit) { due = true; show(); last = performance.now(); state.frames++; page.news?.() } soonest(r) }); send(); return Q.onSubmittedWorkDone().then(put, () => {}) }) }
+  // What is drawn from a worker is on its way to the screen when the call is over (Chrome, 0.5 ms), so what waits behind it need not wait for a beat of the screen as well. The game's next frame does.
+  const onward = page.stage && navigator.userAgentData && !old ? r => r() : soonest
+  let pictures = 0, last = 0, ran = false; const hang = () => { let hung = false; due = false; pictures++; late.push(() => { if (hung) return; hung = true; if (--pictures && performance.now() - last < 200) return; coming = true; const put = () => new Promise(r => { if (!quit) { due = true; show(); last = performance.now(); state.frames++; page.news?.() } onward(r) }); send(); return Q.onSubmittedWorkDone().then(put, () => {}) }) }
   // A game loads until three frames in a row were shown and have made nothing new. Up to 200 of its frames then run ahead of the picture. Only a first
   // picture that lacks few pipelines, as a loading screen does, is waited for, until it stands on the screen: the next frame may
   // build the world and hold the page for long. Of frames with a picture no more than 20 run ahead (`heap`), whether that picture waits for its pipelines or for the card:
