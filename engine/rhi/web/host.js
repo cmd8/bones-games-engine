@@ -489,8 +489,9 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   // A picture that still waits for the card alone, when a frame without one brings the first words that wait for more (`left` in `round`), is shown before them.
   let loads = false, above = false
   // A round should not run while nobody sees it: until the first picture stands the game hears so (`built`), and holds its ticks. Never for good: not after a pipeline failed, nor 30 s after the
-  // last one was made. And not while it talks to somebody, for the others play on.
-  let loose = false, moved = 0; const blind = () => { if (shown || loose || talks()) return false; moved ||= performance.now(); return !(loose = performance.now() - moved > 30000) }
+  // last one was made. And not while it talks to somebody, for the others play on, nor where
+  // a written script plays or frames are counted: a key that a script presses in frame 3 would go unheard.
+  let loose = ['BONES_SCRIPT', 'BONES_FRAMES', 'BONES_LINK'].some(k => params.has(k)), moved = 0; const blind = () => { if (shown || loose || talks()) return false; moved ||= performance.now(); return !(loose = performance.now() - moved > 30000) }
   let made = false, short = false, quiet = 0, ahead = 0, heap = 0, lacking = 0, shown = false, coming = false; const soon = () => !shown && (coming || pictures > 0 && lacking <= 6)
   // A pipeline that cannot be made is made once more in the plain way, which reports why. A layout taken from the shader is asked for at once: no waiting there.
   // The parts of a shader between //#NAME and //#end are left out until `part` asks for NAME; then a pipeline of shaders that have it is made again when it is next used.
