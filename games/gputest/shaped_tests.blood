@@ -103,6 +103,34 @@ test "an inner cone and a profile shape the beam" {
         assert pixel(down, side + 6, SIDE / 2).g + 60 < pixel(bulb, side + 6, SIDE / 2).g
     }
 }
+test "a spot with a rim of its own looks the same among the plain lamps as among those with a shape" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let f = plain()
+        let b = gfx.Batch.new(f)
+        let wall = b.add_mesh(geo.box(math.Vec3.new(8.0, 8.0, 0.1)), geo.Material { rough: 0.5 })
+        let ball = b.add_mesh(geo.sphere(0.4, 24), geo.Material { rough: 0.3, metal: 1.0 })
+        let coat = b.add_mesh(geo.sphere(0.4, 24), geo.Material { rough: 0.6, clearcoat: 1.0 })
+        b.push(wall, math.Mat4.from_translation(math.Vec3.new(0.0, 0.0, -1.0)))
+        b.push(ball, math.Mat4.from_translation(math.Vec3.new(-0.5, 0.0, -0.5)))
+        b.push(coat, math.Mat4.from_translation(math.Vec3.new(0.5, 0.0, -0.5)))
+        for inner in [0.001f32, 0.2, 0.45, 0.599, 2.0] {
+            let l = gfx.Light { pos: math.Vec3.new(0.3, 0.2, 1.5), range: 12.0, color: math.Vec3.splat(4.0), spot: true, dir: math.Vec3.NEG_Z, angle: 0.6, inner, shadow: false }
+            let own = shoot(mut f, mut b, dim(), [l])
+            // A group that everything belongs to puts it into the second list.
+            let listed = shoot(mut f, mut b, dim(), [gfx.Light { groups: 1, ..l }])
+            // Plain lamps have a shorter formula for highlights: it shows in a few pixels of polished metal and nowhere else.
+            let (most, other, lit): (i32, u64, u64) = (0, 0, 0)
+            for i in 0..own.len() {
+                let d = (own[i].to_i32() - listed[i].to_i32()).abs()
+                most = std.num.max(most, d)
+                if d > 1 { other += 1 }
+                if own[i] > 40 { lit += 1 }
+            }
+            assert most <= 12 && other < own.len() / 300 && lit > own.len() / 3
+        }
+    }
+}
 test "small things leave contact shadows, and a polished floor mirrors the picture" {
     provide { rhi.Host, plat.Plat } {
         assert plat.Plat.open("test", SIDE, SIDE, 1) == 0

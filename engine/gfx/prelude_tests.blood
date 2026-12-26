@@ -1,0 +1,29 @@
+namespace gfx
+
+/// `PRELUDE` as a shader has it once the part `joined` is in it, after `rhi.part`; "" for none.
+fn with_part(joined: str) -> str {
+    let out = ""
+    let inside = ""
+    for l in PRELUDE.lines() {
+        let t = l.trim()
+        if t == "//#end" { inside = "" } else if t.starts_with("//#") && !t.starts_with("//#if") && !t.starts_with("//#end if") { inside = t[3..t.len()].clone() } else if inside == "" || inside == joined {
+            out.push(l)
+            out.push("\n")
+        }
+    }
+    out
+}
+test "a plain scene's shader has nothing of what no plain scene shows, and each of these joins alone" {
+    let whole = ["shaped", "decals", "contact", "mirror"]
+    // A line from the middle of each.
+    let marks = ["fn bones_lobe(", "fn bones_decal_print(", "let lift = 0.0015 * from_eye", "let reach = 6.0 + 2.5 * from_eye"]
+    let bare = with_part("")
+    assert bare.contains("fn bones_light(") && bare.contains("fn bones_lamps(") && !bare.contains("//#more")
+    for m in marks { assert PRELUDE.contains(m) && !bare.contains(m) }
+    for i in 0..4u64 {
+        let one = with_part(whole[i])
+        for k in 0..4u64 { assert one.contains(marks[k]) == (k == i) }
+        // What the others call is there all the same, and does nothing.
+        assert one.contains("fn bones_contact(") && one.contains("fn bones_mirror(")
+    }
+}
