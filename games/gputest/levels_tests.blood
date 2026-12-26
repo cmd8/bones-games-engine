@@ -114,3 +114,26 @@ test "a mesh that goes or changes while its levels are made leaves nothing behin
         assert rhi.take_error() == ""
     }
 }
+test "what is pushed looks as what is placed, also around the eye and as a mirror image" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let f = plain()
+        let b = gfx.Batch.new(f)
+        let ball = b.add_mesh(geo.sphere(1.0, 24), geo.Material { albedo: math.Vec3.new(0.7, 0.3, 0.1), rough: 0.6 })
+        let mirror = math.Mat4.from_translation(math.Vec3.new(1.2, 0.4, 0.0)).mul(math.Mat4.from_scale(math.Vec3.new(-1.0, 1.0, 1.0)))
+        // The eye of `shoot` is at 4 metres; the last holds it.
+        let sets: Vec<Vec<math.Mat4>> = [many_balls(), [mirror], [math.Mat4.from_translation(math.Vec3.new(0.0, 0.0, 4.0))]]
+        for all in sets {
+            let there = b.place(ball, all, [])
+            // Until it is known what is behind every triangle.
+            for _ in 0..40u32 { b.upload() }
+            let placed = shoot(mut f, mut b, ball_day(), [])
+            b.unplace(there)
+            b.push_many(ball, all)
+            let pushed = shoot(mut f, mut b, ball_day(), [])
+            b.clear()
+            assert unlike(placed, pushed).1 == 0
+        }
+        assert rhi.take_error() == ""
+    }
+}

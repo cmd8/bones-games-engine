@@ -1,7 +1,7 @@
 namespace model
 
 /// Usual longest side in metres of things people model, to notice slips of scale.
-const USUAL: str = "chair 1 table 1.8 lantern 0.4 sword 1.1 chest 0.9 crate 1 barrel 1 car 4.5 truck 8 ship 30 boat 6 house 10 tower 20 castle 40 tree 8 robot 2.5 dragon 6 guitar 1 camera 0.2 teapot 0.3 mug 0.12 bottle 0.3 spaceship 25 plane 12 helicopter 12 bicycle 1.8 motorbike 2.2 person 1.8 dog 0.9 cat 0.6 horse 2.4 fish 0.5 lamp 0.6 street_lamp 5 clock 0.4 book 0.25 key 0.08 coin 0.03 shield 0.9 axe 1 hammer 0.4 cannon 2.5 windmill 14 bridge 20 bench 1.6 bed 2.1 phone 0.15 hydrant 0.8 mushroom 0.2 anvil 0.7 cart 2.5 train 15 rocket 30 drone 0.5 helmet 0.35 throne 2 well 2.2"
+const USUAL: str = "chair 1 table 1.8 lantern 0.4 sword 1.1 chest 0.9 crate 1 barrel 1 car 4.5 truck 8 ship 30 boat 6 house 10 tower 20 castle 40 tree 8 robot 2.5 dragon 6 guitar 1 camera 0.2 teapot 0.3 mug 0.12 bottle 0.3 spaceship 25 plane 12 helicopter 12 bicycle 1.8 motorbike 2.2 person 1.8 dog 0.9 cat 0.6 horse 2.4 fish 0.5 lamp 0.6 street_lamp 5 clock 0.4 book 0.25 key 0.08 coin 0.03 shield 0.9 axe 1 hammer 0.4 cannon 2.5 windmill 14 bridge 20 bench 1.6 bed 2.1 phone 0.15 hydrant 0.8 mushroom 0.2 anvil 0.7 cart 2.5 train 15 rocket 30 drone 0.5 helmet 0.35 throne 2 well 2.2 cabinet 1.5 cupboard 1.5 wardrobe 2 sofa 2"
 
 /// The report shows so many faults, and of each so many places.
 const MOST_FAULTS: u64 = 12
@@ -22,6 +22,10 @@ pub struct Report {
     pub faults: Vec<Finding> = []
     /// What is odd, and may be meant.
     pub notes: Vec<Finding> = []
+    /// Lines with `must` that hold.
+    pub kept: u64 = 0
+    /// What it was looked at for: said when nothing is wrong.
+    pub good: str = SOUND
 }
 /// What a sound model was looked at for.
 pub const SOUND: str = "closed, facing out, nothing floating, no flicker"
@@ -31,7 +35,7 @@ pub fn Report.text(r: Report, long: bool) -> str {
     let o: Vec<str> = [r.about.clone()]
     told_of(r.faults, "!", long, mut o)
     told_of(r.notes, "-", long, mut o)
-    if r.sound() { o.push("sound: $SOUND") }
+    if r.sound() { o.push("sound: ${r.good}${if r.kept == 0 { "" } else if r.kept == 1 { "; 1 promise kept" } else { "; ${r.kept} promises kept" }}") }
     std.text.join(o, "\n")
 }
 fn told_of(list: [Finding], mark: str, long: bool, mut o: Vec<str>) {
@@ -91,15 +95,7 @@ pub fn report(k: Kit) -> Report {
     let long = d.x.max(d.y).max(d.z)
     if long > 500.0 { r.fault("larger than 500 m: are the numbers metres?") }
     if long < 0.01 { r.fault("smaller than 1 cm: are the numbers metres?") }
-    let words = USUAL.split(" ")
-    let named = words_of(k.name)
-    // The last word says what it is, the ones before it which kind: a house key is a key.
-    let known = NONE.to_u64()
-    for n in 0..named.len() { for i in 0..words.len() / 2 { if words[i * 2] == named[n] || n > 0 && words[i * 2] == "${named[n - 1]}_${named[n]}" { known = i } } }
-    if known < words.len() {
-        let want = num(words[known * 2 + 1])
-        if long > want * 5.0 || long < want / 5.0 { r.fault("a ${words[known * 2].replace("_", " ")} is usually about ${words[known * 2 + 1]} m, this one is ${round2(long)} m") }
-    }
+    if usual(k.name) is .Some(q) { if long > q.1 * 5.0 || long < q.1 / 5.0 { r.fault("a ${q.0} is usually about ${digits(q.1)} m, this one is ${round2(long)} m") } }
     if whole.min.y.abs() > size * 0.01 { r.note("the lowest point is ${round2(whole.min.y.abs())} m ${if whole.min.y < 0.0 { "below" } else { "above" }} y=0; to stand it there: `model NAME ground=yes`") }
     k.namesakes(mut r)
     let mid = middle_of(whole)
@@ -127,11 +123,14 @@ pub fn report(k: Kit) -> Report {
     let group = s.groups(reach)
     let held = s.held(group, reach)
     for l in s.loose(k, group, held) { r.faults.push(k.floating(s, l)) }
+    k.adrift(s, reach, mut r)
     k.flicker(mut r)
     k.crossed(s, open, mut r)
     k.slipped(mut r)
     k.buried(s, open, mut r)
     k.doubles(s, mut r)
+    k.collides(s, mut r)
+    k.judge(s, mut r)
     // Walls thinner than the eye or a shadow map can hold.
     let least: Vec<f32> = Vec.filled(k.parts.len(), std.f32.MAX)
     let thin = Tally {}
@@ -163,6 +162,15 @@ pub fn report(k: Kit) -> Report {
     if tris > 60000 { r.note("heavy: $tris triangles; lower `style detail`, raise a blob's cell, or use lods()") }
     if looks > 12 { r.note("$looks materials mean that many draw calls; reuse a few") }
     r
+}
+/// What a name says that it is, and how long such a thing usually is.
+fn usual(name: str) -> Option<(str, f32)> {
+    let words = USUAL.split(" ")
+    let named = words_of(name)
+    // The last word says what it is, the ones before it which kind: a house key is a key.
+    let known = NONE.to_u64()
+    for n in 0..named.len() { for i in 0..words.len() / 2 { if words[i * 2] == named[n] || n > 0 && words[i * 2] == "${named[n - 1]}_${named[n]}" { known = i } } }
+    if known < words.len() { .Some((words[known * 2].replace("_", " "), num(words[known * 2 + 1]))) } else { .None }
 }
 /// The words in a name such as `red_car2`.
 fn words_of(name: str) -> Vec<str> {
@@ -199,6 +207,50 @@ fn Kit.namesakes(k: Kit, mut r: Report) {
 fn Report.fault(mut r: Report, text: str) { r.faults.push(Finding { text: text.clone() }) }
 fn Report.note(mut r: Report, text: str) { r.notes.push(Finding { text: text.clone() }) }
 
+/// Parts of which some pieces are held and others hang in the air, as the outer letters of a flat text on a round body do.
+fn Kit.adrift(k: Kit, s: Held, reach: f32, mut r: Report) {
+    let told: Vec<u64> = []
+    for i in 0..k.parts.len() {
+        if !s.solid(i) || k.parts[i].skinned || told.any({ t => same_line(k.parts[t].origin, k.parts[i].origin) }) { continue }
+        let (id, n) = s.body[i].shells()
+        if n < 2 || n > 64 { continue }
+        let pieces = [Solid {} for _j in 0..n]
+        // Per corner: the piece it was last copied to, and its number there. Two pieces may share one.
+        let where_: Vec<(u32, u32)> = Vec.filled(s.body[i].p.len(), (NONE, 0u32))
+        for f in 0..s.body[i].faces() {
+            let h = id[f].to_u64()
+            for c in s.body[i].at[f]..s.body[i].at[f + 1] {
+                let q = s.body[i].idx[c.to_u64()].to_u64()
+                if where_[q].0 != id[f] {
+                    where_[q] = (id[f], pieces[h].p.len().to_u32())
+                    pieces[h].p.push(s.body[i].p[q])
+                }
+                pieces[h].idx.push(where_[q].1)
+            }
+            pieces[h].at.push(pieces[h].idx.len().to_u32())
+            pieces[h].mat.push(s.body[i].mat[f])
+        }
+        let (tree, box) = ([b.tree() for b in pieces], [b.bounds() for b in pieces])
+        // Those that touch another part or the ground, then all that hang on them.
+        let floor = s.bounds().min.y
+        let near = [j for j in 0..k.parts.len() if j != i && s.solid(j) && box_gap(s.box[i], s.box[j]) <= reach]
+        let all = [a for a in 0..pieces.len()]
+        let held = [box[a].min.y - floor <= reach || near.any({ j => touches(pieces[a], tree[a], box[a], s.body[j], s.tree[j], s.box[j], reach) }) for a in 0..pieces.len()]
+        if !held.any({ h => h }) { continue }
+        let more = true
+        while more {
+            more = false
+            for a in 0..pieces.len() { if !held[a] && all.any({ b => held[b] && touches(pieces[a], tree[a], box[a], pieces[b], tree[b], box[b], reach) }) {
+                held[a] = true
+                more = true
+            } }
+        }
+        let off = [a for a in 0..pieces.len() if !held[a]]
+        if off.is_empty() { continue }
+        told.push(i)
+        r.faults.push(Finding { text: "partly in the air: ${off.len()} of the $n pieces of ${k.wrote(i)} touch nothing; sink it in deeper, make it smaller or place its pieces one by one", places: ["${k.parts[i].name}, a piece at ${spot(middle_of(box[a]))}" for a in off] })
+    }
+}
 /// What lines asked for and did not get.
 fn Kit.slipped(k: Kit, mut r: Report) {
     for s in k.slips {

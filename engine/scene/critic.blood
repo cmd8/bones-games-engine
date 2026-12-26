@@ -399,7 +399,7 @@ fn darkness(mut n: Notes, s: Schemas, b: Built, t: Taste) {
     } }
     if b.flat.items.len() == 0 { return }
     if lamps.len() == 0 {
-        n.say(.Error, "dark", "", "the scene has no sun and no lamp", "add entity sun\n  sun azimuth=40 height=45")
+        n.say(.Note, "dark", "", "the scene names no sun and no lamp: in a game with `kit` the sun of KitDesc lights it, elsewhere it is dark", "add entity sun\n  sun azimuth=215 height=38")
         return
     }
     let w = b.walk

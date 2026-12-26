@@ -43,6 +43,9 @@ pub struct Piece {
     pub net: Vec<u32> = []
     pub from: Vec<u32> = []
     pub holds: Vec<Hold> = []
+    /// For a picture with pins, in place of `holds`: `ties[from[i]..from[i + 1]]` move corner i. `place` then leads from texels to the figure. See `bent`.
+    pub pins: Vec<Pin> = []
+    pub ties: Vec<Tie> = []
     /// Has letters on it: they read the right way when the figure looks to the other side.
     pub letters: bool = false
 }
@@ -124,6 +127,8 @@ pub struct Puppet {
     pub gait: Option<Gait> = Option.None
     /// What the file asked for and is not drawn, or not as there, each a sentence.
     pub warnings: Vec<str> = []
+    /// The height of a picture with pins: in its moves `up 10` moves a pin by a tenth of it.
+    pinned: f32 = 0.0
     /// What it covers at rest.
     pub box: ui.Rect = ui.Rect {}
     /// Where each picture lies in the sheet, once packed.

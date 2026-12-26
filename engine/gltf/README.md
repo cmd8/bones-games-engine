@@ -1,6 +1,6 @@
 # gltf
 
-Reads and writes models. glTF 2.0 (`.gltf`, `.glb`), FBX, OBJ with MTL, STL and PLY all become `geo.Model`; 16-bit PNG height maps become `geo.Heights`.
+Reads and writes models. glTF 2.0 (`.gltf`, `.glb`), FBX, OBJ with MTL, STL and PLY all become `geo.Model`, motion capture as BVH a `geo.Model` with a skeleton and a clip; 16-bit PNG height maps become `geo.Heights`.
 
 ```blood
 let r = gltf.read_any("robot.glb", bytes, gltf.Options {})?   // r.model, r.warnings
@@ -62,6 +62,9 @@ Untried: Cinema 4D, Houdini, Mixamo, and motion-capture programs themselves (onl
 
 **The checker** says where and what to fix: `error /accessors/3/max: ...`. It covers container, buffers, accessors and their bounds, indices, images, materials, nodes, skins and clips, and warns about inside-out meshes.
 It is this package's own reading of the specification; the Khronos validator has not been run against it.
+
+**BVH:** `read_bvh`, or `read_any` with a name that ends so. Such a file says neither its unit nor which way is up. The unit is the one of seven (metres, centimetres, inches, feet, that of CMU and others) in which the joints span the size of a person, or `Options.unit`; up is where the head is over the hips while it moves, and for somebody who crawls the way in which the lowest point keeps its height.
+It begins over the middle, looking where the rest pose looks. Read as well: UTF-16, decimal commas, broken lines, `nan` (the joint keeps what it had), positions for every joint, a pose for measuring in front (left out). Of several figures the first is taken; sizes that change are not. `cast.Cast.learn` puts the clip on a body.
 
 **Untrusted files** never trap and never allocate more than `Options.max_bytes` (1 GiB). Tests damage valid files; 120,000 broken glTF, 800,000 broken FBX and 300,000 broken OBJ, STL, PLY and PNG files were tried.
 Time is bounded too, but not short: a hostile FBX of 10 MB can cost about a minute before it is refused. A game that opens files from strangers does it off the main thread, or sets a limit on their size.

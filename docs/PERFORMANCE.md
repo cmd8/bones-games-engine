@@ -552,12 +552,15 @@ The graphics card draws as fast as before: `render_demo` at 1920x1080 natively, 
 | `show_players` | 1.77 → 1.54 | 1.69 → 1.51 |
 | `third` as `bones new` makes it | 1.75 → 1.74 | 1.53 → 1.39 |
 
+With everything that joined 0.7 until then (9c2f7103), 24 threads, the middle of four in turns on a busier machine: `starter` 1.49 (1.37 to 2.28) → 1.26 s (1.19 to 1.37), `show_players` 1.36 (1.25 to 1.94) → 1.15 (1.13 to 1.28).
+
 A second visit is no faster for it, for the browser keeps what it compiled.
 
 ### The first second after the first picture
 Pictures are missed there, the same in the worker and on the page. A trace of `show_players` and `starter` on a second visit says why:
 - **The climb of the quality.** A browser begins on Low, and 0.75 s later `Quality` has seen enough and goes to High. The four sun shadow maps are then made anew (64 MB) with two pictures of half the size, and one submit holds the browser's graphics process for 31 ms: a gap of 50 to 100 ms, once 216. With `BONES_QUALITY=2` there is none.
-- **Right after the first picture** one frame comes 33 to 50 ms late, also in 0.6.0.
+- **The host left out one frame too many** after everything new, such as a first effect: the next frame was let go only after the picture in which it could have been drawn. Now it is made up for in that picture.
+  Worst gap of the first 3 s with `BONES_QUALITY=2`, three rounds in turns, the same game file with both hosts: `show_players` 50 → 33 ms on a first and on a second visit (49 to 50, 26 to 33). `starter` stays at 133 and 66, for its gap comes with the first picture itself.
 - It is not the page's cover: the gaps stay when it goes without fading, and when it never goes. Nor render bundles, nor late pipelines: one start every two pictures instead of four at once changed nothing.
 
 A browser that has just been started takes 0.2 s and more for the first line that anything draws, also in the page's cover, because its graphics process is still waking. In one that is already open the cover takes 2 ms. So open an empty page first when you measure a second visit.

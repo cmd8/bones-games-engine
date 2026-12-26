@@ -2,10 +2,11 @@ namespace assets_tool
 
 struct Failed { why: str }
 const HELP: str = """
-tools/assets.sh check FILE...                       is a .glb or .gltf correct, can an .fbx be read? says what to fix
+tools/assets.sh check [--format] [--long] FILE...   is the file correct, and is the shape sound: closed, facing out, no flicker, a sensible
+                                                    size? Reads glb, gltf, fbx, bvh, obj, stl, ply. --format: the file alone; --long: every place
 tools/assets.sh info FILE                           what a model holds
 tools/assets.sh time FILE                           how long reading, writing and packing it take
-tools/assets.sh convert IN OUT                      between glb, fbx, obj, stl and ply; reads gltf too
+tools/assets.sh convert IN OUT                      between glb, fbx, obj, stl and ply; reads gltf and bvh too
 tools/assets.sh texture IN OUT FAMILY [KIND]        compresses a picture into .ktx2, or all textures of a model into .glb;
                                                     FAMILY: bc desktops, astc phones and Apple, etc2 older phones;
                                                     KIND of a picture: colour (as is), normal, data or mask
@@ -75,25 +76,46 @@ fn read_model(path: str, bytes: [u8], files: [gltf.File]) -> gltf.Import fails {
     gltf.read_any(path, bytes, gltf.Options { files: [f.clone() for f in files] }) catch { e => fail Failed { why: "$path: ${e.message}" } }
 }
 
-fn check(paths: [str]) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { Failed } {
+fn check(given: [str]) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { Failed } {
+    let paths = [p.clone() for p in given if p != "--format" && p != "--long"]
+    let (only, long) = (given.len() > paths.len() && given.any({ p => p == "--format" }), given.any({ p => p == "--long" }))
     let good = true
     for p in paths {
         let bytes = load(p)?
-        if std.text.ascii_lower_str(p).ends_with(".fbx") {
-            // No list of rules is public for FBX: it is good when it can be read, and what was left out is said.
-            let r = try read_model(p, bytes, side_files(p, bytes)?)
-            if r is .Ok(k) { say("$p: ${if gltf.unseen(k.model).is_empty() { "can be read" } else { "can be read but ${gltf.unseen(k.model)}" }}${if k.warnings.len() > 0 { ", ${k.warnings.len()} warnings" } else { "" }}\n${std.text.join(["  $w" for w in k.warnings], "\n")}") }
-            if r is .Err(e) {
-                good = false
-                say(e.why)
-            }
-            continue
-        }
-        let found = gltf.check(bytes, side_files(p, bytes)?)
+        let files = side_files(p, bytes)?
+        let (name, kind) = ((std.path.file_name(p) ?? p).clone(), std.text.ascii_lower_str(std.path.extension(p) ?? ""))
+        // Rules are written down for glTF alone. Any other file is good when it can be read, and what was left out is said.
+        let found = if kind == "glb" || kind == "gltf" { gltf.check(bytes, files) } else { [] }
         let errors: u64 = 0
         for i in found { if i.error { errors += 1 } }
-        if errors > 0 { good = false }
-        say("$p: ${if errors == 0 { "correct" } else { "$errors errors" }}${if found.len() > errors { ", ${found.len() - errors} warnings" } else { "" }}\n${gltf.report(found)}")
+        let text: Vec<str> = [l.clone() for l in gltf.report(found).split("\n") if !l.is_empty()]
+        let how = "format correct"
+        if errors > 0 {
+            say("$p: $errors errors${if found.len() > errors { ", ${found.len() - errors} warnings" } else { "" }}\n  ${std.text.join(text, "\n  ")}")
+            good = false
+            continue
+        }
+        let r = try read_model(p, bytes, files)
+        let m = geo.Model {}
+        if r is .Err(e) {
+            // A good glTF may use what Bones cannot read.
+            if found.len() == 0 && kind != "glb" && kind != "gltf" { how = e.why.clone() } else { how = "format correct, but ${e.why}" }
+            say(how)
+            good = false
+            continue
+        }
+        if r is .Ok(k) {
+            m = k.model.clone()
+            for w in k.warnings { if !text.contains("warning $w") { text.push("warning: $w") } }
+        }
+        let empty = gltf.unseen(m)
+        if kind == "bvh" { say("$p: $how; a recording for the figures of a game, without a shape") } else if !empty.is_empty() { say("$p: $how; it $empty") } else if only { say("$p: $how") } else {
+            let f = model.form(m, "${m.name} ${name[0..name.len() - kind.len()]}", kind != "stl" && kind != "obj" && kind != "ply")
+            if !f.sound() { good = false }
+            say("$p: $how, shape ${if f.sound() { "sound" } else if f.faults.len() == 1 { "with 1 fault" } else { "with ${f.faults.len()} faults" }}")
+            for l in f.text(long).split("\n") { text.push(l.clone()) }
+        }
+        if text.len() > 0 { say("  ${std.text.join(text, "\n  ")}") }
     }
     good
 }
