@@ -37,13 +37,13 @@ pub fn Mesh.settled(m: Mesh) -> Option<bool> { if m.verdict == 0 || m.verdict & 
 pub fn Mesh.settle(mut m: Mesh) -> bool {
     if m.settled() is .Some(shut) { return shut }
     let first = places_of(m.pos, [])
-    let shut = m.idx.len() > 0 && seamless(m.idx, first) && (outward(m.idx, m.pos, first) || judged(m.idx, m.pos, first))
+    let shut = m.idx.len() > 0 && seamless(m.idx, first) && (outward(m.idx, m.pos, first) || judged(m.idx, m.pos, first, false))
     m.verdict = sum_of(m.pos, m.idx) | if shut { 1 } else { 0 }
     shut
 }
 /// The answer of a `Judge` in one go.
-pub fn judged(idx: [u32], pos: [f32], first: [u32]) -> bool {
-    let (judge, most) = (Judge.of(idx, pos, first), std.u64.MAX)
+pub fn judged(idx: [u32], pos: [f32], first: [u32], hurry: bool) -> bool {
+    let (judge, most) = (Judge.of(idx, pos, first, hurry), std.u64.MAX)
     loop { if judge.step(mut most) is .Some(shut) { return shut } }
 }
 /// `settle` for every mesh of a model.

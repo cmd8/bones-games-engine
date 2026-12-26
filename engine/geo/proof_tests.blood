@@ -5,7 +5,7 @@ fn proved(m: Mesh) -> Backed {
     let first = places_of(m.pos, [])
     if !seamless(m.idx, first) { return .NotAll }
     let (s, most) = (Proof.of(m.idx, m.pos, first), std.u64.MAX)
-    s.step(mut most) ?? .Unclear
+    s.step(false, mut most) ?? .Unclear
 }
 /// The first mesh with the second in it, moved, turned about y and each triangle the other way round if so wished.
 fn with(m: Mesh, q: Mesh, by: math.Vec3, yaw: f32, turned: bool) -> Mesh {
@@ -58,11 +58,11 @@ test "a mesh with a verdict keeps it until it changes" {
     let nothing = Mesh {}
     assert !nothing.settle()
 }
-/// A closed tube from y = 0 to 4, bent about its middle by as much as this, as a card does with two joints: matrices mixed by weights that go from one to the other over `soft` metres.
-fn bent(by: f32, soft: f32) -> Mesh {
+/// A closed tube from y = 0 to 4, wrung about itself and then bent about its middle, as a card does with two joints: matrices mixed by weights that go from one to the other over `soft` metres.
+fn wrung(by: f32, bend: f32, soft: f32) -> Mesh {
     let (m, sides, rings) = (Mesh {}, 12u32, 32u32)
     let hinge = math.Vec3.new(0.0, 2.0, 0.0)
-    let turn = math.Quat.from_rotation_z(by)
+    let turn = math.Quat.from_rotation_z(bend).mul(math.Quat.from_rotation_y(by))
     for r in 0..rings + 1 { for i in 0..sides {
         let a = i.to_f32() / sides.to_f32() * 6.2831855
         let p = math.Vec3.new(a.cos() * 0.4, r.to_f32() / rings.to_f32() * 4.0, a.sin() * 0.4)
@@ -80,13 +80,22 @@ fn bent(by: f32, soft: f32) -> Mesh {
     }
     m
 }
-test "a verdict does not hold for a mesh that joints have bent" {
-    let straight = bent(0.0, 0.2)
+test "a verdict does not hold for a mesh that joints or blended shapes have moved" {
+    let straight = wrung(0.0, 0.0, 0.2)
     assert straight.settle()
-    // A little is harmless; as far as an elbow goes, the inner side comes out through itself, and there one sees the far sides of its triangles.
-    let (little, much) = (bent(0.4, 1.6), bent(2.5, 0.2))
-    assert little.settle() && !much.settle()
-    // The sum says so by itself: nobody can take the verdict of the one for the other.
-    much.verdict = straight.verdict
-    assert much.settled() is .None
+    // Bent alone it goes through itself on the inner side, and still nobody sees a far side.
+    for soft in [0.05f32, 0.6f32, 3.0f32] { for bend in [0.5f32, 1.5f32, 3.0f32] { assert proved(wrung(0.0, bend, soft)) == .All } }
+    // Wrung by 150 degrees or more and bent a little it shows some, though only one of 4,000 rays finds them: mixed matrices draw it together, and what bends then turns inside out.
+    for (by, bend, soft) in [(2.6f32, 0.3f32, 0.2f32), (3.1f32, 0.1f32, 0.6f32)] {
+        let m = wrung(by, bend, soft)
+        assert proved(m) == .NotAll && !m.settle()
+        // Nobody can take the verdict of the one for the other.
+        m.verdict = straight.verdict
+        assert m.settled() is .None
+    }
+    // A shape that blends may turn a thing inside out altogether.
+    let ball = sphere(1.0, 12)
+    assert ball.settle()
+    for x in mut ball.pos { x = -x }
+    assert ball.settled() is .None && !ball.settle()
 }

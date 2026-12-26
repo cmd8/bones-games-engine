@@ -6,12 +6,15 @@ namespace gfx
 
 /// A mesh that waits to be looked through. `step` says which mesh of the part, as `Part.step` counts them. `worth`: how much there is to gain for each triangle looked at.
 struct Wait { part: u32, stamp: u32, step: u64 = 0, judge: geo.Judge, cost: u64, room: u64 = 0, worth: f32 = 0.0, shut: Option<bool> = Option.None }
-/// So many triangles in a picture at least, a small part of a millisecond: what waits in the middle of a game must not be felt.
-const LOOKS: u64 = 1800
-/// Many meshes at once, as when a game starts, are through after about so many pictures, however many they are; but no picture gives them more than `LOOKS_MOST`, some
-/// milliseconds on one thread.
+/// How much is done in a picture, in steps of `geo.Judge`, each about ten nanoseconds. Counted and not timed: the same game does the same in every run. This much at least,
+/// a fifth of a millisecond on one thread: what waits in the middle of a game must not be felt.
+const LOOKS: u64 = 20000
+/// Many meshes at once, as when a game starts, are through after about so many pictures; but none gets more than `LOOKS_MOST`, two milliseconds on one thread and less
+/// where a browser has several.
 const LOOKS_OVER: u64 = 30
-const LOOKS_MOST: u64 = 48000
+const LOOKS_MOST: u64 = 200000
+/// Before its first picture a game is still loading: there is room for about 400 small meshes, which are then known from the start.
+const LOOKS_FIRST: u64 = 4000000
 /// What is known counts so many pictures later at the latest: to ask thousands of things in every picture would cost more than it brings.
 const LOOKS_TELL: u32 = 8
 
@@ -31,7 +34,7 @@ fn Batch.learn(mut b: Batch, part: u32, step: u64, idx: [u32], pos: [f32], first
 }
 /// Notes a mesh whose edges are all closed and of which nothing is known.
 fn Batch.wait(mut b: Batch, part: u32, step: u64, idx: [u32], pos: [f32], first: [u32]) {
-    let judge = geo.Judge.of(idx, pos, first)
+    let judge = geo.Judge.of(idx, pos, first, true)
     b.waits.push(Wait { part, stamp: b.parts[part.to_u64()].stamp, step, cost: judge.cost(), judge })
     b.waits_sorted = false
 }
@@ -54,7 +57,7 @@ fn Batch.look_on(mut b: Batch) {
     for w in b.waits { owed += w.cost }
     // As much in every picture as in the first, or the last ones would take for ever.
     b.looks = std.num.max(b.looks, std.num.clamp(owed / LOOKS_OVER, LOOKS, LOOKS_MOST))
-    let (left, now): (u64, Vec<Wait>) = (b.looks, [])
+    let (left, now): (u64, Vec<Wait>) = (if b.looked == 0 { LOOKS_FIRST } else { b.looks }, [])
     while left > 0 && b.waits.len() > 0 {
         let w = b.waits.pop() ?? { break }
         // Its place may have gone to another by now.
@@ -63,7 +66,7 @@ fn Batch.look_on(mut b: Batch) {
         left -= w.room
         now.push(w)
     }
-    par.spread(mut now, 8) { _, mut some => for w in mut some {
+    par.spread(mut now, 2) { _, mut some => for w in mut some {
         let left = w.room
         w.shut = w.judge.step(mut left)
     } }
@@ -82,7 +85,7 @@ fn Batch.look_on(mut b: Batch) {
     }
     b.looked += 1
     if b.waits.len() == 0 { b.looks = 0 }
-    if b.waits.len() == 0 || b.looked % LOOKS_TELL == 0 { for s in 0..b.sheets.len() { b.shut_rows(s) } }
+    if b.waits.len() == 0 || b.looked == 1 || b.looked % LOOKS_TELL == 0 { for s in 0..b.sheets.len() { b.shut_rows(s) } }
 }
 
 /// The corners of a part get new words. If all lie where they were, what is known stays and what waits goes on waiting; else nothing is known of it any more.
@@ -206,7 +209,7 @@ pub fn leaves_out(m: geo.Mesh) -> bool {
     let first = geo.places_of(m.pos, [])
     if !geo.seamless(m.idx, first) { return false }
     if m.settled() is .Some(shut) { return shut }
-    geo.outward(m.idx, m.pos, first) || geo.judged(m.idx, m.pos, first)
+    geo.outward(m.idx, m.pos, first) || geo.judged(m.idx, m.pos, first, true)
 }
 test "a copy stands in its box, unless it is a mirror image" {
     let w: Vec<u32> = Vec.filled(16, 0u32)
