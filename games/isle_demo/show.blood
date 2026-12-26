@@ -31,6 +31,19 @@ fn stones(slabs: [Slab], wood: bool) -> geo.Mesh {
     } }
     m
 }
+/// Grass over all of the lid, which has no earth and rock of its own to show, and none in the stair that opens in it.
+fn Isle.turf(i: Isle, mut m: terrain.Map) {
+    let (over, stair) = (i.crypt.wider(RIM - 1.0), town.Plot { hx: i.crypt.hole.hx + 0.9, hz: i.crypt.hole.hz + 0.9, ..i.crypt.hole })
+    let g = m.heights.n
+    for j in 0..g { for q in 0..g {
+        let (x, z) = (m.heights.origin_x + q.to_f32() * m.heights.cell, m.heights.origin_z + j.to_f32() * m.heights.cell)
+        let k = (j * g + q).to_u64()
+        if stair.holds(x, z) { m.heights.ground[k] = geo.DIRT.to_u8() } else if over.holds(x, z) && m.heights.ground[k] != geo.DIRT.to_u8() {
+            m.heights.ground[k] = geo.GRASS.to_u8()
+            m.splat_a[k * 4 + 2] = 255
+        }
+    } }
+}
 /// Which material the lowest level triangles of a crypt wear.
 fn floor_of(m: geo.Model) -> u32 {
     for g in m.meshes { for t in 0..g.triangle_count() { let v = g.idx[t * 3].to_u64(); if g.nrm[v * 3 + 1] > 0.99 && g.at(v).y < 0.05 { return g.material } } }
@@ -57,7 +70,9 @@ pub fn init() -> Game needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
     for l in isle.left_out { app.log(l) }
     let made = now() - t1
     let plan = isle.wild
-    let land = kit.Country.new(mut k, terrain.Map { heights: isle.shown.clone(), ..isle.map.clone() }, kit.CountryDesc { plants: plan.recipes.clone(), rules: plan.plan.rules.clone(), clearings: plan.plan.clearings.clone(), paths: plan.plan.paths.clone(), seed: plan.plan.seed, grass: 170.0, grass_reach: 70.0, mirror: false, reach: 4000.0, sea: .Some(water.WaterDesc { weather: water.Weather { wind: 5.0, fetch: 20000.0, swell: 0.3 }, seed: root.of("sea", 0).small() }) })
+    let seen = terrain.Map { heights: isle.shown.clone(), ..isle.map.clone() }
+    isle.turf(mut seen)
+    let land = kit.Country.new(mut k, move seen, kit.CountryDesc { plants: plan.recipes.clone(), rules: plan.plan.rules.clone(), clearings: plan.plan.clearings.clone(), paths: plan.plan.paths.clone(), seed: plan.plan.seed, grass: 170.0, grass_reach: 70.0, mirror: false, reach: 4000.0, sea: .Some(water.WaterDesc { weather: water.Weather { wind: 5.0, fetch: 20000.0, swell: 0.3 }, seed: root.of("sea", 0).small() }) })
     // Plants and grass stand on the land as it is seen. The pit for the crypt comes after them, and the lid wears the look of a meadow.
     land.map.heights = isle.map.heights.clone()
     land.map.touch(terrain.Rect { x0: 0, z0: 0, x1: isle.map.heights.n, z1: isle.map.heights.n })
@@ -119,8 +134,8 @@ fn Game.place(g: Game) -> (math.Vec3, math.Vec3) {
         }
         3 => {
             let (d, gate) = (i.crypt.out, i.crypt.gate)
-            let p = gate.add(d.scale(17.0)).add(v3(d.z, 0.0, -d.x).scale(8.0))
-            (v3(p.x, i.shown.height(p.x, p.z).max(gate.y) + 6.0, p.z), gate.sub(d.scale(7.0)).add(v3(0.0, 0.8, 0.0)))
+            let p = gate.add(d.scale(8.5)).add(v3(d.z, 0.0, -d.x).scale(2.5))
+            (v3(p.x, i.shown.height(p.x, p.z).max(gate.y) + 2.2, p.z), gate.add(v3(0.0, 1.0, 0.0)))
         }
         4 => {
             // The room that all is about.

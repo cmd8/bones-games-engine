@@ -133,11 +133,13 @@ fn dig(root: seed.Seed, plan: Plan, mut c: worlds.Chart, mut g: geo.Heights, mut
     }
     fail worlds.Refused { why }
 }
-/// No tree on a road, a street, a house or the beach; open banks, else woods hide the river from everywhere.
+/// No tree on a road, a street, a house, the beach or a high mountain; open banks, else woods hide the river from everywhere.
 fn keep_clear(mut p: foliage.Planting, c: worlds.Chart, crypt: town.Plot, way: Crypt) {
     for k in 0..p.rules.len() { if p.kinds[p.rules[k].species[0].species.to_u64()].trunk > 0.1 {
         p.rules[k].patch = 110.0
         p.rules[k].bare = 0.5
+        // A tree line: a wood on the tip of a steep mountain looks like a hat.
+        p.rules[k].height_max = 80.0
     } }
     for k in c.claims { if k.name != "crypt" { p.clearings.push(foliage.Clearing { x: k.x, z: k.z, radius: k.radius + 3.0 }) } }
     p.clearings.push(foliage.Clearing { x: crypt.x, z: crypt.z, radius: crypt.hx.min(crypt.hz) * 0.8 })

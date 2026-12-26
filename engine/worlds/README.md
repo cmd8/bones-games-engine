@@ -44,7 +44,7 @@ the chart for its place near the planned one (`isle.blood`); then `nav` and a bo
 | With a bridge | 70 |
 | Something of the village stands on its streets, or a street lies off the ground (`Town.check`) | 14 |
 | A piece of a road that `nav` has to go round | 4 |
-| To make one, 2 threads, busy machine, roughly | 0.8 to 3.5 s, mostly the land and the woods |
+| To make one, 2 threads, busy machine, roughly | 0.8 to 3.8 s, mostly the land and the woods |
 
 The demo was tuned on the first hundred; the second hundred had not been seen before. Without a chart a trial of the same island made 90 of 100, and 82 were walked there and back.
 
