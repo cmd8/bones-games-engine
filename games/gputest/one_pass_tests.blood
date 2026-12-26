@@ -4,10 +4,12 @@ namespace gputest
 // picture is the same either way.
 
 /// What a small game of the kit has besides a floor and a box.
-struct Kind { weather: Option<sky.Weather> = Option.None, high: f32 = 1.0, burst: str = "", glass: bool = false, window: bool = false, pool: bool = false, own: bool = false, taa: bool = false }
+struct Kind { weather: Option<sky.Weather> = Option.None, high: f32 = 1.0, burst: str = "", glass: bool = false, window: bool = false, pool: bool = false, own: bool = false, taa: bool = false, tier: u32 = 2, mirror: f32 = 0.0 }
 /// Six pictures of it: the last one, and the passes of the frame that drew it.
 fn game(x: Kind) -> (Vec<u8>, u32) needs { rhi.Host, plat.Plat } {
     let k = kit.Kit.open(kit.KitDesc { title: "t", camera: "orbit distance 9", sky: x.weather.is_some(), weather: x.weather ?? sky.Weather.CLEAR, mouse_look: false, pause_away: false, taa: x.taa })
+    k.quality.hold(x.tier)
+    k.env.mirror = x.mirror
     if x.burst != "" { k.effect("it", x.burst) }
     let floor = k.batch.add_mesh(geo.box(math.Vec3.new(60.0, 1.0, 60.0)), geo.Material { rough: 1.0, albedo: math.Vec3.new(0.2, 0.25, 0.15) })
     let tower = k.batch.add_mesh(geo.box(math.Vec3.new(2.0, x.high, 2.0)), geo.Material { rough: 0.7, albedo: math.Vec3.new(0.5, 0.2, 0.1) })
@@ -86,6 +88,13 @@ fn both_ways(all: [Kind], kept: u64) needs { rhi.Host, plat.Plat } {
         app.log("one pass, case $i: ${one[i].1} passes, ${two.1} with a late one, ${apart(one[i].0, two.0, 2)} pixels differ, by ${widest(one[i].0, two.0)}")
         assert if i == kept { one[i].1 == two.1 } else { one[i].1 < two.1 }
         assert apart(one[i].0, two.0, 6) * 200 < SIDE * SIDE
+    }
+}
+test "a floor mirrors the last picture in one pass, on every quality" {
+    provide { rhi.Host, plat.Plat, std.tasks.PoolTasks } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        // Below High the pass of the scene ends in the very picture that the next one mirrors.
+        both_ways([Kind { tier: t, mirror: 1.0 } for t in [0u32, 1, 2]], 99)
     }
 }
 test "whatever reads the finished scene keeps the late pass" {

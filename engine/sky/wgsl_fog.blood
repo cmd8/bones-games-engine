@@ -51,7 +51,7 @@ const FOG_CELL: str = """
       var into = vec3f(0); if (fog.a > 1e-6) {
         into = k.key_e.rgb * sun_at(h, dot(up, k.key.xyz)) * shade * ahead + mix(k.up.rgb * 0.7 + k.down.rgb * 0.3, k.under.rgb * 0.8, u);
         if (t < 250.0) { for (var i = 0u; i < min(bones.counts.x, 64u); i++) { let g = bones_lights[i]; let e = g.pos - p; let r2 = dot(e, e); if (r2 > g.range * g.range || !bones_in_room(g, p)) { continue; } let to = e / sqrt(max(r2, 1e-6)); let w = clamp(1.0 - pow(r2 / (g.range * g.range), 2.0), 0.0, 1.0);
-          var f = w * w / max(r2, 0.25); if (g.kind > 0.5) { f *= smoothstep(g.cone, mix(g.cone, 1.0, 0.3), dot(-to, g.dir)); } into += g.color * f * mix(hg(k.fog.w, dot(r.xyz, to)), 0.0796, 0.35); } }
+          var f = w * w / max(r2, 0.25); if (g.kind > 0.5) { f *= bones_rim(g.kind, g.cone, dot(-to, g.dir)); } into += g.color * f * mix(hg(k.fog.w, dot(r.xyz, to)), 0.0796, 0.35); } }
       }
       let fresh = vec4f(air + fog.rgb * into, dot(m.ext, vec3f(0.333)) + fog.a); let fresh_fog = vec4f(fog.rgb * into, fog.a); let w = select(1.0, 0.16, known); now = mix(now, fresh, w); now_fog = mix(now_fog, fresh_fog, w);
     }
