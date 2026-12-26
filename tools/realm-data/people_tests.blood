@@ -8,6 +8,7 @@ test "an export cut short after its header makes no world" {
         assert !std.sys.Fs.exists("/world")? && !std.sys.Fs.exists("/world.part")?
     }
 }
+
 /// A world with two records.
 fn small_world() needs { std.sys.Fs } fails { realm.Trouble } {
     let d = realm.Disk.open("/w")?
@@ -15,12 +16,15 @@ fn small_world() needs { std.sys.Fs } fails { realm.Trouble } {
     realm.Disk.close(move d)?
     if went is .Err(e) { fail realm.Trouble { why: e.why.clone() } }
 }
-fn records(folder: str) -> u64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process } {
+fn records(folder: str) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process } {
     let n: u64 = 0
     try {
         look(folder) { _k, _v => n += 1 }?
-        n
-    } catch { _ => 99 }
+        "$n records"
+    } catch {
+        realm.Trouble { why, .. } => why
+        std.sys.IoError { path, .. } => path
+    }
 }
 test "what export and import have reported is there after a power cut" {
     let lost: Vec<str> = []
@@ -32,7 +36,7 @@ test "what export and import have reported is there after a power cut" {
             std.sim.Disk.crash(seed)
             import("/safe/world.jsonl", "/safe/back")?
             std.sim.Disk.crash(seed)
-            if records("/safe/back") != 2 { lost.push("$seed") }
+            if records("/safe/back") != "2 records" { lost.push("$seed: ${records("/safe/back")}") }
         } }
     }
     assert lost.is_empty()
@@ -67,7 +71,7 @@ test "an export or an import that fails leaves nothing behind and can be repeate
                 if names("/safe")? != "world.jsonl" { wrong.push("$at: ${names("/safe")?}") }
                 import("/safe/world.jsonl", "/safe/back")?
             }
-            if records("/safe/back") != 2 { wrong.push("$at: ${records("/safe/back")} records") }
+            if records("/safe/back") != "2 records" { wrong.push("$at: ${records("/safe/back")}") }
         } }
     }
     for w in wrong { dbg(w.clone()) }
