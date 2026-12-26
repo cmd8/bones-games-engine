@@ -354,8 +354,9 @@ fn Rig.walls(mut r: Rig, at: math.Vec3, back: math.Vec3, want: f32, s: Subject, 
         r.clear += dt
         if r.clear > 0.25 { let _ = r.len.tick(goal, d.ease_out, dt) } else { r.len.set(was) }
     }
-    let ahead = std.f32.max(was - std.f32.min(haste, HASTE) * dt, near)
-    if haste > 0.0 && ahead < r.len.x { r.len = Damp { x: ahead, v: -haste, goal: r.len.goal, live: true } }
+    let pace = std.f32.min(haste, HASTE)
+    let ahead = std.f32.max(was - pace * dt, near)
+    if haste > 0.0 && ahead < r.len.x { r.len = Damp { x: ahead, v: -pace, goal: r.len.goal, live: true } }
     if thin {
         let least = was - std.f32.max(SWIFT, was * 2.0) * dt
         if r.len.x < least { r.len = Damp { x: least, v: (least - was) / dt, goal: r.len.goal, live: true } }
