@@ -163,8 +163,8 @@ struct Mind {
     no_tier: f32 = -1.0
 }
 const TIERS: u32 = 4
-/// Where the processor draws: ms that a picture may take, for 30 a second is what such a machine can aim for, and millions of pixels it begins with and keeps at least, 576 x 324 and 320 x 180.
-const SOFT_GOAL: f32 = 33.333
+/// Where the processor draws: ms that a picture may take, a little under a thirtieth of a second so that most pictures make 30 a second, and millions of pixels it begins with and keeps at least, 576 x 324 and 320 x 180.
+const SOFT_GOAL: f32 = 31.0
 const SOFT_FIRST: f32 = 0.187
 const SOFT_LEAST: f32 = 0.0576
 /// Millions of pixels that a tier begins with, and those of a tier that was chosen.

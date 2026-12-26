@@ -177,11 +177,10 @@ test "what a line asked for and did not get is said, with its line" {
         assert faults_of("a: box 1 at=(0,0.5,0)\nmirror x\n  cut a: ball 0.1 at=(2,0,0)").lines().len() == 1
     }
 }
-test "a bevel over a cut edge is called torn only when it is" {
+test "a bevel after a cut is no fault, on the rim of the cut or beside it" {
     provide { std.tasks.PoolTasks } {
-        let torn = faults_of("style soft=0\na: box (1,0.1,1) at=(0,0.05,0)\ncut a: cylinder 0.2 1\nedit a: bevel=0.006")
-        assert torn.contains("torn edge: `a` (line 4)") && torn.lines().len() == 1
-        assert !faults_of("a: box (0.6,0.1,0.4) at=(0,0.05,0) bevel=0.02\ncut a: cylinder 0.1 1 at=(0,0.05,0)").contains("torn")
+        assert faults_of("style soft=0\na: box (1,0.1,1) at=(0,0.05,0)\ncut a: cylinder 0.2 1\nedit a: bevel=0.006") == ""
+        assert faults_of("a: box (0.6,0.1,0.4) at=(0,0.05,0) bevel=0.02\ncut a: cylinder 0.1 1 at=(0,0.05,0)") == ""
     }
 }
 test "a part that nobody can ever see is told, and one behind glass or on its way out is not" {

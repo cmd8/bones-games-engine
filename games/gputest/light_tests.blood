@@ -37,6 +37,56 @@ test "the surface maths stays finite whatever it is given" {
         }
     }
 }
+/// Lights a grey ball from all sides. `more` is what a shader may say besides: a word of `rhi.shader`'s parts brings the light of that material.
+fn lit_wgsl(more: str) -> str {
+    """
+@group(1) @binding(0) var<storage, read_write> out: array<vec4f>;
+$more
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let a = f32(id.x) * 0.7; let h = f32(id.y) / 8.0 * 1.9 - 0.95; let n = vec3f(cos(a) * sqrt(1.0 - h * h), h, sin(a) * sqrt(1.0 - h * h));
+  var s = bones_surface(vec3f(0.7, 0.4, 0.2), n, 0.1 + f32(id.x) * 0.1, f32(id.y & 1u)); own(&s, n);
+  out[id.y * 8u + id.x] = vec4f(bones_light(s, n * 0.3, vec2f(id.xy)), 1.0);
+}
+"""
+}
+test "a shader has the light of coats, cloth, leaves, skin and hair when it names them, and is the same without" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let f = plain()
+        let b = gfx.Batch.new(f)
+        let lamps = [gfx.Light { pos: math.Vec3.new(0.5, 1.0, 1.0), color: math.Vec3.splat(3.0), range: 6.0 }]
+        let _ = shoot(mut f, mut b, gfx.Environment { sun_dir: math.Vec3.new(0.3, 0.9, 0.2), sun_color: math.Vec3.splat(3.0), zenith: math.Vec3.splat(0.4), horizon: math.Vec3.splat(0.5), ..dim() }, lamps)
+        let own = rhi.layout([rhi.Slot.storage(0, rhi.COMPUTE)])
+        let to = rhi.buffer(1024, rhi.BUF_STORAGE | rhi.BUF_COPY_SRC)
+        let looks: Vec<Vec<u8>> = []
+        // The last ones only call the functions, as a game's own light may.
+        for body in ["", "(*s).clearcoat = 0.0; (*s).sheen = 0.0; (*s).translucency = 0.0; bones_skin = 0.0; bones_strand = vec4f(0); bones_coat_normal = vec3f(0);",
+            "(*s).clearcoat = 1.0;", "(*s).sheen = 1.0;", "(*s).translucency = 1.0;", "bones_skin = 1.0; bones_flat_normal = n;", "bones_strand = vec4f(normalize(cross(n, vec3f(0.3, 1.0, 0.2))), 1.0);",
+            "(*s).emissive = bones_brdf_through(*s, n, -n);", "(*s).emissive = bones_hair(*s, n, n);", "(*s).emissive = bones_brdf_skin(*s, n, n);", "(*s).emissive = bones_coat_n(*s);", "(*s).emissive = bones_light_plain(*s, n);"] {
+            let c = rhi.Cmd.new()
+            c.compute(0)
+            c.pipeline(rhi.compute(rhi.shader("${gfx.PRELUDE}${lit_wgsl("fn own(s: ptr<function, BonesSurface>, n: vec3f) { $body }")}"), "main", [f.layout, own]))
+            c.group(0, f.group(false))
+            c.group(1, rhi.group(own, [rhi.Bind.buffer(0, to)]))
+            c.dispatch(8, 8, 1)
+            c.end()
+            assert c.submit()
+            let said = rhi.take_error()
+            assert "$body: $said" == "$body: "
+            looks.push(rhi.read_now(to, 0, 1024))
+        }
+        // A material that could shine through but does not is lit like one that never could.
+        assert farthest(looks[0], looks[1]) < 0.0001
+        for i in 2..7 { assert "look $i: ${farthest(looks[0], looks[i]) > 0.01}" == "look $i: true" }
+    }
+}
+/// The largest difference of two lists of `f32`.
+fn farthest(a: [u8], b: [u8]) -> f32 {
+    let most: f32 = 0.0
+    for i in 0..a.len() / 4 { most = std.num.max(most, (word(a, i) - word(b, i)).abs()) }
+    most
+}
+fn word(v: [u8], i: u64) -> f32 { std.f32.from_bits(v[i * 4].to_u32() | v[i * 4 + 1].to_u32() << 8 | v[i * 4 + 2].to_u32() << 16 | v[i * 4 + 3].to_u32() << 24) }
 test "a roof keeps the light of the sky out when asked to" {
     provide { rhi.Host, plat.Plat } {
         assert plat.Plat.open("test", SIDE, SIDE, 1) == 0

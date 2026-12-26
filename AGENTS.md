@@ -37,7 +37,7 @@ A checkout just made or updated needs `sh tools/fetch-native.sh`, `npm ci` and `
 
 **Before your first line of Blood** read the first screen of [skills/bones/references/blood.md](skills/bones/references/blood.md): what differs from Rust, Swift and TypeScript.
 
-**A browser started plainly has no WebGPU.** Take `screenshot --web`, or `launch` from `tools/browser.mjs` in a test of your own.
+**A browser started plainly has no WebGPU**: there the processor draws, and Bones makes the picture smaller and plainer by itself. Players have WebGPU, so leave the game as it is. To see what they see take `screenshot --web`, or `launch` from `tools/browser.mjs` in a test of your own.
 
 ## Done, for what you make
 1. `tools/bones check my_game` is clean, and your own tests pass.

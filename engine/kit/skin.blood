@@ -141,3 +141,41 @@ fn Level.skin(mut l: Level, b: scene.Block) -> Option<u64> needs { plat.Plat } {
     l.skins.push(made)
     .Some(l.skins.len() - 1)
 }
+/// The grain of ground that something grows on, for a scene that names no material: blades as they lie, or the grains of sand and snow. A tile of 2 m, made in a few milliseconds.
+@overflow(wrap)
+fn sward(kind: str) -> Skin {
+    let n: u64 = 256
+    let long: f32 = if kind == "sand" || kind == "snow" || kind == "stones" { 1.5 } else if kind == "lawn" { 7.0 } else { 13.0 }
+    let high: Vec<f32> = Vec.filled(n * n, 0.0f32)
+    let count = (n * n * 2).to_f32() / long
+    for i in 0..count.to_u32() {
+        let (x, y, turn) = (scene.chance(i, 1, 7) * n.to_f32(), scene.chance(i, 2, 7) * n.to_f32(), scene.chance(i, 3, 7) * std.f32.PI * 2.0)
+        let (top, reach) = (0.25 + 0.75 * scene.chance(i, 4, 7), long * (0.6 + 0.8 * scene.chance(i, 5, 7)))
+        let (c, s) = (turn.cos(), turn.sin())
+        let t: f32 = 0.0
+        while t < reach {
+            // From the dark foot to the light tip.
+            let at = ((y + s * t + 512.0).to_u64() % n) * n + (x + c * t + 512.0).to_u64() % n
+            high[at] = high[at].max(top * (0.45 + 0.55 * t / reach))
+            t += 0.7
+        }
+    }
+    let (color, normal, orm): (Vec<u8>, Vec<u8>, Vec<u8>) = ([], [], [])
+    for j in 0..n {
+        for i in 0..n {
+            let h = high[j * n + i]
+            let (dx, dy) = (high[j * n + (i + 1) % n] - high[j * n + (i + n - 1) % n], high[((j + 1) % n) * n + i] - high[((j + n - 1) % n) * n + i])
+            let grey = (112.0 + 118.0 * h).to_u8()
+            for v in [grey, grey, grey, 255u8] { color.push(v) }
+            for v in [(127.5 - 46.0 * dx).to_u8(), (127.5 - 46.0 * dy).to_u8(), 236u8, 255u8] { normal.push(v) }
+            for v in [(150.0 + 105.0 * h).to_u8(), 242u8, 0u8, 255u8] { orm.push(v) }
+        }
+    }
+    let side = n.to_u32()
+    Skin { key: "sward $kind", images: [geo.Image { w: side, h: side, pixels: color }, geo.Image { w: side, h: side, srgb: false, pixels: normal }, geo.Image { w: side, h: side, srgb: false, pixels: orm }], size: 2.0, traits: mat.Traits { size: 2.0 } }
+}
+fn Level.sward(mut l: Level, kind: str) -> u64 {
+    for i in 0..l.skins.len() { if l.skins[i].key == "sward $kind" { return i } }
+    l.skins.push(sward(kind))
+    l.skins.len() - 1
+}

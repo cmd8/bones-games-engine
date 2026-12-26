@@ -159,7 +159,7 @@ fn Held.pieces(s: Held, j: u64, a: math.Vec3, b: math.Vec3, mut out: Vec<f32>) {
 struct Pair { i: u64, j: u64, own: Vec<f32>, other: Vec<f32> }
 fn no_box() -> math.Aabb { math.Aabb.new(math.Vec3.splat(std.f32.MAX), math.Vec3.splat(-std.f32.MAX)) }
 /// How the first of two parts stands against the second at a moment, off their joint.
-struct Meeting { m: math.Transform, line: Option<(math.Vec3, math.Vec3)>, free: f32
+struct Brush { m: math.Transform, line: Option<(math.Vec3, math.Vec3)>, free: f32
     /// What is less deep than this is nothing.
     hair: f32
     most: f32 = 0.0
@@ -167,7 +167,7 @@ struct Meeting { m: math.Transform, line: Option<(math.Vec3, math.Vec3)>, free: 
 }
 /// Counts a point, `p` in the body `into`, at the place `at` in the second part, that was `was` deep at rest. Only what is new counts: not deeper than it was, nor further
 /// than the place is from where the first part was sunk in already.
-fn Meeting.count(mut q: Meeting, s: Held, first: u64, into: u64, p: math.Vec3, at: math.Vec3, was: f32) {
+fn Brush.count(mut q: Brush, s: Held, first: u64, into: u64, p: math.Vec3, at: math.Vec3, was: f32) {
     if q.free > 0.0 { if q.line is .Some(l) { if off_line(at, l) <= q.free { return } } }
     let d = s.sunk(into, p) - was
     if d <= q.hair { return }
@@ -178,8 +178,8 @@ fn Meeting.count(mut q: Meeting, s: Held, first: u64, into: u64, p: math.Vec3, a
     }
 }
 /// How deep one of a pair goes into the other, and how long the place is where it does.
-fn Pair.gain(q: Pair, s: Held, feel: [Feel], start: Meeting) -> (f32, f32) {
-    let k = Meeting { ..start }
+fn Pair.gain(q: Pair, s: Held, feel: [Feel], start: Brush) -> (f32, f32) {
+    let k = Brush { ..start }
     let back = k.m.inverse()
     let cuts: Vec<f32> = []
     for way in 0..2u32 {
@@ -284,7 +284,7 @@ fn Held.crashes(s: Held, k: Kit, stage: Stage, c: geo.Clip, least: f32, close: b
             if !carried(s.box[i], m).intersects(s.box[j]) { continue }
             let line = hinge_of(m)
             let free: f32 = if line is .Some(l) { joints[g].reach(l, far) } else { 0.0 }
-            let (d, long) = q.gain(s, feel, Meeting { m, line, free, hair: least * 0.25 })
+            let (d, long) = q.gain(s, feel, Brush { m, line, free, hair: least * 0.25 })
             let hits = d > limit || !close && long > far * LONG
             if hits && worst.first < 0.0 { worst.first = times[t] }
             if d > worst.deep {

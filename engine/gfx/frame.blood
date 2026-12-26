@@ -206,6 +206,9 @@ pub struct Frame {
     looks_back: bool = false
     /// Shaders have the parts for lights of the second list, contact shadows and mirrors: from the first use on, see `rhi.more`.
     more: bool = false
+    /// The same for wet ground and for roofs that keep the sky out.
+    wet: bool = false
+    roofed: bool = false
     chain: Chain
     cast_group: rhi.Group
     lean: rhi.Group
@@ -273,6 +276,12 @@ pub fn Frame.new() -> Frame needs { rhi.Host } {
 /// `new` without the pipelines, which `equip` makes. Between the two set a sky of your own or make the one of `engine/sky`: then the plain sky, which would
 /// be thrown away, is not compiled first.
 pub fn Frame.bare() -> Frame needs { rhi.Host } {
+    if rhi.caps().software { rhi.part("software") }
+    // Natively a part that comes later holds up a picture, for nothing is compiled beside it: so the rain is there from the start.
+    if std.os.target() is .Wasm {} else {
+        rhi.part("wet")
+        rhi.part("roofs")
+    }
     let vf = rhi.VERTEX | rhi.FRAGMENT
     let all = vf | rhi.COMPUTE
     let few = [
@@ -696,6 +705,14 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, camera: Camera, env:
         rhi.more()
         f.more = true
     }
+    if !f.wet && env.wetness > 0.0 {
+        rhi.part_gently("wet")
+        f.wet = true
+    }
+    if !f.roofed && env.roofs > 0.0 {
+        rhi.part_gently("roofs")
+        f.roofed = true
+    }
     if f.mirrors != (env.mirror > 0.0) {
         f.mirrors = env.mirror > 0.0
         f.regroup()
@@ -773,9 +790,12 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, camera: Camera, env:
     let some = lights[0..n].any { l => near.sees(l.pos, l.range * 1.05) }
     push_mat(mut sent, vp)
     sent.push(lit.len().to_f32())
-    let lamps = if some { f.celled || sent != f.sorted } else { f.celled || f.sorted.len() > 0 }
+    // Where the processor draws, every cell lists every light: see `CLUSTER_TWIN`.
+    let plain = f.soft && !rhi.caps().compute
+    if plain { sent = [n.to_f32(), shaped.to_f32()] }
+    let lamps = if some || plain { f.celled || sent != f.sorted } else { f.celled || f.sorted.len() > 0 }
     f.celled = false
-    f.sorted = if some { sent } else { [] }
+    f.sorted = if some || plain { sent } else { [] }
     if lamps || marks > 0 {
         c.compute(TIMER_CLUSTERS)
         c.group(0, f.build)
@@ -927,7 +947,11 @@ pub fn Frame.begin_opaque(f: Frame, mut c: rhi.Cmd) {
     f.watch(mut c)
     f.ask_notes(mut c)
 }
-fn Frame.watch(f: Frame, mut c: rhi.Cmd) { record_view(mut c, f.view_proj, f.camera.eye, (f.camera.fov * 0.5).tan() / f.h.to_f32(), OF_CAMERA) }
+fn Frame.watch(f: Frame, mut c: rhi.Cmd) {
+    record_view(mut c, f.view_proj, f.camera.eye, (f.camera.fov * 0.5).tan() / f.h.to_f32(), OF_CAMERA)
+    for s in f.cascades { for x in [s.centre.x, s.centre.y, s.centre.z, if s.drawn > 0 { s.size * 0.5 } else { -1.0e9 }] { c.view.push(x) } }
+    c.view.push(2.0 / f.shadow_size.to_f32())
+}
 /// Starts the pass for water, glass and particles. `bones_scene_color` and `bones_scene_depth` hold the opaque
 /// scene. Depth is still tested; do not write it. Draws go to the single-sample `scene_color`'s multisampled twin.
 pub fn Frame.begin_late(f: Frame, mut c: rhi.Cmd) {
@@ -966,7 +990,7 @@ fn Frame.level_cover(f: Frame, mut c: rhi.Cmd) {
 pub fn Frame.skip_late(f: Frame, mut c: rhi.Cmd) {
     // Nobody will read the mean of the samples that a late pass would have found in `bones_scene_color`.
     if f.weight <= 0.0 && !f.track.on { drop_mean(mut c, f.ms_color.view().id) }
-    draw_to(mut c, f.scene_depth.view(), false, f.chain.depth, f.chain.resolve_group, 0)
+    draw_to(mut c, f.scene_depth.view(), false, f.chain.depth, f.chain.depth_group, 0)
 }
 /// Resolves the scene, then runs the post passes set in `post`, up to the screen.
 pub fn Frame.finish(mut f: Frame, mut c: rhi.Cmd) needs { rhi.Host } {

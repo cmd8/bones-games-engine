@@ -6,6 +6,9 @@
 - `bones assets check` judges the shape of a finished file and not only its format, in every kind that comes in: glb, gltf, fbx, obj, stl and ply. It names holes that one looks into, bodies turned inside out, two colours in one plane and a size that is a unit off, each with its place, and notes what hangs in the air, lies twice in one place, is never seen or lies on its back. A shape with a fault ends with exit code 1; `tools/assets.sh check --format` looks at the file alone, as `bones preflight` does.
 - `bones model check` tells pieces of a part that hang in the air while others are held, such as the outer letters of a flat text on a round body. A recipe of yours that was sound may now have such a `!` line.
 
+### Faster
+- `bones model look` and `view` draw in about half the time, and the picture is the same to the byte on any number of threads: `look chest` 130 instead of 242 ms, `lantern` 118 instead of 244, `robot` 175 instead of 299, `balloon` 230 instead of 332. (The program alone, middle of five, Intel Core Ultra 9 285K, 24 threads, other work beside it; the command `bones` adds 50 to 75 ms.)
+
 ### Fixed
 - `bones assets check` no longer refuses every good .obj, .stl and .ply with "not a glTF".
 - Library: `astronaut` no longer waves its arm through its own chest, and the sails of `windmill` turn clear of the door.

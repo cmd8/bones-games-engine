@@ -12,7 +12,7 @@ pub struct Bad { pub why: str }
 
 fn checksum(w: [u32]) -> u32 {
     let h: u64 = 0
-    for x in w { h = mix(h, x.to_u64()) }
+    for x in w { h = fewer.mix(h, x.to_u64()) }
     (h >> 32).to_u32()
 }
 /// The checksum a file should carry: for tools that change one on purpose.

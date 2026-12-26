@@ -1,13 +1,23 @@
 namespace gfx
 
-/// The triangles of a part once more, but fewer: the corners of one small cell are one corner. Made only where the processor draws
-/// (`rhi.Caps.software`), for there each triangle costs a whole block of four pixels, however small it is.
+/// The triangles of a part once more, but fewer. levels.blood makes them where many are drawn. Where the processor draws (`rhi.Caps.software`) `add` does, in a
+/// rougher way: the corners of one small cell are one corner. For there each triangle costs a whole block of four pixels, however small it is.
 struct Thin {
+    /// Corners of its own, or none for those of the part.
+    vb: rhi.Buffer = rhi.Buffer {}
     ib: rhi.Buffer
+    /// The same triangles for shadows, where corners in one place are one; or none.
+    outline: rhi.Buffer = rhi.Buffer {}
     count: u32
-    /// The edge of a cell in metres of the mesh. No corner moves further than its diagonal.
-    cell: f32
+    short: bool
+    /// It is shown where a pixel covers at least so many metres of the mesh, and a texel of the shadow map there so many. What casts a shadow asks only for the texel.
+    pixel: f32
+    texel: f32
+    /// Whether it can do without its far sides, as `Part.shut`. Where it has no corners of its own, `Batch.part` has looked at it together with the part.
+    shut: bool = false
 }
+/// A mesh that casts a shadow may be off by this share of a texel, and the one that is shown by a whole one: shadows let as much pass before a surface shades itself.
+const CASTING: f32 = 0.5
 /// Meshes with fewer triangles stay as they are.
 const THIN_LEAST: u64 = 64
 const THIN_STEPS: u64 = 5
@@ -76,14 +86,18 @@ fn thinned(m: geo.Mesh, middle: math.Vec3, pictured: bool) -> Vec<(Vec<u32>, f32
     }
     out
 }
-/// Which of a part's meshes a view shows of the copy in `ball`: 0 for the whole one, otherwise one more than its place in `thin`.
-fn Part.step(p: Part, v: View, ball: Ball) -> u64 {
-    if p.thin.len() == 0 { return 0 }
-    let most = THIN_PIXELS * v.pixel(ball.at, ball.radius) * p.radius / std.f32.max(ball.radius, 0.000001)
+/// Which of a part's meshes a view shows of a copy of this radius, with its near side `near` before its middle: 0 for the whole one, otherwise one more than its place in `thin`.
+fn Part.step(p: Part, v: View, at: math.Vec3, near: f32, radius: f32, detail: f32) -> u64 {
+    let grow = detail * p.radius / std.f32.max(radius, 0.000001)
+    let (pixel, texel): (f32, f32) = if v.ortho || v.lamp { (1.0e9, v.shade(at, near) * grow * CASTING) } else { (v.pixel(at, near) * grow, v.shade(at, near) * grow) }
     let k: u64 = 0
-    while k < p.thin.len() && p.thin[k].cell <= most { k += 1 }
+    while k < p.thin.len() && p.thin[k].pixel <= pixel && p.thin[k].texel <= texel { k += 1 }
     k
 }
+/// Whether nobody outside that mesh sees the far side of one of its triangles, if the whole one is `shut`.
+fn Part.closed(p: Part, step: u64) -> bool { step == 0 || p.thin[step - 1].shut || p.thin[step - 1].vb.id == 0 }
+/// Corners in that mesh.
+fn Part.corners(p: Part, step: u64) -> u32 { if step == 0 { p.count } else { p.thin[step - 1].count } }
 
 test "a fine ball gets coarser and keeps its size, and a box stays a box" {
     let ball = geo.sphere(1.0, 48)
@@ -105,9 +119,15 @@ test "a copy far away shows fewer triangles than a near one" {
     let m = math.Mat4.perspective_infinite_reverse_rh(1.0, 1.5, 0.1).mul(math.Mat4.look_at_rh(math.Vec3.ZERO, math.Vec3.NEG_Z, math.Vec3.Y))
     let v = View.from(m, math.Vec3.ZERO, 0.0012, OF_CAMERA)
     let p = Part { vb: rhi.Buffer {}, words: 0, ib: rhi.Buffer {}, count: 6000, short: true, look: 0, casts: true, material: 0, shelf: 0, local: math.Mat4.IDENTITY, centre: math.Vec3.ZERO, radius: 1.0, glass: 0, vertices: 3000, stamp: 1
-        thin: [Thin { ib: rhi.Buffer {}, count: 3000, cell: 0.03 }, Thin { ib: rhi.Buffer {}, count: 900, cell: 0.12 }] }
-    assert p.step(v, Ball { at: math.Vec3.new(0.0, 0.0, -0.5), radius: 1.0 }) == 0 && p.step(v, Ball { at: math.Vec3.new(0.0, 0.0, -3.0), radius: 1.0 }) == 0
-    assert p.step(v, Ball { at: math.Vec3.new(0.0, 0.0, -8.0), radius: 1.0 }) == 1 && p.step(v, Ball { at: math.Vec3.new(0.0, 0.0, -30.0), radius: 1.0 }) == 2
+        thin: [Thin { ib: rhi.Buffer {}, count: 3000, short: true, pixel: 0.012, texel: 0.004 }, Thin { ib: rhi.Buffer {}, count: 900, short: true, pixel: 0.048, texel: 0.016 }] }
+    assert p.step(v, math.Vec3.new(0.0, 0.0, -0.5), 1.0, 1.0, 1.0) == 0 && p.step(v, math.Vec3.new(0.0, 0.0, -3.0), 1.0, 1.0, 1.0) == 0
+    assert p.step(v, math.Vec3.new(0.0, 0.0, -8.0), 1.0, 1.0, 1.0) == 1 && p.step(v, math.Vec3.new(0.0, 0.0, -30.0), 1.0, 1.0, 1.0) == 2
+    // A shadow map asks only for the shape. Where one has fine texels, the camera must not show what lies deeper than these.
+    let sun = View.from(math.Mat4.IDENTITY, math.Vec3.ZERO, 0.018, OF_SUN)
+    assert p.step(sun, math.Vec3.ZERO, 1.0, 1.0, 1.0) == 1
+    v.suns[1] = math.Vec4.new(0.0, 0.0, -30.0, 5.0)
+    v.grain = 0.002
+    assert p.step(v, math.Vec3.new(0.0, 0.0, -30.0), 1.0, 1.0, 1.0) == 1
     // Drawn four times as large, it must be four times as fine.
-    assert p.step(v, Ball { at: math.Vec3.new(0.0, 0.0, -11.0), radius: 4.0 }) == 0
+    assert p.step(v, math.Vec3.new(0.0, 0.0, -11.0), 4.0, 4.0, 1.0) == 0
 }

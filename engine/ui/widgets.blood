@@ -89,6 +89,8 @@ pub fn Ui.prompt(mut u: Ui, key: str, what: str) {
     pub size: f32 = 1.0
     /// Shown greyed out and deaf.
     pub off: bool = false
+    /// Shows the key that takes it, Enter or the gamepad's: for the main button of a screen that answers `Ui.main`.
+    pub main: bool = false
 }
 //# Things to press and set
 /// True when clicked, tapped, or confirmed by key or gamepad.
@@ -99,10 +101,15 @@ pub fn Ui.button_as(mut u: Ui, label: str, b: Button) -> bool {
     let m = u.canvas.measure(t, s, 0.0)
     let h = std.f32.max(46.0 * b.size, m.1 + 16.0)
     let extra: f32 = if b.icon is .None { 0.0 } else if t.is_empty() { s.size * 1.2 } else { s.size * 1.2 + 8.0 }
+    let cap = if !b.main || u.touch || t.is_empty() { "" } else if u.pad { pad_sign(u.family, u.yes) } else { key_name(app.KEY_ENTER) }
+    if !cap.is_empty() { extra += 10.0 + u.canvas.measure(cap, cap_style(s), 0.0).0 + CAP_PAD }
     let w = if t.is_empty() { h } else { m.0 + extra + 40.0 * b.size }
-    let i = u.add(Node { id: 0, kind: .Button, name: label.clone(), text: t, style: s, icon: b.icon, tone: b.tone, off: b.off, area: Area { w: b.w }, nw: w, nh: h }, u.top())
+    let i = u.add(Node { id: 0, kind: .Button, name: label.clone(), text: t, more: cap, style: s, icon: b.icon, tone: b.tone, off: b.off, area: Area { w: b.w }, nw: w, nh: h }, u.top())
     u.act(i).click
 }
+/// Room beside the letters of a key's cap.
+const CAP_PAD: f32 = 14.0
+fn cap_style(s: TextStyle) -> TextStyle { TextStyle { size: s.size * 0.74, upper: false, spacing: 0.0, ..s } }
 /// A square button with only an icon. `name` tells it apart and is read out by `dump`.
 pub fn Ui.icon_button(mut u: Ui, name: str, icon: Icon) -> bool { u.button_as("##$name", Button { icon, tone: .Quiet }) }
 

@@ -42,7 +42,7 @@ Materials, a word alone or mat=: steel iron chrome aluminium gunmetal brass gold
   hoop: torus 0.12 0.008 at=(0,0.15,0) iron
 
 Change, on a part's line: bevel=w round=w every edge | shell=(w,top) hollow, open there | taper=0.5 twist=90 bend=(y,x,45) mirror=x
-  noise=(height,size) subdiv=1 sink=w | later: edit PART: …, but no bevel after a cut
+  noise=(height,size) subdiv=1 sink=w | later: edit PART: …, also bevel, round and shell after a cut
   cut PART: SHAPE … | join PART: … | common PART: …      same coordinates as any line; make a tool longer than its hole
 Many, each with indented lines: repeat i 5 | ring i 8 r=0.4 axis=y start=0 turn=360 | mirror x | along i 9 points=[…] | group NAME at=(…)
   stack NAME, layers | if i>2 … else … | shape leg h=1, your own shape: `a: leg h=2 at=(…)`. i counts from 0
@@ -50,7 +50,7 @@ Many, each with indented lines: repeat i 5 | ring i 8 r=0.4 axis=y start=0 turn=
 Soft bodies: blob NAME blend=0.1 mat=skin cell=0.04, with ball, limb, box … indented below: they melt together
 Moving: a group turns about its at=, a part about pivot=back.bottom
   anim open lid rx=110 time=1 | anim roll wheel spin=(x,1) time=1 | anim idle arm swing=(z,8) time=3
-Promises, measured by look and check: must seat.top < 0.5 | must leg on ground | must gap(lid,box) > 0.002 | must open clear
+Promises for look: must seat.top < 0.5 | must leg on ground | must gap(lid,box) > 0.002 | must open clear
 Good: the outline first, then trim and seams; let parts sink into each other, none wholly; two colours in one plane flicker.
   tools/bones model look FILE                       pictures from all sides, and the faults, each with its line and what to write
   tools/bones model export FILE --save build/x.glb  every part a node with its name and pivot
@@ -127,6 +127,7 @@ Most take from=(x,y,z) to=(x,y,z) instead of a height: struts, limbs, ropes.
 const GUIDE_CHANGES: str = """
 Written on a part's line (or `edit PART: …`), run from left to right:
   bevel=w | (w,steps)     round=w | (w,steps)     edges that bend more than 28 degrees
+  round=(w,6,upright)     only edges that go up, as at a table top or a phone; top or bottom: the rim of that side
   shell=w | (w,top)       hollow, open at that side        panel=(front,rim,-depth,glass)  sunk or raised faces
   taper=0.5 | (z,1,0.8,0) sizes from the low to the high end along an axis (y unless named)
   twist=90 | (x,90)       bend=(y,x,45)  bends the y axis towards x      noise=(height,bump size,seed)
@@ -202,7 +203,7 @@ Lines with the same clip name play together. Mirrored parts move as reflections.
 Skeleton for a blob made with skin=yes:
   bone hips from=(0,0.8,0) to=(0,1.1,0) / bone spine to=(0,1.5,0) in=hips     starts where its parent ends
   anim walk spine swing=(y,5)      eye: ball 0.03 at=(…) bone=head
-check runs every clip and says what goes into what. See a moment: look FILE --clip "open 0.8"; without seconds twelve moments of it.
+check runs every clip: what goes into what. See a moment: look FILE --clip "open 0.8"; without seconds twelve of them.
 """
 const GUIDE_DRAWING: str = """
 extrude takes points=[(x,y),…] or path="M0 0 L1 0 Q1.2 0.5 1 1 Z" (SVG letters M L H V C S Q T A Z, but y points up).

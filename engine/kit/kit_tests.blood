@@ -571,3 +571,15 @@ test "copies of a tree differ, a fence keeps its place, and without the word not
     assert small < 0.86 && large > 1.14 && turns[0] < -0.7 && turns[39] > 0.7
     assert grows("models/oak_3.txt") && grows("boulders.txt") && grows("tree.txt") && grows("pine_tree.txt") && !grows("treehouse.txt") && !grows("mushroom_house.txt") && !grows("hedge.txt") && !grows("fence.txt") && !grows("crate.txt")
 }
+test "ground that something grows on has a grain without a material" {
+    for kind in ["meadow", "lawn", "sand"] {
+        let (s, lift) = sward(kind).grain()
+        assert s.images.len() == 3 && s.images[0].pixels.len() == 256 * 256 * 4 && !s.images[1].srgb
+        // As bright on average as the ground's own colour, and not one flat tone.
+        assert lift > 1.0 && lift < 12.0
+        let (lo, hi) = (255u8, 0u8)
+        for q in 0..256u64 * 256 { lo = std.num.min(lo, s.images[0].pixels[q * 4]); hi = std.num.max(hi, s.images[0].pixels[q * 4]) }
+        assert hi - lo > 60
+    }
+    assert sward("meadow").images[0].pixels == sward("meadow").images[0].pixels
+}
