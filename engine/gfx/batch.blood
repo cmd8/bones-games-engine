@@ -72,6 +72,44 @@ ${BATCH_BEND}fn tint_of(t: BonesItem) -> vec4f { return vec4f(unpack2x16float(t.
 const MAPS: str = "const KNOWS_MAPS = true;\n"
 const RICH: str = "const KNOWS_MAPS = true; const KNOWS_COATS = true;\n"
 const ALIVE: str = "const KNOWS_MAPS = true; const KNOWS_COATS = true; const KNOWS_LIVING = true;\n"
+/// Said in the place of the same words of `PRELUDE` and `BATCH_DRAW` for a blended sheet in one plane without textures, see `flat_sheet`. What is one for all of it is worked out at its
+/// corners: the light of the sky from either side of it. And its normal turns nowhere, so nothing asks how fast it does.
+const SHEET_WORDS: [(str, str); 5] = [
+    ("@location(8) spot: vec4f };", "@location(8) spot: vec4f, @location(9) @interpolate(flat) day: vec3f, @location(10) @interpolate(flat) dusk: vec3f };\nvar<private> sheet_sky: vec3f;"),
+    ("vec4f(v.p * k, c.a));", "vec4f(v.p * k, c.a), bones_sky_irradiance(up, w), bones_sky_irradiance(-up, w));"),
+    ("vec4f(v.p, c.a)); }", "vec4f(v.p, c.a), bones_sky_irradiance(up, w), bones_sky_irradiance(-up, w)); }"),
+    ("let nx = dpdx(turn); let ny = dpdy(turn);", "let nx = vec3f(0); let ny = nx;"),
+    ("bones_veiled = true; let q = shade(i, front);", "bones_veiled = true; sheet_sky = select(i.dusk, i.day, front); let q = shade(i, front);"),
+]
+/// The light of the sky on a sheet. Whatever may turn a normal, puts another light in its place or lets a game do so has a part of its own here, and then each pixel asks as everywhere else.
+const SHEET_SKY: str = """
+fn sheet_around(n: vec3f, world: vec3f) -> vec3f {
+//#gi
+  if (!WEBGL2 && bones_gi_info.size.w != 0u) { return bones_irradiance(n, world); }
+//#end
+//#decals
+  if (bones.decals.x > 0u) { return bones_irradiance(n, world); }
+//#end
+//#wet
+  if (bones.look.x > 0.0) { return bones_irradiance(n, world); }
+//#end
+//#ink
+  if (bones.eye.w > -1e30) { return bones_irradiance(n, world); }
+//#end
+  return sheet_sky;
+}
+"""
+const AROUND: str = "let around = bones_irradiance(s.normal, world); let ahead"
+fn sheet_text() -> str {
+    let draw = "${PRELUDE.replace(AROUND, AROUND.replace("bones_irradiance", "sheet_around"))}${BATCH_IO}${BATCH_DRAW}${SHEET_SKY}"
+    for w in SHEET_WORDS { draw = draw.replace(w.0, w.1) }
+    draw
+}
+test "the shader of a sheet has all of its words" {
+    let old = "${PRELUDE}${BATCH_IO}${BATCH_DRAW}"
+    for w in SHEET_WORDS { assert old.split(w.0).len() == 2 }
+    assert old.split(AROUND).len() == 2 && sheet_text().split("sheet_around(").len() == 3
+}
 const BATCH_DRAW: str = """
 // `mid`, `lay` and `spot` hold place, normal, uv, `local` and alpha once more, in the middle of the pixel. Derivatives come from these alone: beside an edge
 // they look at pixels that the triangle does not cover, where a centroid is undefined and another one in every run.
@@ -473,6 +511,7 @@ pub struct Batch {
     alive: rhi.Shader = rhi.Shader {}
     rich: rhi.Shader = rhi.Shader {}
     bare: rhi.Shader = rhi.Shader {}
+    sheet: rhi.Shader = rhi.Shader {}
     /// PIPES rigid ones, then as many skinned and as many bent: solid, cut-out, shadow, cut-out shadow, blended far side and near
     /// side, glass far side, glass colour, glass light, shape of a cut-out, painted, contour, colour and light of a clear pane, two of closed meshes, a blended sheet. Then the same again for skin, eyes and hair,
     /// and for coats, cloth and leaves, both without shadows. Id 0 until `prepare` is asked for one.
@@ -559,7 +598,7 @@ pub fn Batch.free(move b: Batch) needs { rhi.Host } {
     for t in b.shelf.desks { if t.id != 0 { rhi.destroy_texture(t) } }
     for p in b.shelf.fill { rhi.destroy_pipeline(p) }
     for p in b.shelf.halve { rhi.destroy_pipeline(p) }
-    for s in [b.lit, b.bare, b.dark, b.painted, b.plainly, b.alive, b.rich] { if s.id != 0 { rhi.destroy_shader(s) } }
+    for s in [b.lit, b.bare, b.sheet, b.dark, b.painted, b.plainly, b.alive, b.rich] { if s.id != 0 { rhi.destroy_shader(s) } }
     for l in [b.layout, b.shot, b.shelf.layout, b.shelf.blit_layout] { rhi.destroy_layout(l) }
     for s in [b.shelf.lin, b.shelf.aniso] { rhi.destroy_sampler(s) }
     rhi.destroy_texture(b.shelf.blank)
@@ -613,6 +652,11 @@ fn Batch.make(mut b: Batch, look: u32, kind: u64, tone: u64, pane: bool) needs {
     } else if look == 2 {
         let over = rhi.Target { format: HDR, blend: .Premul }
         if pane {
+            // With parts of a game's own, or those of rays, in the shader the light is no longer what a sheet takes it for.
+            if tone == BARE && b.extra is .None {
+                if b.sheet.id == 0 { b.sheet = rhi.shader("${SEE_THROUGH}${sheet_text()}") }
+                s = b.sheet
+            }
             b.pipes[first] = late_pipe(s, kind, "fs_blend", b.scene, .None, over, until[0])
             return
         }
@@ -997,10 +1041,11 @@ fn clear_pane(k: geo.Material, size: math.Vec3) -> bool {
     k.alpha is .Blend || least <= wide * PANE_SHIFT * 3.0
 }
 fn place_in(v: [u32], i: u64) -> math.Vec3 { math.Vec3.new(std.f32.from_bits(v[i * 8]), std.f32.from_bits(v[i * 8 + 1]), std.f32.from_bits(v[i * 8 + 2])) }
-/// Whether all triangles lie in one plane and look the same way, `v` as `vertex_words` packs it.
+/// Whether all triangles lie in one plane, look the same way and have one normal, `v` as `vertex_words` packs it.
 fn flat_sheet(idx: [u32], v: [u32]) -> bool {
     let up = math.Vec3.ZERO
     let (from, far) = (math.Vec3.ZERO, 0.0f32)
+    for k in 1..v.len() / 8 { if v[k * 8 + 3] != v[3] { return false } }
     for i in 0..idx.len() / 3 {
         let (a, b, c) = (place_in(v, idx[i * 3].to_u64()), place_in(v, idx[i * 3 + 1].to_u64()), place_in(v, idx[i * 3 + 2].to_u64()))
         let n = b.sub(a).cross(c.sub(a))

@@ -43,9 +43,10 @@ pub fn Batch.extend(mut b: Batch, prelude: str, group: Option<BatchGroup>) needs
         if p.id != 0 { rhi.destroy_pipeline(p) }
         p = rhi.Pipeline {}
     }
-    for s in [b.lit, b.bare, b.dark, b.painted, b.plainly, b.alive, b.rich] { if s.id != 0 { rhi.destroy_shader(s) } }
+    for s in [b.lit, b.bare, b.sheet, b.dark, b.painted, b.plainly, b.alive, b.rich] { if s.id != 0 { rhi.destroy_shader(s) } }
     b.lit = rhi.Shader {}
     b.bare = rhi.Shader {}
+    b.sheet = rhi.Shader {}
     b.dark = rhi.Shader {}
     b.painted = rhi.Shader {}
     b.plainly = rhi.Shader {}
