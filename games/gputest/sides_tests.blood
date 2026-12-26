@@ -12,13 +12,12 @@ fn facing_card(size: f32) -> geo.Mesh {
     m
 }
 /// Whether the middle of the picture shows the card, and whether its labels do. The same with a shader of its own for what has no textures, and without.
-fn shows(way: Way, k: geo.Material, at: math.Mat4) -> bool needs { rhi.Host } {
-    let seen = shows_with(false, way, k, at)
-    assert shows_with(true, way, k, at) == seen
+fn shows(mut f: gfx.Frame, way: Way, k: geo.Material, at: math.Mat4) -> bool needs { rhi.Host } {
+    let seen = shows_with(mut f, false, way, k, at)
+    assert shows_with(mut f, true, way, k, at) == seen
     seen
 }
-fn shows_with(apart: bool, way: Way, k: geo.Material, at: math.Mat4) -> bool needs { rhi.Host } {
-    let f = plain()
+fn shows_with(mut f: gfx.Frame, apart: bool, way: Way, k: geo.Material, at: math.Mat4) -> bool needs { rhi.Host } {
     let b = gfx.Batch.new(f)
     b.apart = apart
     let m = facing_card(0.5)
@@ -50,19 +49,21 @@ fn mirrored() -> math.Mat4 { math.Mat4.from_scale(math.Vec3.new(-1.0, 1.0, 1.0))
 test "sides: a surface that shows front sides only is not seen from behind, however it is drawn" {
     provide { rhi.Host, plat.Plat } {
         assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        // One frame for all of them: a card that is slow to give memory back runs out with one for each.
+        let f = plain()
         let red = geo.Material { albedo: math.Vec3.new(0.9, 0.0, 0.0), emissive: math.Vec3.new(1.0, 0.0, 0.0) }
         for way in [Way.Push, Way.Place, Way.Skin, Way.Bend] {
             for k in [red, geo.Material { clearcoat: 0.8, ..red }, geo.Material { paint: .Plain, ..red }, geo.Material { paint: .Written, ..red }] {
-                assert shows(way, k, math.Mat4.IDENTITY) && shows(way, k, turned())
+                assert shows(mut f, way, k, math.Mat4.IDENTITY) && shows(mut f, way, k, turned())
                 let one = geo.Material { sides: .Front, ..k }
-                assert shows(way, one, math.Mat4.IDENTITY) && !shows(way, one, turned())
+                assert shows(mut f, way, one, math.Mat4.IDENTITY) && !shows(mut f, way, one, turned())
                 // In a mirror image near and far change places, and a card cannot be told so for one thing alone.
-                assert shows(way, one, mirrored()) && shows(way, one, turned().mul(mirrored()))
+                assert shows(mut f, way, one, mirrored()) && shows(mut f, way, one, turned().mul(mirrored()))
             }
         }
         // These say themselves that both sides count.
         for k in [geo.Material { double_sided: true, ..red }, geo.Material { alpha: .Mask, ..red }] {
-            assert shows(.Push, geo.Material { sides: .Front, ..k }, turned())
+            assert shows(mut f, .Push, geo.Material { sides: .Front, ..k }, turned())
         }
         assert rhi.take_error() == ""
     }

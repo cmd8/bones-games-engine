@@ -283,4 +283,32 @@ test "what several threads push looks as if one had pushed it" {
         assert rhi.take_error() == ""
     }
 }
+test "a long row of one model may be broken off anywhere" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let f = plain()
+        let all = orchard(60)
+        let pictures: Vec<Vec<u8>> = []
+        // In one row, and with every other copy from a twin of the model, so that there never is a row.
+        for twins in [false, true] {
+            let b = gfx.Batch.new(f)
+            let ball = b.add_mesh(geo.sphere(0.8, 16), MATT)
+            let twin = b.add_mesh(geo.sphere(0.8, 16), MATT)
+            let gone = b.add_mesh(geo.box(math.Vec3.splat(3.0)), MATT)
+            let post = b.add_mesh(geo.box(math.Vec3.new(0.2, 2.0, 0.2)), MATT)
+            b.push(ball, all[0])
+            for i in 1..all.len() {
+                b.push_tinted(if twins && i % 2 == 0 { twin } else { ball }, all[i], shade_of(i))
+                if i == 90 || i == 400 { b.push(gone, all[i]) }
+                if i == 200 || i == 201 || i == 300 { b.push(post, all[i]) }
+                if i == 300 || i == 500 { b.remove(gone); gone = b.add_mesh(geo.box(math.Vec3.splat(3.0)), MATT) }
+            }
+            b.upload()
+            pictures.push(shoot_from(mut f, mut b, walker(), day(), []))
+            gfx.Batch.free(move b)
+        }
+        assert pictures[0] == pictures[1]
+        assert rhi.take_error() == ""
+    }
+}
 fn shade_of(i: u64) -> math.Vec4 { math.Vec4.new((i % 7).to_f32() / 7.0, 0.5, (i % 3).to_f32() * 0.4, 1.0) }
