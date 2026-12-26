@@ -75,3 +75,11 @@ test "the shader of the README and the names it lists are right" {
         """)
     assert every.report() == ""
 }
+test "palette effects pass the checker and keep each byte of a colour" {
+    let c = check(.Screen, palette_effect([0x14261e, 0x3c6446, 0x86ab5a, 0xd9e8a2]))
+    assert c.report() == ""
+    assert c.params.len() == 3
+    for v in 0..256u32 { assert ((std.num.parse_f64(part(v)) ?? 9.0) * 255.0 + 0.5).to_u32() == v }
+    let w = check(.Screen, effect_source("underwater")).wrap_flat()
+    assert !w.text.contains("bones_scene_depth") && w.text.contains("fn depth_at") && w.text.contains("fn grey")
+}

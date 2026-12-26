@@ -1,0 +1,25 @@
+model vault
+material wall = stone color=#77706c
+material floorm = stone color=#6a6058
+material ceil = stone color=#4c4846
+material beam = oak color=#6b4630
+material doorm = iron color=#8c3a2a
+material fire = glow color=#ffb050
+style mat=wall
+floor: box (44,0.4,8) at=(16,-0.2,0) mat=floorm
+top: box (44,0.4,8) at=(16,4.0,0) mat=ceil
+mirror z
+  side: box (44,4,0.6) at=(16,2,3.5)
+  repeat i 8
+    group bay at=(-3+i*5,0,0)
+      pillar: box (0.9,4,0.8) at=(0,2,3.0)
+      cap: box (1.2,0.4,1.1) at=(0,3.6,2.9)
+      foot: box (1.2,0.5,1.1) at=(0,0.25,2.9)
+      bracket: box (0.12,0.5,0.3) at=(0,2.1,2.5) mat=beam
+      flame: box (0.22,0.34,0.22) at=(0,2.5,2.4) mat=fire
+repeat i 8
+  cross: box (0.5,0.45,7) at=(-3+i*5,3.6,0) mat=beam
+end: box (0.6,4,8) at=(38,2,0)
+gate: box (0.5,3.2,3.2) at=(37.6,1.6,0) mat=doorm
+repeat i 4
+  bar: box (0.6,3.2,0.16) at=(37.5,1.6,-1.2+i*0.8) mat=beam

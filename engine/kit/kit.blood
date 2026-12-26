@@ -162,6 +162,9 @@ pub struct Kit {
     pub pools: Pools
     /// What grows on the ground, in a scene with a `cover` block. A `Level` fills it.
     pub cover: Vec<Cover> = []
+    /// Figures of pixel art, see `Kit.doll`, and those that scenes know by name.
+    stood: Vec<standee.Standees> = []
+    figures: Vec<Figure> = []
     overlay: Vec<seq.Overlay> = []
     paint: ui.Painter
     pad: ui.Pad
@@ -825,6 +828,8 @@ pub fn Kit.keep(mut k: Kit, move now: Kit) {
     k.air = now.air
     k.pools = now.pools
     k.cover = now.cover
+    k.stood = now.stood
+    k.figures = now.figures
     k.paint = now.paint
     // Models made since are still in the batch.
     k.casts = now.casts
@@ -889,6 +894,7 @@ pub fn Kit.cast_shadows(mut k: Kit, mut c: rhi.Cmd) needs { rhi.Host, plat.Plat 
 /// What the kit draws into one shadow view.
 pub fn Kit.cast(k: Kit, mut c: rhi.Cmd) {
     k.batch.cast(mut c)
+    if held.pictures() { for s in k.stood { s.cast(mut c) } }
     k.fx.cast(mut c)
 }
 /// Starts the opaque pass and draws the batch. Your own solid things follow, then `clear_things`.
@@ -900,9 +906,11 @@ pub fn Kit.solids(mut k: Kit, mut c: rhi.Cmd) needs { rhi.Host } {
         g.prepare(c, k.quality.pick([0.35, 0.65, 1.0, 1.0]))
         g.draw(mut c)
     } }
+    if held.pictures() { for s in k.stood { s.draw(mut c) } }
     k.fx.draw(mut c)
     k.solid_to = c.words.len()
     k.tall = .None
+    if held.pictures() { for s in k.stood { if s.len() > 0 { k.taller((s.top(), s.far(k.frame.camera.eye))) } } }
 }
 /// For whoever draws solid things between `solids` and `clear_things`: how high they reach, and how far from the eye, at most. Untold, clouds may stand before them,
 /// and they are drawn for it in a pass of their own.

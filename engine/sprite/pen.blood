@@ -16,6 +16,12 @@ fn Art.bar(mut a: Art, x: i32, y: i32, w: i32, h: i32, c: u32) { for j in y..y +
 pub fn Art.full(a: Art, x: i32, y: i32) -> bool { x >= 0 && y >= 0 && x < a.w && y < a.h && a.px[((y * a.w + x) * 4 + 3).to_u64()] > 127 }
 /// The colour there as 0xrrggbb; 0 outside the picture.
 pub fn Art.color_at(a: Art, x: i32, y: i32) -> u32 { if x < 0 || y < 0 || x >= a.w || y >= a.h { 0 } else { a.hex_at(((y * a.w + x) * 4).to_u64()) } }
+/// The same picture with each point `n` times as wide and as high, for `Canvas.add_image` of `ui`, which would blur it otherwise.
+pub fn Art.times(a: Art, n: i32) -> Art {
+    let o = Art.new(a.w * n, a.h * n)
+    for y in 0..o.h { for x in 0..o.w { for k in 0..4i32 { o.px[((y * o.w + x) * 4 + k).to_u64()] = a.px[((y / n * a.w + x / n) * 4 + k).to_u64()] } } }
+    o
+}
 /// A colour index into a ramp for a brightness.
 fn lit(ramp: [u32], t: f32) -> u32 { tone(ramp, t.clamp(0.0, 0.999)) }
 /// Smooth noise between lattice points, 0 to 1.
@@ -431,6 +437,19 @@ pub fn Art.dome(mut a: Art, x: f32, y: f32, rx: f32, ry: f32, ramp: [u32], seams
         let seam = seams > 0.0 && (dx / wide * seams + 0.5).floor() != ((dx + 1.0 / rx) / wide * seams + 0.5).floor()
         let gleam = (dx + 0.42).abs() < 0.12 && (dy + 0.5).abs() < 0.16
         a.dot(i, j, if d > 1.0 - 2.4 / rx.max(ry).max(3.0) && d > 0.8 { ramp[0] } else { lit(ramp, 0.44 - dx * 0.34 - dy * 0.42 + (1.0 - d) * 0.10 - if seam { 0.22 } else { 0.0 } + if gleam { 0.4 } else { 0.0 }) })
+    } }
+}
+/// A wheel with a tyre, five arms and bolts, turned by `turn` radians; `teeth` around the rim, 0 for a smooth one. Paint three or four turns for one that rolls.
+pub fn Art.wheel(mut a: Art, x: f32, y: f32, r: f32, ramp: [u32], turn: f32, teeth: i32) {
+    let deep = 0.9 - if teeth > 0 { 1.6 / r } else { 0.0 }
+    for j in (y - r).floor().to_i32()..=(y + r).ceil().to_i32() { for i in (x - r).floor().to_i32()..=(x + r).ceil().to_i32() {
+        let (dx, dy) = ((i.to_f32() + 0.5 - x) / r, (j.to_f32() + 0.5 - y) / r)
+        let (d, g) = ((dx * dx + dy * dy).sqrt(), std.f32.atan2(dy, dx) - turn)
+        if d > 1.0 || teeth > 0 && d > deep + 0.08 && (g * teeth.to_f32()).sin() < 0.0 { continue }
+        let light = (-dx - dy * 1.3) / 1.64
+        // Tyre, rim, the open part with its arms, hub.
+        let t = if d > deep { 0.30 + light * 0.3 } else if d > deep - 0.12 { 0.62 + light * 0.4 } else if d > deep - 0.20 { 0.0 } else if d < 0.18 { 0.72 + light } else if d < 0.26 { 0.0 } else if (g * 2.5).sin().abs() < 0.36 { 0.52 + light * 0.5 } else { 0.06 }
+        a.dot(i, j, if d > 1.0 - 1.0 / r && teeth == 0 { ramp[0] } else { lit(ramp, t) })
     } }
 }
 /// Water over a width of `w`, `h` deep, in `n` pictures that follow each other: crests at the surface, then streaks that grow fewer with depth. The width repeats when it is a multiple of 16.

@@ -30,6 +30,8 @@ namespace held
 @inline(never) pub fn dressing() -> bool { true.black_box() }
 /// What grows on the ground by a scene's `cover`, by `kit`.
 @inline(never) pub fn greens() -> bool { true.black_box() }
+/// Figures of pixel art in the 3D world, by `standee`.
+@inline(never) pub fn pictures() -> bool { true.black_box() }
 /// Art styles of models and drawings, by `style`.
 @inline(never) pub fn styles() -> bool { true.black_box() }
 /// The built-in letters with serifs, `ui.SERIF`. Without them `ui` fetches them as a file when they are first drawn.
@@ -43,4 +45,4 @@ namespace held
 /// What to say when a file names something that this build left out.
 pub fn missing(what: str) -> str { "this build holds no $what, for no file of the game named any when it was built; build it again (docs/PERFORMANCE.md, Size)" }
 
-test "a native build holds everything" { assert houses() && castles() && ruined() && wrecks() && wheels() && people() && painted() && models() && takes() && images() && stuffs() && sounds() && greens() && serif() && heavy() && styles() && scenes() && making() && dressing() }
+test "a native build holds everything" { assert houses() && castles() && ruined() && wrecks() && wheels() && people() && painted() && models() && takes() && images() && stuffs() && sounds() && greens() && pictures() && serif() && heavy() && styles() && scenes() && making() && dressing() }

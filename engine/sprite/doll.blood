@@ -36,6 +36,8 @@ pub struct Doll {
     pub outline: f32 = 0.75
     /// Seen from above by this much, as in a game with a map from above: 0 from the side, 0.4 steep.
     pub above: f32 = 0.0
+    /// When given, the figure has no colour but these: the outline and all else take the nearest. For a `Palette` of few colours, `only: p.colors`.
+    pub only: Vec<u32> = []
 }
 /// One picture of a movement: angles in degrees, forward is above 0.
 @derive(Copy) struct Key {
@@ -97,7 +99,7 @@ mirror
 pub struct Move { pub name: str, pub fps: f32, pub rounds: u32, pub cues: Vec<Cue> = [], keys: Vec<Key> = [] }
 /// Of `MOVES` only the movements with these names, such as `idle,walk`: for a figure that needs no others and should be painted quickly.
 pub fn moves_only(names: str) -> str {
-    let want = [n.trim().to_owned() for n in names.split(",")]
+    let want = [n.trim().clone() for n in names.split(",")]
     let (out, on): (str, bool) = ("", false)
     for line in MOVES.lines() {
         let c = if line.is_empty() { ' ' } else { line.byte(0) }
@@ -350,6 +352,7 @@ fn Doll.drawn(d: Doll, k: Key, side: u32) -> Art {
         }
     } }
     if d.outline > 0.0 { a.rim(-1.0, -1.0, d.outline) }
+    if !d.only.is_empty() { a.to_palette(Palette { name: "", colors: d.only.clone() }, 0.0) }
     a
 }
 /// The head as a ball whose front is the face: hair, hat and beard lie on it by the direction in which each pixel looks.
