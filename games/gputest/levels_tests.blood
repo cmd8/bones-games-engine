@@ -82,6 +82,11 @@ test "what joints bend gets coarser meshes as well, and bends as it did" {
         let after = shoot(mut f, mut b, ball_day(), [])
         let (mean, _) = unlike(before, after)
         assert mean > 0.0 && mean < aside * 0.5
+        // In no order at all, near ones among far ones, the far ones are as coarse as before.
+        b.clear()
+        for i in 0..push.len() { b.push_skinned(limb, push[i * 41 % push.len()], bent) }
+        let (mixed, _) = unlike(before, shoot(mut f, mut b, ball_day(), []))
+        assert mixed > mean * 0.5 && mixed < aside * 0.5
         b.detail = 0.0
         assert shoot(mut f, mut b, ball_day(), []) == before
         assert rhi.take_error() == ""
