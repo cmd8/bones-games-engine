@@ -11,8 +11,8 @@ fn look_light(q: Ink) -> vec3f {
   // A strong colour keeps its pigment, and so do skin and hair: a figure then stands before pale ground.
   let most = max(self_.r, max(self_.g, self_.b)); var full = saturate((most - min(self_.r, min(self_.g, self_.b))) / (most + 0.02) * 1.25); if (q.what >= BONES_HAIR && q.what <= BONES_EYE) { full = 1.0; } full = max(full, hand_skin(q)); thick = max(thick, full * LOOK_FIRM * (0.80 + 0.2 * pool));
   var c = pow(own, vec3f(clamp(thick, 0.12, 1.25))); c *= mix(vec3f(1.0), vec3f(1.05, 0.90, 0.88), ran * 0.5 * LOOK_POOLS); c = mix(c, LOOK_PAPER, smoothstep(0.80, 0.95, k) * 0.30 * hard);
-  // How wet the place was, for the page: there one colour runs into the next.
-  if (bones_line > 0.0) { let wet = smoothstep(0.46, 0.64, ink_noise3(p * 0.55 + 4.0)); bones_line = select(0.3 + 0.7 * wet, 0.1 + 0.18 * wet, hand_ground(q, at)); }  // ground below 0.3: its edges between blades of grass stay soft let cool = pow(hand_cool(q) / max(q.day, 1e-3), vec3f(0.7 + 0.9 * (pool - 0.4))) * q.day; return q.glow + c * hand_sum(mix(q.warm, cool, shade), q.lamps);
+  // How wet the place was, for the page: there one colour runs into the next. Ground stays below 0.3: it has no firm edges between blades of grass.
+  if (bones_line > 0.0) { let wet = smoothstep(0.46, 0.64, ink_noise3(p * 0.55 + 4.0)); bones_line = select(0.3 + 0.7 * wet, 0.1 + 0.18 * wet, hand_ground(q, at)); } let cool = pow(hand_cool(q) / max(q.day, 1e-3), vec3f(0.7 + 0.9 * (pool - 0.4))) * q.day; return q.glow + c * hand_sum(mix(q.warm, cool, shade), q.lamps);
 }
 fn look_sky(c0: vec3f, d: vec3f) -> vec3f {
   let c = hand_soft(c0);   let p = d * 6.0; let n = hand_fbm(p * vec3f(0.5, 1.1, 0.5) + 3.0); let m = ink_noise3(p * vec3f(2.3, 4.7, 2.3) + 11.0); let edge = n + (m - 0.5) * 0.25; let puddle = exp(-pow((edge - 0.5) / 0.012, 2.0)); let l = ink_grey(c); let blue = saturate((c.b - c.r) * 3.0);
