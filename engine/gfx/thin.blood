@@ -5,6 +5,8 @@ namespace gfx
 struct Thin {
     /// Corners of its own, or none for those of the part.
     vb: rhi.Buffer = rhi.Buffer {}
+    /// What `Part.skin` is for the part, for corners of its own.
+    skin: rhi.Buffer = rhi.Buffer {}
     ib: rhi.Buffer
     /// The same triangles for shadows, where corners in one place are one; or none.
     outline: rhi.Buffer = rhi.Buffer {}

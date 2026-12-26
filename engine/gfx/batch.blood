@@ -910,7 +910,6 @@ fn Batch.part(mut b: Batch, m: geo.Mesh, mats: [geo.Material], shelves: [u64], b
     let skin = rhi.Buffer {}
     let kind = if m.morphs.len() > 0 { BENT } else if m.joints.len() > 0 { SKINNED } else { RIGID }
     let joints: Vec<u32> = if kind != RIGID { skin_from(m, 0) } else { [] }
-    if kind != RIGID { skin = rhi.buffer_u32(joints, rhi.BUF_VERTEX) }
     let short = n < 65536
     let which = std.num.min(m.material.to_u64(), mats.len() - 1)
     let k = mats[which]
@@ -923,7 +922,8 @@ fn Batch.part(mut b: Batch, m: geo.Mesh, mats: [geo.Material], shelves: [u64], b
     let heaped = kind == RIGID && look < 2 && m.triangle_count() >= DRAW_WORTH.to_u64() * 2
     let (sorted, heaps): (Vec<u32>, Vec<geo.Heap>) = if heaped { m.heaps(DRAW_WORTH.to_u64()) } else { ([], []) }
     // A mesh that may get levels is read back for that.
-    let level = kind == RIGID && levels_suit(m.triangle_count(), n, k, look) && !rhi.caps().software
+    let level = kind != BENT && levels_suit(m.triangle_count(), n, k, look) && !rhi.caps().software
+    if kind != RIGID { skin = rhi.buffer_u32(joints, if level { rhi.BUF_VERTEX | rhi.BUF_COPY_SRC } else { rhi.BUF_VERTEX }) }
     let ib = if level { rhi.buffer_u32(if short { pack_short(m.idx) } else { m.idx.clone() }, rhi.BUF_INDEX | rhi.BUF_COPY_SRC) } else { index_buffer(m.idx, short) }
     let living = k.paint is .Off && (k.skin != 0.0 || k.strands > 0.0)
     let pane = look == 3 && n > 0 && clear_pane(k, box.max.sub(box.min).mul(math.Vec3.new(local.x_axis.truncate().length(), local.y_axis.truncate().length(), local.z_axis.truncate().length())))
@@ -1595,7 +1595,10 @@ fn Batch.ink(b: Batch, mut c: rhi.Cmd, mut pen: Pen, lot: u64, part: u32, pipe: 
     if pen.step != pen.bound {
         let p = b.parts[part.to_u64()]
         let (was, now) = (p.corner_buffer(pen.bound), p.corner_buffer(pen.step))
-        if now.id != was.id { c.vertices(0, now, 0) }
+        if now.id != was.id {
+            c.vertices(0, now, 0)
+            if p.skin.id != 0 { c.vertices(1, if pen.step == 0 { p.skin } else { p.thin[pen.step - 1].skin }, 0) }
+        }
         if pen.step == 0 { p.indices(mut c, if pen.casting && p.outline.id != 0 { p.outline } else { p.ib }) } else {
             let t = p.thin[pen.step - 1]
             let ib = if pen.casting && t.outline.id != 0 { t.outline } else { t.ib }
