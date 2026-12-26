@@ -42,17 +42,17 @@ export async function connect(url, offers) {
 }
 /** Sends `count` messages of 1 byte to 16 KB, at most `ahead` of them unanswered, and compares what comes back. */
 export async function echo(channel, count, ahead) {
-  const sizes = [1, 20, 200, 1132, 1133, 4000, 16384], open = new Map(), firm = channel.ordered; let back = 0, bad = 0, next = 0
-  // Loose ones may be lost: what is overtaken by `ahead` others counts as that.
+  const sizes = [1, 20, 200, 1132, 1133, 4000, 16384], open = new Map(), given = new Set(), firm = channel.ordered; let back = 0, bad = 0, next = 0
+  // Loose ones may be lost: when nothing has come for a while, those under way count as that. Where only the machine stood still they come after all, whole: late is not wrong.
   channel.onmessage = m => {
     const b = new Uint8Array(m.data), same = k => { const w = letters(sizes[k % 7], k); return w.length === b.length && w.every((x, i) => x === b[i]) }
-    const k = firm ? next++ : [...open.keys()].find(same); if (k === undefined || !same(k)) bad++; else { open.delete(k); back++ }
+    const k = firm ? next++ : [...open.keys()].find(same); if (k !== undefined && same(k)) { open.delete(k); back++ } else { const late = [...given].find(same); if (late === undefined) bad++; else given.delete(late) }
   }
   const t = performance.now(); let moved = t, was = 0
   for (let k = 0; k < count || open.size;) {
     while (k < count && open.size < ahead) { open.set(k, 1); channel.send(letters(sizes[k % 7], k)); k++ }
     await new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0) })
-    if (back !== was) { was = back; moved = performance.now() } else if (performance.now() - moved > (firm ? 8000 : 300)) { if (firm) break; open.clear(); moved = performance.now() }
+    if (back !== was) { was = back; moved = performance.now() } else if (performance.now() - moved > (firm ? 8000 : 300)) { if (firm) break; for (const k of open.keys()) given.add(k); open.clear(); moved = performance.now() }
   }
   return { sent: count, back, bad, ms: Math.round(performance.now() - t) }
 }

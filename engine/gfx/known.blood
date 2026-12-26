@@ -17,12 +17,12 @@ struct P { @invariant @builtin(position) p: vec4f, @location(0) was: vec3f, @loc
 """
 const BATCH_LABEL: str = """
 fn told(v: V, p: vec3f, n: vec3f, q: Named, was: vec3f) -> P {
-  let t = items[v.i]; let m = vec3f(dot(cross(t.y.xyz, t.z.xyz), n), dot(cross(t.z.xyz, t.x.xyz), n), dot(cross(t.x.xyz, t.y.xyz), n)); return P(bones.vp * vec4f(place(t, p), 1), place(q.past, was), m, v.uv, alpha_of(v) * tint_of(t).a, vec3u(q.id, q.kind, t.k.y & 0xffffu), q.there);
+  let t = item_of(v); let m = vec3f(dot(cross(t.y.xyz, t.z.xyz), n), dot(cross(t.z.xyz, t.x.xyz), n), dot(cross(t.x.xyz, t.y.xyz), n)); return P(bones.vp * vec4f(place(t, p), 1), place(q.past, was), m, v.uv, alpha_of(v) * tint_of(t).a, vec3u(q.id, q.kind, t.k.y & 0xffffu), q.there);
 }
-@vertex fn label(v: V) -> P { return told(v, v.p, unfold_label(v.n), named(v.i, items[v.i]), v.p); }
-@vertex fn label_skin(v: V, s: Skin) -> P { let t = items[v.i]; let m = skin_of(t, s); let q = named(v.i, t); return told(v, vec4f(v.p, 1) * m, vec4f(unfold_label(v.n), 0) * m, q, vec4f(v.p, 1) * past_skin_at(q.past.k.x, s)); }
-@vertex fn label_bent(v: V, s: Skin, @builtin(vertex_index) i: u32) -> P {
-  let t = items[v.i]; let n = unfold_label(v.n); let b = bent(t, i, v.p, n); let m = skin_at(b.joints, s); let q = named(v.i, t); let o = past_bent(q.past, i, v.p, n); return told(v, vec4f(b.p, 1) * m, vec4f(b.n, 0) * m, q, vec4f(o.p, 1) * past_skin_at(o.joints, s));
+@vertex fn label(v: V) -> P { return told(v, v.p, unfold_label(v.n), named(slot_of(v), item_of(v)), v.p); }
+@vertex fn label_skin(v: V, s: Skin) -> P { let t = item_of(v); let m = skin_of(t, s); let q = named(slot_of(v), t); return told(v, vec4f(v.p, 1) * m, vec4f(unfold_label(v.n), 0) * m, q, vec4f(v.p, 1) * past_skin_at(q.past.k.x, s)); }
+@vertex fn label_bent(v: V, s: Skin) -> P {
+  let t = items[v.i]; let n = unfold_label(v.n); let b = bent(t, v.at, v.p, n); let m = skin_at(b.joints, s); let q = named(v.i, t); let o = past_bent(q.past, v.at, v.p, n); return told(v, vec4f(b.p, 1) * m, vec4f(b.n, 0) * m, q, vec4f(o.p, 1) * past_skin_at(o.joints, s));
 }
 @fragment fn fs(i: P, @builtin(front_facing) front: bool) -> BonesLabel { return bones_label(i.p, select(-i.n, i.n, front), i.k.x, i.k.y, vec4f(i.was, i.there)); }
 @fragment fn fs_cut(i: P, @builtin(front_facing) front: bool) -> BonesLabel {
@@ -161,7 +161,7 @@ fn Batch.tell(b: Batch, mut c: rhi.Cmd) {
     let bits: Vec<u32> = Vec.filled(b.filled, 0u32)
     for j in 0..bits.len() { bits[j] = b.palette[j].to_bits() }
     let stamps = [o.stamp for o in b.owned]
-    c.casts.push(rhi.Cast { of: b.layout.id, words: [b.places(), first, models, keys, b.sorted[0..b.count * 16].to_vec(), bits, lots, stamps], names })
+    c.casts.push(rhi.Cast { of: b.layout.id, words: [b.places(), first, models, keys, b.sent()[0..b.count * 16].to_vec(), bits, lots, stamps], names })
 }
 
 /// How fast things are taken to be the same: metres a second, and metres at least.

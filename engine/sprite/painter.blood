@@ -49,32 +49,42 @@ fn wall(t: vec2f) -> f32 { return (textureSampleLevel(field, smooth_, t * view.f
 }
 """
 const SPRITES: str = """
-struct Item { box: vec4u, turn: vec2u, tint: u32, more: u32, uv0: u32, uv1: u32, foot: vec2u };
+// Every sprite is one place of four numbers, and its look two places further on: engine/sprite/batch.blood writes them.
 @group(0) @binding(2) var sheet: texture_2d_array<f32>;
-@group(0) @binding(3) var<storage, read> items: array<Item>;
+@group(0) @binding(3) var<storage, read> items: array<vec4u>;
 @group(0) @binding(4) var lit: texture_2d<f32>;
 @group(0) @binding(5) var pick: sampler;
 struct O { @builtin(position) p: vec4f, @location(0) uv: vec2f, @location(1) light: vec2f, @location(2) @interpolate(flat) tint: vec4f, @location(3) @interpolate(flat) more: vec2f, @location(4) @interpolate(flat) soft: u32, @location(5) @interpolate(flat) page: u32 };
+fn halves(x: u32) -> vec2f { return vec2f(f32(x & 0xffffu), f32(x >> 16u)); }
+// Cosine and sine, the same on every card: what the language promises for its own would let the far corners of large pictures tremble.
+fn turned(a: f32) -> vec2f {
+  let k = round(a * 0.63661977); let r = (a - k * 1.5703125) - k * 0.00048382679; let z = r * r; let q = i32(k);
+  let s = r + r * z * (-0.16666655 + z * (0.0083321609 - z * 0.00019515296)); let c = 1.0 - 0.5 * z + z * z * (0.041666646 + z * (-0.0013887316 + z * 0.000024433157));
+  let t = select(vec2f(c, s), vec2f(-s, c), (q & 1) != 0); return select(t, -t, (q & 2) != 0);
+}
 @vertex fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> O {
-  let t = items[i]; let c = vec2f(f32((0x32u >> v) & 1u), f32((0x2cu >> v) & 1u)); let box = bitcast<vec4f>(t.box); let turn = bitcast<vec2f>(t.turn); let q = (c * 2.0 - 1.0) * box.zw;
-  var w = box.xy + vec2f(q.x * turn.x - q.y * turn.y, q.x * turn.y + q.y * turn.x);
-  let a = vec2f(f32(t.uv0 & 0xffffu), f32(t.uv0 >> 16u)); let b = vec2f(f32(t.uv1 & 0xffffu), f32(t.uv1 >> 16u));
-  var uv = mix(a, b, c); var foot = vec2f(bitcast<f32>(t.foot.x), bitcast<f32>(t.foot.y));
-  if ((t.more & 0xc0000u) != 0u) {
-    // Bent pictures: four corners, three seen from the first in 256ths; three corners of a triangle; or a middle and two half sides that need not be square to each other. Places in the sheet are sixteenths of a texel.
-    foot = (vec2f(f32(t.foot.y & 0xffffu), f32(t.foot.y >> 16u)) / 32768.0 - 0.5) / view.at.zw + view.at.xy;
-    if ((t.more & 0xc0000u) == 0xc0000u) {
-      let k = u32(c.x + 2.0 * c.y); var far = 0u; var at = t.uv0;
-      if (k == 0u) { far = t.box.z; at = t.uv1; } if (k == 2u) { far = t.box.w; at = t.foot.x; } if (k == 3u) { far = t.turn.x; at = t.turn.y; }
-      w = box.xy + (vec2f(f32(far & 0xffffu), f32(far >> 16u)) - 32768.0 * f32(k != 1u)) / 256.0; uv = vec2f(f32(at & 0xffffu), f32(at >> 16u));
-    } else if ((t.more & 0x40000u) != 0u) {
-      let third = vec2f(f32(t.foot.x & 0xffffu), f32(t.foot.x >> 16u));
-      w = turn; uv = third; if (v == 0u) { w = box.xy; uv = a; } if (v == 1u) { w = box.zw; uv = b; }
-    } else { let e = c * 2.0 - 1.0; w = box.xy + box.zw * e.x + turn * e.y; }
+  let t = items[i]; let way = t.w >> 30u; let l = t.w & 0x3fffffffu; let a = items[l]; let b = items[l + 1u];
+  let c = vec2f(f32((0x32u >> v) & 1u), f32((0x2cu >> v) & 1u)); let e = c * 2.0 - 1.0; let place = bitcast<vec2f>(t.xy);
+  var w = place; var uv = mix(halves(b.x), halves(b.y), c); var tint = a.z; var more = a.w; var foot = bitcast<vec2f>(b.zw);
+  if (way == 0u) {
+    var q = e * bitcast<vec2f>(a.xy); if ((more & 0x10000u) == 0u && (t.z & 0x7fffffffu) != 0u) { q += foot; }
+    let turn = turned(bitcast<f32>(t.z)); w += vec2f(q.x * turn.x - q.y * turn.y, q.x * turn.y + q.y * turn.x);
+  } else {
+    // Bent pictures: a middle and two half sides that need not be square to each other; three corners of a triangle; or four corners, three seen from the first in 256ths. Places in the sheet are sixteenths of a texel.
+    foot = (halves(t.z) / 32768.0 - 0.5) / view.at.zw + view.at.xy;
+    if (way == 1u) { w += bitcast<vec2f>(a.xy) * e.x + bitcast<vec2f>(b.zw) * e.y; } else {
+      let head = items[l - b.w]; tint = head.x; more = head.y; let k = u32(c.x + 2.0 * c.y);
+      if (way == 3u) {
+        var far = 0u; var at = b.x; if (k == 0u) { far = a.x; at = b.y; } if (k == 2u) { far = a.y; at = b.z; } if (k == 3u) { far = a.z; at = a.w; }
+        w += (halves(far) - 32768.0 * f32(k != 1u)) / 256.0; uv = halves(at);
+      } else {
+        w = bitcast<vec2f>(a.zw); uv = halves(b.z); if (v == 0u) { w = place; uv = halves(b.x); } if (v == 1u) { w = bitcast<vec2f>(a.xy); uv = halves(b.y); }
+      }
+    }
     uv = uv / 16.0;
   }
-  let at = select(w, foot, (t.more & 0x10000u) != 0u); let k = unpack4x8unorm(t.tint);
-  return O(clip(w), uv / 2048.0, (at - view.at.xy) * view.at.zw, vec4f(linear(k.rgb), k.a), vec2f(f32(t.more & 255u) / 63.75, f32((t.more >> 8u) & 255u) / 255.0), t.more & 0x20000u, t.more >> 24u);
+  let at = select(w, foot, (more & 0x10000u) != 0u); let k = unpack4x8unorm(tint);
+  return O(clip(w), uv / 2048.0, (at - view.at.xy) * view.at.zw, vec4f(linear(k.rgb), k.a), vec2f(f32(more & 255u) / 63.75, f32((more >> 8u) & 255u) / 255.0), more & 0x20000u, more >> 24u);
 }
 @fragment fn fs(o: O) -> @location(0) vec4f {
   // A glow that is enlarged while things glide would show its few pixels as steps.
@@ -134,7 +144,7 @@ pub fn shaders() -> Vec<(str, Vec<str>)> {
     [("$COMMON$LIGHTS", ["sky_vs", "sky_fs", "vs", "fs"]), ("$COMMON$SPRITES", ["vs", "fs"]), ("$COMMON$FINISH$GLOW$GLOW_DRAWN", ["vs", "first", "down", "up", "show"]), ("$COMMON$GLOW_COMPUTED$GLOW", ["first", "down", "up"])]
 }
 
-/// A still on the graphics card: its mark, and where its first sprite is.
+/// A still on the graphics card: its mark, and at which place its first sprite is.
 @derive(Copy) struct Kept { mark: u64, from: u64 }
 /// Draws a `Batch` onto the screen: lights, then sprites, then bloom and enlargement.
 pub struct Painter {
@@ -143,9 +153,10 @@ pub struct Painter {
     uni: rhi.Buffer
     items: rhi.Buffer
     item_cap: u64 = 4096
-    /// The first `room` places of `items` are for stills, filled up to `full`.
+    /// The first `room` places of `items`, four numbers each, are for stills, filled up to `full` with `stay` sprites and their looks.
     room: u64 = 0
     full: u64 = 0
+    stay: u64 = 0
     kept: Vec<Kept> = []
     lamps: rhi.Buffer
     sheet: rhi.Texture
@@ -303,37 +314,42 @@ fn Painter.place(p: Painter, mark: u64) -> Option<u64> {
     for k in p.kept { if k.mark == mark { return .Some(k.from) } }
     .None
 }
-/// Sends the sprites which the card has not got. Gives the pieces to draw in order: the first sprite of each and how many.
+/// Sends the sprites which the card has not got. Gives the pieces to draw in order: the place of the first sprite of each and how many.
 fn Painter.store(mut p: Painter, mut b: Batch) -> Vec<(u64, u64)> needs { rhi.Host } {
     b.rank()
-    let (still, new) = (0u64, 0u64)
+    let (still, new, kept) = (0u64, 0u64, 0u64)
     for s in b.stills {
         if !s.on_card() { continue }
-        still += s.count()
-        if p.place(s.mark) is .None { new += s.count() }
+        kept += s.count()
+        still += s.places()
+        if p.place(s.mark) is .None { new += s.places() }
     }
-    let moving = b.count() - still
-    if p.full + new > p.room {
-        p.kept = []
-        p.full = 0
-    }
+    let n = b.count() - kept
+    let moving = n + b.wardrobe(false)
+    if p.full + new > p.room { p.forget() }
     if still > p.room || p.room + moving > p.item_cap {
         // Room for a few places of the camera, so that a new one seldom begins at the front again.
         if still > p.room { p.room = still * 4 }
         rhi.destroy_buffer(p.items)
         p.item_cap = p.room + std.num.max(moving * 2, 4096)
         p.items = rhi.buffer(p.item_cap * INST * 4, rhi.BUF_STORAGE | rhi.BUF_COPY_DST)
-        p.kept = []
-        p.full = 0
+        p.forget()
         p.stale = true
     }
     for s in b.stills {
         if !s.on_card() || p.place(s.mark) is .Some(_) { continue }
-        rhi.write_u32(p.items, p.full * INST * 4, s.raw)
+        let raw: Vec<u32> = Vec.filled(s.raw.len(), 0u32)
+        moved(s.raw, (p.full + s.count()).to_u32(), mut raw, 0)
+        raw.append_copy(s.looks)
+        rhi.write_u32(p.items, p.full * INST * 4, raw)
         p.kept.push(Kept { mark: s.mark, from: p.full })
-        p.full += s.count()
+        p.full += s.places()
+        p.stay += s.count()
     }
-    b.send(p.items, p.room, moving)
+    if n > 0 {
+        b.sort(n, false, p.room)
+        rhi.write_u32(p.items, p.room * INST * 4, b.out)
+    }
     let pieces: Vec<(u64, u64)> = []
     let at = p.room
     for k in b.keys {
@@ -346,6 +362,11 @@ fn Painter.store(mut p: Painter, mut b: Batch) -> Vec<(u64, u64)> needs { rhi.Ho
         if pieces.len() > 0 && pieces[pieces.len() - 1].0 + pieces[pieces.len() - 1].1 == from { pieces[pieces.len() - 1].1 += n } else if n > 0 { pieces.push((from, n)) }
     }
     pieces
+}
+fn Painter.forget(mut p: Painter) {
+    p.kept = []
+    p.full = 0
+    p.stay = 0
 }
 /// Records the whole picture for this frame. The screen is overwritten; draw interface after it.
 pub fn Painter.draw(mut p: Painter, mut b: Batch, sky: Sky, mut cmd: rhi.Cmd) needs { rhi.Host } {
@@ -452,4 +473,4 @@ fn Painter.glow(p: Painter, mut cmd: rhi.Cmd) {
     if p.computes { cmd.end() }
 }
 /// How many sprites lie on the card for more than one frame.
-pub fn Painter.stays(p: Painter) -> u64 { p.full }
+pub fn Painter.stays(p: Painter) -> u64 { p.stay }
