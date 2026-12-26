@@ -462,7 +462,6 @@ pub fn Follow.camera(mut f: Follow, a: app.App, feet: math.Vec3, vel: math.Vec3,
 }
 ```
 Change `.Orbit` to .Shoulder, .Chase, .First, .Top, .Iso or .Side, and any field of `RigDesc`; `f.rig.shake.add(0.5)` shakes it, `f.rig.heading()` turns stick input.
-`RigDesc { wide: 18.0, ..seq.RigDesc.new(.Iso) }` is the view of isometric games: no perspective, 18 m from the bottom to the top.
 
 ## A gamepad that shakes, turns the camera and shows its own signs
 Packages: `app` `plat` `ui`
