@@ -103,6 +103,7 @@ pub struct Kit {
     pub agent: agent.Agent
     /// The drawn look, see `Kit.draw_as`.
     dress: Dress = Dress {}
+    film: Lenses = Lenses {}
     /// `speak` has finished the interface of this frame already.
     spoke: bool = false
     /// Whether the interface of this frame has begun: frames that a tool only simulates do without.
@@ -699,7 +700,7 @@ fn Kit.told_film(mut k: Kit, who: seq.Subject, cast: |math.Vec3, math.Vec3, f32|
 pub fn Kit.pointer(k: Kit) -> (math.Vec3, math.Vec3) {
     let (x, y) = pointed(k.app.input, k.ui.touch, (k.ui.px, k.ui.py), k.ui.grabbed)
     let (w, h) = (k.app.w.to_f32().max(1.0), k.app.h.to_f32().max(1.0))
-    (k.view.eye, ray_at(k.view, x / w, y / h, w / h))
+    (k.view.eye, if held.drawn() { k.towards(x, y) } else { ray_at(k.view, x / w, y / h, w / h) })
 }
 /// Where the player points, in pixels. Under fingers the interface remembers the `last` place: a phone has no mouse to fall back on.
 fn pointed(i: app.Input, touch: bool, last: (f32, f32), grabbed: Vec<u32>) -> (f32, f32) {
@@ -836,6 +837,8 @@ pub fn Kit.keep(mut k: Kit, move now: Kit) {
     k.pools = now.pools
     k.cover = now.cover
     k.paint = now.paint
+    k.film = now.film
+    k.dress = now.dress
     // Models made since are still in the batch.
     k.casts = now.casts
     k.models = now.models
@@ -887,6 +890,7 @@ fn Kit.weather_for(mut k: Kit, w: u32, h: u32, cam: gfx.Camera) -> gfx.Environme
     e.exposure *= k.agent.vary("exposure", 1.0)
     e.shadow_distance = std.f32.max(k.shadows * k.quality.pick([0.5, 0.75, 1.0, 1.25]), std.f32.min(k.shadows, 40.0))
     e.exposure *= 0.6 + 0.8 * k.settings.brightness
+    if held.drawn() { if k.film.stops != 0.0 && k.filmed_by() { e.exposure *= k.film.stops.exp2() } }
     e
 }
 pub fn Kit.cast_shadows(mut k: Kit, mut c: rhi.Cmd) needs { rhi.Host, plat.Plat } {
@@ -959,6 +963,10 @@ pub fn Kit.close_scene(mut k: Kit, mut c: rhi.Cmd) needs { rhi.Host, plat.Plat }
     if k.air_now.is_some() { for s in k.air { s.draw_rain(mut c) } }
     c.end()
     if one { k.frame.skip_late(mut c) }
+    if held.drawn() { if k.shown.camera.is_none() && !k.shared() { if k.filmed_by() {
+        k.frame.through(mut k.film.filters, k.app.w, k.app.h)
+        k.film.waits = true
+    } else { k.frame.onto_window() } } }
     k.frame.finish(mut c)
     let last = k.opened >= k.due.len()
     if !last { let _ = c.submit() }
@@ -966,6 +974,7 @@ pub fn Kit.close_scene(mut k: Kit, mut c: rhi.Cmd) needs { rhi.Host, plat.Plat }
     if !last { return }
     if k.shared() { k.compose(mut c) }
     k.lone = false
+    if held.drawn() { if !k.film.menus || k.moment.len() > 0 { k.develop(mut c) } }
     if k.moment.len() > 0 {
         let m = k.moment[0].clone()
         k.moment.clear()
@@ -991,7 +1000,7 @@ pub fn Kit.show_flat(mut k: Kit, mut c: rhi.Cmd) needs { rhi.Host, plat.Plat } {
             let q = 19.0 * k.ui.scale
             k.ui.canvas.circle(at.0, at.1, q, ui.Paint { fill: ui.rgba(0xffffff, 0.38), border: 2.0 * k.ui.scale, border_color: ui.rgba(0xffffff, 0.85) })
         }
-        if r.interface { k.paint.draw(mut k.ui.canvas, mut c, .None) }
+        if r.interface { k.write_over(mut c) } else if held.drawn() { k.develop(mut c) }
         let _ = c.submit()
         return k.listen()
     }
@@ -1013,7 +1022,7 @@ pub fn Kit.show_flat(mut k: Kit, mut c: rhi.Cmd) needs { rhi.Host, plat.Plat } {
         let (words, choices) = k.ui.shows()
         k.agent.screen(words, choices)
     }
-    if !k.agent.bare() { k.paint.draw(mut k.ui.canvas, mut c, .None) }
+    if !k.agent.bare() { k.write_over(mut c) } else if held.drawn() { k.develop(mut c) }
     k.agent.count(c)
     k.agent.zone_end()
     k.agent.zone_start("submit")

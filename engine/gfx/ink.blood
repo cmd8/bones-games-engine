@@ -81,6 +81,8 @@ fn bones_light(surface: BonesSurface, world: vec3f, pixel: vec2f) -> vec3f {
 //#end
   q.glow = ink_shown(s.emissive); let c = look_light(q); bones_inked = true; return c;
 }
+/// `grid`: a corner jumps to the nearest point of a coarse picture. What is behind the eye stays where it is.
+fn ink_snapped(p: vec4f) -> vec4f { if (LOOK_GRID <= 0.0 || p.w < 0.05) { return p; } let h = vec2f(LOOK_GRID * bones.screen.x * bones.screen.w, LOOK_GRID) * 0.5; return vec4f(floor(p.xy / p.w * h + 0.5) / h * p.w, p.zw); }
 fn ink_ready(c: vec3f) -> vec3f { if (bones_inked) { return c; } bones_inked = true; if (bones_what == BONES_SKY) { return look_sky(ink_shown(c), bones_way); } return look_other(ink_shown(c)); }
 fn bones_haze(world: vec3f) -> vec4f { let h = bones_haze_true(world); return vec4f(ink_shown(h.rgb), h.a); }
 fn bones_fog(c: vec3f, world: vec3f) -> vec3f { return look_air(ink_ready(c), world, bones_haze(world)); }

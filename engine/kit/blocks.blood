@@ -27,7 +27,7 @@ block path role=path doc="A line to walk or to place things along. It is trodden
   field closed bool default=no
   field of choice of=earth,stones,cobbles,planks default=earth doc="What it is laid with."
   field color color doc="Of the stones or planks. Left out, what they usually have."
-block style open=yes doc="Draws the whole game in an art style: style art=pencil line=3 main=#c04020. bones style list names them; what follows the name are settings of the style (engine/style)."
+block style open=yes doc="Draws the whole game in an art style: style art=pencil line=3 main=#c04020. bones style list names them; what follows the name are settings of the style (engine/style). Cameras such as tape stand in lines of their own below it."
   field art text required=yes doc="A style of library/styles/, or styles/NAME.style among the game's files."
 block vary doc="Copies of a model differ a little, so that one tree many times looks like many trees. Beside the terrain it counts for the whole scene, on another entity for its own models."
   field how choice of=all,tint,none default=all doc="all: plants and rocks differ in size, turn and colour, other models in colour only, because a fence has to fit. tint: only colour."

@@ -96,4 +96,21 @@ Every setting is a constant in the shader: `LOOK_LINE`, `LOOK_COOL` (linear), `L
 
 **How it gets everywhere.** `gfx.Frame.wear` hands the text to `rhi.dress`, which puts it into every shader that has the light of `gfx.PRELUDE`, those of packages and games too, and makes their pipelines anew when they are next used. What does not go through that light says what it is between `//#ink` and `//#end` (grass, water, sky, painted people): such parts are there only while a look is on.
 
+### Cameras: a second half that joins
+
+A line `camera` in place of `game` makes a style that films the finished picture and leaves the light of the game alone. Its shader is `NAME.wgsl` with one function behind `//@shot`.
+```
+own slip=0.45 0 1 how far lines jump to the side
+own strength=1 0 1 all of it at once
+camera shader=tape bend=0 rate=0           # what is left out has the value of `style.camera_settings()`
+still slip roll                            # settings that become 0 for players who want less motion (`ui.Access.reduced_motion`); a drawn look may say it too
+strength slip bleed                        # what `strength` multiplies; without this line all settings that run from 0 to 1. At strength=0 the style is not put on at all
+```
+- **Several at once**, with a plus: `style: "cel line=3 + tape slip=0.3"`, in a scene one line `style art=…` below the other. First the drawn look, one at most, then the cameras in the order in which light meets them: lens (`fish-eye`), chip or tube, tape or film.
+- `look_shot(q: Shot) -> vec3f` gets `uv`, `px`, `size`, `scale` (pixels for one of a picture 1080 high), `r` (0 in the middle, 1 in the corners) and `time`; `shot_c(uv)`, `shot_hard(uv)` and `shot_fine(uv)` read the picture, already bent. Colours are those **sent to the screen**, not light. `shot_grey`, `shot_dice`, `shot_drift` and `shot_bayer` help, and the `ink_…` helpers for both halves.
+- `bend`, `rate`, `expose`, `follow`, `pace`, `most`, `glow`, `lamp`, `menus` are done by the engine. What the game writes on the screen lies over the cameras; `menus=1` films it too.
+- Through a bent lens `Kit.pointer`, `Kit.towards(x, y)` (pixel to direction) and `Kit.pixel_of(point)` (point of the world to pixel, for names over heads) still meet. `ray_at` and `View.project` know no lens.
+- A style may have both lines: then what stands before `//@shot` is the look and the rest its camera.
+- **`grid=`, `swim=`, `texels=`** in a line `game` are for early consoles: corners jump on a raster of so many rows, patterns run without perspective, pictures on things show hard points. Things drawn by `gfx.Batch` follow: models, people, the ground of a scene. Grass, plants, houses of `town`, water and particles stand still.
+
 **What does not follow yet**: mirrors, the world seen from under water, held poses for what moves as whole parts (doors, wheels) and for `cloth.Drape`.

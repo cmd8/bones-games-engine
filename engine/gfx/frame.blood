@@ -123,6 +123,8 @@ pub struct Frame {
     /// The drawn look that `wear` put on, and its place among the effects.
     inked: Option<Ink> = Option.None
     page: Option<u32> = Option.None
+    /// How the cameras of `Filters` expose.
+    exposing: Option<Exposing> = Option.None
     /// Turns the dither of soft shadows and occlusion, 0..1: another value in every subframe of a film averages it away.
     pub turn: f32 = 0.0
     /// Size of the scene passes: the screen size times `scale`.
