@@ -7,3 +7,5 @@
 - `phys.World.reheight`: other heights for a height field, without a new shape.
 - `kit.Kit.grows`: the grass, flowers and stones of a scene's `cover` on ground of your own, also on ground that goes along.
 - `par.Share.spend`: takes off what was done outside of `run`.
+- `phys.World.raise`: ground that comes up under crates and characters and carries them. Before, 6 m of earth heaped at once let whoever stood there fall through the world.
+- `nav`: on a mesh from `Mesh.open`, whoever stands where the land is dug or heaped stands on the new ground.

@@ -19,6 +19,8 @@ const TOLD: u64 = 30
     /// The vertical angle of view, and width by height.
     pub fov: f32
     pub aspect: f32
+    /// Metres from the bottom to the top of the picture of a camera without perspective, 0 for a lens.
+    pub wide: f32 = 0.0
     /// The feet of whom the camera follows, and their height.
     pub who: math.Vec3
     pub tall: f32
@@ -94,7 +96,7 @@ fn Agent.judge(mut s: Agent, shown: Option<Shown>, blocked: |math.Vec3, math.Vec
     let wall = if c.from is .Some(q) { blocked(q, c.eye) } else { false }
     f.walled = if wall && calm { f.walled + 1 } else { 0 }
     if f.walled == WALLED { f.faults.push(Fault { what: .Walled, tick: s.tick, a: far }) }
-    let eye = Eye { pos: c.eye, rot: c.rot, fov: c.fov, aspect: c.aspect }
+    let eye = Eye { pos: c.eye, rot: c.rot, fov: c.fov, aspect: c.aspect, wide: c.wide }
     let (shows, clear) = (false, false)
     for k in [0.1f32, 0.5, 0.9] {
         let p = c.who.add(math.Vec3.new(0.0, c.tall * k, 0.0))
@@ -123,7 +125,7 @@ fn Agent.guess(mut s: Agent, c: gfx.Camera) {
     if !s.on || s.film.told { return }
     let .Some(p) = s.player else { return }
     let e = eye_of(c)
-    s.judge(.Some(Shown { eye: e.pos, rot: e.rot, fov: e.fov, aspect: e.aspect, who: p, tall: 1.7 }), { _, _ => false })
+    s.judge(.Some(Shown { eye: e.pos, rot: e.rot, fov: e.fov, aspect: e.aspect, wide: e.wide, who: p, tall: 1.7 }), { _, _ => false })
 }
 /// `"camera":{"at":[x,y,z],"far":m,"faults":[["jumps",tick,a,b]]}`.
 fn Agent.push_film(s: Agent, mut o: str) {

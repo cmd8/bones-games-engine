@@ -90,8 +90,11 @@ struct O { @builtin(position) p: vec4f, @location(0) at: vec3f, @location(1) @in
 @vertex fn vs(@builtin(vertex_index) k: u32, @builtin(instance_index) id: u32) -> O {
   let c = copies[id * 2u]; let y = copies[id * 2u + 1u]; var o: O; o.id = id;
   // In units of the model's radius, around its centre.
-  let mid = c.xyz + spin(imp.center, y.x) * c.w; let r = imp.radius * c.w; let eye = spin(bones.eye.xyz - mid, -y.x) / r; let far = length(eye); let d = eye / far;
-  let fade = saturate((far * r - imp.near) / max(imp.far - imp.near, 1e-3)); if (fade <= 0.0) { o.p = vec4f(0, 0, 2, 1); return o; }
+  let mid = c.xyz + spin(imp.center, y.x) * c.w; let r = imp.radius * c.w; let eye = spin(bones_seen_from(mid) - mid, -y.x) / r; let far = length(eye); let d = eye / far; var away = far * r;
+//#parallel
+  if (bones.proj[3][3] > 0.0) { away = distance(bones.eye.xyz, mid); }
+//#end
+  let fade = saturate((away - imp.near) / max(imp.far - imp.near, 1e-3)); if (fade <= 0.0) { o.p = vec4f(0, 0, 2, 1); return o; }
   let g = octa_square(d, imp.upper) * (imp.views - 1.0); let f = min(floor(g), vec2f(imp.views - 2.0)); let t = g - f; let flip = t.x + t.y > 1.0;
   o.a = vec4f(f + select(vec2f(0), vec2f(1), flip), f + vec2f(1, 0)); o.b = f + vec2f(0, 1); o.w = vec4f(select(vec3f(1.0 - t.x - t.y, t.x, t.y), vec3f(t.x + t.y - 1.0, 1.0 - t.y, 1.0 - t.x), flip), fade);
   let axes = octa_axes(d); let q = CORNER[k] * min(far / sqrt(max(far * far - 1.0, 0.05)), 2.0); o.at = axes[0] * q.x + axes[1] * q.y; o.eye = eye;

@@ -17,6 +17,11 @@ pub const MAX_LIGHTS: u64 = 4096
     pub near: f32 = 0.1
     /// Moves the picture without turning the camera, in halves of its width and height: for looking through a window from beside it, see `mirrored`.
     pub shift: math.Vec2 = math.Vec2 { x: 0.0, y: 0.0 }
+    /// Metres from the bottom to the top of the picture of a camera without perspective, as for an isometric game; 0 is a lens. `parallel` makes one that stands where it should.
+    /// What such a camera does with the other fields: see parallel.blood.
+    pub wide: f32 = 0.0
+    /// A parallel camera goes by whole pixels of the picture as it is drawn, see `snapped`: move it as smoothly as you like.
+    pub snap: bool = false
 }
 /// The light, air and wind of a picture. With a sky, `kit` makes it from the weather; without one it is `Kit.env`.
 @derive(Copy) pub struct Environment {
@@ -389,7 +394,7 @@ pub fn Frame.equip(mut f: Frame) needs { rhi.Host } {
 }
 fn level_pipe() -> rhi.Pipeline needs { rhi.Host } {
     let s = rhi.shader("@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0, 0, 1); }\n@fragment fn fs() -> @location(0) vec4f { return vec4f(0, 0, 0, 1); }")
-    rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, cull: .None, depth_format: DEPTH, depth_write: false, depth_cmp: .Always, samples: SAMPLES, targets: [rhi.Target { format: HDR, mask: 8 }] })
+    rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, cull: .None, depth_format: DEPTH, depth_write: false, depth_cmp: .Always, samples: SAMPLES, targets: [rhi.Target { format: HDR, blend: .Max, mask: 8 }] })
 }
 fn lean_of(layout: rhi.Layout, uni: rhi.Buffer, shadow: rhi.Texture, cmp: rhi.Sampler, lights: rhi.Buffer, linear: rhi.Sampler) -> rhi.Group needs { rhi.Host } {
     rhi.group(layout, [rhi.Bind.buffer(0, uni), rhi.Bind.view(1, shadow.view()), rhi.Bind.sampler(2, cmp), rhi.Bind.buffer(3, lights), rhi.Bind.sampler(4, linear)])
@@ -550,10 +555,16 @@ fn Frame.fit_cascade(mut f: Frame, i: u64, near: f32, end: f32, fwd: math.Vec3, 
     let every: u32 = if !f.managed || (i == 0 && !f.soft) { 1 } else if i == 0 { 2 } else if i == 1 { rest } else if i == 2 { 2 * rest } else { 4 * rest }
     let slack: f32 = if every > 1 { 1.12 } else { 1.04 }
     let tight = (half * half + (end - mid) * (end - mid)).sqrt()
+    let middle = f.camera.eye.add(fwd.scale(mid))
+    if f.camera.wide > 0.0 {
+        let ball = f.camera.shadow_ball(aspect, i.to_u32(), end)
+        middle = ball.0
+        tight = ball.1
+    }
     let radius = (tight * slack * 4.0).ceil() * 0.25
     let up = if sun.y.abs() > 0.99 { math.Vec3.Z } else { math.Vec3.Y }
     let basis = math.Mat4.look_to_rh(math.Vec3.ZERO, sun.neg(), up)
-    let c = basis.transform_point3(f.camera.eye.add(fwd.scale(mid)))
+    let c = basis.transform_point3(middle)
     let old = f.cascades[i]
     if f.borrows {
         // Nothing drawn yet: out of reach of everything, so all stands in the sun.
@@ -584,7 +595,7 @@ fn Frame.plan_lamps(mut f: Frame, lights: [Light], n: u64, fwd: math.Vec3, eye: 
     }
     let looks = f.looks_of(fwd)
     let eyes: Vec<View> = [eye]
-    if looks.len() > 1 { for c in f.eyes { eyes.push(View.from(math.Mat4.perspective_infinite_reverse_rh(std.f32.min(c.fov * 1.3, 2.6), 1.8, c.near).mul(math.Mat4.look_at_rh(c.eye, c.target, c.up)), c.eye, 0.0, OF_CAMERA)) } }
+    if looks.len() > 1 { for c in f.eyes { eyes.push(View.from(Camera { fov: if c.wide > 0.0 { c.fov } else { std.f32.min(c.fov * 1.3, 2.6) }, wide: c.wide * 1.3, shift: math.Vec2.ZERO, ..c }.lens(1.8).mul(c.view()), c.eye, 0.0, OF_CAMERA)) } }
     pick_slots(mut f.slots, lights, n, looks)
     let now = f.moment + 1
     let left = LAMP_BUDGET
@@ -627,10 +638,10 @@ fn Frame.plan_lamps(mut f: Frame, lights: [Light], n: u64, fwd: math.Vec3, eye: 
     ready
 }
 fn seen_by(eyes: [View], l: Light, v: u32) -> bool { eyes.any { e => e.sees(lit_centre(l, v), lit_radius(l)) } }
-/// Where the cameras of this moment stand and look.
+/// Where the cameras of this moment stand and look. A parallel one is everywhere above its picture, and looks nowhere in particular.
 fn Frame.looks_of(f: Frame, fwd: math.Vec3) -> Vec<(math.Vec3, math.Vec3)> {
-    let v: Vec<(math.Vec3, math.Vec3)> = [(f.camera.eye, fwd)]
-    if f.eyes.len() > 1 { for c in f.eyes { v.push((c.eye, c.target.sub(c.eye).normalize_or_zero())) } }
+    let v: Vec<(math.Vec3, math.Vec3)> = [if f.camera.wide > 0.0 { (f.camera.middle(1.8), math.Vec3.ZERO) } else { (f.camera.eye, fwd) }]
+    if f.eyes.len() > 1 { for c in f.eyes { v.push(if c.wide > 0.0 { (c.middle(1.8), math.Vec3.ZERO) } else { (c.eye, c.target.sub(c.eye).normalize_or_zero()) }) } }
     v
 }
 fn Frame.draw_lamp(mut f: Frame, i: u64, v: u32, now: u32) {
@@ -657,7 +668,7 @@ pub fn Frame.rebase(mut f: Frame, m: math.Mat4) {
 }
 //# The passes of a frame, in this order
 /// Uploads camera, sun, cascades and lights, updates the sky capture and light clusters. Call before recording passes.
-pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, camera: Camera, env: Environment, lights: [Light]) needs { rhi.Host } {
+pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, given: Camera, env: Environment, lights: [Light]) needs { rhi.Host } {
     f.equip()
     if f.inked.is_some() { if f.page is .Some(id) { f.set_effect(id, true, math.Vec4.new(shader_seconds(time), 0.0, 0.0, 0.0)) } }
     f.send_for()
@@ -681,6 +692,7 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, camera: Camera, env:
         f.regroup()
     }
     if f.made_of != f.shared_parts() { f.regroup() }
+    let camera = if given.snap { given.snapped(rh) } else { given }
     f.fit_lens()
     f.recall = f.index > 0 && f.keeps_deep && f.cuts == f.cuts_then && !is_cut(camera, f.camera)
     f.keeps_deep = false
@@ -688,12 +700,9 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, camera: Camera, env:
     f.camera = camera
     f.env = env
     let aspect = f.out_w.to_f32() / f.out_h.to_f32()
-    let view = math.Mat4.look_at_rh(camera.eye, camera.target, camera.up)
-    let proj = math.Mat4.perspective_infinite_reverse_rh(camera.fov, aspect, camera.near)
-    if camera.shift != math.Vec2.ZERO {
-        proj.z_axis.x = -camera.shift.x
-        proj.z_axis.y = -camera.shift.y
-    }
+    if camera.wide > 0.0 { rhi.part("parallel") }
+    let view = camera.view()
+    let proj = camera.lens(aspect)
     let vp = proj.mul(view)
     let inv = vp.try_inverse() ?? math.Mat4.IDENTITY
     // What the scene is drawn with. `taa` shifts it by part of a pixel and turns the dither, so that the frames add up.
@@ -706,8 +715,13 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, camera: Camera, env:
         let far = taa_reach(share).0
         shift = (x * far, y * far)
         fine = TAA_FINE / share
-        lens.z_axis.x -= shift.0 * 2.0 / rw.to_f32()
-        lens.z_axis.y += shift.1 * 2.0 / rh.to_f32()
+        if camera.wide > 0.0 {
+            lens.w_axis.x += shift.0 * 2.0 / rw.to_f32() * camera.reach()
+            lens.w_axis.y -= shift.1 * 2.0 / rh.to_f32() * camera.reach()
+        } else {
+            lens.z_axis.x -= shift.0 * 2.0 / rw.to_f32()
+            lens.z_axis.y += shift.1 * 2.0 / rh.to_f32()
+        }
         turn += f.index.to_f32() * 0.61803399
         turn -= turn.floor()
     }
@@ -775,9 +789,10 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, camera: Camera, env:
     if f.inked is .Some(k) { fine *= k.calm }
     push4(mut u, env.ground, fine)
     let scale = 23.0 / (CLUSTER_FAR / CLUSTER_NEAR).log2()
+    let slices = if camera.wide > 0.0 { camera.slices(aspect) } else { (scale, 1.0 - scale * CLUSTER_NEAR.log2()) }
     for v in [env.fog_density, env.fog_falloff, env.fog_base, env.fog_max, env.wind.x, env.gust, env.wind.z, 1.0, rw.to_f32(), rh.to_f32(), 1.0 / rw.to_f32(), 1.0 / rh.to_f32()] { u.push(v) }
     for v in [(n - shaped).to_u32(), f.index, [i for i in lit if !f.slots[i].light.shaped()].len().to_u32(), shaped.to_u32()] { u.push(std.f32.from_bits(v)) }
-    for v in [env.wetness.clamp(0.0, 1.0), (env.sun_width * 0.01745329).tan(), if f.index == 0 { 0.0 } else { f.post.ao.clamp(0.0, 1.0) }, turn, scale, 1.0 - scale * CLUSTER_NEAR.log2(), std.f32.max(env.contact, 0.0), env.mirror.clamp(0.0, 1.0)] { u.push(v) }
+    for v in [env.wetness.clamp(0.0, 1.0), (env.sun_width * 0.01745329).tan(), if f.index == 0 { 0.0 } else { f.post.ao.clamp(0.0, 1.0) }, turn, slices.0, slices.1, std.f32.max(env.contact, 0.0), env.mirror.clamp(0.0, 1.0)] { u.push(v) }
     for c in f.cascades { u.push(c.size) }
     for c in f.cascades { u.push(c.depth) }
     rhi.write_f32(f.uni, 0, u)
@@ -815,7 +830,8 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, camera: Camera, env:
     if f.covered && f.level.id == 0 { f.level = level_pipe() }
     let metered = weight > 0.0 && f.look().auto_exposure > 0.0
     // Motion blur starts at the last frame's camera, or at the one it is given.
-    let from = if f.blur_from is .Some(o) { math.Mat4.perspective_infinite_reverse_rh(o.fov, aspect, o.near).mul(math.Mat4.look_at_rh(o.eye, o.target, o.up)) } else { prev }
+    let from = if f.blur_from is .Some(o) { o.lens(aspect).mul(o.view()) } else { prev }
+    f.be_exact()
     f.send_look(proj, turn, from.mul(inv), (time - f.time).clamp(0.0, 0.25).to_f32())
     if f.chain.taa.on { f.send_taa(aspect, shift) }
     f.time = time
@@ -859,7 +875,7 @@ fn Frame.plan_roof(mut f: Frame, fwd: math.Vec3) needs { rhi.Host } {
     let on = f.managed && f.env.roofs > 0.0
     if on {
         let step: f32 = 4.0
-        let at = f.camera.eye.add(fwd.scale(12.0)).scale(1.0 / step).round().scale(step)
+        let at = (if f.camera.wide > 0.0 { f.camera.middle(1.8) } else { f.camera.eye.add(fwd.scale(12.0)) }).scale(1.0 / step).round().scale(step)
         if at != f.roof || f.roof_drawn == 0 || (f.moment % 8 == 0 && !f.guest) {
             f.roof = at
             f.roof_drawn = f.moment + 1
@@ -938,12 +954,12 @@ fn Frame.send_look(mut f: Frame, proj: math.Mat4, turn: f32, back: math.Mat4, dt
     let u: Vec<f32> = [w, h, 1.0 / w, 1.0 / h, f.out_w.to_f32(), f.out_h.to_f32(), (f.index % 64).to_f32() * 5.588238, p.motion_blur, p.auto_exposure, p.min_ev, p.max_ev, dt, p.highlights, p.shadows, p.adapt_bright, p.adapt_dark, p.bloom, p.bloom_spread, p.vignette, p.grain]
     push4(mut u, math.Vec3.new((t + g * 0.5).exp2(), (-g).exp2(), (g * 0.5 - t).exp2()), p.saturation)
     push4(mut u, p.lift, p.contrast)
-    push4(mut u, p.gamma, p.sharpen.clamp(0.0, 1.0) * (if p.quick { -1.0 } else { 1.0 }))
+    push4(mut u, p.gamma, p.sharpness(f.chain.w == f.out_w && f.chain.h == f.out_h) * (if p.quick { -1.0 } else { 1.0 }))
     push4(mut u, p.gain, p.lens)
     for v in [p.aperture, std.f32.max(p.focus, 0.05), 1.0 / proj.x_axis.x, 1.0 / proj.y_axis.y, p.ao_radius, f.env.exposure, if f.index == 0 { 1.0 } else { std.f32.fract(turn) * 0.4 }, f.camera.near] { u.push(v) }
     push_mat(mut u, back)
     let step = f.chain.ao_step.to_f32()
-    for v in [step, step, if f.weight > 0.0 { 1.0 } else { 0.0 }, 0.0] { u.push(v) }
+    for v in [step, step, if f.weight > 0.0 { 1.0 } else { 0.0 }, f.camera.reach(), if p.flat { 1.0 } else { 0.0 }, if f.chain.taa.on { 1.0 } else { 0.0 }, f.camera.far(), f.camera.far() - f.camera.near] { u.push(v) }
     f.chain.sent.begin(LOOK_BYTES)
     let _ = f.chain.sent.write_f32(u)
     f.chain.dt = dt

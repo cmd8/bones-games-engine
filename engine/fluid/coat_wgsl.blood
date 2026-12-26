@@ -123,7 +123,7 @@ fn film_sun(world: vec3f, n: vec3f) -> f32 {
 }
 /// `bones_light` cut down to what a smooth dark liquid shows.
 fn film_light(s: BonesSurface, world: vec3f, n: vec3f) -> vec3f {
-  let v = normalize(bones.eye.xyz - world); let sun = bones.sun_dir.xyz; var c = vec3f(0);
+  let v = bones_to_eye(world); let sun = bones.sun_dir.xyz; var c = vec3f(0);
   if (bones.sun_dir.w > 0.0 && dot(s.normal, sun) > 0.0) { c = bones_brdf_front(s, v, sun) * film_sun(world, n) * bones_cloud_shadow(world) * bones.sun_color.rgb * bones.sun_dir.w; }
   if (bones.counts.x > 0u) { c += bones_lamps(s, v, world); }
   let ao = min(bones_ao(world), 1.0); let nv = saturate(dot(s.normal, v)); let g = 1.0 - s.rough; let k = min(g * g, exp2(-9.28 * nv)) * g + 0.0425 - 0.0275 * s.rough; let f = (s.ior - 1.0) / (s.ior + 1.0);

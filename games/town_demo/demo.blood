@@ -5,6 +5,7 @@
 /// `PEOPLE=60` says how many are in the streets, `CROWD=7` which; `NEAR=talk`, `NEAR=lean` and `NEAR=walk` stand close to some of them.
 /// `HOUSES="house style nordic; inn style brick"` puts buildings side by side on level ground instead, a line of `House.text` each.
 /// `ROOM=attic` stands at one end of the first room of that name and looks along it.
+/// `ISO=40` shows 40 m of the village without perspective, from the corner as games on a grid do; WASD slide it. `NIGHT=1` leaves it to its lamps.
 namespace town_demo
 
 /// Mountains beyond the map, so the land has no edge.
@@ -39,6 +40,9 @@ pub struct Game {
     batch: gfx.Batch
     worlds: Vec<World>
     view: u32 = 0
+    /// Metres of the picture without perspective, 0 with it.
+    iso: f32 = 0.0
+    night: bool = false
     eye: math.Vec3
     yaw: f32
     pitch: f32
@@ -236,7 +240,7 @@ pub fn init() -> Game needs { rhi.Host, plat.Plat } {
     // A picture needs only the world it shows.
     if !a.headless || view != 3 || app.env("RECIPE").is_some() { worlds.push(load(f, mut b, r, land())) }
     if app.env("RECIPE").is_none() && (!a.headless || view == 3) { worlds.push(load(f, mut b, town.Town.describe("floating islands with a palace"), geo.Heights.flat(2, 1.0))) }
-    let g = Game { app: a, frame: f, batch: b, worlds, eye: math.Vec3.ZERO, yaw: 0.0, pitch: 0.0, fov: number("FOV", 0.95) }
+    let g = Game { app: a, frame: f, batch: b, worlds, eye: math.Vec3.ZERO, yaw: 0.0, pitch: 0.0, fov: number("FOV", 0.95), iso: number("ISO", 0.0), night: app.env("NIGHT").is_some() }
     g.look(view)
     // A look that repeats exactly, for comparing pictures.
     if app.env("STILL").is_some() { g.frame.post = gfx.Post.STILL }
@@ -290,6 +294,10 @@ fn Game.look(mut g: Game, view: u32) {
     let up = v3(0.0, 1.7, 0.0)
     let mid = math.Vec3.ZERO
     for p in t.places { if p.kind == "settlement" { mid = p.pos } }
+    if g.iso > 0.0 {
+        g.aim(mid, mid.add(v3(-1.0, 0.0, -1.0)))
+        return
+    }
     let eye = mid.add(if view == 3 { v3(44.0, 19.0, 78.0) } else { v3(-50.0, 28.0, 40.0) })
     let at = mid
     if view == 1 {
@@ -347,13 +355,19 @@ pub fn frame(mut g: Game) needs { rhi.Host, plat.Plat } {
         if (dx * c - dz * s).abs() < r.half.x && (dx * s + dz * c).abs() < r.half.z && (g.eye.y - r.centre.y).abs() < r.half.y { inside = true }
     }
     // The nearest lamps light the scene; all of them would cost every pixel.
+    let camera = gfx.Camera { eye: g.eye, target: g.eye.add(g.forward()), fov: g.fov }
+    if g.iso > 0.0 {
+        camera = gfx.parallel(g.eye, v3(1.0, 0.82, 1.0), g.iso)
+        camera.snap = true
+        inside = false
+    }
     let near: Vec<(f32, u64)> = []
     for k in 0..g.worlds[at].town.lamps.len() { near.push((g.worlds[at].town.lamps[k].pos.distance(g.eye), k)) }
     near.sort_by { a, b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } }
     let lights: Vec<gfx.Light> = []
-    for k in 0..std.num.min(near.len(), if g.view == 2 { 0 } else { 10 }) {
+    for k in 0..std.num.min(near.len(), if g.night { 64 } else if g.view == 2 { 0 } else { 10 }) {
         let l = g.worlds[at].town.lamps[near[k].1]
-        lights.push(gfx.Light { pos: l.pos, color: l.color, range: l.range })
+        lights.push(if g.night { gfx.Light { pos: l.pos, color: l.color.scale(3.0), range: l.range * 1.6 } } else { gfx.Light { pos: l.pos, color: l.color, range: l.range } })
     }
     let env = gfx.Environment { sun_dir: v3(0.55, 0.46, 0.5), sun_color: v3(8.2, 6.1, 4.0), zenith: v3(0.11, 0.32, 0.84), horizon: v3(0.86, 0.87, 0.90), ground: v3(0.16, 0.14, 0.10), fog_density: 0.0011, shadow_distance: 170.0 }
     if g.view == 3 && !inside {
@@ -367,7 +381,14 @@ pub fn frame(mut g: Game) needs { rhi.Host, plat.Plat } {
         env.horizon = env.horizon.scale(0.22)
         env.exposure = 1.5
     }
-    g.frame.begin(g.app.w, g.app.h, g.app.time, gfx.Camera { eye: g.eye, target: g.eye.add(g.forward()), fov: g.fov }, env, lights)
+    if g.night {
+        // The moon.
+        env.sun_color = v3(0.10, 0.15, 0.27)
+        env.zenith = v3(0.012, 0.022, 0.055)
+        env.horizon = v3(0.022, 0.032, 0.06)
+        env.ground = v3(0.008, 0.009, 0.012)
+    }
+    g.frame.begin(g.app.w, g.app.h, g.app.time, camera, env, lights)
     let open = g.worlds[at].open.clone()
     g.worlds[at].view.update(g.frame, open)
     let c = rhi.Cmd.new()

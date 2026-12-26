@@ -62,7 +62,7 @@ fn cloud_span(uv: vec2f) -> vec2f {
 /// Clouds between the eye and the scene: a mountain in a cloud, or the ground below one.
 @fragment fn front(i: O) -> @location(0) vec4f { return clouds_before(i); }
 fn clouds_before(i: O) -> vec4f {
-  let z = textureLoad(bones_scene_depth, vec2i(i.p.xy), 0).r; let r = screen_ray(i.uv); let t = bones.proj[3][2] / max(z, 1e-7) * r.w; let d = cloud_span(i.uv); if (d.y <= 0.0) { discard; }
+  let z = textureLoad(bones_scene_depth, vec2i(i.p.xy), 0).r; let r = screen_ray(i.uv); let t = bones_deep(max(z, 1e-7)) * r.w; let d = cloud_span(i.uv); if (d.y <= 0.0) { discard; }
   let f = clamp((t - d.x) / max(2.0 * (d.y - d.x), 60.0), 0.0, 1.0); if (f <= 0.0) { discard; } let q = clouds(i.uv); if (q.a > 0.999) { discard; }
   let x = pow(max(q.a, 1e-4), f); let g = (1.0 - x) / max(1.0 - q.a, 1e-4); let a = air_to(i.uv, min(d.y, t)); return vec4f(q.rgb * g * a.a + a.rgb * (1.0 - x), 1.0 - x);
 }
@@ -91,7 +91,7 @@ struct L { @builtin(position) p: vec4f, @location(0) x: f32, @location(1) uv: ve
 /// One piece of the channel per instance; neighbours share their corners, so nothing is counted twice.
 @vertex fn vs_bolt(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> L {
   let seed = u32(k.bolt.x * 65536.0); var twig = 0u; var n = TRUNK; var at = i; if (i >= TRUNK) { twig = (i - TRUNK) / TWIG + 1u; at = (i - TRUNK) % TWIG; n = TWIG; }
-  let s = f32(at + (v >> 1u)) / f32(n); let w = channel(seed, twig, s); let a = bones.vp * vec4f(channel(seed, twig, max(s - 1.0 / f32(n), 0.0)), 1); let b = bones.vp * vec4f(channel(seed, twig, min(s + 1.0 / f32(n), 1.0)), 1); let c = bones.vp * vec4f(w, 1);
+  let s = f32(at + (v >> 1u)) / f32(n); let w = channel(seed, twig, s); let a = sky_at(channel(seed, twig, max(s - 1.0 / f32(n), 0.0))); let b = sky_at(channel(seed, twig, min(s + 1.0 / f32(n), 1.0))); let c = sky_at(w);
   if (min(c.w, min(a.w, b.w)) < 1.0) { return L(vec4f(0, 0, -1, 1), 0.0, vec2f(0), vec2f(0), 0.0); } let along = (b.xy / b.w - a.xy / a.w) * bones.screen.xy; let side = normalize(vec2f(-along.y, along.x) + vec2f(1e-5, 0));
   let thin = select(1.0, 0.45 * (1.0 - 0.8 * s), twig > 0u); let core = max(2.2 * thin * bones.proj[1][1] * bones.screen.y * 0.5 / c.w, 0.6); let e = f32(v & 1u) * 2.0 - 1.0; let q = c.xy + side * e * core * 14.0 * 2.0 * bones.screen.zw * c.w;
   return L(vec4f(q, c.zw), e, q / c.w * vec2f(0.5, -0.5) + 0.5, vec2f(select(1.0, 0.30 * (1.0 - s), twig > 0u) * min(2.2 * thin * bones.proj[1][1] * bones.screen.y * 0.5 / c.w / 0.6, 1.0), 0.0), distance(w, bones.eye.xyz));
@@ -104,13 +104,18 @@ struct R { @builtin(position) p: vec4f, @location(0) q: vec2f, @location(1) @int
 /// Drops and flakes in three boxes around the eye, one within the other. They repeat, so the boxes follow without a seam.
 @vertex fn vs_fall(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> R {
   let off = R(vec4f(0, 0, -1, 1), vec2f(0), vec4f(0)); let h = vec3f(dice(i, 1u), dice(i, 2u), dice(i, 3u)); let snow = dice(i, 4u) < k.fall.y; let size = array<f32, 6>(8.0, 18.0, 18.0, 40.0, 40.0, 40.0)[i % 6u] * select(1.0, 0.7, snow); let time = k.star_z.w;
-  let speed = select(7.0 + 2.5 * dice(i, 5u), 0.9 + 0.7 * dice(i, 5u), snow); let vel = vec3f(k.fall.z * 0.55, -speed, k.fall.w * 0.55); var w = h * size + vel * time; if (snow) { w += 0.18 * sin(time * (0.7 + h.y) + h.zxy * 40.0) * vec3f(1.0, 0.3, 1.0); }
-  let r = (fract((w - bones.eye.xyz) / size + 0.5) - 0.5) * size; let p = bones.eye.xyz + r; let t = length(r); if (t > size * 0.5 || t < 0.35) { return off; }
+  var mid = bones.eye.xyz; var room = size; var open = true;
+//#parallel
+  // Seen from everywhere at once, all of them fall in one box as wide as the picture, around its middle.
+  if (bones.proj[3][3] > 0.0) { room = 2.2 * bones.proj[3][3] * max(1.0 / bones.proj[0][0], 1.0 / bones.proj[1][1]); mid -= bones_back() * bones.proj[3][3]; open = false; }
+//#end
+  let speed = select(7.0 + 2.5 * dice(i, 5u), 0.9 + 0.7 * dice(i, 5u), snow); let vel = vec3f(k.fall.z * 0.55, -speed, k.fall.w * 0.55); var w = h * room + vel * time; if (snow) { w += 0.18 * sin(time * (0.7 + h.y) + h.zxy * 40.0) * vec3f(1.0, 0.3, 1.0); }
+  let r = (fract((w - mid) / room + 0.5) - 0.5) * room; let p = mid + r; let t = select(bones.proj[3][3], length(r), open); if (open && (t > size * 0.5 || t < 0.35)) { return off; }
   for (var j = 0u; j < 8u; j++) { if (all(abs(p - k.dry[j * 2u].xyz) < k.dry[j * 2u + 1u].xyz)) { return off; } }
-  let px = bones.proj[1][1] * bones.screen.y * 0.5 / t; let real = select(0.0011, 0.0045 + 0.004 * h.x, snow); let half_ = max(real, 0.55 / px); let to = r / t;
+  let px = bones.proj[1][1] * bones.screen.y * 0.5 / t; let real = select(0.0011, 0.0045 + 0.004 * h.x, snow); let half_ = max(real, 0.55 / px); let to = select(-bones_to_eye(p), r / t, open);
   var along = normalize(cross(to, vec3f(0, 1, 0.01))) * half_; var side = cross(to, along); if (!snow) { along = vel * 0.009; side = normalize(cross(vel, to)) * half_; }
   let q = vec2f(f32(v & 1u), f32(v >> 1u)) * 2.0 - 1.0; let sky_ = mix(k.up.rgb, k.under.rgb, k.under.w); let cs = dot(to, k.key.xyz); let sun = k.key_e.rgb * light_from(k.key.xyz) * (1.0 - k.under.w);
-  let lit = select(sky_ * 1.25 + sun * hg(0.75, cs) * 0.5, sky_ * 0.95 + sun * 0.16, snow); let fade = smoothstep(0.5, 0.36, t / size) * smoothstep(0.35, 1.0, t) * sqrt(min(real / half_, 1.0));
+  let lit = select(sky_ * 1.25 + sun * hg(0.75, cs) * 0.5, sky_ * 0.95 + sun * 0.16, snow); let fade = select(1.0, smoothstep(0.5, 0.36, t / size) * smoothstep(0.35, 1.0, t), open) * sqrt(min(real / half_, 1.0));
   return R(bones.vp * vec4f(p + along * q.y + side * q.x, 1), q, vec4f(lit, fade * select(0.42, 0.95, snow) * select(1.0, -1.0, snow)));
 }
 @fragment fn fall(i: R) -> @location(0) vec4f {

@@ -106,7 +106,7 @@ fn surface(i: O, front: bool) -> BonesSurface {
 }
 @fragment fn fs(i: O, @builtin(front_facing) front: bool) -> @location(0) vec4f { return bones_weigh(bones_fog_solid(bones_light(surface(i, front), i.w, i.p.xy), i.w)); }
 @fragment fn glass(i: O, @builtin(front_facing) front: bool) -> @location(0) vec4f {
-  let l = looks[i.look]; let n = normalize(i.n) * select(-1.0, 1.0, front); let v = normalize(bones.eye.xyz - i.w); let nv = max(dot(n, v), 0.0);
+  let l = looks[i.look]; let n = normalize(i.n) * select(-1.0, 1.0, front); let v = bones_to_eye(i.w); let nv = max(dot(n, v), 0.0);
   let bend = (bones.view * vec4f(n, 0.0)).xy * vec2f(-0.012, 0.012); let uv = clamp(i.p.xy * bones.screen.zw + bend, vec2f(0.0), vec2f(1.0));
   let behind = textureSampleLevel(bones_scene_color, bones_linear, uv, 0.0).rgb;
   var s = bones_surface(vec3f(0.0), n, l.rough, 0.0); s.ior = 1.5; let f = 0.04 + 0.96 * pow(1.0 - nv, 5.0);

@@ -63,7 +63,7 @@ fn rise_of(q: vec2f, e: f32) -> vec2f {
   return k.x * (a + (a.x + a.y) * bend.xy * (6.0 / 7.0)) + k.y * fw_slope(q * 19.0).xy + k.z * fw_slope(q * 41.0).xy;
 }
 @fragment fn fs(i: O) -> @location(0) vec4f {
-  let d = distance(i.w, bones.eye.xyz); var px = d * 2.0 / (bones.proj[1][1] * bones.screen.y);
+  let d = bones_range(i.w); var px = d * 2.0 / (bones.proj[1][1] * bones.screen.y);
 //#ink
   px *= max(LOOK_CALM, 0.01); bones_what = BONES_GROUND;
 //#end

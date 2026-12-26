@@ -47,7 +47,7 @@ fn sway(c: Corner, w: vec3f) -> vec3f {
   return vec3f(bones.wind.x, 0, bones.wind.z) * (a * 0.02 * world.dim.w);
 }
 @vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) li: u32) -> O {
-  let c = corner(vi); let l = lots[li]; let at = (l.m * vec4f(c.p, 1)).xyz; let w = (l.m * vec4f(c.p + grow(vi, c, distance(at, bones.eye.xyz) / world.lo.w), 1)).xyz + sway(c, at);
+  let c = corner(vi); let l = lots[li]; let at = (l.m * vec4f(c.p, 1)).xyz; let w = (l.m * vec4f(c.p + grow(vi, c, bones_range(at) / world.lo.w), 1)).xyz + sway(c, at);
   return O(bones.vp * vec4f(w, 1), w, c.p + l.at.xyz, c.uv + tile_shift(c.face, l.at.xyz), vec4u(c.block, c.face, li, c.hurt), normalize((l.m * vec4f(c.n, 0)).xyz), c.day);
 }
 fn tile_shift(face: u32, at: vec3f) -> vec2f { let q = at - floor(at / 16.0) * 16.0; return select(select(q.xy, q.xz, face < 4u), q.zy, face < 2u); }
@@ -127,22 +127,22 @@ fn surface(i: O, front: bool) -> BonesSurface {
   let c = vec2f(select(-1.0, 1.0, i == 1u || i == 2u || i == 4u), select(-1.0, 1.0, i == 2u || i >= 4u)); let w = vec3f(world.sea.x + c.x * 6000.0, world.sea.z, world.sea.y + c.y * 6000.0);
   return O(bones.vp * vec4f(w, 1), w, w, vec2f(0), vec4u(u32(world.more.x), 2u, 0u, 0u), vec3f(0, 1, 0), 1.0);
 }
-@fragment fn ocean(i: O, @builtin(front_facing) front: bool) -> @location(0) vec4f { slopes(i); if (distance(i.w.xz, world.sea.xy) < world.sea.w) { discard; } return clear(i, bones.eye.y > i.w.y); }
+@fragment fn ocean(i: O, @builtin(front_facing) front: bool) -> @location(0) vec4f { slopes(i); if (distance(i.w.xz, world.sea.xy) < world.sea.w) { discard; } return clear(i, bones_from_eye(i.w).y < 0.0); }
 fn wave(p: vec2f, t: f32) -> f32 { return bones_spots(p * 0.42 + vec2f(t * 0.32, t * 0.17)) * 0.55 + bones_spots(p * 0.9 - vec2f(t * 0.41, t * -0.23)) * 0.3 + bones_spots(p * 2.1 + vec2f(-t * 0.5, t * 0.6)) * 0.15; }
 fn behind(i: O, n: vec3f, bend: f32) -> vec4f {  // colour behind the surface and how many metres of it lie before that
-  let far = length(bones.eye.xyz - i.w); let shift = (bones.view * vec4f(n - i.n, 0)).xy * vec2f(1, -1) * bend / max(far, 1.0); let at = i.p.xy * bones.screen.zw; var uv = clamp(at + shift, vec2f(0), vec2f(1));
+  let far = bones_range(i.w); let shift = (bones.view * vec4f(n - i.n, 0)).xy * vec2f(1, -1) * bend / max(far, 1.0); let at = i.p.xy * bones.screen.zw; var uv = clamp(at + shift, vec2f(0), vec2f(1));
   var z = textureLoad(bones_scene_depth, vec2i(uv * bones.screen.xy), 0).x; if (z > i.p.z) { uv = at; z = textureLoad(bones_scene_depth, vec2i(i.p.xy), 0).x; }
   let deep = select(distance(bones_world_from_depth(uv, z), i.w), 1000.0, z <= 0.0); return vec4f(textureSampleLevel(bones_scene_color, bones_linear, uv, 0.0).rgb, deep);
 }
 /// Glass and ice do not bend what is behind them, so they need no picture of it: first they colour what lies in the target, then they add their own light.
 fn pane(i: O) -> vec4f { var c = tile_of(i, looks[i.what.x]).color; if (i.what.w != 0u) { let k = cracks(i); c.a = max(c.a, k.x * 0.85 + k.y * 0.2); } return c; }
-@fragment fn tint_fs(i: O) -> @location(0) vec4f { slopes(i); let c = pane(i); let f = 0.04 + 0.96 * pow(1.0 - saturate(dot(i.n, normalize(bones.eye.xyz - i.w))), 5.0); return vec4f(mix(vec3f(1), c.rgb, 0.35) * (1.0 - f) * (1.0 - c.a), 1); }
+@fragment fn tint_fs(i: O) -> @location(0) vec4f { slopes(i); let c = pane(i); let f = 0.04 + 0.96 * pow(1.0 - saturate(dot(i.n, bones_to_eye(i.w))), 5.0); return vec4f(mix(vec3f(1), c.rgb, 0.35) * (1.0 - f) * (1.0 - c.a), 1); }
 @fragment fn shine_fs(i: O) -> @location(0) vec4f { slopes(i);
   let a = pane(i).a; var s = surface(i, true); s.albedo *= a; s.emissive *= a; let haze = bones_haze(i.w); return vec4f(mix(bones_light(s, i.w, i.p.xy), haze.rgb, haze.w), 0);
 }
 @fragment fn clear_fs(i: O, @builtin(front_facing) front: bool) -> @location(0) vec4f { slopes(i); return clear(i, front); }
 fn clear(i: O, front: bool) -> vec4f {
-  let look = looks[i.what.x]; let v = normalize(bones.eye.xyz - i.w); let a = air_at(i.w, i.n, i.day);
+  let look = looks[i.what.x]; let v = bones_to_eye(i.w); let a = air_at(i.w, i.n, i.day);
   let time = bones.eye.w; var n = i.n; let far = distance(bones.eye.xyz, i.w); let e = 0.18 + far * 0.012;
   if (i.n.y > 0.5) { let calm = 0.34 / (1.0 + far * 0.012); let h = wave(i.w.xz, time); n = normalize(vec3f((h - wave(i.w.xz + vec2f(e, 0), time)) * calm, e, (h - wave(i.w.xz + vec2f(0, e), time)) * calm)); }
   if (!front) { n = -n; }

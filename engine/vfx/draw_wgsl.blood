@@ -103,7 +103,7 @@ fn pattern(look: u32, uv: vec2f, seed: u32, age: f32, erode: f32, detail: f32, e
   }
   return o;
 }
-fn view_depth(z: f32) -> f32 { return bones.proj[3][2] / max(z, 1e-6); }
+fn view_depth(z: f32) -> f32 { return bones_deep(max(z, 1e-6)); }
 fn fogged(rgb: vec3f, cover: f32, haze: vec4f) -> vec4f { return vec4f(rgb * haze.w + haze.rgb * cover, cover); }
 fn haze_at(w: vec3f) -> vec4f { let h = bones_haze(w); return vec4f(h.rgb * h.w, saturate(1.0 - h.w)); }
 """
@@ -124,7 +124,7 @@ fn faded(p: vec4f, soft: f32) -> f32 {
   if (all(vec2f(textureDimensions(bones_scene_depth)) == bones.screen.xy)) { return smoothstep(0.0, 1.0, (view_depth(textureLoad(bones_scene_depth, vec2i(p.xy), 0).r) - view_depth(p.z)) / soft); }
   let q = bones.prev_vp * vec4f(bones_world_from_depth(p.xy * bones.screen.zw, p.z), 1.0); if (q.w <= 0.0 || max(abs(q.x), abs(q.y)) >= q.w) { return 1.0; }
   let dim = vec2f(textureDimensions(bones_ao_map)); let at = (q.xy / q.w * vec2f(0.5, -0.5) + 0.5) * dim - 0.5; let b = floor(at); let f = at - b; var s = 0.0; var t = 0.0;
-  for (var i = 0; i < 4; i++) { let o = vec2f(f32(i & 1), f32(i >> 1)); let gap = textureLoad(bones_ao_map, vec2i(clamp(b + o, vec2f(0), dim - 1.0)), 0).y - q.w; let e = mix(1.0 - f, f, o); let w = (e.x * e.y + 0.001) * step(-0.02 * q.w, gap); s += w * smoothstep(0.0, 1.0, gap / soft); t += w; }
+  for (var i = 0; i < 4; i++) { let o = vec2f(f32(i & 1), f32(i >> 1)); let gap = textureLoad(bones_ao_map, vec2i(clamp(b + o, vec2f(0), dim - 1.0)), 0).y - bones_ahead(q); let e = mix(1.0 - f, f, o); let w = (e.x * e.y + 0.001) * step(-0.02 * q.w, gap); s += w * smoothstep(0.0, 1.0, gap / soft); t += w; }
   return select(1.0, s / max(t, 1e-6), t > 0.0);
 }
 @group(1) @binding(5) var<storage, read> sprites: array<S>;
@@ -132,7 +132,7 @@ fn faded(p: vec4f, soft: f32) -> f32 {
 struct O { @builtin(position) p: vec4f, @location(0) uv: vec2f, @location(1) @interpolate(flat) id: vec2u, @location(2) @interpolate(flat) t: vec4f, @location(3) @interpolate(flat) tint: vec4f, @location(4) @interpolate(flat) sun: vec4f, @location(5) @interpolate(flat) lamp: vec4f, @location(6) @interpolate(flat) ldir: vec4f, @location(7) @interpolate(flat) up: vec4f, @location(8) haze: vec4f };
 fn unpack_rgb(p: u32) -> vec3f { return vec3f(f32(p & 511u), f32((p >> 9u) & 511u), f32((p >> 18u) & 511u)) / 511.0 * exp2(f32(p >> 27u) - 15.0); }
 @vertex fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> O {
-  let s = sprites[order[i].y]; let d = s.c.w * DEF; let facing = u32(defs[d + 10u].y); let q = vec2f(f32(v & 1u), f32(v >> 1u)) * 2.0 - 1.0; let eye = bones.eye.xyz - s.a.xyz; let dist = length(eye); let view = eye / max(dist, 1e-4);
+  let s = sprites[order[i].y]; let d = s.c.w * DEF; let facing = u32(defs[d + 10u].y); let q = vec2f(f32(v & 1u), f32(v >> 1u)) * 2.0 - 1.0; let eye = -bones_from_eye(s.a.xyz); let dist = length(eye); let view = eye / max(dist, 1e-4);
   var right = vec3f(bones.view[0][0], bones.view[1][0], bones.view[2][0]); var up = vec3f(bones.view[0][1], bones.view[1][1], bones.view[2][1]); var back = view; var half = vec2f(s.a.w, s.a.w * defs[d + 10u].z);
   // Screens cannot show less than a pixel: keep tiny sprites one pixel wide and dim them instead.
   let px = dist * bones.screen.w / bones.proj[1][1]; let floor_w = min(half.x / px, 1.0); half = max(half, vec2f(px)); var dim = floor_w; if (facing != 1u) { dim *= floor_w; }
@@ -173,7 +173,7 @@ const SUB = 4u;
   let u = f32(v >> 1u) / f32((SEG - 2u) * SUB); let x = u * f32(SEG - 2u); let ahead = x < part; let at = max(x - part, 0.0); let k = i32(floor(at)); let f = at - f32(k); var c: array<vec3f, 4>;
   for (var j = 0; j < 4; j++) { let n = head - k + 1 - j; if (n > head) { c[j] = me; } else { c[j] = hist[b + u32(max(n, max(last - i32(SEG) + 1, 0))) % SEG].xyz; } }
   var w = 0.5 * (2.0 * c[1] + (c[2] - c[0]) * f + (2.0 * c[0] - 5.0 * c[1] + 4.0 * c[2] - c[3]) * f * f + (3.0 * c[1] - c[0] - 3.0 * c[2] + c[3]) * f * f * f); var g = c[0] - c[2]; if (ahead) { w = mix(me, c[1], x / part); g = me - c[2]; }
-  let t = p.a.w / p.b.w; let half = size_of(def, p.c.x) * lut(def, 1u, t).w * r.k.x * (1.0 - u * 0.85) * smoothstep(-0.02, 0.09, u); let dist = length(bones.eye.xyz - w); let px = dist * bones.screen.w / bones.proj[1][1]; let side = cross(g + vec3f(1e-6, 0, 0), bones.eye.xyz - w); w += side / max(length(side), 1e-6) * max(half, px) * (f32(v & 1u) * 2.0 - 1.0);
+  let t = p.a.w / p.b.w; let half = size_of(def, p.c.x) * lut(def, 1u, t).w * r.k.x * (1.0 - u * 0.85) * smoothstep(-0.02, 0.09, u); let dist = bones_range(w); let px = dist * bones.screen.w / bones.proj[1][1]; let side = cross(g + vec3f(1e-6, 0, 0), -bones_from_eye(w)); w += side / max(length(side), 1e-6) * max(half, px) * (f32(v & 1u) * 2.0 - 1.0);
   o.p = bones.vp * vec4f(w, 1); o.uv = vec2f(u, f32(v & 1u) * 2.0 - 1.0); o.id = vec2u(def, p.c.x); o.t = vec2f(t, min(half / px, 1.0)); let vary = defs[d + 14u].z; let hv = vec3f(hash01(p.c.x, 41u), hash01(p.c.x, 42u), hash01(p.c.x, 43u)) * 2.0 - 1.0; o.tint = vec4f(r.tint.rgb * max(vec3f(0.05), 1.0 + vary * (hv * 0.35 + (hv.x + hv.y) * 0.35)), r.tint.a); o.haze = haze_at(w); return o;
 }
 @fragment fn fs(i: O) -> @location(0) vec4f { one_side(i.p); let t = i.t.x; let A = lut(i.id.x, 0u, t); let C = lut(i.id.x, 2u, t); let y = saturate(1.0 - i.uv.y * i.uv.y); let fade = pow(saturate(1.0 - i.uv.x), 1.4); let n = n3(vec3f(i.uv.x * 1.2 * defs[i.id.x * DEF + 11u].w - t, i.uv.y * 0.12, hash01(i.id.y, 2u) * 7.0)); let a = y * fade * A.w * i.tint.w * i.t.y * mix(1.0, saturate(n.g * 1.7), C.x); let tr = t + i.uv.x * defs[i.id.x * DEF + 11u].x + (1.0 - y) * 0.15 * defs[i.id.x * DEF + 11u].x; let c = lut(i.id.x, 0u, tr).rgb * C.y + lut(i.id.x, 1u, tr).rgb * (0.4 + y * y); return fogged(c * i.tint.rgb * a, a * C.y, i.haze); }
@@ -191,7 +191,7 @@ fn point(s: Strip, k: i32, side: u32) -> vec4f { return pairs[(s.k.x + u32(clamp
 @vertex fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> O {
   let s = strips[i]; let row = v >> 1u; let bent = (s.k.w & 256u) == 0u; let n = select(1u, SUB, bent); let k = i32(row / n); let f = f32(row % n) / f32(n); let side = v & 1u;
   let a = cr(point(s, k - 1, 0u), point(s, k, 0u), point(s, k + 1, 0u), point(s, k + 2, 0u), f); let b = cr(point(s, k - 1, 1u), point(s, k, 1u), point(s, k + 1, 1u), point(s, k + 2, 1u), f);
-  var w = select(b.xyz, a.xyz, side == 0u); var e = b.w; if (!bent) { let dir = point(s, k + 1, 0u).xyz - point(s, k - 1, 0u).xyz; let c = cross(dir, bones.eye.xyz - a.xyz); let px = length(bones.eye.xyz - a.xyz) * bones.screen.w / bones.proj[1][1]; w = a.xyz + c / max(length(c), 1e-6) * max(b.x, px * 1.5) * (f32(side) * 2.0 - 1.0); }
+  var w = select(b.xyz, a.xyz, side == 0u); var e = b.w; if (!bent) { let dir = point(s, k + 1, 0u).xyz - point(s, k - 1, 0u).xyz; let c = cross(dir, -bones_from_eye(a.xyz)); let px = bones_range(a.xyz) * bones.screen.w / bones.proj[1][1]; w = a.xyz + c / max(length(c), 1e-6) * max(b.x, px * 1.5) * (f32(side) * 2.0 - 1.0); }
   var o: O; o.p = bones.vp * vec4f(w, 1); o.uv = vec2f(a.w, f32(side)); o.id = i; o.haze = haze_at(w); o.e = e; return o;
 }
 @fragment fn fs(i: O) -> @location(0) vec4f {

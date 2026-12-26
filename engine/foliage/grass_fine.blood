@@ -58,13 +58,20 @@ const GRASS_FINE_DRAW: str = """
 struct O { @builtin(position) p: vec4f, @location(0) @interpolate(perspective, centroid) w: vec3f, @location(1) @interpolate(perspective, centroid) n: vec3f, @location(2) @interpolate(perspective, centroid) uv: vec3f, @location(3) @interpolate(flat) id: vec2u };
 fn bones_sun_way() -> vec3f { return bones.sun_dir.xyz; }
 fn pixel_size() -> f32 { return 2.0 / (bones.proj[1][1] * bones.screen.y); }
+// From where a blade is seen: for a parallel camera as far away along the line of sight as things look as large.
+fn viewer(i: u32) -> vec3f {
+//#parallel
+  if (bones.proj[3][3] > 0.0) { let p = blades[i].p; return p + bones_to_eye(p) * bones.proj[3][3]; }
+//#end
+  return bones.eye.xyz;
+}
 fn shown(s: Shape, i: u32) -> O { if (s.part == 9u) { return O(vec4f(0, 0, 2, 1), s.w, s.n, vec3f(0), vec2u(0)); } return O(bones.vp * vec4f(s.w, 1), s.w, s.n, vec3f(s.uv, s.t), vec2u(i, s.part)); }
-@vertex fn vs0(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> O { return shown(blade_shape(v, i, 24u, bones.eye.xyz, bones.eye.w, pixel_size()), i); }
-@vertex fn vs1(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> O { return shown(blade_shape(v, i, 7u, bones.eye.xyz, bones.eye.w, pixel_size()), i); }
-@vertex fn vs2(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> O { return shown(blade_shape(v, i, 3u, bones.eye.xyz, bones.eye.w, pixel_size()), i); }
-@vertex fn flower(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> O { return shown(flower_shape(v, i, bones.eye.xyz, bones.eye.w, pixel_size()), i); }
+@vertex fn vs0(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> O { return shown(blade_shape(v, i, 24u, viewer(i), bones.eye.w, pixel_size()), i); }
+@vertex fn vs1(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> O { return shown(blade_shape(v, i, 7u, viewer(i), bones.eye.w, pixel_size()), i); }
+@vertex fn vs2(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> O { return shown(blade_shape(v, i, 3u, viewer(i), bones.eye.w, pixel_size()), i); }
+@vertex fn flower(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> O { return shown(flower_shape(v, i, viewer(i), bones.eye.w, pixel_size()), i); }
 @fragment fn fs(i: O, @builtin(front_facing) front: bool) -> @location(0) vec4f {
-  let b = blades[i.id.x]; let d = unpack4x8unorm(b.d); let r = fract(unpack2x16float(b.a).x * 97.0); let x = i.uv.x; let y = i.uv.y; let far = distance(i.w, bones.eye.xyz) * pixel_size(); let near = saturate(1.6 - far / 0.0012); var n = normalize(i.n); let v = normalize(bones.eye.xyz - i.w);
+  let b = blades[i.id.x]; let d = unpack4x8unorm(b.d); let r = fract(unpack2x16float(b.a).x * 97.0); let x = i.uv.x; let y = i.uv.y; let far = bones_range(i.w) * pixel_size(); let near = saturate(1.6 - far / 0.0012); var n = normalize(i.n); let v = bones_to_eye(i.w);
   var c: vec3f; var through = 0.65; var rough = 0.74; var open = 1.0; var gleam = 1.27;
   if (i.id.y < 2u) {
     let k = G.kinds[b.k & 255u]; let hue = mix(vec3f(0.80, 0.90, 0.85), vec3f(1.34, 1.12, 0.88), d.w); c = mix(k.base.rgb, k.tip.rgb, y * (0.55 + 0.45 * y)) * hue * (0.80 + 0.4 * r); let e = abs(x);

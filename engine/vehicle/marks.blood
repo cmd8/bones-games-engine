@@ -57,7 +57,7 @@ struct O { @builtin(position) p: vec4f, @location(0) w: vec3f, @location(1) uv: 
   let s = strips[i]; let q = array<vec2f, 6>(vec2f(0,0), vec2f(1,0), vec2f(1,1), vec2f(0,0), vec2f(1,1), vec2f(0,1))[v];
   let a = mix(s[0].xyz, s[1].xyz, q.x); let b = mix(s[2].xyz, s[3].xyz, q.x); let w = mix(a, b, q.y);
   // Old marks fade before the ring overwrites them; all lift towards the eye so that the ground does not cut them.
-  let age = (ring.x - s[3].w) / ring.y; let toward = bones.eye.xyz - w; let lift = w + toward * min(0.012, 0.08 / max(length(toward), 0.1));
+  let age = (ring.x - s[3].w) / ring.y; let toward = -bones_from_eye(w); let lift = w + toward * min(0.012, 0.08 / max(length(toward), 0.1));
   return O(bones.vp * vec4f(lift, 1), w, vec2f(q.x, dot(w, vec3f(1.0))), mix(s[0].w, s[1].w, q.y) * (1.0 - smoothstep(0.7, 1.0, age)), s[2].w);
 }
 @fragment fn fs(i: O) -> @location(0) vec4f {

@@ -534,9 +534,14 @@ fn Agent.request(mut s: Agent, text: str, mut a: app.App) needs { rhi.Host, plat
             return send(id, "")
         }
         let f = [std.num.parse_f64(p) ?? 0.0 for p in arg.split(" ") if !p.is_empty()]
-        if f.len() < 6 || f.any({ x => !finite(x) }) { return refuse(id, "camera needs eye x y z, target x y z and an optional field of view in radians, or off") }
+        if f.len() < 6 || f.any({ x => !finite(x) }) { return refuse(id, "camera needs eye x y z, target x y z and an optional field of view in radians, then metres from bottom to top for a camera without perspective; or off") }
         let v = [x.to_f32() for x in f]
-        s.camera = .Some(gfx.Camera { eye: math.Vec3.new(v[0], v[1], v[2]), target: math.Vec3.new(v[3], v[4], v[5]), fov: if v.len() > 6 { v[6].clamp(0.05, 2.8) } else { 0.9 } })
+        let c = gfx.Camera { eye: math.Vec3.new(v[0], v[1], v[2]), target: math.Vec3.new(v[3], v[4], v[5]), fov: if v.len() > 6 { v[6].clamp(0.05, 2.8) } else { 0.9 } }
+        if v.len() > 7 && v[7] > 0.0 {
+            c.wide = v[7]
+            c.near = c.far() * -0.125
+        }
+        s.camera = .Some(c)
         send(id, "")
     } else if verb == "shot" {
         s.shot_id = id
