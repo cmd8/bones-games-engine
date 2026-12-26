@@ -136,8 +136,13 @@ fn eyeball(c: vec4f, uv: vec2f, n: vec3f, v: vec3f, across: vec3f, down: vec3f) 
 struct Shade { s: BonesSurface, alpha: f32 };
 //#ink
 /// `swim`: what lies on a surface runs evenly over the screen and not over the thing. `out_of` has it times the distance, which the card divides by again on its way here.
+/// It strays no further than `STRAY` (of a picture, or metres) from its place: across a whole wall the consoles tore patterns apart, and their makers cut walls into small pieces against it.
+const STRAY: f32 = 0.16;
 fn swum(o: O) -> O {
-  var i = o; if (LOOK_SWIM > 0.0) { let k = 1.0 / mix(1.0, 1.0 / o.p.w, LOOK_SWIM); i.mid.w *= k; i.lay.w *= k; i.spot = vec4f(o.spot.xyz * k, o.spot.w); i.uv = vec2f(i.mid.w, i.lay.w); }
+  var i = o; if (LOOK_SWIM > 0.0) {
+    let k = 1.0 / mix(1.0, 1.0 / o.p.w, LOOK_SWIM); let d = vec2f(o.mid.w, o.lay.w) * k - o.uv; i.uv = o.uv + d * STRAY / (STRAY + length(d)); i.mid.w = i.uv.x; i.lay.w = i.uv.y;
+    var e = o.spot.xyz * k; if (materials[o.k.x].t.z != KIND_HAIR) { e -= o.local; e = o.local + e * STRAY / (STRAY + length(e)); } i.spot = vec4f(e, o.spot.w);
+  }
   if (LOOK_TEXELS > 0.0 && layers_of(materials[o.k.x]).x >= 0) { i.uv = (floor(i.uv * LOOK_TEXELS) + 0.5) / LOOK_TEXELS; } return i;
 }
 //#end
@@ -539,6 +544,8 @@ pub fn Batch.free(move b: Batch) needs { rhi.Host } {
 }
 /// A picture can do without glass until its pipelines are made.
 const SEE_THROUGH: str = "//#later fs_blend fs_glass_far fs_glass_tint fs_glass_add fs_pane_tint fs_pane_add\n"
+/// No shelf, see `Batch.add_for`.
+const NOTHING: u64 = 0xffffffff
 /// Where the pipelines of a kind of part begin.
 fn pipe_row(kind: u64, tone: u64) -> u64 { (kind + tone * 3) * PIPES }
 const PLAIN: u64 = 0
@@ -604,7 +611,9 @@ pub fn watch(name: str, f: geo.Faces) needs { rhi.Host } {
 /// A material with clearcoat over metal shows flakes, like car paint. Transmission bends light: `albedo` is then the
 /// colour after passing straight through. With `alpha: .Blend` as well it is a thin wall around air, like a bottle or a
 /// dome, and what is inside shows undistorted.
-pub fn Batch.add(mut b: Batch, m: geo.Model) -> u32 needs { rhi.Host } {
+pub fn Batch.add(mut b: Batch, m: geo.Model) -> u32 needs { rhi.Host } { b.add_for(m, []) }
+/// `later`: the shelf of textures that the caller puts on a material afterwards, or `NOTHING`. What lies beside a part in a page depends on that.
+fn Batch.add_for(mut b: Batch, m: geo.Model, later: [u64]) -> u32 needs { rhi.Host } {
     if rhi.noting() { watch(m.name, m.faces()) }
     let mats: Vec<geo.Material> = if m.materials.len() == 0 { [geo.Material {}] } else { m.materials.clone() }
     let base = b.rows_for(mats.len().to_u32())
@@ -618,7 +627,8 @@ pub fn Batch.add(mut b: Batch, m: geo.Model) -> u32 needs { rhi.Host } {
         let edge: u32 = 0
         for t in [k.albedo_tex, k.normal_tex, k.orm_tex, k.emissive_tex] { edge = std.num.max(edge, b.edge(m, t)) }
         let size = size_for(edge) + b.ready(m, k, size_for(edge))
-        shelves.push(if edge == 0 { 0 } else { size })
+        let put = if shelves.len() < later.len() { later[shelves.len()] } else { NOTHING }
+        shelves.push(if put != NOTHING { put } else if edge == 0 { 0 } else { size })
         let cut: f32 = if k.alpha is .Mask { k.cutoff } else { 0.0 }
         let blend = k.alpha is .Blend || k.transmission > 0.0
         let (kind, amount) = kind_of(k)
@@ -865,7 +875,7 @@ pub fn Batch.add_mapped(mut b: Batch, m: geo.Model, maps: [Maps]) -> u32 needs {
     for i in 0..own.materials.len() {
         if i < maps.len() { own.materials[i] = geo.Material { albedo_tex: -1, normal_tex: -1, orm_tex: -1, emissive_tex: -1, ..own.materials[i] } }
     }
-    let id = b.add(own)
+    let id = b.add_for(own, [if t.albedo.id == 0 && t.normal.id == 0 && t.orm.id == 0 && t.glow.id == 0 { NOTHING } else { size_for(t.size) } for t in maps])
     let first = b.owned[id.to_u64()].first
     let parts = b.models[id.to_u64()].clone()
     for i in 0..maps.len() {
@@ -887,7 +897,6 @@ pub fn Batch.add_mapped(mut b: Batch, m: geo.Model, maps: [Maps]) -> u32 needs {
         for id in parts {
             let p = id.to_u64()
             if b.parts[p].material != first + i.to_u32() { continue }
-            b.parts[p].shelf = size
             // These textures may bring bumps and rough places.
             if b.parts[p].pane && (t.normal.id != 0 || t.orm.id != 0) {
                 b.parts[p].pane = false

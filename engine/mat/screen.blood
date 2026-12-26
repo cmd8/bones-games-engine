@@ -36,14 +36,17 @@ pub struct Screen {
     groups: Vec<rhi.Group> = []
     w: u32 = 0
     h: u32 = 0
+    /// Set when there is no `gfx.Frame`, see `Screen.flat`.
+    flat: Option<Flat> = Option.None
 }
-pub fn Screen.new(f: gfx.Frame) -> Screen needs { rhi.Host } {
-    Screen { book: Book.new(.Screen), scene: f.layout, layout: rhi.layout([rhi.Slot.uniform(0, rhi.FRAGMENT), rhi.Slot.texture(1, rhi.FRAGMENT, .D2), rhi.Slot.sampler(2, rhi.FRAGMENT)]), sampler: rhi.sampler(rhi.SamplerDesc {}) }
+pub fn Screen.new(f: gfx.Frame) -> Screen needs { rhi.Host } { Screen.on(f.layout) }
+fn Screen.on(scene: rhi.Layout) -> Screen needs { rhi.Host } {
+    Screen { book: Book.new(.Screen), scene, layout: rhi.layout([rhi.Slot.uniform(0, rhi.FRAGMENT), rhi.Slot.texture(1, rhi.FRAGMENT, .D2), rhi.Slot.sampler(2, rhi.FRAGMENT)]), sampler: rhi.sampler(rhi.SamplerDesc {}) }
 }
 /// Adds an effect after the others and returns its id. `source` is one of `mat.effect_source(name)` or your own `effect`.
 /// A refused effect is skipped; `problem(id)` says why.
 pub fn Screen.add(mut s: Screen, name: str, source: str) -> u32 needs { rhi.Host } {
-    let k = Shader.load(name, mut s.book, source, effect_source(name) == source)
+    let k = Shader.load_as(name, mut s.book, source, effect_source(name) == source, s.flat.is_some())
     let user = starting(k.checked)
     s.effects.push(Effect { shader: k, user, strength: 1.0, buf: rhi.buffer(272, rhi.BUF_UNIFORM | rhi.BUF_COPY_DST), dirty: true })
     // The bind groups are made again for the longer chain.
@@ -64,7 +67,8 @@ pub fn Screen.strength(mut s: Screen, id: u32, amount: f32) {
     s.effects[id.to_u64()].dirty = true
 }
 /// Before recording: sends changed values and follows the window's size.
-pub fn Screen.upload(mut s: Screen, f: gfx.Frame) needs { rhi.Host } {
+pub fn Screen.upload(mut s: Screen, f: gfx.Frame) needs { rhi.Host } { s.send(f.w, f.h) }
+fn Screen.send(mut s: Screen, w: u32, h: u32) needs { rhi.Host } {
     for i in 0..s.effects.len() {
         if s.effects[i].shader.state == State.Waiting && s.effects[i].shader.settle() && s.effects[i].shader.state == State.Ready {
             let m = s.effects[i].shader.draw_mod
@@ -77,23 +81,26 @@ pub fn Screen.upload(mut s: Screen, f: gfx.Frame) needs { rhi.Host } {
             rhi.write_f32(s.effects[i].buf, 0, u)
         }
     }
-    if s.effects.len() == 0 || (f.w == s.w && f.h == s.h) || f.w == 0 { return }
+    if s.effects.len() == 0 || (w == s.w && h == s.h) || w == 0 { return }
     if s.copy.id != 0 { rhi.destroy_texture(s.copy) }
     for g in s.groups { rhi.destroy_group(g) }
-    s.w = f.w
-    s.h = f.h
+    s.w = w
+    s.h = h
     s.copy = rhi.texture(rhi.TextureDesc { w: s.w, h: s.h, format: rhi.Format.BGRA8, usage: rhi.TEX_BIND | rhi.TEX_COPY_DST })
     s.groups = [rhi.group(s.layout, [rhi.Bind.buffer(0, e.buf), rhi.Bind.texture(1, s.copy), rhi.Bind.sampler(2, s.sampler)]) for e in s.effects]
 }
 /// After `Frame.finish`: each effect reads the picture and replaces it. `timer` is a GPU timer slot for the last one, or 0.
 pub fn Screen.apply(s: Screen, f: gfx.Frame, mut c: rhi.Cmd, timer: u32) {
     if s.w != f.w || s.h != f.h { return }
+    s.draw_over(mut c, f.group(true), timer)
+}
+fn Screen.draw_over(s: Screen, mut c: rhi.Cmd, scene: rhi.Group, timer: u32) {
     for i in 0..s.effects.len() {
         if s.effects[i].shader.solid.id == 0 || s.effects[i].strength <= 0.0 { continue }
         c.copy_texture(rhi.SCREEN, s.copy, rhi.Region { w: s.w, h: s.h })
         c.render([rhi.Color { view: rhi.SCREEN_VIEW }], .None, timer)
         c.pipeline(s.effects[i].shader.solid)
-        c.group(0, f.group(true))
+        c.group(0, scene)
         c.group(1, s.groups[i])
         c.draw(3, 1)
         c.end()

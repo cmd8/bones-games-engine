@@ -212,6 +212,35 @@ fn effect(in: ScreenIn) -> vec3f {
   var seen = a * c; if (kind == 2) { seen = b * c; } if (kind == 3) { seen = d * c; } let lost = c - seen; let shift = select(vec3f(0.0, lost.r * 0.7 + lost.g, lost.r * 0.7 + lost.b), vec3f(lost.b * 0.7 + lost.r, lost.b * 0.7 + lost.g, 0.0), kind == 3);
   return pow(clamp(mix(seen, c + shift, help), vec3f(0.0), vec3f(1.0)), vec3f(0.4545));
 }
+== glass tube
+param point: f32 = 4.0; // @range 1 64 pixels of the screen for a point of the art
+param first: vec2f = vec2f(0.0); // @range -64 64 where the first point begins
+param bend: f32 = 0.35; // @range 0 1 curve of the glass
+param lines: f32 = 0.55; // @range 0 1 how dark it is between two rows
+param mask_: f32 = 0.30; // @range 0 1 stripes of red, green and blue
+param glow: f32 = 0.5; // @range 0 1 light spilling over from bright points
+fn row_at(p: vec2f, y: f32, size: vec2f) -> vec3f {
+  // Along a row the beam melts neighbours together; what is bright reaches farther up and down.
+  let x = p.x - 0.5; let i = floor(x); let f = x - i; let k = smoothstep(0.12, 0.88, f); let a = scene((vec2f(i + 0.5, y + 0.5) * point + first) / size); let b = scene((vec2f(i + 1.5, y + 0.5) * point + first) / size);
+  let c = mix(a * a, b * b, k); let d = p.y - y - 0.5; let wide = 0.32 + 0.22 * max(c.r, max(c.g, c.b)); return c * mix(1.0, exp(-d * d / (wide * wide)), lines);
+}
+fn effect(in: ScreenIn) -> vec3f {
+  let q = in.uv * 2.0 - 1.0; let uv = (q * (1.0 + q.yx * q.yx * bend * 0.10)) * 0.5 + 0.5; let p = (uv * in.size - first) / point; let y = floor(p.y); let near = y + select(-1.0, 1.0, fract(p.y) > 0.5);
+  var c = row_at(p, y, in.size) + row_at(p, near, in.size) * lines; var spill = vec3f(0.0);
+  // One look at each corner where four points meet gives all four: nothing falls between, so the light has no grain.
+  for (var i = 0; i < 25; i++) { let at = (floor(p * 0.5) + vec2f(f32(i % 5), f32(i / 5)) - 2.0) * 2.0 + 1.0; let d = at - p; let k = max(1.0 - dot(d, d) * 0.04, 0.0); let s = scene((at * point + first) / in.size); spill += s * s * s * k * k; }
+  c = c * (1.0 + 0.35 * lines) + spill / 6.5 * glow * 0.5; let s = u32(in.pixel.x) % 3u; let m = select(select(vec3f(0.4, 0.4, 1.0), vec3f(0.4, 1.0, 0.4), s == 1u), vec3f(1.0, 0.4, 0.4), s == 0u) * 1.55; c *= mix(vec3f(1.0), m, mask_);
+  let e = abs(uv - 0.5) * in.size - in.size * 0.5 + 14.0; let edge = 1.0 - smoothstep(12.0, 14.0, length(max(e, vec2f(0.0))) + min(max(e.x, e.y), 0.0)); return sqrt(max(c, vec3f(0.0))) * edge * (1.0 - dot(q, q) * 0.10);
+}
+== dither
+param steps: f32 = 5.0; // @range 2 32 brightness steps of each colour
+param mix_: f32 = 1.0; // @range 0 1 how much of the way between two steps the pattern covers
+param point: f32 = 4.0; // @range 1 64 pixels of the screen for a point of the art
+param first: vec2f = vec2f(0.0); // @range -64 64 where the first point begins
+fn effect(in: ScreenIn) -> vec3f {
+  let k = floor((in.pixel - first) / point); let q = vec2u(k + 64.0) % 4u; let i = q.x ^ q.y; let m = ((i & 1u) << 3u) | ((q.y & 1u) << 2u) | (i & 2u) | ((q.y & 2u) >> 1u);
+  let c = scene((first + (k + 0.5) * point) / in.size); let n = steps - 1.0; return floor(c * n + 0.5 + ((f32(m) + 0.5) / 16.0 - 0.5) * mix_) / n;
+}
 == vignette
 param amount: f32 = 0.45; // @range 0 1 how dark the corners get
 fn effect(in: ScreenIn) -> vec3f { let d = (in.uv - 0.5) * vec2f(1.15, 1.0); let k = 1.0 / (1.0 + dot(d, d) * amount * 3.2); return scene(in.uv) * k * k; }

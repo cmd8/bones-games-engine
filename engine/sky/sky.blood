@@ -155,6 +155,8 @@ pub struct Sky {
     given: gfx.Environment = gfx.Environment {}
     cloudy: bool = false
     starry: bool = false
+    /// Fog was there at some time, so the air volume keeps account of it.
+    foggy: bool = false
     /// Height where the lowest cloud begins.
     floor: f32 = 0.0
     /// Pictures since one could last hold cloud, up to `FADE`; see `Sky.compute`.
@@ -525,6 +527,11 @@ pub fn Sky.prepare(mut s: Sky, w: u32, h: u32, v: View) -> gfx.Environment needs
     let layers = [x for x in [e.low, e.mid] if x.cover > 0.001 && x.height > 1.0]
     let placed = std.num.min(s.placed.len(), 8)
     let boxes = std.num.min(s.boxes.len(), 8)
+    if !s.foggy && (e.fog > 0.0 || boxes > 0) {
+        s.foggy = true
+        // The first picture waits for it, a later one shows its fog as soon as the shader is there.
+        if s.index == 0 { rhi.part("airfog") } else { rhi.part_gently("airfog") }
+    }
     let lo: f32 = 1.0e9
     let hi: f32 = -1.0e9
     for x in layers {

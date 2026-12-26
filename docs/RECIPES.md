@@ -14,7 +14,7 @@ counts ticks for you. For `needs { std.tasks.Tasks }`, `main` provides `std.task
 
 **Others:** [a guard that notices me](#a-guard-that-notices-me), [enemies that find their way round walls](#enemies-that-find-their-way-round-walls), [somebody to talk to](#somebody-to-talk-to), [two players over the net](#two-players-over-the-net), [a world on a server that a thousand players share](#a-world-on-a-server-that-a-thousand-players-share), [a figure from an FBX file that moves and holds things](#a-figure-from-an-fbx-file-that-moves-and-holds-things), [two to four players at one screen](#two-to-four-players-at-one-screen).
 
-**Screen, sound and story:** [a platform game in pixels](#a-platform-game-in-pixels), [a 2D figure that walks and changes clothes](#a-2d-figure-that-walks-and-changes-clothes), [a picture that bends where its pins move it](#a-picture-that-bends-where-its-pins-move-it), [a health bar](#a-health-bar), [a pause menu](#a-pause-menu), [save the game](#save-the-game), [music that follows the danger](#music-that-follows-the-danger), [footsteps that fit the ground](#footsteps-that-fit-the-ground), [a cutscene](#a-cutscene), [a line in any script, with a caret that never cuts a letter](#a-line-in-any-script-with-a-caret-that-never-cuts-a-letter), [a menu in several languages, from right to left too](#a-menu-in-several-languages-from-right-to-left-too), [a hero and a level from your own files](#a-hero-and-a-level-from-your-own-files).
+**Screen, sound and story:** [a platform game in pixels](#a-platform-game-in-pixels), [painted pixel art](#painted-pixel-art), [pixel figures in a 3D world](#pixel-figures-in-a-3d-world), [a 2D figure that walks and changes clothes](#a-2d-figure-that-walks-and-changes-clothes), [a picture that bends where its pins move it](#a-picture-that-bends-where-its-pins-move-it), [a health bar](#a-health-bar), [a pause menu](#a-pause-menu), [save the game](#save-the-game), [music that follows the danger](#music-that-follows-the-danger), [footsteps that fit the ground](#footsteps-that-fit-the-ground), [a cutscene](#a-cutscene), [a line in any script, with a caret that never cuts a letter](#a-line-in-any-script-with-a-caret-that-never-cuts-a-letter), [a menu in several languages, from right to left too](#a-menu-in-several-languages-from-right-to-left-too), [a hero and a level from your own files](#a-hero-and-a-level-from-your-own-files).
 
 ## A door that opens when I come near
 Packages: `geo` `gfx` `math` `rhi`
@@ -754,6 +754,63 @@ pub fn Cave.draw(mut c: Cave, mut paint: sprite.Painter, w: u32, h: u32, mut cmd
 }
 ```
 Change the map, a sign for each square of 16 pixels, and `sprite.Feel { jump: 70.0 }` for higher jumps. In a larger map, `c.eye.follow(c.me.x, c.me.y, 5.0, 1.0 / 60.0)` in every tick. Pictures and maps from files: `games/show_sprites`. With menus and a goal: `tools/bones new NAME --kind tiles`.
+
+## Painted pixel art
+Packages: `sprite`
+```blood
+pub struct Grove { batch: sprite.Batch, land: u32, look: sprite.Look, me: sprite.Actor, pub x: f32 = 100.0 }
+/// Once. A painter takes a ramp: the colours of one stuff from dark to light, here out of a palette.
+pub fn Grove.new() -> Grove {
+    let p = sprite.palette("meadow") ?? sprite.Palette { name: "" }
+    let (green, wood, stone, red) = (p.ramp(0x58a048, 6), p.ramp(0xa87040, 5), p.ramp(0x8890a0, 5), p.ramp(0xd85848, 4))
+    let (a, things, b) = (sprite.Art.new(256, 144), sprite.Art.new(256, 144), sprite.Batch.new())
+    a.bands(110, p.ramp(0x4c94d0, 6)[3..], 0.8)
+    a.cloud(190.0, 40.0, 70.0, 18.0, p.ramp_with(0xfffbe8, 4, sprite.Shift { dark: 0.6 }), 2)
+    a.hills(116, 40.0, 60.0, green, 7)
+    things.trunk(60, 116, 44, 5, wood)
+    things.crown(60.0, 58.0, 70.0, 46.0, green, 3); things.crate(150, 116, 18, wood, 1)
+    things.rim(-1.0, -1.0, 0.8); a.stamp(things, 0, 0)
+    a.bricks(0, 117, 256, 27, stone, sprite.Course { w: 16, h: 9 }, 2); a.to_palette(p, 0.0)
+    let look = sprite.Doll { tall: 24, head: 0.4, coat: red.clone(), hat: red.clone(), brim: 0.7, peak: 0.5, only: p.colors.clone() }.look(mut b.sheet, 1)
+    Grove { land: b.sheet.add(a), look, me: sprite.Actor.new("idle"), batch: b }
+}
+/// Every picture; `go` from -1 to 1. Then `paint.draw(mut grove.batch, sprite.Sky { exact: true }, mut cmd)` with a `sprite.Painter`.
+pub fn Grove.show(mut g: Grove, go: f32, dt: f32, w: u32, h: u32) {
+    if go != 0.0 { g.me.flip = go < 0.0 }
+    g.x = (g.x + go * 70.0 * dt).clamp(8.0, 248.0)
+    g.me.play(if go == 0.0 { "idle" } else { "run" }); g.me.tick(g.look, dt)
+    g.batch.begin(sprite.Camera { x: 128.0, y: 72.0, min_w: 256.0, min_h: 144.0 }.view(w, h))
+    g.batch.put(sprite.Sprite { cell: g.land, px: 0.0, py: 0.0, glow: 1.0 })
+    g.batch.put(sprite.Sprite { x: g.x.round(), y: 117.0, layer: 1, glow: 1.0, ..g.me.sprite(g.look) })
+}
+```
+Change the name of the palette (`handheld`, `8-bit`, `dusk`), the last numbers, which are seeds, and the doll.
+
+## Pixel figures in a 3D world
+Packages: `app` `kit` `math` `rhi` `sprite` `standee`
+```blood
+pub struct Watch { who: standee.Kin, tree: standee.Kin }
+/// Once, while loading: a doll from eight sides, and a picture of your own that never turns round.
+pub fn Watch.new(mut k: kit.Kit) -> Watch needs { rhi.Host } {
+    let doll = sprite.Doll { coat: sprite.ramp(0xa03840, 5), hat: sprite.ramp(0x708090, 4), tool: sprite.ramp(0xb0b8c8, 4), reach: 0.5 }
+    let a = sprite.Art.new(40, 56)
+    a.trunk(20, 56, 26, 3, sprite.ramp(0x8a5a3a, 5))
+    a.crown(20.0, 18.0, 38.0, 34.0, sprite.ramp(0x58a048, 6), 3)
+    a.rim(-1.0, -1.0, 0.8)
+    Watch { who: k.doll(doll, 8), tree: k.standee("still", [a], 1.0, 0) }
+}
+/// Every picture, before `k.show()`: forty of them walk in a ring round a tree, seen from the side they show.
+pub fn Watch.draw(w: Watch, mut k: kit.Kit) {
+    let t = k.app.time.to_f32()
+    for i in 0..40 {
+        let a = i.to_f32() / 40.0 * std.f32.TAU + t * 0.2
+        let at = math.Vec3.new(a.cos() * 6.0, 0.0, a.sin() * 6.0)
+        k.stand(w.who, w.who.pose("walk", t + i.to_f32() * 0.13), standee.Standee { at, turn: std.f32.PI - a })
+    }
+    k.stand(w.tree, w.tree.pose("still", 0.0), standee.Standee { high: 3.2 })
+}
+```
+Change `hat`, `coat` and `tool`, or give `cape`, `hood`, `beard`. In a scene the same without code: `standee coat=#a03840 clip=walk`.
 
 ## A 2D figure that walks and changes clothes
 Packages: `puppet` `sprite`

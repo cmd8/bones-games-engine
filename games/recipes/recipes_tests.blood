@@ -224,6 +224,13 @@ test "the hero in pixels lands, walks to the step and jumps onto it" {
     for _ in 0..40 { c.tick(keys([app.KEY_D, app.KEY_SPACE])) }
     assert c.me.y <= 112.0 && c.me.x > 176.0
 }
+test "the painted grove keeps to its palette, and its hero runs to the edge and looks left" {
+    let g = Grove.new()
+    let p = sprite.palette("meadow") ?? sprite.Palette { name: "" }
+    for _ in 0..200 { g.show(-1.0, 1.0 / 60.0, 1280, 720) }
+    assert g.x == 8.0 && g.me.flip
+    assert g.batch.faults(sprite.Craft { palette: .Some(p) }).is_empty()
+}
 test "the caret walks from letter to letter, from the right in Arabic too" {
     let s = letters.Shaper.new()
     for (name, text, script, rtl) in [(letters.LATIN, "To", "Latn", false), (letters.ARABIC, "انساني", "Arab", true)] {

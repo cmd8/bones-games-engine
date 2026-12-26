@@ -1,7 +1,7 @@
 /// Everything made from a seed or a few words: one piece per tick, all into one hash.
 namespace same
 
-@derive(Copy, Eq) pub enum Work { Land, Town, City, Plants, Models, Sounds, Drawings, Seeds, Dungeons, Pieces, Levels, Worlds, Endless }
+@derive(Copy, Eq) pub enum Work { Land, Town, City, Plants, Models, Sounds, Drawings, Seeds, Dungeons, Pieces, Levels, Worlds, Pixels, Endless }
 pub struct Works { work: Work, sum: Sum = Sum {}, n: u64 = 0, kept: Vec<(Sum, u64)> = [] }
 pub fn Works.new(work: Work) -> Works { Works { work } }
 
@@ -229,6 +229,44 @@ fn Sum.drawings(mut s: Sum, n: u64) fails { model.Bad } {
         s.bytes(p.px)
     }
 }
+/// Pixel art: every painter, a figure in all movements and from all sides, one palette after another, and what the check says of it.
+fn Sum.pixels(mut s: Sum, n: u64) {
+    let names = sprite.palettes()
+    let p = sprite.palette(names[n % names.len()].0) ?? sprite.Palette { name: "" }
+    let g = n.to_u32() + 1
+    let r = [p.ramp(c, 5) for c in [0x58a048u32, 0xa87040, 0x4c94d0, 0xd85848, 0x8890a0]]
+    for x in r { s.us(x) }
+    let a = sprite.Art.new(160, 120)
+    a.bands(80, r[2], 0.8)
+    a.cloud(110.0, 30.0, 60.0, 16.0, r[4], g)
+    a.hills(84, 30.0, 40.0, r[0], g)
+    a.pines(84, 20.0, 30.0, 12.0, r[0], g)
+    s.bytes(a.px)
+    let b = sprite.Art.new(160, 120)
+    b.trunk(40, 90, 40, 4, r[1])
+    b.crown(40.0, 40.0, 50.0, 36.0, r[0], g)
+    b.pine(80, 90, 40, r[0])
+    b.rock(110, 90, 30, 22, r[4], g)
+    b.tufts(90, 0, 160, 6, r[0], g)
+    b.crate(136, 90, 14, r[1], g)
+    b.barrel(150, 90, 12, 16, r[1], r[4])
+    b.bricks(0, 91, 60, 29, r[3], sprite.Course {}, g)
+    b.planks(60, 91, 40, 29, 6, true, r[1], g)
+    b.plate(100, 91, 40, 29, r[4], r[3], 0.5, g)
+    b.tube(141, 94, 18, 4, true, r[4], 6)
+    b.dome(150.0, 112.0, 8.0, 8.0, r[3], 3.0, true)
+    b.wheel(20.0, 20.0, 12.0, r[4], n.to_f32() * 0.3, 9)
+    b.rim(-1.0, -1.0, 0.8)
+    a.stamp(b, 0, 0)
+    a.to_palette(p, 0.5)
+    s.bytes(a.px)
+    for w in sprite.water(32, 24, r[2], 4, g) { s.bytes(w.px) }
+    for f in sprite.flames(20, 28, r[1], 6, g) { s.bytes(f.px) }
+    for t in sprite.ground_tiles(16, r[1], r[0], g) { s.bytes(t.px) }
+    let d = sprite.Doll { tall: 16 + (n % 5).to_i32() * 9, coat: r[3].clone(), hat: r[2].clone(), brim: (n % 3).to_f32() * 0.4, hood: n % 4 == 3, tool: r[4].clone(), cape: r[0].clone(), above: (n % 2).to_f32() * 0.3 }
+    for m in sprite.moves() { for side in 0..8u32 { s.bytes(d.picture(m, g, side).px) } }
+    for f in a.faults(sprite.Craft { palette: .Some(p) }) { s.text(f.text()) }
+}
 /// The tree of seeds and all that dice can do.
 fn Sum.seeds(mut s: Sum, n: u64) {
     let root = if n % 2 == 0 { seed.Seed.new(n) } else { seed.Seed.from_words("Harbour ${n} ") }
@@ -359,6 +397,7 @@ fn Works.tick(mut p: Works) needs { std.tasks.Tasks } {
         .Pieces => { p.sum.pieces(p.n) catch { pieces.Bad { text } => assert text == "", model.Bad { text } => assert text == "" } }
         .Levels => { p.sum.levels(p.n) catch { gen.Bad { text } => assert text == "" } }
         .Worlds => { p.sum.worlds(p.n) catch { terrain.Bad { why } => assert why == "", worlds.Refused { why } => p.sum.text(why) } }
+        .Pixels => p.sum.pixels(p.n)
         .Endless => p.sum.endless(p.n)
         .Drawings => { p.sum.drawings(p.n) catch { model.Bad { text } => assert text == "" } }
     }

@@ -3,11 +3,12 @@ namespace sprite_tool
 struct Failed { why: str }
 const HELP: str = """
 sprite show FILE OUT.png [WORDS]     a picture of all frames under the names of their clips, with pivots and events; of a map: the map
-sprite check FILE... [-- MORE...]    is it readable, and what does it hold? says what to fix; of MORE only what is wrong
+sprite check [with=CRAFT] FILE... [-- MORE...]    is it readable, and what does it hold? says what to fix; of MORE only what is wrong
 sprite pack OUT.png IN... [-- WORDS] many pictures and .aseprite files into one sheet, with OUT.json beside it; its words count only with static
 sprite draw RECIPE "KEY=VALUE …" [bare | draft] [variants=LIST] out=PICTURE.png save=SHEET.png     draws a text recipe, or each variant of a list; the sheet has its .json beside it
 sprite guide [TOPIC]                 how to write such a recipe
 WORDS say how to read: 32x32, gap=1, margin=1, whole, static, pivot=0.5,1, only=LAYER, without=LAYER, split
+CRAFT looks at pixel art point by point: palette=NAME (handheld, 8-bit, home-computer, 16-bit, dusk, …), palette=#14261e,#3c6446 or palette=FILE.png, size=16x24 for one picture of a sheet, lonely=3 when up to 3 in 100 points may stand alone (leaves, stars), screen for a picture of the screen
 """
 fn say(s: str) needs { std.sys.Stdio } { std.sys.Stdio.write_out("$s\n") catch { std.sys.IoError { .. } => std.sys.Stdio.eprintln("cannot write to the output") } }
 fn load(path: str) -> Vec<u8> needs { std.sys.Fs } fails { Failed } { std.sys.Fs.read(path) catch { std.sys.IoError { .. } => fail Failed { why: "cannot read $path" } } }
@@ -157,8 +158,66 @@ fn guessed(p: str) -> Vec<str> needs { std.sys.Fs, std.sys.Stdio } {
     let s = art.read(p, bytes, art.Options { files: beside(p, bytes) }) catch { art.Error { .. } => return [] }
     s.gaps()
 }
-fn check(all: [str]) -> bool needs { std.sys.Fs, std.sys.Stdio } {
+/// The words behind `with=`: what pixel art is held against. `screen` says that points are larger than pixels.
+fn craft_of(words: str) -> (sprite.Craft, bool) needs { std.sys.Fs, std.sys.Stdio } fails { Failed } {
+    let (c, screen) = (sprite.Craft {}, false)
+    for w in words.split(" ") {
+        if w.is_empty() || w == "pixels" { continue }
+        if w == "screen" {
+            screen = true
+            c.near = 2
+            c.lonely = 2.0
+            continue
+        }
+        let (k, v) = (w.split("=")[0].clone(), if w.contains("=") { w[(w.find("=") ?? 0) + 1..w.len()].clone() } else { "" })
+        match k {
+            "size" => {
+                let q = v.split("x")
+                if q.len() != 2 { fail Failed { why: "\"$w\": a size is width and height, such as size=16x24" } }
+                c.w = number(q[0])?
+                c.h = number(q[1])?
+            }
+            "lonely" => c.lonely = number(v)?.to_f32()
+            "palette" => {
+                if v.contains(".") {
+                    let p = sprite.Palette { name: v.clone() }
+                    for f in open_set(v, art.Options { whole: true })?.frames { p.add([q.0 for q in f.picture.colors()]) }
+                    c.palette = .Some(p)
+                    continue
+                }
+                c.palette = sprite.palette_of(v)
+                if c.palette is .None { c.palette = sprite.palette_of(v.replace("-", " ")) }
+                if c.palette is .None { fail Failed { why: "there is no palette \"$v\"; there are ${std.text.join([p.0.replace(" ", "-") for p in sprite.palettes()], ", ")}, or colours such as palette=#14261e,#3c6446, or a picture with them" } }
+            }
+            _ => fail Failed { why: "\"$w\" is not understood\n$HELP" }
+        }
+    }
+    (c, screen)
+}
+/// Findings about the points of a picture, a dozen at most. Without words only what has few colours is looked at: the rest is no pixel art.
+fn craft(p: str, s: art.Set, words: str) -> Vec<str> needs { std.sys.Fs, std.sys.Stdio } fails { Failed } {
+    let (c, screen) = craft_of(words)?
+    let out: Vec<str> = []
+    let more: u64 = 0
+    for f in s.frames {
+        if words.is_empty() && f.picture.colors().len() > 48 { continue }
+        // Reading leaves clear edges out; places count from the corner of the whole picture.
+        let a = sprite.Art.new(s.w, s.h)
+        a.stamp(f.picture, f.x, f.y)
+        let (found, name) = if screen {
+            let (k, list) = a.screen_faults(c)
+            if k > 0 { say("  points of $k x $k pixels, ${a.w / k} x ${a.h / k} of them") }
+            (list, "")
+        } else { (a.faults(c), if s.frames.len() > 1 { "${f.name}, " } else { "" }) }
+        for q in found { if out.len() < 12 { out.push("$name${q.text()}") } else { more += 1 } }
+    }
+    if more > 0 { out.push("$more more in $p") }
+    out
+}
+fn check(given: [str]) -> bool needs { std.sys.Fs, std.sys.Stdio } {
     let good = true
+    let words = if given.len() > 0 && given[0].starts_with("with=") { given[0][5..given[0].len()].clone() } else { "" }
+    let all = if given.len() > 0 && given[0].starts_with("with=") { given[1..given.len()] } else { given }
     let end: u64 = 0
     while end < all.len() && all[end] != "--" { end += 1 }
     if end < all.len() {
@@ -184,7 +243,7 @@ fn check(all: [str]) -> bool needs { std.sys.Fs, std.sys.Stdio } {
             for n in m.notes { say("  note: $n") }
             continue
         }
-        let s = open_set(p, art.Options {}) catch { e => {
+        let s = open_set(p, art.Options { whole: !words.is_empty() }) catch { e => {
             say("error: ${e.why}")
             good = false
             continue
@@ -193,6 +252,15 @@ fn check(all: [str]) -> bool needs { std.sys.Fs, std.sys.Stdio } {
         for n in s.notes { say("  note: $n") }
         for n in s.worries() { say("  note: $n") }
         for n in too_large(p) { say("  note: $n") }
+        // Held against a palette or a size it fails; unasked it is a word of advice.
+        let found = craft(p, s, words) catch { e => {
+            let why: Vec<str> = [e.why.clone()]
+            why
+        } }
+        for n in found {
+            say(if words.is_empty() { "  note: $n" } else { "  fault: $n" })
+            if !words.is_empty() { good = false }
+        }
     }
     good
 }

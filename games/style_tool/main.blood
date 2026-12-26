@@ -2,7 +2,7 @@ namespace style_tool
 
 struct Failed { why: str }
 const HELP: str = """
-style list [looks] --choice=FILE              every style: name, version, what for, what it needs, one line; of looks for a running game the names, or with `looks` their lines
+style list [looks|cameras] --choice=FILE      styles for models and drawings: name, version, what for, one line; or the looks of a running game, or the cameras that film it
 style show NAME --choice=FILE                 its settings, and what each of them is
 style check FILE... --choice=FILE             reads styles, or the styles.txt of a game, and says what is wrong
 style sheet OUT.png MAP CARD FIGURE [NAME,NAME] --choice=FILE     the same map, card and figure in each style
@@ -27,8 +27,11 @@ fn newest(c: style.Choice) -> Vec<style.Style> {
     out.sort_by({ a, b => a.id.cmp(b.id) })
     out
 }
-/// A look that a running game wears and that changes no drawing.
-fn only_plays(s: style.Style) -> bool { s.plays && !s.flat && !s.shape }
+/// What a style is for: models and drawings, a running game alone, or filming one.
+@derive(Copy, Eq) enum Kind { Draws, Look, Camera }
+fn kind_of(s: style.Style) -> Kind { if s.flat || s.shape || !(s.plays || s.films) { .Draws } else if s.plays { .Look } else { .Camera } }
+/// Its line in a list. What it needs is told by `show`.
+fn short(s: style.Style) -> str { "${s.id}@${s.version}  ${if !s.flat { "3d" } else if s.solid { "2d 3d" } else { "2d" }}: ${s.about}" }
 /// Styles that a project names and nobody has.
 fn unknown(c: style.Choice, p: style.Project) -> Vec<str> {
     let out: Vec<str> = []
@@ -54,18 +57,20 @@ fn run(args: [str]) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.
     if a.len() == 0 { fail Failed { why: HELP.clone() } }
     match a[0] {
         "list" => {
-            let looks = a.len() > 1
-            if looks && a[1] != "looks" { fail Failed { why: "bones style list, or bones style list looks; one style: bones style show ${a[1]}" } }
-            let names: Vec<str> = []
+            let which: Kind = if a.len() < 2 { .Draws } else if a[1] == "looks" { .Look } else if a[1] == "cameras" { .Camera } else { fail Failed { why: "bones style list, bones style list looks or bones style list cameras; one style: bones style show ${a[1]}" } }
+            let looks: Vec<str> = []
             for s in newest(choice) {
-                if only_plays(s) != looks { names.push(s.id.clone()) } else { say(s.line()) }
+                let k = kind_of(s)
+                if k == which { say(short(s)) } else if k == .Look { looks.push(s.id.clone()) }
             }
-            if looks {
-                say("use one: a line `style art=NAME` in the scene, or KitDesc.style; bones style show NAME")
-                return true
+            match which {
+                .Look => say("use one: a line `style art=NAME` in the scene, or KitDesc.style; bones style show NAME")
+                .Camera => say("use one: a line `style art=NAME` in the scene, below that of a look, or KitDesc.style, also `cel + tape`; bones style show NAME")
+                .Draws => {
+                    if looks.len() > 0 { say("looks of a running game (style list looks): ${std.text.join(looks, ", ")}") }
+                    say("cameras that film it (style list cameras): `cel + tape`\nuse one: `style art=NAME`, --style NAME, or games/GAME/assets/styles.txt; more: style show NAME, style guide")
+                }
             }
-            if names.len() > 0 { say("looks of a running game (bones style list looks): ${std.text.join(names, ", ")}") }
-            say("use one: `style art=NAME`, --style NAME for once, or games/GAME/assets/styles.txt; bones style show NAME, style guide")
         }
         "show" => {
             if a.len() < 2 { fail Failed { why: HELP.clone() } }

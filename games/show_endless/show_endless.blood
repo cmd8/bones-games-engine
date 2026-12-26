@@ -54,7 +54,10 @@ pub fn init() -> Game needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
             let a = p.turn + 0.35 + k.to_f32() * 0.262
             let q = p.at.add(v3(a.sin() * (p.radius + 22.0), 0.0, a.cos() * (p.radius + 22.0)))
             let s = steep(mut w, q)
-            if least > 0.5 && s < least - 0.02 { (least, at) = (s, q) }
+            if least > 0.5 && s < least - 0.02 {
+                least = s
+                at = q
+            }
         }
     }
     // On a road that leads there, if there is one.
