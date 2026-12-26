@@ -527,7 +527,7 @@ fn Voxels.warm(mut v: Voxels, mut k: Kit) {
         let d = at.distance(k.view.eye)
         if d < 70.0 { near.push((d, at)) }
     }
-    near.sort_by { a, b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } }
+    sorting.by(mut near) { a, b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } }
     let lights: Vec<math.Vec3> = []
     for q in near {
         if lights.len() >= 5 { break }

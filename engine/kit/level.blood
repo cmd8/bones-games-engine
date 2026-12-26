@@ -1004,7 +1004,7 @@ fn walls_of(h: town.House, open: bool) -> Vec<(math.Vec3, math.Vec3)> {
         let long = w.from.distance(w.to)
         let way = w.to.sub(w.from).scale(1.0 / long)
         let doors: Vec<(f32, f32)> = [(o.at - o.w * 0.5, o.at + o.w * 0.5) for o in w.openings if !(o.fit is .Window)]
-        doors.sort_by { a, b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } }
+        sorting.by(mut doors) { a, b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } }
         let spans: Vec<(f32, f32)> = []
         let at: f32 = 0.0
         for d in doors {
