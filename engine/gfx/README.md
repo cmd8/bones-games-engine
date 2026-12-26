@@ -163,6 +163,16 @@ A system that remembers pictures asks `f.eye()` whose turn it is (0 is the frame
 
 Games named here that are not in `games/` are in [v0.4.0](https://github.com/spacemandev-git/bones-games-engine/tree/v0.4.0/games).
 
+**Coarser meshes by themselves**, in Chrome on a rented RTX 5090 at 1920x1080, scenes of the project's comparison with three.js, by turns, middle of three. ms for a frame, in brackets the page's thread and the card; 0.7.0 holds other work too:
+
+| | 0.6.0 | 0.7.0 | three.js 0.188 |
+|---|---|---|---|
+| `copies`: 100,000 copies of 384 triangles | 3.06 (0.47, 2.88) | 2.06 (0.67, 1.07) | 6.64 |
+| `still`: 40,000 copies of 768 triangles, from the ground | 1.97 (0.44, 1.13) | 2.10 (0.69, 0.66) | 2.63 |
+| `moving`: 20,000 copies of 384 triangles, each pushed anew | 5.52 (5.31, 1.05) | 4.96 (4.68, 0.69) | 3.31 |
+
+So the card gains and the thread loses a little. In `copies` 6.2 million triangles were drawn in a frame in place of 22.7. Two native scenes with 33 models of the library, on an RTX 5090: 1.55 ms of the card to 1.12, and 1.81 to 1.37. **Ordinary games gain next to nothing**: `start_first` draws 11 % fewer triangles and `start_third` 9 %, nearly all of them in shadow maps. To make the levels takes 1.7 to 2 microseconds for each triangle of the full mesh, once, natively on a Core Ultra 9 285K.
+
 Whole frames on an **Apple M4 Max** at 1920x1080 with `BONES_TIMES=1`; before and now in turn, 2 or 3 runs each, other programs running. That GPU changes its clock by up to 6 times with the load, so each run is scaled by its exposure pass (slot 29), whose work never changes: 0.15 ms at full clock. The middle of the scaled runs:
 
 | GPU ms | before | now | | before | now |
