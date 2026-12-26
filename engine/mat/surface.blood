@@ -33,16 +33,20 @@ struct MatItem { x: vec4f, y: vec4f, z: vec4f, tint: vec4f, k: vec4f };  // thre
 fn mat_m(t: MatItem) -> mat4x4f { return transpose(mat4x4f(t.x, t.y, t.z, vec4f(0, 0, 0, 1))); }
 struct VertexIn { local: vec3f, normal: vec3f, uv: vec2f, time: f32, wind: vec3f, seed: f32 };
 struct CutIn { local: vec3f, uv: vec2f, time: f32, seed: f32 };
-struct MatVert { @location(0) p: vec3f, @location(1) n: vec3f, @location(2) uv: vec2f, @builtin(instance_index) i: u32 };
+struct MatVert { @location(0) p: vec3f, @location(1) n: vec3f, @location(2) uv: vec2f, @location(3) c: vec4f, @builtin(instance_index) i: u32 };
 """
 
 /// Available to `surface`.
 const SHADING: str = """
-/// Where the shaded point is. `normal` is the mesh's, facing the eye. `uv` counts tiles.
+/// Where the shaded point is. `normal` is the mesh's, facing the eye. `uv` counts tiles. `tint` is that of the push times the colour of the vertices.
 struct SurfaceIn { world: vec3f, normal: vec3f, uv: vec2f, local: vec3f, view: vec3f, pixel: vec2f, time: f32, seed: f32, tint: vec3f, front: bool };
 /// What `surface` returns. Start with `look(...)` or `base(...)` and change fields. `unlit` 1 shows only `emissive`.
 struct Look { albedo: vec3f, rough: f32, normal: vec3f, metal: f32, emissive: vec3f, ao: f32, clearcoat: f32, sheen: f32, translucency: f32, ior: f32, alpha: f32, unlit: f32, aniso: f32, transmission: f32, height: f32, curve: f32 };
 fn look(albedo: vec3f, normal: vec3f, rough: f32, metal: f32) -> Look { return Look(albedo, rough, normal, metal, vec3f(0), 1.0, 0.0, 0.0, 0.0, 1.5, 1.0, 0.0, 0.0, 0.0, 0.5, 0.5); }
+//#if written(
+/// No light, no fog: the colour `c` comes out on the screen as it is, to 1 in 255, whatever exposure and tone curve do to the rest. For opaque materials.
+fn written(c: vec3f) -> Look { var s = look(vec3f(0), vec3f(0, 1, 0), 1.0, 0.0); s.emissive = c; s.unlit = 2.0; return s; }
+//#end if
 var<private> mat_n: vec3f; var<private> mat_tu: vec3f; var<private> mat_tv: vec3f; var<private> mat_dx: vec2f; var<private> mat_dy: vec2f; var<private> mat_px: vec3f; var<private> mat_py: vec3f; var<private> mat_basis: mat3x3f; var<private> mat_foot: f32;
 fn mat_begin(world: vec3f, local: vec3f, uv: vec2f, n: vec3f, m: mat4x4f) {
   let dx = dpdx(world); let dy = dpdy(world); mat_foot = min(length(dx), length(dy)); mat_dx = dpdx(uv); mat_dy = dpdy(uv); mat_px = dpdx(local); mat_py = dpdy(local); mat_n = n; mat_basis = mat3x3f(normalize(m[0].xyz), normalize(m[1].xyz), normalize(m[2].xyz));
@@ -128,12 +132,16 @@ const VERTEX: str = """
 struct MatOut { @builtin(position) p: vec4f, @location(0) world: vec3f, @location(1) n: vec3f, @location(2) uv: vec2f, @location(3) local: vec3f, @location(4) tint: vec4f, @location(5) @interpolate(flat) i: u32 };
 @vertex fn mat_vs(v: MatVert) -> MatOut {
   let t = mat_items[v.i]; let m = mat_m(t); MAT_INIT var p = v.p; var n = v.n; MAT_DISPLACE
-  let w = m * vec4f(p, 1); let g = mat3x3f(cross(m[1].xyz, m[2].xyz), cross(m[2].xyz, m[0].xyz), cross(m[0].xyz, m[1].xyz)) * n; return MatOut(bones.vp * w, w.xyz, g, v.uv * t.k.xy, p * vec3f(length(m[0].xyz), length(m[1].xyz), length(m[2].xyz)), t.tint, v.i);
+  let w = m * vec4f(p, 1); let g = mat3x3f(cross(m[1].xyz, m[2].xyz), cross(m[2].xyz, m[0].xyz), cross(m[0].xyz, m[1].xyz)) * n; return MatOut(bones.vp * w, w.xyz, g, v.uv * t.k.xy, p * vec3f(length(m[0].xyz), length(m[1].xyz), length(m[2].xyz)), t.tint * v.c, v.i);
 }
 fn mat_in(i: MatOut, front: bool) -> SurfaceIn {
-  let n = normalize(select(-i.n, i.n, front)); mat_begin(i.world, i.local, i.uv, n, mat_m(mat_items[i.i])); return SurfaceIn(i.world, n, i.uv, i.local, normalize(bones.eye.xyz - i.world), i.p.xy, bones.eye.w, mat_items[i.i].k.z, i.tint.rgb, front);
+  let n = normalize(select(-i.n, i.n, front)); mat_begin(i.world, i.local, i.uv, n, mat_m(mat_items[i.i])); return SurfaceIn(i.world, n, i.uv, i.local, bones_to_eye(i.world), i.p.xy, bones.eye.w, mat_items[i.i].k.z, i.tint.rgb, front);
 }
-@fragment fn mat_opaque(i: MatOut, @builtin(front_facing) front: bool) -> @location(0) vec4f { MAT_INIT let in = mat_in(i, front); let s = surface(in); if (s.alpha < 0.5) { discard; } return bones_weigh(bones_fog_solid(mat_shade(s, in), i.world)); }
+@fragment fn mat_opaque(i: MatOut, @builtin(front_facing) front: bool) -> @location(0) vec4f { MAT_INIT let in = mat_in(i, front); let s = surface(in); if (s.alpha < 0.5) { discard; }
+//#if written(
+  if (s.unlit > 1.5) { return bones_written(s.emissive); }
+//#end if
+  return bones_weigh(bones_fog_solid(mat_shade(s, in), i.world)); }
 """
 /// Told once more for `gfx.twin`: the same holes, and the normal of the mesh. Where a spot was before is not known.
 const TOLD: str = """

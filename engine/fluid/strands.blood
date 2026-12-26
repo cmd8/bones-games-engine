@@ -231,7 +231,7 @@ pub fn Strands.upload(mut s: Strands, f: gfx.Frame) needs { rhi.Host } {
     let mid = s.parts[0].transform_point3(s.mid)
     let half = (s.radius + d.length) * 1.08
     // Far away fewer, wider strands cover the same area.
-    let px = f.h.to_f32() * 0.5 / (f.camera.fov * 0.5).tan() * d.width / std.f32.max(mid.sub(f.camera.eye).length() - half, 0.05)
+    let px = f.h.to_f32() * 0.5 / (f.camera.fov * 0.5).tan() * d.width / (if f.camera.wide > 0.0 { f.camera.reach() } else { std.f32.max(mid.sub(f.camera.eye).length() - half, 0.05) })
     let share = std.f32.clamp(px * 3.0, 0.15, 1.0)
     s.drawn = (s.count.to_f32() * share).to_u32()
     let u: Vec<f32> = [

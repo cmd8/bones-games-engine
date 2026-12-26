@@ -29,6 +29,7 @@ f.finish(mut c)
   sun height 4 bearing 280
   picture contrast 1.1 temperature -0.2
   ```
+  `picture flat 1` leaves out exposure, tone curve and grade: colours come out as they are written ([`gfx.Post.flat`](../gfx/README.md#colours-as-they-are-written)).
 - **Clouds:** `CloudLayer { cover, form, base, height, density, wind, seed }`, `form` 0 stratus .. 1 tower; two layers and `Cirrus`. The same time and seed give everyone the same clouds.
 - **By hand:** `s.placed = [sky.PlacedCloud { pos, size, shape: .Anvil }]`, `s.boxes = [sky.FogBox { centre, size, density }]`, `s.storm_centre`.
 - **Quality:** `s.grade(mut f, tier, scale)` every frame after `f.grade`: steps of the clouds, their size and the cells of the air, as shares of what `SkyDesc` asks for. By hand: `SkyDesc.steps`, `air_w/h/d`, `shadow_size`. Set `glare: 0` when a bloom pass does that work, `adapt: 0` when auto-exposure does.

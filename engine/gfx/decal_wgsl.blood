@@ -39,9 +39,9 @@ fn bones_decals(surface: BonesSurface, world: vec3f, flat_n: vec3f) -> BonesSurf
   // The late pass, which has the depth of the scene there, takes none.
   let held = textureNumLevels(bones_scene_depth) > 1u; if (!held && textureDimensions(bones_scene_depth).x > 1u) { return surface; }
   var s = surface; let p = bones.vp * vec4f(world, 1.0); if (p.w <= 0.0 || max(abs(p.x), abs(p.y)) > p.w || bones_decal_groups == 0u) { return s; }
-  let t = vec2i(clamp((p.xy / p.w * 0.5 + 0.5) * vec2f(32, 18), vec2f(0), vec2f(31, 17))); let top = i32(bones.decals.y); let row = top + i32(clamp(log2(p.w) * bones.slices.x + bones.slices.y, 0.0, 23.0)) * 18 + t.y;
+  let t = vec2i(clamp((p.xy / p.w * 0.5 + 0.5) * vec2f(32, 18), vec2f(0), vec2f(31, 17))); let top = i32(bones.decals.y); let row = top + bones_slice(p) * 18 + t.y;
   let count = textureLoad(bones_clusters, vec2i(t.x * 9, row), 0).x; if (count == 0u) { return s; }
-  let d = world - bones.eye.xyz; let v = bones.view; let reach = 2.0 * p.w * bones.screen.zw / vec2f(bones.proj[0][0], bones.proj[1][1]); let dn = dot(d, flat_n); let lean = 1.0 / select(min(dn, -0.03 * p.w), max(dn, 0.03 * p.w), dn > 0.0);
+  let d = bones_from_eye(world); let v = bones.view; let reach = 2.0 * p.w * bones.screen.zw / vec2f(bones.proj[0][0], bones.proj[1][1]); let dn = dot(d, flat_n); let lean = 1.0 / select(min(dn, -0.03 * p.w), max(dn, 0.03 * p.w), dn > 0.0);
   var ex = vec3f(v[0].x, v[1].x, v[2].x) * reach.x; var ey = vec3f(v[0].y, v[1].y, v[2].y) * reach.y; ex -= d * (dot(ex, flat_n) * lean); ey -= d * (dot(ey, flat_n) * lean);
   var pack = vec4u(0);
   for (var j = 0u; j < count; j++) {
@@ -75,9 +75,9 @@ fn bones_decals(surface: BonesSurface, world: vec3f, flat_n: vec3f) -> BonesSurf
 
 /// What the decals are to the cells of the view.
 const DECAL_TOUCH: str = """
+${SLICES}
 @group(1) @binding(0) var cells: texture_storage_2d<rgba32uint, write>;
 @group(1) @binding(1) var<storage, read> marks: array<array<vec4u, 5>>;
-fn slice_z(i: u32) -> f32 { return select(exp2((f32(i) - bones.slices.y) / bones.slices.x), 0.0, i == 0u); }
 struct Box { c: vec3f, x: vec3f, y: vec3f, z: vec3f };  // in view space; axes over half their length
 fn box_of(i: u32) -> Box { let v = mat3x3f(bones.view[0].xyz, bones.view[1].xyz, bones.view[2].xyz); return Box((bones.view * vec4f(bitcast<vec3f>(marks[i][0].xyz), 1)).xyz, v * bitcast<vec3f>(marks[i][1].xyz), v * bitcast<vec3f>(marks[i][2].xyz), v * bitcast<vec3f>(marks[i][3].xyz)); }
 fn span(b: Box) -> vec3f { return abs(b.x) / dot(b.x, b.x) + abs(b.y) / dot(b.y, b.y) + abs(b.z) / dot(b.z, b.z); }
@@ -87,9 +87,9 @@ fn touches(i: u32, mid: vec3f, half: vec3f) -> bool {
 }
 struct Room { mid: vec3f, half: vec3f, near: f32, far: f32 };  // a cell in view space
 fn room_of(cell: vec3u) -> Room {
-  let near = slice_z(cell.z); let far = select(slice_z(cell.z + 1u), 1e6, cell.z == 23u); let t = vec2f(1.0 / bones.proj[0][0], 1.0 / bones.proj[1][1]); let m = vec2f(bones.sun_color.w, bones.sky_zenith.w);
-  let a = (vec2f(cell.xy) / vec2f(32, 18) * 2.0 - 1.0 - m) * t; let b = (vec2f(cell.xy + 1u) / vec2f(32, 18) * 2.0 - 1.0 - m) * t;
-  let lo = vec3f(min(a * near, a * far), -far); let hi = vec3f(max(b * near, b * far), -near); return Room((lo + hi) * 0.5, (hi - lo) * 0.5, near, far);
+  let near = slice_z(cell.z); let far = select(slice_z(cell.z + 1u), 1e6, cell.z == 23u);
+  let a = vec2f(cell.xy) / vec2f(32, 18) * 2.0 - 1.0; let b = vec2f(cell.xy + 1u) / vec2f(32, 18) * 2.0 - 1.0;
+  let lo = vec3f(min(corner(a, near), corner(a, far)), -far); let hi = vec3f(max(corner(b, near), corner(b, far)), -near); return Room((lo + hi) * 0.5, (hi - lo) * 0.5, near, far);
 }
 """
 /// `store` copies the decals from their buffer to where surfaces read them; `sort` then gives every cell of the view those that touch it, in their order.

@@ -160,7 +160,7 @@ struct O { @builtin(position) p: vec4f, @location(0) w: vec3f };
 }
 fn lobe(c: f32, g: f32) -> f32 { return (1.0 - g * g) / (12.566 * pow(max(1.0 + g * g - 2.0 * g * c, 1e-3), 1.5)); }
 @fragment fn fs(i: O) -> @location(0) vec4f {
-  let eye = bones.eye.xyz; let d = normalize(i.w - eye); let h = box_hit(eye, d); let z = textureLoad(bones_scene_depth, vec2i(i.p.xy), 0).x; var far = h.y; if (z > 0.0) { far = min(far, length(bones_world_from_depth(i.p.xy * bones.screen.zw, z) - eye)); }
+  let eye = bones_eye_of(i.w); let d = normalize(i.w - eye); let h = box_hit(eye, d); let z = textureLoad(bones_scene_depth, vec2i(i.p.xy), 0).x; var far = h.y; if (z > 0.0) { far = min(far, length(bones_world_from_depth(i.p.xy * bones.screen.zw, z) - eye)); }
   let near = max(h.x, 0.02); if (far <= near) { discard; } let ds = max((far - near) / G.steps, G.cell * 0.8); let jit = fract(52.9829189 * fract(dot(i.p.xy, vec2f(0.06711056, 0.00583715))));
   let c = dot(d, bones.sun_dir.xyz); let ph = mix(lobe(c, -0.25), lobe(c, 0.62), G.forward); let sun = bones.sun_color.rgb * bones.sun_dir.w; let up = bones_irradiance(vec3f(0, 1, 0), eye); let down = bones_irradiance(vec3f(0, -1, 0), eye); var L = vec3f(0); var A = 1.0; var t = near + ds * jit;
   for (var k = 0; k < 160; k++) { if (t > far || A < 0.01) { break; } let p = eye + d * t; let u = at(p); let s = textureSampleLevel(smoke, bones_linear, u, 0.0); let e = textureSampleLevel(heat, bones_linear, u, 0.0); let edge = min(min(u.x, 1.0 - u.x), min(u.z, 1.0 - u.z)) * 16.0; let soft = saturate(edge) * saturate((1.0 - u.y) * 10.0);

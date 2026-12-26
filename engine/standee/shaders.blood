@@ -20,7 +20,7 @@ const DRAW: str = """
 @group(1) @binding(3) var st_forms: texture_2d_array<f32>;  // which way each point looks, and in blue how much it glows
 struct O { @builtin(position) @invariant p: vec4f, @location(0) q: vec2f, @location(1) @interpolate(flat) foot: vec4f, @location(2) @interpolate(flat) right: vec4f, @location(3) @interpolate(flat) rect: vec4f, @location(4) @interpolate(flat) at: vec4f, @location(5) @interpolate(flat) tint: vec4f, @location(6) @interpolate(flat) k: vec4u };
 @vertex fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> O {
-  let t = st_ones[i]; let d = bones.eye.xyz - t.pos; let to = normalize(vec3f(d.x, 0.0, d.z) + vec3f(0, 0, 1e-5)); let right = vec3f(to.z, 0.0, -to.x); let s = st_side(t, to, right); let c = st_pics[s.pic];
+  let t = st_ones[i]; let d = bones_seen_from(t.pos) - t.pos; let to = normalize(vec3f(d.x, 0.0, d.z) + vec3f(0, 0, 1e-5)); let right = vec3f(to.z, 0.0, -to.x); let s = st_side(t, to, right); let c = st_pics[s.pic];
   // One point more on each side, over which the edge can fade.
   let q = st_corner(v) * (c.rect.zw + 2.0) - 1.0; let w = t.pos + (right * ((c.at.x + q.x) * s.flip) + vec3f(0, c.at.y - q.y, 0)) * t.size;
   var o: O; o.p = bones.vp * vec4f(w, 1.0); o.q = q; o.foot = vec4f(t.pos, t.size); o.right = vec4f(right, s.flip); o.rect = c.rect; o.at = c.at; o.tint = t.tint; o.k = vec4u(u32(t.glow * 256.0), u32(c.at.z), i, 0u); return o;

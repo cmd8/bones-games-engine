@@ -35,7 +35,7 @@ fn draw_once(mut f: gfx.Frame, mut b: gfx.Batch, time: f64, camera: gfx.Camera, 
     f.finish(mut c)
     assert c.submit()
 }
-@derive(Copy) struct Rgb { r: i32, g: i32, b: i32 }
+@derive(Copy, std.Eq) struct Rgb { r: i32, g: i32, b: i32 }
 fn pixel(px: [u8], x: u32, y: u32) -> Rgb {
     let o = ((y * SIDE + x) * 4).to_u64()
     Rgb { r: px[o].to_i32(), g: px[o + 1].to_i32(), b: px[o + 2].to_i32() }

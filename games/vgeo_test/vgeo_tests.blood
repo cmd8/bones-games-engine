@@ -148,6 +148,29 @@ test "a flight looks the same as with every triangle drawn" {
     }
 }
 
+test "without perspective a shell has no holes either, and looks the same as with every triangle drawn" {
+    provide { rhi.Host, plat.Plat, std.tasks.PoolTasks } {
+        let s = Scene.new(vgeo.Desc { pages: 200, pages_per_frame: 200 })
+        for i in 0..8u32 {
+            let k = i.to_f32()
+            let cam = gfx.parallel(math.Vec3.new((k * 1.9).sin(), (k * 0.7).cos(), k * 0.2), math.Vec3.new((k * 5.1).cos(), (k * 0.7).sin() * 0.7, (k * 5.1).sin()), 4.0 + k * 0.7)
+            let shots: Vec<Vec<u8>> = []
+            let drawn: Vec<u64> = []
+            for pixels in [1.0f32, 0.01f32] {
+                s.v.desc.pixels = pixels
+                for _k in 0..4 { s.show(cam) }
+                assert s.holes() == 0
+                shots.push(rhi.read_pixels(rhi.SCREEN, W, H, true))
+                drawn.push(s.v.stats.triangles)
+            }
+            let (mean, top) = apart(shots[0], shots[1], 8)
+            if mean >= 0.2 || top >= 5.0 || drawn[0] >= drawn[1] { rhi.Host.say("$i: $mean apart, $top % by more than 8, ${drawn[0]} of ${drawn[1]} triangles") }
+            assert mean < 0.2 && top < 5.0 && drawn[0] < drawn[1]
+        }
+        assert rhi.take_error() == ""
+    }
+}
+
 test "an impostor looks like its model" {
     provide { rhi.Host, plat.Plat, std.tasks.PoolTasks } {
         assert plat.Plat.open("test", W, H, 1) == 0
@@ -159,9 +182,10 @@ test "an impostor looks like its model" {
         let solid = batch.add(model)
         let flat = vgeo.Impostor.bake(f, model, vgeo.ImpostorDesc { upper: false, from: 0.0, to: 0.1 })
         flat.set([vgeo.Copy { pos: math.Vec3.ZERO }])
-        for i in 0..6u32 {
-            let k = i.to_f32()
-            let cam = gfx.Camera { eye: math.Vec3.new((k * 1.1).cos(), (k * 0.7).sin(), (k * 1.1).sin()).normalize_or_zero().scale(12.0), target: math.Vec3.ZERO, fov: 0.6 }
+        for i in 0..12u32 {
+            let k = (i % 6).to_f32()
+            let from = math.Vec3.new((k * 1.1).cos(), (k * 0.7).sin(), (k * 1.1).sin()).normalize_or_zero()
+            let cam = if i < 6 { gfx.Camera { eye: from.scale(12.0), target: math.Vec3.ZERO, fov: 0.6 } } else { gfx.parallel(math.Vec3.ZERO, from, 7.4) }
             let shots: Vec<Vec<u8>> = []
             for what in 0..3u32 {
                 f.begin(W, H, 0.0, cam, gfx.Environment { fog_density: 0.0 }, [])

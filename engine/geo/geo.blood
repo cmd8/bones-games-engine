@@ -39,7 +39,9 @@ namespace geo
 /// Shading that looks painted by hand instead of physically right, for solid materials. `Hair` draws streaks and highlights along v of the
 /// texture coordinates. Skin is what has translucency, metal what has `metal`; lower `rough` gives clearer highlights.
 /// The alpha of vertex colours is then how open a place is: 0 in deep creases.
-@derive(Copy, Eq, kept.Data) pub enum Paint { Off, Plain, Hair }
+/// `Written` is not lit at all: the colour (`albedo` with its texture, the vertices' colours and the tint, plus `emissive`) comes out on the screen as it is written, to 1 in 255,
+/// whatever exposure, tone curve and fog do to the rest. For opaque things; it casts shadows like any other, and `contour` draws round it in a dark of its own colour.
+@derive(Copy, Eq, kept.Data) pub enum Paint { Off, Plain, Hair, Written }
 
 /// Physically based surface. Texture fields index `Model.textures`; -1 means none.
 @derive(Copy, kept.Data) pub struct Material {

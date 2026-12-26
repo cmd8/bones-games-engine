@@ -11,6 +11,8 @@ namespace rhi
     pub weighs: [u32; 8] = [0, 0, 0, 0, 0, 0, 0, 0]
     /// Its text names `bones_scene_color` below the prelude. See `Caps.reads_scene`.
     pub reads: bool = false
+    /// It calls `bones_written`: what it draws into a scene marks its pixels as finished colours.
+    pub marks: bool = false
 }
 @derive(Copy, Eq) pub struct Layout {
     pub id: u32 = 0
@@ -235,7 +237,10 @@ pub fn sampler(d: SamplerDesc) -> Sampler needs { Host } {
 }
 /// Compiles WGSL. Errors go to `take_error`. What stands between a line `//#if WORDS` and a line `//#end if` is left out, unless the text says one of the words
 /// outside of such parts: `gfx.PRELUDE` brings the light of clear coats, cloth, leaves, skin and hair only to shaders that name them.
-pub fn shader(wgsl: str) -> Shader needs { Host } { Shader { id: Host.shader(wanted(wgsl)), weighs: weighing(wgsl), reads: reads_scene(wgsl) } }
+pub fn shader(wgsl: str) -> Shader needs { Host } {
+    let text = wanted(wgsl)
+    Shader { id: Host.shader(text), weighs: weighing(wgsl), reads: reads_scene(wgsl), marks: marks_scene(text) }
+}
 /// Parts of a shader between a line `//#more` and a line `//#end` are left out until somebody calls this, once and for all. A large branch slows a
 /// shader even where it is never taken. Pipelines made before are made again when they are next used, which can cost a hitch: call it early if you can.
 pub fn more() needs { Host } {
@@ -256,7 +261,10 @@ pub fn dress(wgsl: str) needs { Host } { Host.dress(wgsl) }
 @derive(Eq) pub enum ShaderState { Pending, Ready, Failed { why: str } }
 /// Compiles WGSL written by someone else: mistakes do not reach `take_error`, they are answered by `shader_state` and stand in the log.
 /// Do not build pipelines from it before it is `Ready`.
-pub fn try_shader(wgsl: str) -> Shader needs { Host } { Shader { id: Host.try_shader(wanted(wgsl)), weighs: weighing(wgsl), reads: reads_scene(wgsl) } }
+pub fn try_shader(wgsl: str) -> Shader needs { Host } {
+    let text = wanted(wgsl)
+    Shader { id: Host.try_shader(text), weighs: weighing(wgsl), reads: reads_scene(wgsl), marks: marks_scene(text) }
+}
 /// `Pending` lasts a frame or two in browsers. Messages hold `wgsl:LINE:COLUMN`.
 pub fn shader_state(s: Shader) -> ShaderState needs { Host } {
     let v: Vec<u8> = Vec.filled(4096, 0u8)
@@ -369,6 +377,8 @@ fn in_scene(t: Target, weighs: bool) -> Target {
         _ => if weighs || t.mask & 7 == 0 { t } else { Target { mask: t.mask & 7 | PLAIN, ..t } }
     }
 }
+/// What marks its pixels in alpha has to write it, and there is no weight then.
+fn marked(t: Target) -> Target { Target { mask: t.mask | PLAIN, ..t } }
 fn drawn(b: Blend, weighs: bool) -> Target { in_scene(Target { format: Format.RGBA16F, blend: b }, weighs) }
 test "blends in a scene leave its weights alone" {
     assert drawn(.Premul, false).blend == .WeighedOver && drawn(.Additive, false).blend == .WeighedAdd && drawn(.Multiply, false).mask == 7
@@ -380,10 +390,11 @@ pub fn pipeline(d: PipelineDesc) -> Pipeline needs { Host } {
     for l in d.layouts { w.push(l.id) }
     for v in [d.topology.code(), d.cull.code(), 0, d.depth_format.code, flag(d.depth_write), d.depth_cmp.code(), i32_bits(d.depth_bias), d.depth_slope.to_bits(), d.samples, flag(d.alpha_to_coverage), d.targets.len().to_u32()] { w.push(v) }
     let scene = d.samples > 1 && d.layouts.len() > 0 && d.layouts[0].scene && d.targets.len() > 0 && d.targets[0].format.code == Format.RGBA16F.code
+    if d.fs.marks && scene { Host.part("written") }
     // What draws into the scene reads it in the late pass, and that is known from what is recorded there.
     if d.fs.reads && !scene { Host.heed(0, 1) }
     for i in 0..d.targets.len() {
-        let t = if scene && i == 0 { in_scene(d.targets[0], d.fs.weighs_in(d.fs_entry)) } else { d.targets[i] }
+        let t = if scene && i == 0 { if d.fs.marks { marked(d.targets[0]) } else { in_scene(d.targets[0], d.fs.weighs_in(d.fs_entry)) } } else { d.targets[i] }
         let covers = if scene && i == 0 && d.alpha_to_coverage && t.mask & 8 != 0 { COVERS } else { 0 }
         for v in [t.format.code, t.blend.code(), t.mask | covers] { w.push(v) }
     }

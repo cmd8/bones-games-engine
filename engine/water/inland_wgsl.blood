@@ -27,7 +27,7 @@ fn ripple(p: vec2f, dx: vec2f, dy: vec2f) -> vec3f {
   var g = r.xy * rough + wake_at(p).yz; if (water.state.z > 0.0) { g += rings(p, max(length(dx), length(dy))); }
   n = normalize(n - vec3f(g.x, 0, g.y)); n = normalize(mix(n, vec3f(i.flow.x, 0.35 * max(speed, 0.1), i.flow.y) / max(speed, 0.1) + 0.5 * vec3f(g.x, 0, g.y), i.k.y * 0.9));
   // Foam: made in rapids and falls, drawn out along the stream, piled against banks and stones.
-  let z = textureLoad(bones_scene_depth, vec2i(i.pos.xy), 0).r; var deep = i.k.z; if (z > 0.0) { let v = normalize(bones.eye.xyz - i.world); deep = min(deep + 0.3, distance(bones_world_from_depth(i.pos.xy * bones.screen.zw, z), i.world) * max(v.y, 0.15)); }
+  let z = textureLoad(bones_scene_depth, vec2i(i.pos.xy), 0).r; var deep = i.k.z; if (z > 0.0) { let v = bones_to_eye(i.world); deep = min(deep + 0.3, distance(bones_world_from_depth(i.pos.xy * bones.screen.zw, z), i.world) * max(v.y, 0.15)); }
   let patch_ = w_noise(vec2f(i.way.x * 0.35, i.way.y * 0.6), 9u) * 0.65 + w_noise(vec2f(i.way.x * 0.9, i.way.y * 1.4), 10u) * 0.35; let bank = smoothstep(0.30, 0.02, deep) * saturate(speed * 0.45) * 0.6 * i.scatter.w; let made = i.k.x * smoothstep(0.75 - 0.75 * i.k.x, 1.0, patch_ + 0.35 * i.k.x) * 1.15;
   let foam = clamp(max(made, bank), 0.0, 1.0); let bulk = vec2f(foam * 0.68 + i.k.y * 0.45, foam * 0.62);
   let along = i.way - vec2f(speed * (a - 0.5) * turn, 0.0); let along2 = i.way - vec2f(speed * (b - 0.5) * turn, 0.0); let pull = vec2f(0.6, 1.2);

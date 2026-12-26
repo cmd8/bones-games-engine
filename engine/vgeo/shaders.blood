@@ -28,6 +28,9 @@ fn planes_of(m: mat4x4f, ortho: bool) -> array<vec4f, 6> {
   var v: View; v.vp = bones.vp; v.view = bones.view; v.planes = planes_of(bones.vp, false);
   v.eye = vec4f(bones.eye.xyz, bones.proj[1][1] * bones.screen.y * 0.5 / params.tau);
   v.dir = vec4f(-vec3f(bones.view[0][2], bones.view[1][2], bones.view[2][2]), 1); v.k = vec4f(bones.proj[0][0], bones.proj[1][1], bones.proj[3][2], 4);
+//#parallel
+  if (bones.proj[3][3] > 0.0) { v.eye.w /= bones.proj[3][3]; v.dir = vec4f(-normalize(bones_back()), 0.0); v.k = vec4f(length(vec3f(bones.vp[0][0], bones.vp[1][0], bones.vp[2][0])), length(vec3f(bones.vp[0][1], bones.vp[1][1], bones.vp[2][1])), bones.proj[2][2], 4.0 * bones.proj[3][3]) / bones.proj[3][3]; }
+//#end
   views[0] = v; if (bones.counts.y == 0u || params.flags.x != 0u) { views[5] = v; }
   for (var i = 0u; i < 4u; i++) {
     let m = bones.cascade_vp[i]; let x = vec3f(m[0][0], m[1][0], m[2][0]); let z = vec3f(m[0][2], m[1][2], m[2][2]); let size = f32(textureDimensions(bones_shadow_map).x);
@@ -70,10 +73,16 @@ fn tiny(v: u32, c: vec3f, r: f32) -> bool {
 }
 /// True when the depth pyramid shows something nearer over the whole ball. `v` 5 asks about the last frame.
 fn hidden(v: u32, c: vec3f, r: f32) -> bool {
+//#parallel
+  if (views[v].dir.w < 0.5) { let q = views[v].vp * vec4f(c, 1); let e = views[v].k.xyz * r; let at = q.xyz / q.w; if (at.z + e.z >= 1.0) { return false; } return covered(v, at.xy - e.xy, at.xy + e.xy, at.z + e.z); }
+//#end
   let q = (views[v].view * vec4f(c, 1)).xyz; let d = -q.z; let near = views[v].k.z; if (d - r <= near) { return false; }
   // Tangents of the angles at which the ball starts and ends.
   let t = q.xy / d; let b = r / sqrt(max(q.xy * q.xy + d * d - r * r, vec2f(1e-12))); if (any(1.0 - abs(t) * b <= vec2f(1e-3))) { return false; }
-  let lo = (t - b) / (1.0 + t * b) * views[v].k.xy; let hi = (t + b) / (1.0 - t * b) * views[v].k.xy;
+  return covered(v, (t - b) / (1.0 + t * b) * views[v].k.xy, (t + b) / (1.0 - t * b) * views[v].k.xy, near / (d - r));
+}
+/// The same for a rectangle of the picture, and the depth of what may be hidden there.
+fn covered(v: u32, lo: vec2f, hi: vec2f, deep: f32) -> bool {
   var a = vec2f(lo.x, -hi.y) * 0.5 + 0.5; var z = vec2f(hi.x, -lo.y) * 0.5 + 0.5;
   if (v == 5u && (any(a < vec2f(0)) || any(z > vec2f(1)))) { return false; }
   a = clamp(a, vec2f(0), vec2f(1)); z = clamp(z, vec2f(0), vec2f(1));
@@ -82,7 +91,7 @@ fn hidden(v: u32, c: vec3f, r: f32) -> bool {
   m = min(m, params.hzb_mips - 1u); let dims = vec2i(textureDimensions(hzb, m)); let e = vec2f(dims);
   let p = clamp(vec2i(a * e), vec2i(0), dims - 1); let w = clamp(vec2i(z * e), vec2i(0), dims - 1);
   let f = min(min(textureLoad(hzb, p, m).r, textureLoad(hzb, w, m).r), min(textureLoad(hzb, vec2i(p.x, w.y), m).r, textureLoad(hzb, vec2i(w.x, p.y), m).r));
-  return near / (d - r) < f;
+  return deep < f;
 }
 /// Counts a page as used, and as wanted when it is not there yet. Louder means more visible error.
 fn touch(page: u32, loud: f32, v: u32) { atomicMax(&uses[page], u32(clamp(loud * select(4.0, 16.0, v == 0u), 1.0, 1e6))); }
@@ -241,9 +250,9 @@ const SHADOW: str = """
 @group(1) @binding(5) var front: texture_2d<f32>;
 fn bones_shadow(world: vec3f, n: vec3f) -> f32 {
   if (textureDimensions(shade).x == 1u) { return shadow_of(world, n); }
-  let c = vec2i(bones_pixel); let z = dot(bones.eye.xyz - world, vec3f(bones.view[0][2], bones.view[1][2], bones.view[2][2])); var at = c; var off = 1e9;
-  for (var i = 0; i < 5; i++) { let p = c + vec2i(select(0, i * 2 - 3, i == 1 || i == 2), select(0, i * 2 - 7, i > 2)); let e = abs(bones.proj[3][2] / max(textureLoad(front, p, 0).r, 1e-7) - z); if (e < off) { off = e; at = p; } if (i == 0 && e < z * 0.002) { break; } }
-  if (off < z * 0.02) { return textureLoad(shade, at, 0).r; }
+  let c = vec2i(bones_pixel); let z = dot(bones.eye.xyz - world, vec3f(bones.view[0][2], bones.view[1][2], bones.view[2][2])); let big = bones_scale_at(z); var at = c; var off = 1e9;
+  for (var i = 0; i < 5; i++) { let p = c + vec2i(select(0, i * 2 - 3, i == 1 || i == 2), select(0, i * 2 - 7, i > 2)); let e = abs(bones_deep(max(textureLoad(front, p, 0).r, 1e-7)) - z); if (e < off) { off = e; at = p; } if (i == 0 && e < big * 0.002) { break; } }
+  if (off < big * 0.02) { return textureLoad(shade, at, 0).r; }
   // Too small for `DEPTH`: one filtered tap.
   let k = bones_cascade(world); let l = u32(k.x); if (l == 4u) { return 1.0; } let texel = bones.cascade_size[l] / f32(textureDimensions(bones_shadow_map).x); let q = bones.cascade_vp[l] * vec4f(world + n * texel * 2.5, 1.0);
   return textureSampleCompareLevel(bones_shadow_map, bones_shadow_cmp, q.xy * vec2f(0.5, -0.5) + 0.5, l, q.z - texel / bones.cascade_depth[l]);

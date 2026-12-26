@@ -58,7 +58,7 @@ fn ink_warm() -> vec3f { let c = bones.sun_color.rgb; return mix(vec3f(1), c / m
 fn ink_cool() -> vec3f { let c = bones_irradiance(vec3f(0, 1, 0), bones.eye.xyz); return mix(vec3f(1), c / max(max(c.r, max(c.g, c.b)), 1e-5), 0.25) * LOOK_COOL * ink_day(); }
 fn ink_beat() -> f32 { return select(bones.eye.w, floor(bones.eye.w * LOOK_BEAT) / max(LOOK_BEAT, 1e-3), LOOK_BEAT > 0.0); }
 fn ink_water(w: vec3f, n: vec3f, color: vec3f, under: vec3f, deep: f32, foam: f32, px: vec2f) -> InkWater {
-  bones_what = BONES_WATER; bones_inked = true; bones_pixel = px; let to = bones.eye.xyz - w; let far = length(to); var q: InkWater; q.w = w; q.n = n; q.color = color; q.under = under; q.deep = deep; q.foam = foam; q.px = px; q.v = to / far; q.foot = far / (bones.proj[1][1] * bones.screen.y * 0.5);
+  bones_what = BONES_WATER; bones_inked = true; bones_pixel = px; let far = bones_range(w); var q: InkWater; q.w = w; q.n = n; q.color = color; q.under = under; q.deep = deep; q.foam = foam; q.px = px; q.v = bones_to_eye(w); q.foot = far / (bones.proj[1][1] * bones.screen.y * 0.5);
   q.facing = dot(n, bones.sun_dir.xyz); q.shadow = select(0.0, bones_shadow(w, vec3f(0, 1, 0)), bones.sun_dir.w > 0.0); q.warm = ink_warm(); q.cool = ink_cool(); q.day = ink_day(); q.time = bones.eye.w; return q;
 }
 fn bones_light(surface: BonesSurface, world: vec3f, pixel: vec2f) -> vec3f {
@@ -69,7 +69,7 @@ fn bones_light(surface: BonesSurface, world: vec3f, pixel: vec2f) -> vec3f {
 //#wet
   if (bones.look.x > 0.0 && !bones_own_rain) { s = bones_wet(s, world, bones.look.x); }
 //#end
-  let to = bones.eye.xyz - world; let far = length(to); var q: Ink; q.albedo = s.albedo; q.what = bones_what; q.n = normalize(mix(flat_n, s.normal, LOOK_RELIEF)); q.v = to / far; q.w = world; q.px = pixel; q.rough = s.rough; q.metal = s.metal; q.ao = s.ao; if (LOOK_CREASES > 0.0) { q.ao *= mix(1.0, bones_ao(world), LOOK_CREASES); }
+  let far = bones_range(world); var q: Ink; q.albedo = s.albedo; q.what = bones_what; q.n = normalize(mix(flat_n, s.normal, LOOK_RELIEF)); q.v = bones_to_eye(world); q.w = world; q.px = pixel; q.rough = s.rough; q.metal = s.metal; q.ao = s.ao; if (LOOK_CREASES > 0.0) { q.ao *= mix(1.0, bones_ao(world), LOOK_CREASES); }
   if (q.what == BONES_THING && s.translucency > 0.0) { q.what = BONES_LEAF; } if (q.what == BONES_GRASS || q.what == BONES_LEAF) { bones_line = 0.0; }
   // Ground has a line where a ridge stands before something far, and none among the blades that grow on it.
   if (q.what == BONES_GROUND) { bones_line = smoothstep(25.0, 60.0, far); }
@@ -89,7 +89,7 @@ fn bones_haze(world: vec3f) -> vec4f { let h = bones_haze_true(world); return ve
 fn ink_air(c: vec3f, world: vec3f, haze: vec4f) -> vec3f { return look_air(ink_ready(c), world, haze) + min(haze.rgb, vec3f(0)); }
 fn bones_fog(c: vec3f, world: vec3f) -> vec3f { return ink_air(c, world, bones_haze(world)); }
 fn bones_fog_solid(c: vec3f, world: vec3f) -> vec3f {
-  let d = world - bones.eye.xyz; let len = length(d); var h: vec4f; if (bones_sky_k.air.x <= 0.0) { h = bones_plain_haze(d, len); } else { let a = bones_air_before(bones.vp * vec4f(world, 1.0), len); h = vec4f(a.rgb / max(1.0 - a.a, 1e-5), 1.0 - a.a); }
+  let eye = bones_eye_of(world); let d = world - eye; let len = length(d); var h: vec4f; if (bones_sky_k.air.x <= 0.0) { h = bones_haze_from(eye, d, len); } else { let a = bones_air_before(bones.vp * vec4f(world, 1.0), len); h = vec4f(a.rgb / max(1.0 - a.a, 1e-5), 1.0 - a.a); }
   return ink_air(c, world, vec4f(ink_shown(h.rgb), h.a));
 }
 fn bones_weigh(c: vec3f) -> vec4f { let l = ink_ready(c); return vec4f(select(vec3f(0), clamp(l, vec3f(0), vec3f(64)), l == l), bones_line); }
@@ -127,8 +127,24 @@ fn ink_beat() -> f32 { return select(params.x, floor(params.x * LOOK_BEAT) / max
 fn page_c(uv: vec2f) -> vec3f { return textureSampleLevel(src, lin, uv, 0.0).rgb; }
 fn page_lined(uv: vec2f) -> f32 { return textureSampleLevel(src, lin, uv, 0.0).a; }
 /// One over the distance: level surfaces have an even slope in it, so a second difference is a border and never a slant.
-fn page_near(p: vec2f) -> f32 { let d = vec2f(textureDimensions(depth_map)); return max(textureLoad(depth_map, vec2i(clamp(floor(p * d), vec2f(0), d - 1.0)), 0).x, 0.0) / look.ao.w; }
-fn page_at(uv: vec2f) -> vec3f { let z = 1.0 / max(page_near(uv), 1e-5); return vec3f((uv * vec2f(2, -2) + vec2f(-1, 1)) * look.lens.zw * z, -z); }
+/// For a parallel camera it falls evenly in proportion instead, so that a step counts for as much as it does through a lens that sees things that large.
+fn page_near(p: vec2f) -> f32 {
+  let d = vec2f(textureDimensions(depth_map)); let z = max(textureLoad(depth_map, vec2i(clamp(floor(p * d), vec2f(0), d - 1.0)), 0).x, 0.0);
+//#parallel
+  if (look.step.w > 0.0) { return select(exp(1.0 - deep_of(z) / look.step.w) / look.step.w, 0.0, z <= 0.0); }
+//#end
+  return z / look.ao.w;
+}
+/// Metres back from it, 1e5 for the sky.
+fn page_far(m: f32) -> f32 {
+//#parallel
+  if (look.step.w > 0.0) { return select(look.step.w * (1.0 - log(max(m, 1e-30) * look.step.w)), 1e5, m <= 1e-30); }
+//#end
+  return 1.0 / max(m, 1e-5);
+}
+/// At how many metres a lens sees things as large as they are here.
+fn page_scale(far: f32) -> f32 { return select(far, scale_of(far), far < 9e4); }
+fn page_at(uv: vec2f) -> vec3f { let z = page_far(page_near(uv)); return vec3f((uv * vec2f(2, -2) + vec2f(-1, 1)) * look.lens.zw * page_scale(z), -z); }
 fn page_normal(uv: vec2f) -> vec3f {
   let e = look.size.zw; let p = page_at(uv); let l = p - page_at(uv - vec2f(e.x, 0)); let r = page_at(uv + vec2f(e.x, 0)) - p; let u = p - page_at(uv - vec2f(0, e.y)); let d = page_at(uv + vec2f(0, e.y)) - p;
   let a = select(r, l, abs(l.z) < abs(r.z)); let b = select(d, u, abs(u.z) < abs(d.z)); let n = cross(b, a); return n * inverseSqrt(max(dot(n, n), 1e-20));
@@ -136,7 +152,7 @@ fn page_normal(uv: vec2f) -> vec3f {
 /// Lines `wide` pixels wide: x round things, y where a surface bends. `wide` counts pixels of a picture 1080 high.
 fn page_lines(at: vec2f, wide: vec2f) -> vec2f {
   // At the border of the picture the taps stay inside it.
-  let scale = look.size.y / 1080.0; let rim = (max(max(wide.x, wide.y) * scale * 0.8, 1.2) + 1.0) * look.size.zw; let uv = (floor(clamp(at, rim, 1.0 - rim) * look.size.xy) + 0.5) * look.size.zw; let m = page_near(uv); let far = 1.0 / max(m, 1e-5); let fade = 1.0 - smoothstep(LOOK_REACH * 0.5, LOOK_REACH, far); var o = vec2f(0);
+  let scale = look.size.y / 1080.0; let rim = (max(max(wide.x, wide.y) * scale * 0.8, 1.2) + 1.0) * look.size.zw; let uv = (floor(clamp(at, rim, 1.0 - rim) * look.size.xy) + 0.5) * look.size.zw; let m = page_near(uv); let far = page_far(m); let big = page_scale(far); let fade = 1.0 - smoothstep(LOOK_REACH * 0.5, LOOK_REACH, big); var o = vec2f(0);
   if (wide.x > 0.0) { let e = max(wide.x * scale * 0.5, 0.75) * look.size.zw; var most = 0.0;
     for (var i = 0; i < 4; i++) { let d = array<vec2f, 4>(vec2f(1, 0), vec2f(0, 1), vec2f(0.7, 0.7), vec2f(0.7, -0.7))[i] * e; if (any(uv + abs(d) > vec2f(1)) || any(uv < abs(d))) { continue; } let a = page_near(uv + d); let b = page_near(uv - d); let near = max(max(a, b), max(m, 1e-5)); var k = smoothstep(0.035, 0.07, abs(a + b - 2.0 * m) / near); if (k <= most) { continue; }
       // What is hardly wider than its line would be all ink: a stalk, a petal, a wire. The line of such a thing is faint.
@@ -144,23 +160,23 @@ fn page_lines(at: vec2f, wide: vec2f) -> vec2f {
       // The line belongs to what is nearest, and that may have none.
       if (k > most) { let inside = page_lined(uv + into * 1.6); var own = min(page_lined(uv + into * select(1.0, 0.0, m >= near)), inside);
         // Just a half: strands of hair, which have a line only before what is a third of a metre behind them.
-        if (abs(inside - 0.5) < 0.02) { own = step(0.35, 1.0 / max(min(min(a, b), m), 1e-5) - 1.0 / near); }
+        if (abs(inside - 0.5) < 0.02) { own = step(0.35, page_far(min(min(a, b), m)) - page_far(near)); }
         most = min(k, max(most, own)); } }
     o.x = most * select(1.0, fade, far < 9e4); }
   if (wide.y > 0.0 && fade > 0.0 && page_lined(uv) > 0.5) { let e = max(wide.y * scale * 0.5, 0.75) * look.size.zw; let a = page_normal(uv + vec2f(e.x, 0)); let b = page_normal(uv - vec2f(e.x, 0)); let c = page_normal(uv + vec2f(0, e.y)); let d = page_normal(uv - vec2f(0, e.y));
     o.y = smoothstep(0.25, 0.5, max(1.0 - dot(a, b), 1.0 - dot(c, d)));
     // A side narrower than a pixel shows in some pixels only, and its line would be beads: a fold counts when the faces beyond it differ too, and a small step by its height in metres.
     if (o.y > 0.0) { let g = e * 3.0; o.y *= smoothstep(0.10, 0.25, max(1.0 - dot(page_normal(uv + vec2f(g.x, 0)), page_normal(uv - vec2f(g.x, 0))), 1.0 - dot(page_normal(uv + vec2f(0, g.y)), page_normal(uv - vec2f(0, g.y))))); }
-    let rise = max(abs(page_near(uv + vec2f(e.x, 0)) + page_near(uv - vec2f(e.x, 0)) - 2.0 * m), abs(page_near(uv + vec2f(0, e.y)) + page_near(uv - vec2f(0, e.y)) - 2.0 * m)) * far * far;
-    o.y = max(o.y, smoothstep(0.4, 1.0, rise / (0.012 + 0.8 * far * look.lens.w * 2.0 * look.size.w))) * fade * (1.0 - smoothstep(20.0, 60.0, far));
+    let rise = max(abs(page_near(uv + vec2f(e.x, 0)) + page_near(uv - vec2f(e.x, 0)) - 2.0 * m), abs(page_near(uv + vec2f(0, e.y)) + page_near(uv - vec2f(0, e.y)) - 2.0 * m)) * big / max(m, 1e-5);
+    o.y = max(o.y, smoothstep(0.4, 1.0, rise / (0.012 + 0.8 * big * look.lens.w * 2.0 * look.size.w))) * fade * (1.0 - smoothstep(20.0, 60.0, big));
     // A blade in front of a wall bends nothing.
     if (o.y > 0.0) { o.y *= min(min(page_lined(uv + vec2f(e.x, 0) * 1.6), page_lined(uv - vec2f(e.x, 0) * 1.6)), min(page_lined(uv + vec2f(0, e.y) * 1.6), page_lined(uv - vec2f(0, e.y) * 1.6))); } }
   return o;
 }
 fn effect(uv: vec2f, color: vec3f) -> vec3f {
-  var q: Page; q.uv = uv; q.px = uv * look.size.xy; q.time = params.x; q.beat = ink_beat(); let scale = look.size.y / 1080.0; q.place = page_at(uv); q.far = -q.place.z; q.foot = q.far * look.lens.w * 2.0 / look.size.y; q.n = page_normal(uv);
+  var q: Page; q.uv = uv; q.px = uv * look.size.xy; q.time = params.x; q.beat = ink_beat(); let scale = look.size.y / 1080.0; q.place = page_at(uv); q.far = -q.place.z; let big = page_scale(q.far); q.foot = big * look.lens.w * 2.0 / look.size.y; q.n = page_normal(uv);
   let b = q.beat * 7.0; let stray = (vec2f(ink_noise(q.px / (38.0 * scale) + b), ink_noise(q.px / (38.0 * scale) + 40.0 + b)) - 0.5) * 2.0 * LOOK_BREATH * scale;
-  let press = mix(1.0, clamp(6.0 / max(q.far, 1.0), 0.35, 1.5) * (0.6 + 0.8 * ink_noise(q.px / (90.0 * scale) + b)), LOOK_SWELL); let at = uv + stray / look.size.xy;
+  let press = mix(1.0, clamp(6.0 / max(big, 1.0), 0.35, 1.5) * (0.6 + 0.8 * ink_noise(q.px / (90.0 * scale) + b)), LOOK_SWELL); let at = uv + stray / look.size.xy;
   if (LOOK_LINE + LOOK_INNER > 0.0) { 
     // A line is never thicker than 2 cm of the world: far things get finer ones, folds sooner, and at last none, instead of drowning in ink.
     let most = 0.02 / max(q.foot * scale, 1e-6); let wide = min(vec2f(LOOK_LINE, LOOK_INNER) * press, vec2f(1.0, 0.55) * select(most, 1e3, q.far > 9e4)); let l = page_lines(at, wide) * saturate(wide * scale); q.line = l.x; q.inner = l.y; } q.c = page_c(uv); return look_page(q);

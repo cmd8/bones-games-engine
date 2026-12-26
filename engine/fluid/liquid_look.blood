@@ -26,7 +26,7 @@ fn full(p: vec3f) -> bool { return textureSampleLevel(field, bones_linear, ((p -
   let i = id.x; if (i >= live[0]) { return; } let p = pos[i]; let k = look[i]; if (p.w < 0.0 || (length(k.xyz) < 0.25 && k.w > 0.8)) { return; }
   let c = bones.vp * vec4f(p.xyz, 1); let r = L.radius * 1.7 * vec2f(bones.proj[0][0], bones.proj[1][1]); if (c.w < -L.radius * 1.7 || any(abs(c.xy) > c.w + r)) { return; }
   // The far side of deep matter, and what lies behind full cells, is covered by the side towards the eye.
-  let to = normalize(bones.eye.xyz - p.xyz); if (k.w > 0.8 && dot(k.xyz, to) < -0.35 * length(k.xyz)) { return; }
+  let to = bones_to_eye(p.xyz); if (k.w > 0.8 && dot(k.xyz, to) < -0.35 * length(k.xyz)) { return; }
   if (distance(bones.eye.xyz, p.xyz) > L.cell * 3.0 && full(p.xyz + to * L.cell * 1.7) && full(p.xyz + to * L.cell * 2.6)) { return; }
   shown[atomicAdd(&args[1], 1u)] = i;
 }
@@ -42,7 +42,7 @@ const FRONT: str = """
 @group(1) @binding(4) var<storage, read> shown: array<u32>;
 struct O { @builtin(position) p: vec4f, @location(0) w: vec3f, @location(1) @interpolate(flat) c: vec3f, @location(2) @interpolate(flat) n: vec4f, @location(3) @interpolate(flat) r: f32, @location(4) @interpolate(flat) a: vec4f };
 @vertex fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) n: u32) -> O {
-  let i = shown[n]; let p = pos[i]; let k = look[i]; let s = length(k.xyz); var o: O; let to = normalize(bones.eye.xyz - p.xyz);
+  let i = shown[n]; let p = pos[i]; let k = look[i]; let s = length(k.xyz); var o: O; let to = bones_to_eye(p.xyz);
   let flat_ = s * saturate(k.w * 3.0 - 0.4); let r = L.radius * mix(select(0.42, 0.24, L.opaque_ > 0.5 && L.smooth_ < 1.8), 1.0, saturate(k.w * 2.5)); let rt = r * mix(1.0, 1.45, flat_); let rn = r * mix(1.0, 0.62, flat_);
   let x = normalize(cross(vec3f(0, 1, 0.001), to)); let y = cross(to, x); let q = vec2f(f32(v & 1u), f32(v >> 1u)) * 2.0 - 1.0; let R = max(rt, rn) * 1.12;
   o.w = p.xyz + (x * q.x + y * q.y) * R + to * R; o.p = bones.vp * vec4f(o.w, 1); o.c = p.xyz; o.n = vec4f(select(vec3f(0, 1, 0), k.xyz / s, s > 1e-4), 1.0 / rn); o.r = 1.0 / rt;
@@ -50,9 +50,9 @@ struct O { @builtin(position) p: vec4f, @location(0) w: vec3f, @location(1) @int
 }
 struct F { @location(0) z: vec4f, @location(1) a: vec4f, @builtin(frag_depth) d: f32 };
 @fragment fn fs(i: O) -> F {
-  let d = normalize(i.w - bones.eye.xyz); let e = bones.eye.xyz - i.c; let k = i.n.w - i.r; let D = d * i.r + i.n.xyz * dot(d, i.n.xyz) * k; let E = e * i.r + i.n.xyz * dot(e, i.n.xyz) * k;
-  let a = dot(D, D); let b = dot(D, E); let h = b * b - a * (dot(E, E) - 1.0); if (h < 0.0) { discard; } let w = bones.eye.xyz + d * ((-b - sqrt(h)) / a); let c = bones.vp * vec4f(w, 1);
-  return F(vec4f(c.w, 0, 0, 0), i.a, c.z / c.w);
+  let d = (-bones_to_eye(i.w)); let from_ = bones_eye_of(i.w); let e = from_ - i.c; let k = i.n.w - i.r; let D = d * i.r + i.n.xyz * dot(d, i.n.xyz) * k; let E = e * i.r + i.n.xyz * dot(e, i.n.xyz) * k;
+  let a = dot(D, D); let b = dot(D, E); let h = b * b - a * (dot(E, E) - 1.0); if (h < 0.0) { discard; } let w = from_ + d * ((-b - sqrt(h)) / a); let c = bones.vp * vec4f(w, 1);
+  return F(vec4f(bones_ahead(c), 0, 0, 0), i.a, c.z / c.w);
 }
 """
 
@@ -97,14 +97,18 @@ fn fetch(uv: vec2f) -> Px {
   var w = 0.0; for (var k = 0; k < 4; k++) { let o = vec2f(f32(k & 1), f32(k >> 1)); let c = mix(1.0 - f, f, o); let g = c.x * c.y; if (zs[k] <= 0.0) { continue; } r.cover += g; if (zs[k] < near + L.radius * 2.0) { r.z += zs[k] * g; r.a += textureLoad(in_a, clamp(vec2i(b) + vec2i(o), vec2i(0), top), 0) * g; w += g; } }
   if (w > 0.0) { r.z /= w; r.a /= w; } return r;
 }
-fn ray_of(uv: vec2f) -> vec3f { return normalize(bones_world_from_depth(uv, 0.5) - bones.eye.xyz); }
+fn ray_of(uv: vec2f) -> vec3f { return (-bones_to_eye(bones_world_from_depth(uv, 0.5))); }
 fn forward() -> vec3f { return -vec3f(bones.view[0][2], bones.view[1][2], bones.view[2][2]); }
-fn point(uv: vec2f, z: f32) -> vec3f { let d = ray_of(uv); return bones.eye.xyz + d * (z / dot(d, forward())); }
+fn point(uv: vec2f, z: f32) -> vec3f {
+//#parallel
+  if (bones.proj[3][3] > 0.0) { return bones_world_from_depth(uv, bones_depth_at(z)); }
+//#end
+  let d = ray_of(uv); return bones.eye.xyz + d * (z / dot(d, forward())); }
 fn surface_normal(uv: vec2f, z: f32, p: vec3f) -> vec3f {
   let e = 1.0 / L.size; var dx: vec3f; var dy: vec3f; let l = fetch(uv - vec2f(e.x, 0)).z; let r = fetch(uv + vec2f(e.x, 0)).z; let u = fetch(uv - vec2f(0, e.y)).z; let d = fetch(uv + vec2f(0, e.y)).z;
   if (r > 0.0 && (abs(r - z) < abs(l - z) || l <= 0.0)) { dx = point(uv + vec2f(e.x, 0), r) - p; } else { dx = p - point(uv - vec2f(e.x, 0), select(z, l, l > 0.0)); }
   if (d > 0.0 && (abs(d - z) < abs(u - z) || u <= 0.0)) { dy = point(uv + vec2f(0, e.y), d) - p; } else { dy = p - point(uv - vec2f(0, e.y), select(z, u, u > 0.0)); }
-  let n = normalize(cross(dy, dx)); return select(n, -n, dot(n, bones.eye.xyz - p) < 0.0);
+  let n = normalize(cross(dy, dx)); return select(n, -n, dot(n, bones_from_eye(p)) > 0.0);
 }
 fn dens(p: vec3f) -> vec4f { return textureSampleLevel(field, bones_linear, ((p - L.origin) / L.cell + 0.5) / L.dims, 0.0); }
 fn filled(p: vec3f) -> f32 { return saturate(dens(p).x * 1.5 - 0.2); }
@@ -129,7 +133,7 @@ struct Out { @location(0) c: vec4f, @builtin(frag_depth) z: f32 };
 @fragment fn clear_(@builtin(position) fp: vec4f) -> Out {
   let uv = fp.xy * bones.screen.zw; let s = fetch(uv); if (s.cover < 0.02) { discard; }
   let p = point(uv, s.z); let clip = bones.vp * vec4f(p, 1); let depth = clip.z / clip.w; let zs = textureLoad(bones_scene_depth, vec2i(fp.xy), 0).x;
-  let v = normalize(bones.eye.xyz - p); var n = surface_normal(uv, s.z, p);
+  let v = bones_to_eye(p); var n = surface_normal(uv, s.z, p);
   let behind = length(bones_world_from_depth(uv, max(zs, 1e-6)) - p); n = smoother(n, p, v); let r = refract(-v, n, 1.0 / L.ior);
   let ndv = max(dot(n, v), 0.02); let t = min(behind, leave(p, r)); let thick = through(p, r, t, 20);
   let q = bones.vp * vec4f(p + r * min(thick + 0.15 * t, t), 1); var uq = q.xy / q.w * vec2f(0.5, -0.5) + 0.5; uq = clamp(uq, vec2f(0.002), vec2f(0.998));
@@ -157,7 +161,7 @@ fn flowing(p: vec3f, v: vec3f, scale: f32) -> f32 {
 }
 @fragment fn solid_(@builtin(position) fp: vec4f) -> Out {
   let uv = fp.xy * bones.screen.zw; let s = fetch(uv); if (s.cover < 0.3) { discard; }
-  let p = point(uv, s.z); let clip = bones.vp * vec4f(p, 1); let v = normalize(bones.eye.xyz - p); var n = smoother(surface_normal(uv, s.z, p), p, v);
+  let p = point(uv, s.z); let clip = bones.vp * vec4f(p, 1); let v = bones_to_eye(p); var n = smoother(surface_normal(uv, s.z, p), p, v);
   let e = 0.35 / L.grain; let f0 = flowing(p, s.a.yzw, L.grain); let g = vec3f(flowing(p + vec3f(e, 0, 0), s.a.yzw, L.grain), flowing(p + vec3f(0, e, 0), s.a.yzw, L.grain), flowing(p + vec3f(0, 0, e), s.a.yzw, L.grain)) - f0;
   n = normalize(n - (g - n * dot(g, n)) * L.sparkle * 1.6); let ao = mix(0.35, 1.0, saturate(1.25 - through(p + n * L.cell, n, L.cell * 4.0, 3) / (L.cell * 2.0)));
   var m = bones_surface(L.color * (0.62 + 0.76 * f0), n, L.rough, 0.0); m.ao = ao;

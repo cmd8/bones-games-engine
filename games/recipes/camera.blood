@@ -11,4 +11,4 @@ pub fn Follow.camera(mut f: Follow, a: app.App, feet: math.Vec3, vel: math.Vec3,
     let _ = f.rig.tick(who, look, a.dt) { from, dir, max => w.ray(from, dir, max, phys.Filter { movers: false }) }
     f.rig.out().camera()
 }
-// Change `.Orbit` to .Shoulder, .Chase, .First, .Top, .Iso or .Side, and any field of `RigDesc`; `f.rig.shake.add(0.5)` shakes it, `f.rig.heading()` turns stick input.
+// Change `.Orbit` to .Shoulder, .Chase, .First, .Top, .Iso or .Side, and any field of `RigDesc`; `f.rig.shake.add(0.5)` shakes it, `f.rig.heading()` turns stick input. `RigDesc { wide: 18.0, ..seq.RigDesc.new(.Iso) }` is the view of isometric games: no perspective, 18 m from the bottom to the top.

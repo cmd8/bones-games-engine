@@ -164,7 +164,7 @@ fn picture(m: BonesMaterial, cell: vec2f, eye: vec3f, ray: vec3f, foot: f32) -> 
 const FAR_DRAW: str = """
 struct F { @builtin(position) p: vec4f, @location(0) at: vec3f, @location(1) @interpolate(flat) eye: vec3f, @location(2) @interpolate(flat) a: vec4f, @location(3) @interpolate(flat) b: vec2f, @location(4) @interpolate(flat) w: vec3f, @location(5) @interpolate(flat) id: u32 };
 @vertex fn vs(@builtin(vertex_index) k: u32, @builtin(instance_index) id: u32) -> F {
-  let t = items[id]; let m = materials[t.k.y & 0xffffu]; let eye = (unplace(t, bones.eye.xyz - vec3f(t.x.w, t.y.w, t.z.w)) - m.a.xyz) / m.a.w; let far = length(eye); let d = eye / far;
+  let t = items[id]; let m = materials[t.k.y & 0xffffu]; let origin = vec3f(t.x.w, t.y.w, t.z.w); let eye = (unplace(t, bones_seen_from(origin) - origin) - m.a.xyz) / m.a.w; let far = length(eye); let d = eye / far;
   let g = far_cell(d, m.b.w) * (m.b.z - 1.0); let f = min(floor(g), vec2f(m.b.z - 2.0)); let r = g - f; let flip = r.x + r.y > 1.0;
   let w = select(vec3f(1.0 - r.x - r.y, r.x, r.y), vec3f(r.x + r.y - 1.0, 1.0 - r.y, 1.0 - r.x), flip); let axes = far_axes(d); let q = CORNER[k] * min(far / sqrt(max(far * far - 1.0, 0.05)), 2.0); let at = axes[0] * q.x + axes[1] * q.y;
   return F(bones.vp * vec4f(place(t, m.a.xyz + at * m.a.w), 1), at, eye, vec4f(f + select(vec2f(0), vec2f(1), flip), f + vec2f(1, 0)), f + vec2f(0, 1), w, id);

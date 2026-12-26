@@ -593,3 +593,39 @@ test "narrow pictures keep their subjects inside" {
         assert near > -0.7 && near < 0.3
     }
 }
+test "a rig without perspective shows as many metres as it says, and zooms them" {
+    let .Ok(d) = RigDesc.parse("iso wide 18") else { assert false; return }
+    assert d.wide == 18.0 && d.text() == "iso wide 18"
+    let r = Rig.new(d)
+    let who = [Subject { pos: v3(3.0, 0.0, -2.0) }]
+    for _i in 0..60 { let _ = r.tick(who, RigInput {}, 1.0 / 60.0, { _, _, _ => .None }) }
+    let v = r.view
+    let mid = v3(3.0, 0.8, -2.0)
+    assert (v.wide - 18.0).abs() < 0.01 && v.project(mid, 1.6).truncate().length() < 0.001
+    // 4.5 m up the picture are half of its half, near and far.
+    for far in [-30.0f32, 0.0f32, 30.0f32] { assert (v.project(mid.add(v.up().scale(4.5)).add(v.forward().scale(far)), 1.6).y - 0.5).abs() < 0.001 }
+    // The mouse's line goes back to where a thing was seen, and the camera of `gfx` agrees.
+    for p in [mid, v3(-4.0, 0.0, 3.0), v3(7.0, 2.0, -5.0)] {
+        let q = v.project(p, 1.6)
+        let (from, way) = v.ray(q.x * 0.5 + 0.5, 0.5 - q.y * 0.5, 1.6)
+        assert p.sub(from).cross(way).length() < 0.01 && p.sub(from).dot(way) > 0.0
+        let c = v.camera()
+        let m = c.lens(1.6).mul(c.view()).mul_vec4(p.extend(1.0))
+        assert (m.x / m.w - q.x).abs() < 0.001 && (m.y / m.w - q.y).abs() < 0.001
+    }
+    for _i in 0..60 { let _ = r.tick(who, RigInput { zoom: 0.2 }, 1.0 / 60.0, { _, _, _ => .None }) }
+    assert r.view.wide < 12.0 && r.view.project(mid, 1.6).truncate().length() < 0.001
+    // On a phone held upright it takes in more height, as a lens does.
+    let tall = Rig.new(d)
+    tall.aspect = 0.5
+    let _ = tall.tick(who, RigInput {}, 1.0 / 60.0, { _, _, _ => .None })
+    assert tall.view.wide > 24.0
+}
+test "a group without perspective stays in the picture" {
+    let .Ok(d) = RigDesc.parse("group wide 1") else { assert false; return }
+    let r = Rig.new(d)
+    let who = [Subject { pos: v3(-6.0, 0.0, 0.0) }, Subject { pos: v3(6.0, 0.0, 3.0) }]
+    for _i in 0..240 { let _ = r.tick(who, RigInput {}, 1.0 / 60.0, { _, _, _ => .None }) }
+    for s in who { assert r.view.project(s.at(0.5), 1.6).x.abs() < 1.0 }
+    assert r.view.wide > 5.0 && r.view.wide < 30.0
+}

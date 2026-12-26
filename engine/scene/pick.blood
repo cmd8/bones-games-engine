@@ -9,15 +9,20 @@ pub struct IdView {
     pub ids: Vec<u32>
     depth: Vec<f32>
     vp: math.Mat4
+    flat: bool = false
 }
 /// How the picture was taken, with the same meaning as the camera of `gfx`.
-@derive(Copy) pub struct Lens { pub eye: math.Vec3, pub target: math.Vec3, pub fov: f32 = 0.9 }
+@derive(Copy) pub struct Lens { pub eye: math.Vec3, pub target: math.Vec3, pub fov: f32 = 0.9, pub wide: f32 = 0.0 }
 
 /// Draws the ids. `w` and `h` need not be the size of the picture, only its shape; 480 wide is plenty for names.
 /// `land` may be a ground mesh in world space that hides things.
 pub fn Built.id_view(b: Built, lens: Lens, w: u32, h: u32, land: Option<geo.Mesh>) -> IdView {
-    let vp = math.Mat4.perspective_infinite_reverse_rh(lens.fov, w.to_f32() / h.to_f32(), 0.1).mul(math.Mat4.look_at_rh(lens.eye, lens.target, math.Vec3.Y))
-    let v = IdView { w, h, ids: Vec.filled(w.to_u64() * h.to_u64(), NONE), depth: Vec.filled(w.to_u64() * h.to_u64(), 0.0f32), vp }
+    // Without perspective w is 1 and z the metres that are left to 10000.
+    let (t, aspect) = (2.0 / lens.wide, w.to_f32() / h.to_f32())
+    let shape = if lens.wide > 0.0 { math.Mat4.from_cols(math.Vec4.new(t / aspect, 0.0, 0.0, 0.0), math.Vec4.new(0.0, t, 0.0, 0.0), math.Vec4.new(0.0, 0.0, 1.0, 0.0), math.Vec4.new(0.0, 0.0, 10000.0, 1.0)) } else { math.Mat4.perspective_infinite_reverse_rh(lens.fov, aspect, 0.1) }
+    let up = if lens.eye.sub(lens.target).normalize_or_zero().y.abs() > 0.999 { math.Vec3.NEG_Z } else { math.Vec3.Y }
+    let vp = shape.mul(math.Mat4.look_at_rh(lens.eye, lens.target, if lens.wide > 0.0 { up } else { math.Vec3.Y }))
+    let v = IdView { w, h, ids: Vec.filled(w.to_u64() * h.to_u64(), NONE), depth: Vec.filled(w.to_u64() * h.to_u64(), 0.0f32), vp, flat: lens.wide > 0.0 }
     if land is .Some(m) { v.draw(m, math.Mat4.IDENTITY, NONE) }
     let kinds = [Shape.Box, .Sphere, .Cylinder, .Cone, .Capsule, .Dome, .Wedge, .Roof, .Tube, .Rock]
     // Bevels are left out: a box without them has 12 triangles.
@@ -63,6 +68,11 @@ fn IdView.triangle(mut v: IdView, a: math.Vec4, b: math.Vec4, c: math.Vec4, id: 
     let (ax, ay, az) = ((a.x / a.w * 0.5 + 0.5) * w, (0.5 - a.y / a.w * 0.5) * h, 1.0 / a.w)
     let (bx, by, bz) = ((b.x / b.w * 0.5 + 0.5) * w, (0.5 - b.y / b.w * 0.5) * h, 1.0 / b.w)
     let (cx, cy, cz) = ((c.x / c.w * 0.5 + 0.5) * w, (0.5 - c.y / c.w * 0.5) * h, 1.0 / c.w)
+    if v.flat {
+        az = a.z
+        bz = b.z
+        cz = c.z
+    }
     let area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
     if area.abs() < 0.000001 { return }
     let x0 = std.f32.max(std.f32.min(ax, std.f32.min(bx, cx)).floor(), 0.0).to_u64()
@@ -95,7 +105,8 @@ pub fn IdView.at(v: IdView, x: u32, y: u32, w: u32, h: u32) -> Option<u32> {
 pub fn Built.pick(b: Built, v: IdView, x: u32, y: u32, w: u32, h: u32) -> str {
     let .Some(i) = v.at(x, y, w, h) else { return "nothing but ground or sky at $x,$y\n" }
     let n = b.flat.items[i.to_u64()]
-    let d = 1.0 / v.depth[(y.to_u64() * v.h.to_u64() / h.to_u64()) * v.w.to_u64() + x.to_u64() * v.w.to_u64() / w.to_u64()]
+    let z = v.depth[(y.to_u64() * v.h.to_u64() / h.to_u64()) * v.w.to_u64() + x.to_u64() * v.w.to_u64() / w.to_u64()]
+    let d = if v.flat { 10000.0 - z } else { 1.0 / z }
     let u = b.unit_item(n.unit)
     "${n.name}${if u.name == n.name { "" } else { ", part of ${u.name}" }}, ${short(d)} m away, at ${short3(n.pos())}\n"
 }

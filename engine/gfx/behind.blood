@@ -11,7 +11,7 @@ fn opaque_at(p: vec4f) -> f32 { return textureLoad(bones_scene_depth, vec2i(p.xy
 @fragment fn copy(i: F) -> @location(0) vec4f { return vec4f(opaque_at(i.p), i.k, 0, 1); }
 /// The level plane at height k, seen from above or below.
 @fragment fn plane(i: F) -> @location(0) vec4f {
-  let d = bones_world_from_depth(i.p.xy * bones.screen.zw, 0.5) - bones.eye.xyz; let t = (i.k - bones.eye.y) / select(d.y, 1e-6, abs(d.y) < 1e-6); let q = bones.vp * vec4f(bones.eye.xyz + d * t, 1); return vec4f(opaque_at(i.p), select(0.0, q.z / q.w, t > 0.0 && q.w > 0.0), 0, 1);
+  let there = bones_world_from_depth(i.p.xy * bones.screen.zw, 0.5); let eye = bones_eye_of(there); let d = there - eye; let t = (i.k - eye.y) / select(d.y, 1e-6, abs(d.y) < 1e-6); let q = bones.vp * vec4f(eye + d * t, 1); return vec4f(opaque_at(i.p), select(0.0, q.z / q.w, (t > 0.0 || bones.proj[3][3] > 0.0) && q.w > 0.0), 0, 1);
 }
 @vertex fn vs(v: V) -> @builtin(position) vec4f { return bones.vp * vec4f(place(items[v.i], v.p), 1); }
 @vertex fn vs_skin(v: V, s: Skin) -> @builtin(position) vec4f { let t = items[v.i]; return bones.vp * vec4f(place(t, vec4f(v.p, 1) * skin_of(t, s)), 1); }
