@@ -48,6 +48,9 @@ the chart for its place near the planned one (`isle.blood`); then `nav` and a bo
 
 The demo was tuned on the first hundred; the second hundred had not been seen before. Without a chart a trial of the same island made 90 of 100, and 82 were walked there and back.
 
+## Size
+Packed (brotli) for the browser: a game with `terrain` in it grows by 19 kB with a chart that searches, claims, lays roads and paves them. `Chart.town` brings all of `town` along, 167 kB more. A game that does not name `worlds` pays nothing.
+
 ## Limits
 - One height for each place, square cells, up to 65,000 claims. A chart is for a finite land; for land without end the same questions have to be asked cell by cell (see `notes/next/procgen-3d.md`).
 - Places are looked at from 49 points whatever their size: a pillar of rock between them goes unseen.
