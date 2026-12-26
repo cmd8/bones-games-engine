@@ -42,6 +42,8 @@ wgpu-native 29.0.1.1 never names `CopyDst` in what a surface can do, though it w
   `BUF_INDIRECT` ends it when it is made, before the first picture. It never shows a black picture instead.
 - Shaders are translated when their pipeline is made, a few milliseconds each. Compressed textures, storage buffers bound from their middle and GPU times are missing.
 - A browser that has `navigator.gpu` but no adapter is asked ten times, 2.3 seconds in all; the two files are fetched after the second refusal. One whose WebGL2 names a renderer on the processor, as headless browsers do, is believed at the first refusal: that saves two seconds.
+- `tools/test.sh webgl2` translates every shader that the engine makes there, without a browser and in half a minute: `games/webgl2_lab` opens each package that draws. A shader that is refused, or that nobody
+  makes in the lab, is wrong until it has a line there or a reason in `tools/test/webgl2.mjs`.
 - `node tools/test/webgl.mjs GAME` compares the same frame of a build both ways: slowly at first, so that both build the world in the same frame of the game, or waves and
   clouds would be moments apart. `tools/test-web-host.mjs "without WebGPU"` tests the way itself, and
   `tools/test.sh webgl` starts every starter and show game this way, on the graphics card and without one: each has to show a picture. `node tools/web-paths.mjs GAME` measures all three ways.

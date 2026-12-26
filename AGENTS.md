@@ -16,7 +16,7 @@ A game engine in the language Blood, made for agents: no editor, you write code 
 | a material | `tools/bones mat show "old mossy brick, wet"` |
 | a person or an animal | `tools/bones character describe "tired old wizard, blue robe"` |
 | a land | `tools/bones terrain look "alpine valley with a lake"` |
-| places and roads on one map · a town from fitting pieces · levels from a text (roguelike, platformer, cave) | package `worlds` · `tools/bones pieces guide` · `tools/bones guide levels` |
+| places and roads on one map · a town from pieces · levels from a text (roguelike, platformer) | package `worlds` · `tools/bones pieces guide` · `tools/bones guide levels` |
 | a particle effect | `tools/bones vfx describe --say "blue magic burst with sparks"` |
 | to play together, few or many | [rooms and servers](skills/bones/references/shared-worlds.md) |
 | mods · training data · all other uses | [mods](skills/bones/references/mods.md) · [data](skills/bones/references/world-data.md) · [every use](skills/bones/references/start.md#which-use-is-this) |
