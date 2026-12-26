@@ -219,6 +219,31 @@ fn packed_soup(s: fewer.Soup) -> Vec<u32> {
     v
 }
 
+/// The levels that a mesh of a plain material gets by itself, first for a dull one and then for one that shines, places and triangles alone. For tools that judge them.
+pub fn levels_of(m: geo.Mesh) -> Vec<geo.Mesh> {
+    let out: Vec<geo.Mesh> = []
+    if m.idx.len() == 0 || !levels_suit(m.triangle_count(), m.vertex_count(), geo.Material {}, 0) { return out }
+    let v = vertex_words(m)
+    if !seamless(m.idx, places_of(v, [])) { return out }
+    let box = m.bounds()
+    let centre = box.min.add(box.max).scale(0.5)
+    let radius: f32 = 0.0
+    for i in 0..m.vertex_count() { radius = std.f32.max(radius, m.at(i).distance(centre)) }
+    let (corners, order): (Vec<u8>, Vec<u8>) = ([], [])
+    for w in v { for k in 0..4u32 { corners.push(((w >> (k * 8)) & 255).to_u8()) } }
+    for i in m.idx { for k in 0..2u32 { order.push(((i >> (k * 8)) & 255).to_u8()) } }
+    for shine in [0.0f32, 1.0f32] {
+        let c = fewer.Chain.of(soup_of(corners, [], order, 0, m.idx.len().to_u32(), false), radius, shine)
+        while !c.over { if c.step(LEVELS_WORK) is .Some(l) {
+            let w = packed_soup(l.soup)
+            let g = geo.Mesh { name: "a level of ${m.name}" }
+            for i in 0..w.len() / 8 { let _ = g.add(math.Vec3.new(std.f32.from_bits(w[i * 8]), std.f32.from_bits(w[i * 8 + 1]), std.f32.from_bits(w[i * 8 + 2])), math.Vec3.Y, 0.0, 0.0) }
+            g.idx = l.soup.tri.clone()
+            out.push(g)
+        } }
+    }
+    out
+}
 test "a mesh comes back from the card's own form as it was" {
     let m = geo.sphere(2.0, 16)
     for i in 0..m.vertex_count() { for x in [m.at(i).x.abs() * 0.4, 0.5, 0.25, 1.0] { m.color.push(x) } }
