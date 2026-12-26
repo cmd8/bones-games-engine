@@ -18,7 +18,7 @@ entity guard at=4,0,2 yaw=90
 
 - **What stands there**: `k.doll(doll, sides)` paints a [`sprite.Doll`](../sprite/README.md#dolls); `k.standee(clip, pictures, fps, sides)` takes pictures of your own, drawn with `sprite.Art` or read from a file. `sides` is 8 or 4 for a figure one walks round, 1 for a profile that looks to the right and is mirrored, 0 for something that never turns round, such as a bush.
 - **Which pose**: `kin.pose(clip, seconds)` for those that only repeat a clip. A hero has a `sprite.Actor`: `actor.tick(kin.look, dt)`, then `actor.pose(kin.look)`.
-- **`Standee`**: `at` is the middle of the feet, `turn` in radians with 0 along -z as everywhere, `high` in metres, `glow` 0 lit by the scene and 1 its own colours in the dark too, `flash` for hits, `tint`.
+- **`Standee`**: `at` is the middle of the feet, `turn` in radians with 0 along -z as everywhere, `high` in metres, `glow` 0 lit by the scene (0.1 to 0.2 keeps faces readable against the light) and 1 its own colours in the dark too, `flash` for hits, `tint`.
 - **One size of points**: give every figure of a scene the same number of metres a point, `high` = `tall` times that number, or their points do not match. `tools/bones sprite check SHOT.png --with screen` finds the ones that do not.
 - **Light**: each point is lit in its middle, so shadows have the edges of the points too. A figure looks a little round, from its outline alone. Its shadow is that of the picture turned to the light, so it never shrinks to a line.
 - **Without `kit`**: `standee.Standees.new(frame)`, then `put` for each, `upload` before the shadows, `cast` in each shadow view, `draw` in the opaque pass. `Standees.with` takes shading of your own, as `gfx.Batch.extend` does.

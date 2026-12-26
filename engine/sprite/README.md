@@ -71,7 +71,7 @@ actor.play("walk"); actor.tick(look, 1.0 / 60.0)
 b.put(sprite.Sprite { x, y, layer: 1, ..actor.sprite(look) })
 ```
 
-- **Who it is**: `tall` in points, `skin hair coat legs boots` as ramps, and what may be left out: `hat` with `brim` and `peak` (a cap, a traveller's hat, a wizard's), `hood`, `beard`, `scarf`, `cape`, `tool`. `hem` 0.5 is a long coat, 1 a robe; `broad`, `head`; `around` a pale line that keeps a small figure apart from a busy ground; `only` holds it to a palette.
+- **Who it is**: `tall` in points, `skin hair coat legs boots` as ramps, and what may be left out: `hat` with `brim` and `peak` (a cap, a traveller's hat, a wizard's), `hood`, `beard`, `scarf`, `cape`, `tool`. `hem` 0.5 is a long coat, 1 a robe; `broad`, `head`; `line` a closed line in one colour (below 28 points there is one by itself, with flat colours and a broader body: so few points need it); `around` a pale line that keeps a small figure apart from a busy ground; `only` holds it to a palette.
 - **Sides**: 1 is a profile that looks to the right. With 8 the clips are called `walk 0` to `walk 7`, and `sprite.side_of(dx, dy)` says which one: 0 comes towards us, 2 goes right, 4 away. `above: 0.4` for a view from above.
 - **Movements of your own**: `guard.look_with(mut b.sheet, 1, TEXT)`, where `TEXT` is in the form of `sprite.MOVES`: a head line `wave 8 0`, then a line of angles for each drawing. `moves_only("idle,walk")` leaves out what a figure never does; painting all eight from eight sides takes a moment while loading.
 - **In 3D**: [standee](../standee/README.md).

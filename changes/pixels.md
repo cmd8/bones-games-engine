@@ -4,4 +4,5 @@
 - `tools/bones sprite check FILE --with "palette=handheld size=16x24"`: colours that do not belong, lonely points and wrong sizes, each with its place and what to do; `--with screen` looks at a screenshot for points of mixed size and for places between two points. In code `Art.faults`, `Art.screen_faults`, `Batch.faults`.
 - `standee`, and in `kit` `k.doll`, `k.standee`, `k.stand` and the block `standee` of a scene: pixel figures that stand in 3D, lit, with shadows, from the side the eye sees. Hundreds are one draw call.
 - `mat.Screen.flat()`: screen effects over 2D games, which have no `gfx.Frame`. New effects "glass tube" and "dither", and `mat.palette_effect(colours)`, which leaves only those in the picture; all three follow the points of the art.
+- `sprite.Sky { exact: true }` shows every colour as it was painted; until now light ones bent towards white and `#f8f8f8` came out as `#f3f3f3`.
 - `Kind.auto` takes several sets of 47 tiles and mixes them.

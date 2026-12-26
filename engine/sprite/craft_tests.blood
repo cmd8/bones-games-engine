@@ -76,6 +76,21 @@ test "water moves and comes round" {
     let w = water(32, 20, ramp(0x2c6494, 4), 4, 1)
     assert(w.len() == 4 && w[0].px != w[1].px && w[0].px != w[3].px)
 }
+test "a painter leaves the dither behind it alone" {
+    let sky = Art.new(80, 60)
+    sky.bands(60, [0x4c94d0, 0x70c4f0, 0xb8f8e8], 0.8)
+    for turn in 0..3i32 {
+        let a = Art.new(80, 60)
+        a.stamp(sky, 0, 0)
+        let own = Art.new(80, 60)
+        for on in 0..2i32 {
+            if turn == 0 { a.cloud(40.0, 40.0, 50.0, 18.0, [0x8890a0, 0xc0c8d8, 0xffffff], 2) } else if turn == 1 { a.crown(40.0, 30.0, 40.0, 30.0, [0x183818, 0x306030, 0x58a048, 0xa0d070], 2) } else { a.rock(40, 50, 40, 30, [0x303040, 0x606070, 0x9090a0], 2) }
+            if on == 0 { std.mem.swap(mut a, mut own) }
+        }
+        // `own` stands before the sky now, `a` before nothing: what is clear there must be sky here.
+        for i in 0u64..4800 { if a.px[i * 4 + 3] == 0 { assert(own.hex_at(i * 4) == sky.hex_at(i * 4)) } }
+    }
+}
 test "settle takes lonely points away and leaves lines and pairs" {
     let a = Art.new(9, 9)
     a.rect(0, 0, 9, 9, ui.rgb(0x202020))

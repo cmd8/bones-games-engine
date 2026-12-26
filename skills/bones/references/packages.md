@@ -35,7 +35,9 @@ package's own `engine/NAME/README.md` has the rest, with measured costs and limi
 | Sounds from words, engines, music | `mixer` |
 | Menus, bars, text, touch controls | `ui` |
 | Text in 34 scripts, from Arabic to Thai: only the call `k.speak()` before `k.show()`. Several languages with a choice in the settings: `k.texts(TABLE)`, `tools/bones words NAME --lang ar`, steps in `tools/bones guide interface` | `ui` (over `letters` and `lines`) |
-| A 2D game | `sprite` |
+| A 2D game; pixel art painted by rule, with palettes and figures that walk | `sprite` |
+| Figures of pixel art that stand in a 3D world, lit and with shadows | `standee` (in `kit`: `k.doll`, `k.stand`, the block `standee`) |
+| Screen effects, over 3D and over 2D games: glass tube, dither, a palette, your own | `mat` |
 | Cameras, cutscenes, films | `seq` |
 | Playing a film's sounds, voices, clips and effects | `theatre` |
 | A level as text | `scene` |
@@ -433,6 +435,14 @@ Its own frame: no `gfx.Frame`. Start from "A platform game in pixels" in `docs/R
 ```blood
 fn hero(mut b: sprite.Batch) -> u32 { b.sheet.add(sprite.Art.from_text([".r.", "rrr"], [("r", 0xd04040)])) }
 ```
+Do not set pixels one by one for trees, walls, clouds, machines or people: "Painted pixel art" in `docs/RECIPES.md` has the painters, palettes, a walking figure and an old screen. Then look, and run `tools/bones sprite check SHOT.png --with "palette=NAME screen"`.
+
+### standee: pixel figures in 3D
+```blood
+fn guard(mut k: kit.Kit) -> standee.Kin needs { rhi.Host } { k.doll(sprite.Doll { coat: sprite.ramp(0xa03840, 5) }, 8) }     // once
+fn stand(mut k: kit.Kit, g: standee.Kin, at: math.Vec3) { k.stand(g, g.pose("walk", k.app.time.to_f32()), standee.Standee { at }) }   // every frame, before k.show()
+```
+In a scene without code: `standee coat=#a03840 hat=#708090 clip=walk high=1.8`.
 
 ### seq: gameplay cameras, cutscenes, films
 ```blood
