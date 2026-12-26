@@ -827,6 +827,25 @@ test "a processor that is too slow even for the smallest picture stays there" {
     m.play(mut q, 60.0)
     assert q.tier == 0 && m.changes <= 2
 }
+test "a processor that needs a second for the first pictures shows few of them that large" {
+    let (m, q) = (drawn_by_hand(20.0, 5000.0), Quality.at(0))
+    m.frame(mut q)
+    let (first, large) = (q.scale, 0u32)
+    while q.scale == first && large < 30 {
+        m.frame(mut q)
+        large += 1
+    }
+    assert large <= 5 && q.scale < first
+    // Two long pictures alone, as when a shader is made ready, change nothing.
+    let (m2, q2) = (drawn_by_hand(20.0, 60.0), Quality.at(0))
+    m2.play(mut q2, 3.0)
+    let was = q2.scale
+    m2.other = 900.0
+    for _ in 0..2 { m2.frame(mut q2) }
+    m2.other = 0.0
+    m2.play(mut q2, 1.5)
+    assert q2.scale >= was
+}
 test "a slow graphics card is no processor: it keeps the picture of Low" {
     let (m, q) = (drawn_by_hand(90.0, 900.0), Quality.at(1))
     m.soft = false
