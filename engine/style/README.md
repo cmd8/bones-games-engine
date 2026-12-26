@@ -108,6 +108,7 @@ Each `library/styles/NAME.style` has all its settings with their bounds. `//@wit
 ### Making a look
 
 Two files in `library/styles/`: `NAME.style`, as above, with a line `game`, and `NAME.wgsl`, named by it. Nothing is registered: the name in a game is enough, `tools/build-web.sh` and `tools/pack.sh` take both files along, and in a checkout a game finds them without a build. So **edit the .wgsl and start the game again: nothing is compiled but the shader.**
+`bones style list` is kept under 900 characters and stands at 889: whoever adds a look first groups the names there (`games/style_tool`), as the cameras already have a list of their own.
 ```
 game shader=NAME steps=2 cool=#a2a4d2 line=2.4 inner=1.2 beat=0      # may be several lines; what is left out has the value of `style.game_settings()`
 own hair=0.6 0 1 how bright the band of light in hair is            # a number of your own: value, lowest, highest, what it is
