@@ -104,7 +104,7 @@ pub fn frame(mut g: Game) needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
         g.flat[0].show(STYLES[g.at], g.hero, t, g.k.app.w, g.k.app.h)
         let cmd = rhi.Cmd.new()
         if g.glass { g.tube.upload_flat(g.k.app.w, g.k.app.h, t, g.flat[0].batch.view.points()) }
-        g.paint.draw(mut g.flat[0].batch, sprite.Sky { open: ui.WHITE, bloom: 0.0 }, mut cmd)
+        g.paint.draw(mut g.flat[0].batch, sprite.Sky { exact: true }, mut cmd)
         if g.glass { g.tube.apply_flat(mut cmd) }
         g.k.show_flat(mut cmd)
         return

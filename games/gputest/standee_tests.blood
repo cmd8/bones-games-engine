@@ -59,7 +59,7 @@ test "screen effects over a picture without a frame: four colours are left, and 
         assert b.view.points()[0] == 2.0
         s.upload_flat(SPREAD, TALL, 0.0, b.view.points())
         let c = rhi.Cmd.new()
-        p.draw(mut b, sprite.Sky { open: ui.WHITE, bloom: 0.0 }, mut c)
+        p.draw(mut b, sprite.Sky { exact: true }, mut c)
         s.apply_flat(mut c)
         assert c.submit()
         let e = rhi.take_error()
@@ -91,5 +91,27 @@ test "screen effects over a picture without a frame: four colours are left, and 
             if e != "" { dbg("$name: $e") }
             assert e == ""
         }
+    }
+}
+test "an exact sky shows every colour as it was painted" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", 64, 64, 1) == 0
+        let (b, p) = (sprite.Batch.new(), sprite.Painter.new())
+        let a = sprite.Art.new(64, 64)
+        for y in 0..64i32 { for x in 0..64i32 { a.set(x, y, ui.rgb((x * 4 + y % 4).to_u32() << 16 | (y * 4 + 3).to_u32() << 8 | (255 - x * 4).to_u32())) } }
+        let c = b.sheet.add(a)
+        b.begin(sprite.Camera { x: 32.0, y: 32.0, min_w: 64.0, min_h: 64.0 }.view(64, 64))
+        b.put(sprite.Sprite { cell: c, px: 0.0, py: 0.0, glow: 1.0 })
+        let cmd = rhi.Cmd.new()
+        p.draw(mut b, sprite.Sky { exact: true }, mut cmd)
+        assert cmd.submit()
+        let px = rhi.read_pixels(rhi.SCREEN, 64, 64, true)
+        let (worst, n) = (0i32, 0u32)
+        for i in 0..px.len() { if px[i] != a.px[i] {
+            n += 1
+            worst = std.num.max(worst, (px[i].to_i32() - a.px[i].to_i32()).abs())
+        } }
+        if worst > 0 { dbg("$n differ, by $worst at most") }
+        assert worst == 0
     }
 }

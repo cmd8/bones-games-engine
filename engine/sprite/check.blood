@@ -35,7 +35,7 @@ fn Palette.allows(p: Palette, c: u32, near: i32) -> bool {
 pub fn Art.faults(a: Art, c: Craft) -> Vec<Fault> {
     let out: Vec<Fault> = []
     if c.w > 0 && c.h > 0 && (a.w % c.w != 0 || a.h % c.h != 0) {
-        out.push(Fault { what: "${a.w} x ${a.h} pixels hold no whole number of pictures of ${c.w} x ${c.h}", advice: "Make it ${(a.w + c.w - 1) / c.w * c.w} x ${(a.h + c.h - 1) / c.h * c.h}, or name the size it is drawn in" })
+        out.push(Fault { what: "${a.w} x ${a.h} pixels hold no whole number of pictures of ${c.w} x ${c.h}", advice: "Make it ${std.num.max((a.w + c.w / 2) / c.w, 1) * c.w} x ${std.num.max((a.h + c.h / 2) / c.h, 1) * c.h}, or name the size it is drawn in" })
     }
     let k = a.enlarged()
     if k > 1 {
@@ -212,9 +212,26 @@ pub fn Art.screen_faults(a: Art, c: Craft) -> (i32, Vec<Fault>) {
     // From here on one pixel a point.
     let small = Art.new((a.w - main.x) / main.size, (a.h - main.y) / main.size)
     for y in 0..small.h { for x in 0..small.w { small.dot(x, y, a.word(main.x + x * main.size + main.size / 2, main.y + y * main.size + main.size / 2) & 0xffffff) } }
+    small.merge(std.num.max(c.near, 1))
     small.colour_faults(c, main.size, mut out)
     small.lonely_faults(c, main.size, mut out)
     (main.size, out)
+}
+/// Gives colours that differ by no more than `near` the most frequent of them: a screen is dithered by one step so that skies show no bands.
+fn Art.merge(mut a: Art, near: i32) {
+    let all = a.colors()
+    if all.len() > 4096 { return }
+    let (kept, to): (Vec<u32>, Map<u32, u32>) = ([], Map.new())
+    for q in all {
+        let into = q.0
+        for k in kept { if apart(k, q.0) <= near {
+            into = k
+            break
+        } }
+        if into == q.0 { kept.push(q.0) } else { to.insert(q.0, into) }
+    }
+    if to.len() == 0 { return }
+    for y in 0..a.h { for x in 0..a.w { if a.full(x, y) { if to.get_cloned(a.color_at(x, y)) is .Some(c) { a.dot(x, y, c) } } } }
 }
 fn wrapped(d: i32, n: i32) -> i32 { (d % n + n) % n }
 /// How many changes of colour lie before each column and before each row of a square.

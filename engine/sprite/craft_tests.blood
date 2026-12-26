@@ -163,6 +163,14 @@ test "the check of a screen finds other point sizes and places between points" {
     let c = Craft { palette: .Some(Palette.of("leaves", [r.clone()])), near: 2, lonely: 5.0 }
     let (k, f) = s.screen_faults(c)
     holds(k == 4 && f.is_empty(), "$k ${std.text.join([q.text() for q in f], "\n")}")
+    // The last step of a frame changes colours by one here and there, against bands in skies: that is no fault.
+    let rough = s.clone()
+    for y in 0..rough.h { for x in 0..rough.w { if noise(x, y, 3) > 0.7 {
+        let i = ((y * rough.w + x) * 4 + x % 3).to_u64()
+        if rough.px[i] < 255 { rough.px[i] += 1 }
+    } } }
+    let (j, e) = rough.screen_faults(c)
+    holds(j == 4 && e.is_empty(), "$j ${std.text.join([q.text() for q in e], "\n")}")
     // One tree of points twice as large, one a pixel and a half beside the others.
     let t = Art.new(32, 32)
     t.rect(0, 0, 32, 32, ui.rgb(r[0]))
