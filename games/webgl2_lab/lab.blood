@@ -54,7 +54,7 @@ fn part(k: u32, mut f: gfx.Frame) needs { rhi.Host, plat.Plat, std.tasks.Tasks }
             // What bends: solid, cut out, painted; skinned and by shapes.
             let morphing = geo.sphere(0.5, 8)
             morphing.morphs = [geo.Morph { pos: Vec.filled(morphing.pos.len(), 0.1f32) }]
-            for m in [geo.Material {}, geo.Material { alpha: .Mask }, geo.Material { paint: .Plain, contour: 2.0 }] {
+            for m in [geo.Material {}, geo.Material { alpha: .Mask }, geo.Material { paint: .Plain, contour: 2.0 }, geo.Material { paint: .Written, contour: 2.0 }] {
                 b.push_skinned(b.add_mesh(puppet, m), math.Mat4.IDENTITY, [math.Mat4.IDENTITY])
                 b.push_posed(b.add_mesh(morphing, m), math.Mat4.IDENTITY, [], [[1.0]])
             }
@@ -65,8 +65,8 @@ fn part(k: u32, mut f: gfx.Frame) needs { rhi.Host, plat.Plat, std.tasks.Tasks }
             let skin = rhi.texture(rhi.TextureDesc { w: 64, h: 64, format: rhi.Format.RGBA8, usage: rhi.TEX_BIND })
             b.push(b.add_maps(geo.sphere(0.5, 8), geo.Material { emissive: v3(1.0, 1.0, 1.0) }, gfx.Maps { size: 64, albedo: skin, normal: skin, orm: skin, glow: skin }), math.Mat4.IDENTITY)
             f.decals.push(gfx.Decal { picture: f.decals.picture([map.clone(), map.clone(), map.clone()], 64), at: v3(0.0, 0.0, 0.5) })
-            b.push(b.add_mesh(geo.sphere(0.5, 8), geo.Material { paint: .Plain, contour: 2.0 }), math.Mat4.IDENTITY)
-            let _ = f.add_effect("fn effect(uv: vec2f, color: vec3f) -> vec3f { return color; }", true)
+            for paint in [geo.Paint.Plain, geo.Paint.Written] { b.push(b.add_mesh(geo.sphere(0.5, 8), geo.Material { paint, contour: 2.0 }), math.Mat4.IDENTITY) }
+            for light in [true, false] { let _ = f.add_effect("fn effect(uv: vec2f, color: vec3f) -> vec3f { return color; }", light) }
             draw(mut f, mut b)
             let e = gfx.Eye.new(256, 256)
             for light in [false, true] {
@@ -143,6 +143,8 @@ fn part(k: u32, mut f: gfx.Frame) needs { rhi.Host, plat.Plat, std.tasks.Tasks }
             let p = mat.Painter.new(f)
             let ball = p.mesh(geo.sphere(0.5, 8))
             for e in mat.surface_names() { p.push(ball, p.custom(p.shader(e, mat.surface_source(e)), .None), math.Mat4.IDENTITY) }
+            // A colour that comes out as it is written brings a part of its own.
+            p.push(ball, p.custom(p.shader("written", "fn surface(in: SurfaceIn) -> Look { return written(in.tint); }"), .None), math.Mat4.IDENTITY)
             for i in 0..2u32 { p.upload() }
             let s = mat.Screen.new(f)
             for e in mat.effect_names() { let _ = s.add(e, mat.effect_source(e)) }
