@@ -79,6 +79,7 @@ bones style sheet --out build/styles.png
 bones sprite draw games/NAME/art/card.draw --style cut-paper
 bones model look games/NAME/art/guard.txt --style "comic-ink main=#2f6fd0"
 ```
+For models that shall be no toys there are `used` (worn, dark, dull) and `real` (new, quiet colours).
 In your recipes, name colours by their role: `ground paper ink main second accent light dark`. What must stay, such as the red of hearts, keeps a colour of its own.
 For the game, write `games/NAME/assets/styles.txt`, then draw and export again with `--save`:
 ```
