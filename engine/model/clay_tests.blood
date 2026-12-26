@@ -45,6 +45,44 @@ fn shells(s: Solid) -> u64 {
     } }
     [true for i in 0..up.len() if root(up, i) == i].len()
 }
+/// Lumps of every form, flat, stretched and askew, that add, carve and keep, with seams wide and sharp.
+fn odd_clay(n: i32) -> Clay {
+    let c = Clay { rough: if n % 3 == 0 { 0.03 } else { 0.0 }, rough_size: 0.3 }
+    for i in 0..9i32 {
+        let d = [hash3(n, i, k, 7) * 0.5 + 0.5 for k in 0..12i32]
+        let mode = if i == 0 || d[0] < 0.6 { Mode.Add } else if d[0] < 0.92 { Mode.Carve } else { Mode.Keep }
+        let size = v3(d[1], d[2], d[3]).scale(if mode is .Keep { 1.6 } else { 0.7 }).add(math.Vec3.splat(0.06))
+        let place = math.Transform.from_rotation_translation(math.Quat.from_xyzw(d[4] - 0.5, d[5] - 0.5, d[6] - 0.5, 0.6).normalize_or_identity(), v3(d[7] - 0.5, d[8] - 0.5, d[9] - 0.5).scale(1.6))
+        // Stretched after it is turned: no longer square.
+        if i % 3 == 2 { place = math.Transform.from_scale_rotation_translation(v3(0.5, 1.2, 0.8), math.Quat.IDENTITY, math.Vec3.ZERO).mul(place) }
+        c.add(Lump { form: [Form.Ball, .Box, .Limb, .Disc, .Ring][((i + n) % 5).to_u64()], mode, size, place, round: d[10] * 0.1, blend: if i % 2 == 0 { 0.0 } else { d[11] * 0.3 }, tint: v3(d[2], d[5], d[8]) })
+    }
+    c
+}
+test "what is left out of a blob's grid was not needed" {
+    let (all, faces): (Vec<Solid>, u64) = ([], 0)
+    provide { std.tasks.PoolTasks } { for n in 0..12i32 {
+        let c = odd_clay(n)
+        // Every place, and every lump at each.
+        let m = Casting.of(c, 0.06)
+        m.sure = true
+        while m.step(c, true) {}
+        let (s, t) = (c.mesh(0.06), move m.s)
+        faces += s.triangles()
+        assert s.idx.len() == t.idx.len() && s.p.len() == t.p.len()
+        for i in 0..s.p.len() { assert s.p[i].sub(t.p[i]).length() < 0.0006 && s.tint[i].sub(t.tint[i]).length() < 0.01 }
+        for i in 0..s.idx.len() { assert s.idx[i] == t.idx[i] }
+        all.push(move s)
+    } }
+    assert faces > 40000
+    // Bit for bit the same in small steps on one thread.
+    provide { par.Web } { for n in 0..12i32 {
+        let c = odd_clay(n)
+        let m = Casting.of(c, 0.06)
+        while m.step(c, false) {}
+        assert m.s.p == all[n.to_u64()].p && m.s.idx == all[n.to_u64()].idx && m.s.tint == all[n.to_u64()].tint
+    } }
+}
 test "a hole deep in a thick body is not forgotten" {
     provide { std.tasks.PoolTasks } {
         let c = Clay {}

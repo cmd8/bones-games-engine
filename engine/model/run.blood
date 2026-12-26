@@ -511,7 +511,7 @@ fn Builder.fire(mut b: Builder, move c: Clay, cell: f32, loose: f32) -> Solid ne
             fail b.stop()
         }
         while work.casting.step(c, true) {}
-        let cost = blob_work(work.casting.s.p.len(), c.lumps.len(), c.rough != 0.0)
+        let cost = blob_work(work.casting.asked, if loose > 0.0 { work.casting.s.p.len() } else { 0 })
         while work.step(true) {}
         let m = move work.casting.s
         b.tape.note(m, cost)
