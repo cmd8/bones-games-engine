@@ -39,6 +39,8 @@ const K_LINE: u32 = 4
 const K_ARC: u32 = 5
 const K_POLY: u32 = 6
 const K_PATH: u32 = 7
+/// The flag of an item with what lies behind it, blurred, for its ground.
+const BLURRED: u32 = 8192
 
 /// A list of 2D shapes, text and images, drawn in order by `Painter` in one draw call. Works without a GPU.
 pub struct Canvas {
@@ -53,8 +55,8 @@ pub struct Canvas {
     clip: Clip = Clip { r: Rect {}, radius: 0.0 }
     /// Items before each mark are blurred into the backdrop of the items after it.
     marks: Vec<u64> = []
-    /// Stretches between marks that hold a blurred panel.
-    blurs: Vec<u64> = []
+    /// Where the blurred panels lie, each with its stretch between marks.
+    panes: Vec<(u64, Rect)> = []
     cache: Vec<Cached>
     pub w: f32 = 0.0
     pub h: f32 = 0.0
@@ -106,13 +108,21 @@ pub fn Canvas.begin(mut c: Canvas, w: f32, h: f32) {
     c.forms.clear()
     c.marks.clear()
     c.form = Xform {}
-    c.blurs.clear()
+    c.panes.clear()
     c.asks.clear()
     c.holes.clear()
     c.mirror = .None
     c.w = w
     c.h = h
     c.clip = Clip { r: rect(0.0, 0.0, w, h), radius: 0.0 }
+}
+/// Where the blurred panels between two marks lie, in few boxes.
+fn Canvas.frosted(c: Canvas, stretch: u64) -> Vec<Rect> {
+    let boxes: Vec<Rect> = []
+    for (s, r) in c.panes {
+        if s == stretch && r.w > 0.0 && r.h > 0.0 { gather(mut boxes, r) }
+    }
+    boxes
 }
 /// Shapes recorded this frame.
 pub fn Canvas.count(c: Canvas) -> u64 { c.n }
@@ -148,6 +158,12 @@ fn Canvas.put(mut c: Canvas, i: Item, reach: f32) {
     // Off-screen and clipped-away shapes cost nothing.
     let k = c.clip.r
     if i.r.x - reach >= k.right() || i.r.y - reach >= k.bottom() || i.r.right() + reach <= k.x || i.r.bottom() + reach <= k.y || k.w <= 0.0 || k.h <= 0.0 { return }
+    if (i.flags & BLURRED) != 0 {
+        // A turned panel lies within the box around its circle.
+        let round = (i.r.w * i.r.w + i.r.h * i.r.h).sqrt()
+        let all = if i.turn == 0.0 { i.r } else { i.r.middle(round) }
+        c.panes.push((c.marks.len(), all.inset(-reach - 1.0).cut(k)))
+    }
     let o = c.n * WORDS
     if o + WORDS > c.items.len() {
         let more: Vec<u32> = Vec.filled(c.items.len(), 0u32)
@@ -187,7 +203,7 @@ fn Canvas.put(mut c: Canvas, i: Item, reach: f32) {
 fn Canvas.tone(c: Canvas, k: Color) -> u32 { k.fade(c.form.a).pack() }
 fn Paint.flags(p: Paint, kind: u32) -> u32 {
     let g: u32 = if p.fill2.is_none() { 0 } else if p.radial { 2 } else { 1 }
-    kind | g << 8 | (if p.cut { 1 } else { 0 }) << 12 | (if p.blur { 1 } else { 0 }) << 13
+    kind | g << 8 | (if p.cut { 1 } else { 0 }) << 12 | (if p.blur { BLURRED } else { 0 })
 }
 /// A gradient's direction with left and right changed.
 fn Canvas.lean(c: Canvas, a: f32) -> f32 { if c.mirror.is_some() { std.f32.PI - a } else { a } }
@@ -201,7 +217,6 @@ pub fn Canvas.rect(mut c: Canvas, r: Rect, given: Paint) {
     // A blurred panel fades as a whole; other shapes carry the fade in their colours.
     let a = if p.blur { p.fill.pack() } else { c.tone(p.fill) }
     let border: f32 = if p.border > 0.0 { std.f32.max(p.border * s, 1.0) } else { 0.0 }
-    if p.blur && !c.blurs.contains(c.marks.len()) { c.blurs.push(c.marks.len()) }
     c.put(Item { r: m, p: math.Vec4.new(std.f32.min(q.0 * s, most), std.f32.min(q.1 * s, most), std.f32.min(q.2 * s, most), std.f32.min(q.3 * s, most)), border, turn: p.turn, a, b: if p.fill2 is .Some(k) { c.tone(k) } else { a }, line: c.tone(p.border_color), flags: p.flags(K_BOX), g: math.Vec4.new(c.lean(p.angle), c.form.a, 0.0, 0.0) }, if p.turn == 0.0 { 1.0 } else { most })
 }
 /// A soft shadow, or a glow when `color` is bright. `blur` is how far it fades.

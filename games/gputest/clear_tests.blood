@@ -44,3 +44,46 @@ test "a canvas on a clear ground is a picture with straight alpha" {
         assert next.submit() && shade(rhi.read_pixels(rhi.SCREEN, 64, 64, true), 0, 0) == [0x10i32, 0x18, 0x20, 255]
     }
 }
+/// Glass over a ground of many small boxes; `whole` adds a sheet of glass over all of it that shows nothing, so that the blur works everywhere.
+fn glazed(mut p: ui.Painter, w: f32, h: f32, whole: bool) -> Vec<u8> needs { rhi.Host } {
+    let c = ui.Canvas.new()
+    c.begin(w, h)
+    for i in 0..700u32 {
+        let (x, y) = ((i * 7919 % w.to_u32()).to_f32(), (i * 6271 % h.to_u32()).to_f32())
+        c.rect(ui.Rect { x, y, w: 23.0, h: 17.0 }, ui.Paint { fill: ui.rgb(i * 2654435 % 0x1000000) })
+    }
+    c.backdrop()
+    if whole { c.rect(ui.Rect { x: 0.0, y: 0.0, w, h }, ui.Paint { fill: ui.rgba(0xffffff, 0.0), blur: true }) }
+    if whole { c.rect(ui.Rect { x: 0.0, y: 0.0, w, h }, ui.Paint { fill: ui.rgb(0x203040) }) }
+    let glass = ui.Paint { fill: ui.rgba(0xffffff, 0.2), radius: 9.0, blur: true }
+    c.rect(ui.Rect { x: 11.0, y: 9.0, w: 120.0, h: 90.0 }, glass)
+    c.rect(ui.Rect { x: w - 61.0, y: h - 45.0, w: 61.0, h: 45.0 }, glass)
+    c.rect(ui.Rect { x: w * 0.5, y: h * 0.4, w: 80.0, h: 30.0 }, ui.Paint { turn: 0.6, ..glass })
+    c.circle(w * 0.8, h * 0.2, 25.0, glass)
+    let cmd = rhi.Cmd.new()
+    p.draw(mut c, mut cmd, .Some(ui.rgb(0x203040)))
+    assert cmd.submit() && rhi.take_error() == ""
+    rhi.read_pixels(rhi.SCREEN, w.to_u32(), h.to_u32(), true)
+}
+test "glass shows the same whether the blur works under it alone or on the whole screen" {
+    provide { rhi.Host, plat.Plat } {
+        for (w, h) in [(640u32, 360u32), (333, 501)] {
+            assert plat.Plat.open("test", w, h, 1) == 0
+            let p = ui.Painter.new()
+            let few = glazed(mut p, w.to_f32(), h.to_f32(), false)
+            let all = glazed(mut p, w.to_f32(), h.to_f32(), true)
+            let (within, varied) = (0u32, 0u32)
+            for y in 0..h.to_u64() { for x in 0..w.to_u64() {
+                // Well inside a panel: the ground around them differs.
+                let panel = x >= 21 && x < 121 && y >= 19 && y < 89 || x + 51 >= w.to_u64() && y + 35 >= h.to_u64()
+                let (dx, dy) = (x.to_f32() - w.to_f32() * 0.8, y.to_f32() - h.to_f32() * 0.2)
+                if !panel && dx * dx + dy * dy > 22.0 * 22.0 { continue }
+                let o = (y * w.to_u64() + x) * 4
+                for q in 0..3u64 { assert few[o + q] == all[o + q] }
+                within += 1
+                if few[o] != few[(19 * w.to_u64() + 21) * 4] { varied += 1 }
+            } }
+            assert within > 9000 && varied > 5000
+        }
+    }
+}
