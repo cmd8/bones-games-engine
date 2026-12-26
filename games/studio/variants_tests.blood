@@ -68,7 +68,7 @@ test "a model that shares its shape with others is the model that is built alone
         for i in 0..p.orders.len() {
             let a = finished(p, i, casts[p.orders[i].shape]) catch { model.Bad { .. } => fail art.Error { message: "no model" } }
             let k = model.build(p.orders[i].recipe) catch { model.Bad { .. } => fail art.Error { message: "no model" } }
-            assert k.same_shapes(casts[p.orders[i].shape].kit[0]) && file_of(a, "1,0.4", "", .None).bytes == file_of(k.finish(model.Bake {}), "1,0.4", "", .None).bytes
+            assert k.same_shapes(casts[p.orders[i].shape].kit[0]) && model_demo.file_of(a, "1,0.4", "", .None).bytes == model_demo.file_of(k.finish(model.Bake {}), "1,0.4", "", .None).bytes
         }
         assert !casts[0].kit[0].same_shapes(casts[1].kit[0])
         // What is not kept in memory is built again, and the same.
@@ -188,8 +188,8 @@ test "a light file is the model as a level makes it, reads back the same, and ta
             assert light[i].bytes.len() * 2 < full[i].bytes.len()
         }
         let k = model.build(p.orders[0].recipe) catch { model.Bad { .. } => fail art.Error { message: "no model" } }
-        assert file_of(k.finish(kit.BAKE), "", "", .None, true).bytes == light[0].bytes
+        assert model_demo.file_of(k.finish(model.LEVEL_BAKE), "", "", .None, true).bytes == light[0].bytes
         let words = ["a", "--light", "b"].to_vec()
-        assert taken(mut words, "--light") && words.len() == 2 && !taken(mut words, "--light")
+        assert model_demo.taken(mut words, "--light") && words.len() == 2 && !model_demo.taken(mut words, "--light")
     }
 }

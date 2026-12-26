@@ -33,7 +33,7 @@ tools/bones test my_game                             # your own tests, for the r
 tools/bones playtest my_game                         # plays to your goals; faults come with a picture and a replay
 tools/bones screenshot my_game --web                 # the same in a browser
 ```
-A checkout just made or updated needs `sh tools/fetch-native.sh`, `npm ci` and `tools/blood pkg fetch` once. Always `tools/blood`, never `blood`.
+A checkout just made or updated needs `sh tools/fetch-native.sh`, `npm ci` and `tools/blood pkg fetch` once; models alone need only the last. Always `tools/blood`, never `blood`.
 
 **Before your first line of Blood** read the first screen of [skills/bones/references/blood.md](skills/bones/references/blood.md): what differs from Rust, Swift and TypeScript.
 

@@ -113,6 +113,8 @@ pub struct Kit {
     /// That is more to draw, so games leave it off. The shapes and colours are the same. See `Kit.pivots`.
     pub apart: bool = false
 }
+/// How a level bakes its models: quick, and good enough beside others. `export --light` writes files the same way.
+pub const LEVEL_BAKE: Bake = Bake { ao_rays: 12, refine: false, texture: 128 }
 
 pub fn Kit.world(k: Kit) -> Vec<math.Transform> {
     let w: Vec<math.Transform> = []

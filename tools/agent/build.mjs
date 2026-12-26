@@ -30,6 +30,8 @@ export function shorten(d) {
 }
 /// Pulls the compiler's refusals out of its plain output.
 export function refusals(text) {
+  // Headers and libraries that are fetched, not kept in git: what a C compiler says of that helps nobody.
+  if (/third_party[^\n]*(No such file|not found|does not exist)|(No such file|not found)[^\n]*third_party|'(webgpu|SDL3)\/[^'\n]+' file not found|(cannot find|unable to find|library not found for)[^\n]*(wgpu|SDL3)/i.test(text)) return ['the graphics driver and the window library are not in this checkout yet\n    fix: sh tools/fetch-native.sh   (once for a checkout; fetches and builds them)']
   const out = []; for (const l of text.split('\n')) if (/^(\[\w+\] )?(rejected|unsupported) /.test(l)) out.push(l); else if (out.length) out[out.length - 1] += '\n' + l
   return out.length ? out.map(shorten) : [text.trim().split('\n').slice(-12).join('\n')]
 }
