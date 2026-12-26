@@ -15,6 +15,49 @@ test "a sky of your own fills the background and lights the scene" {
         assert lit.g > lit.r + 60
     }
 }
+/// A glossy ball and a rough one under this sky, no sun.
+fn under(mut f: gfx.Frame, mut b: gfx.Batch, balls: [u32], sky: str) -> Vec<u8> needs { rhi.Host } {
+    f.set_sky(gfx.Sky { wgsl: sky.clone() })
+    let out: Vec<u8> = []
+    for i in 0..3u32 {
+        for k in 0..2u64 { b.push(balls[k], math.Mat4.from_translation(math.Vec3.new(k.to_f32() * 1.2 - 0.6, 0.0, 0.0))) }
+        b.upload()
+        f.begin(SIDE, SIDE, i.to_f64() / 60.0, gfx.Camera { eye: math.Vec3.new(0.0, 0.0, 4.0) }, gfx.Environment { sun_dir: math.Vec3.NEG_Y }, [])
+        let c = rhi.Cmd.new()
+        f.begin_opaque(mut c)
+        b.draw(mut c)
+        c.end()
+        f.skip_late(mut c)
+        f.finish(mut c)
+        assert c.submit()
+    }
+    rhi.read_pixels(rhi.SCREEN, SIDE, SIDE, true)
+}
+test "a sky that is the same everywhere lights a scene as if it had been captured" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        // The second of each two names its direction, so it is captured and filtered like any other.
+        for color in ["0", "0.2, 0.6, 0.1"] {
+            let shots: Vec<Vec<u8>> = []
+            for more in ["", " + d * 0.0"] {
+                let f = gfx.Frame.new()
+                f.post = gfx.Post.STILL
+                let b = gfx.Batch.new(f)
+                let balls = [b.add_mesh(geo.sphere(0.5, 24), geo.Material { albedo: math.Vec3.ONE, rough: 0.1, metal: 1.0 }), b.add_mesh(geo.sphere(0.5, 24), geo.Material { albedo: math.Vec3.ONE, rough: 0.9 })]
+                shots.push(under(mut f, mut b, balls, "fn sky(d: vec3f) -> vec3f { return vec3f($color)$more; }"))
+                // Coming from another sky it is the same picture: nothing of the old one is left.
+                let _ = under(mut f, mut b, balls, "fn sky(d: vec3f) -> vec3f { return abs(d); }")
+                shots.push(under(mut f, mut b, balls, "fn sky(d: vec3f) -> vec3f { return vec3f($color)$more; }"))
+            }
+            assert rhi.take_error() == ""
+            for s in shots {
+                let most: i32 = 0
+                for i in 0..s.len() { most = std.num.max(most, (s[i].to_i32() - shots[3][i].to_i32()).abs()) }
+                assert most <= 1
+            }
+        }
+    }
+}
 test "effects run, switch off, and report their errors" {
     provide { rhi.Host, plat.Plat } {
         assert plat.Plat.open("test", SIDE, SIDE, 1) == 0

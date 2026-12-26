@@ -104,6 +104,59 @@ fn uv_of(id: vec3u) -> vec2f { return (vec2f(id.xy) + 0.5) / vec2f(textureDimens
 }
 """
 
+/// For a sky that is the same in every direction: all levels and the harmonics at once, with nothing to filter.
+const SKY_EVEN: str = """
+@group(2) @binding(2) var even_out: texture_storage_2d_array<rgba16float, write>;
+@group(2) @binding(3) var<storage, read_write> even_sh: array<vec4f, 9>;
+@compute @workgroup_size(8, 8) fn even(@builtin(global_invocation_id) id: vec3u) {
+  let c = vec4f(clamp(sky(vec3f(0, 1, 0)), vec3f(0), vec3f(2000)), 1); if (all(id.xy < textureDimensions(even_out).xy)) { textureStore(even_out, vec2i(id.xy), id.z, c); }
+  if (all(id == vec3u(0))) { even_sh[0] = vec4f(c.rgb, 0); for (var i = 1u; i < 9u; i++) { even_sh[i] = vec4f(0); } }
+}
+"""
+const NOWHERE: u64 = 0xffffffffffffffff
+/// What stands between the braces of `fn sky`, and what it calls its direction; "" for a text that is written another way.
+fn sky_body(wgsl: str) -> (str, str) {
+    let from = wgsl.find("fn sky(") ?? NOWHERE
+    if from == NOWHERE { return ("", "") }
+    let colon = wgsl.find_from(":", from) ?? NOWHERE
+    let open = wgsl.find_from("{", from) ?? NOWHERE
+    if colon == NOWHERE || open == NOWHERE || colon > open { return ("", "") }
+    let deep: u32 = 1
+    let end = open + 1
+    while end < wgsl.len() && deep > 0 {
+        if wgsl.byte(end) == '{' { deep += 1 } else if wgsl.byte(end) == '}' { deep -= 1 }
+        end += 1
+    }
+    if deep > 0 { return ("", "") }
+    (wgsl[from + 7..colon].trim().clone(), wgsl[open + 1..end - 1].trim().clone())
+}
+/// Whether a sky is the same in every direction: it never says the word for its direction.
+fn is_even(wgsl: str) -> bool {
+    let (d, body) = sky_body(wgsl)
+    if d == "" || body == "" { return false }
+    let at: u64 = 0
+    loop {
+        let hit = body.find_from(d, at) ?? NOWHERE
+        if hit == NOWHERE { return true }
+        at = hit + d.len()
+        if (hit == 0 || !in_word(body.byte(hit - 1))) && (at == body.len() || !in_word(body.byte(at))) { return false }
+    }
+}
+fn in_word(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' }
+/// Whether a sky is black and says so in the plainest way.
+fn is_black(wgsl: str) -> bool {
+    let (_, body) = sky_body(wgsl)
+    ["return vec3f(0);", "return vec3f(0.0);", "return vec3f();", "return vec3f(0, 0, 0);", "return vec3f(0.0, 0.0, 0.0);"].any { t => t == body }
+}
+test "a sky that never looks at its direction is even, and a black one is known by its text" {
+    assert !is_even(SKY_DEFAULT) && !is_even(SKY_LENT) && !is_black(SKY_DEFAULT)
+    assert is_even("fn sky(d: vec3f) -> vec3f { return vec3f(0); }") && is_black("fn sky(d: vec3f) -> vec3f { return vec3f(0); }")
+    assert is_even("fn glow(d: vec3f) -> f32 { return d.y; }\nfn sky(dir: vec3f) -> vec3f { if (bones.eye.w > 1.0) { return bones.ground.rgb; } return vec3f(1, 0, 0); }")
+    assert !is_even("fn sky(dir: vec3f) -> vec3f { if (bones.eye.w > 1.0) { return bones.ground.rgb; } return dir; }")
+    assert !is_even("fn sky(d: vec3f) -> vec3f { return vec3f(max(d.y, 0.0)); }") && !is_even("no sky at all") && !is_even("fn sky(d: vec3f) -> vec3f { return vec3f(0);")
+    assert !is_black("fn sky(d: vec3f) -> vec3f { return vec3f(0.5); }")
+}
+
 /// The captured sky: `raw` holds the capture and its mips, `cube` the levels that `bones_reflection` reads.
 struct SkyMap {
     raw: rhi.Texture
@@ -127,6 +180,11 @@ struct SkyMap {
     draw: rhi.Pipeline = rhi.Pipeline {}
     capture: rhi.Pipeline = rhi.Pipeline {}
     ease: rhi.Pipeline = rhi.Pipeline {}
+    /// Does it all for a sky that is the same everywhere; none for others.
+    even: rhi.Pipeline = rhi.Pipeline {}
+    /// The sky is black, and so is everything here as long as nothing was captured: then nothing has to be.
+    black: bool = false
+    captured: bool = false
     source: Sky = Sky {}
     /// `set` has been called.
     chosen: bool = false
@@ -181,8 +239,9 @@ fn sky_group(l: rhi.Layout, src: rhi.View, lin: rhi.Sampler, dst: rhi.View, sh: 
 }
 /// `drawn`: the frame draws this sky as the background. A system that lends its sky does that itself, and nothing is ever drawn with `draw`.
 fn SkyMap.set(mut m: SkyMap, frame: rhi.Layout, move s: Sky, drawn: bool) needs { rhi.Host } {
-    for p in [m.draw, m.capture, m.ease] { if p.id != 0 { rhi.destroy_pipeline(p) } }
+    for p in [m.draw, m.capture, m.ease, m.even] { if p.id != 0 { rhi.destroy_pipeline(p) } }
     m.draw = rhi.Pipeline {}
+    m.even = rhi.Pipeline {}
     let own = if s.layout.id == 0 { m.empty } else { s.layout }
     if drawn {
         let d = rhi.shader("${PRELUDE}${s.wgsl}${SKY_DRAW}")
@@ -191,6 +250,8 @@ fn SkyMap.set(mut m: SkyMap, frame: rhi.Layout, move s: Sky, drawn: bool) needs 
     let k = rhi.shader("${PRELUDE}${s.wgsl}${CUBE_DIR}${SKY_CAPTURE}")
     m.capture = rhi.compute(k, "capture", [frame, own, m.out])
     m.ease = rhi.compute(k, "ease", [frame, own, m.out])
+    if s.every == 0 && rhi.caps().compute && is_even(s.wgsl) { m.even = rhi.compute(rhi.shader("${PRELUDE}${s.wgsl}${SKY_EVEN}"), "even", [frame, own, m.filter]) }
+    m.black = is_black(s.wgsl)
     m.source = s
     m.chosen = true
     m.key.clear()
@@ -240,6 +301,12 @@ fn SkyMap.update(mut m: SkyMap, mut c: rhi.Cmd, frame: rhi.Group, key: [f32], sl
     m.key = [k for k in key]
     // Rougher levels of a sky that only eases on follow in the next two frames, so that no frame has it all to do.
     m.owes = calm && m.source.every > 2
+    if m.black && !m.captured { return }
+    m.captured = true
+    if m.even.id != 0 {
+        m.record_even(mut c, frame, uni, sh_at)
+        return
+    }
     m.record(mut c, if calm { m.ease } else { m.capture }, frame, uni, sh_at)
 }
 fn SkyMap.blur_levels(m: SkyMap, mut c: rhi.Cmd, from: u32, to: u32) {
@@ -249,6 +316,19 @@ fn SkyMap.blur_levels(m: SkyMap, mut c: rhi.Cmd, from: u32, to: u32) {
         let n = ((ENV_SIZE >> i) + 7) / 8
         c.dispatch(n, n, 6)
     }
+}
+fn SkyMap.record_even(m: SkyMap, mut c: rhi.Cmd, frame: rhi.Group, uni: rhi.Buffer, sh_at: u64) {
+    c.compute(TIMER_SKY)
+    c.pipeline(m.even)
+    c.group(0, frame)
+    c.group(1, m.own())
+    for i in 0..ENV_MIPS {
+        c.group(2, m.level[i.to_u64()])
+        let n = ((ENV_SIZE >> i) + 7) / 8
+        c.dispatch(n, n, 6)
+    }
+    c.end()
+    c.copy_buffer(m.sh, 0, uni, sh_at, 144)
 }
 /// Records one capture, `how` says whether it replaces the last or moves towards it. With `owes` its reflections stay sharp for now.
 fn SkyMap.record(m: SkyMap, mut c: rhi.Cmd, how: rhi.Pipeline, frame: rhi.Group, uni: rhi.Buffer, sh_at: u64) {
