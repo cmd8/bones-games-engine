@@ -12,6 +12,8 @@ pub fn Batch.remesh(mut b: Batch, model: u32, mesh: u64, m: geo.Mesh, from: u64,
     b.changed += 1
     b.parts[p].stamp = b.changed
     b.drop_outline(p)
+    b.parts[p].shut = false
+    b.parts[p].seamless = false
     b.drop_heaps(p)
     // What changes often has buffers of its own.
     if b.parts[p].page != NONE {

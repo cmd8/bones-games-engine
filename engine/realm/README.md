@@ -285,7 +285,8 @@ Choose a fresh destination for `backup`. A backup to `copy` stops if either `cop
 that carries the old one can connect. Worlds of several zones: stop all of them before you copy, and restore all from the same time, or
 players who crossed a border in between are there twice or not at all.
 `export` writes a text file with a checksum that later versions read, whatever becomes of the folder's format: make one before you change
-to another version of Bones or Blood. `trial` kills a trading server over and over on your disk and audits what it leaves behind.
+to another version of Bones or Blood. The file gets its name when it is whole, so an export that failed can be repeated; one that was killed leaves a hidden
+`.FILE.blood-tmp-…` beside it, with the passwords' hashes in it: delete that. `trial` kills a trading server over and over on your disk and audits what it leaves behind.
 
 ### Measured: saving
 On a shared 20-core ARM machine (Linux, NVMe, other work running), characters of 600 bytes, with `realm-data measure` and `trial`:

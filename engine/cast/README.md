@@ -405,6 +405,7 @@ One is seen that no test measures yet: in the first steps from standing, a boot 
 
 Cloth is measured on the middle level and, as "near the camera", on the nearest. `shoulder_tests` looks at plates, fur, vest, coat and cape on the shoulders as built, standing and with raised arms, and
 forgives nothing that is inside the layer below already in the bind pose, as `Probe` does. What is worn over something else counts in `drape_tests`; `pierce_tests` adds up the steel that lies outside the cloth meant to cover it.
+The same tests measure how much wider the flank stands under a raised arm (`FLARES`), a fault that is seen from afar and creases nowhere.
 Creases count where they can be seen: `limb_tests` tells those more than 5 mm inside other cloth in lines that begin with `HIDDEN`, and does not fail for them.
 
 `drawn_tests` counts what every line of a recipe draws, for the ready characters, for everything ready made in every look and for 60 townspeople: a part that is named and draws nothing is an error,

@@ -6,11 +6,15 @@ struct Thin {
     /// Corners of its own, or none for those of the part.
     vb: rhi.Buffer = rhi.Buffer {}
     ib: rhi.Buffer
+    /// The same triangles for shadows, where corners in one place are one; or none.
+    outline: rhi.Buffer = rhi.Buffer {}
     count: u32
     short: bool
     /// It is shown where a pixel covers at least so many metres of the mesh, and a texel of the shadow map there so many. What casts a shadow asks only for the texel.
     pixel: f32
     texel: f32
+    /// Whether it can do without its far sides, as `Part.shut`. Where it has no corners of its own, `Batch.part` has looked at it together with the part.
+    shut: bool = false
 }
 /// A mesh that casts a shadow may be off by this share of a texel, and the one that is shown by a whole one: shadows let as much pass before a surface shades itself.
 const CASTING: f32 = 0.5
@@ -90,6 +94,8 @@ fn Part.step(p: Part, v: View, at: math.Vec3, near: f32, radius: f32, detail: f3
     while k < p.thin.len() && p.thin[k].pixel <= pixel && p.thin[k].texel <= texel { k += 1 }
     k
 }
+/// Whether nobody outside that mesh sees the far side of one of its triangles, if the whole one is `shut`.
+fn Part.closed(p: Part, step: u64) -> bool { step == 0 || p.thin[step - 1].shut || p.thin[step - 1].vb.id == 0 }
 /// Corners in that mesh.
 fn Part.corners(p: Part, step: u64) -> u32 { if step == 0 { p.count } else { p.thin[step - 1].count } }
 

@@ -44,8 +44,8 @@ fn Batch.supply_rolls(mut b: Batch) needs { rhi.Host } {
     for i in 0..b.sheets.len() { if b.sheets[i].lot.roll.id == 0 && b.enrolled(b.sheets[i].lot) > 0 { b.sheets[i].lot.roll = b.bind_roll(b.sheets[i].lot.buf) } }
 }
 fn Batch.bind_roll(b: Batch, items: rhi.Buffer) -> rhi.Group needs { rhi.Host } { rhi.group(b.layout, [rhi.Bind.buffer(0, items), rhi.Bind.buffer(1, b.pal_buf), rhi.Bind.buffer(2, b.mat_buf), rhi.Bind.buffer(3, b.roll_buf)]) }
-/// Draws a run by a list. False when it is not worth one, or there is no room: then nothing was drawn.
-fn Batch.call_roll(b: Batch, mut c: rhi.Cmd, mut pen: Pen, l: u64, run: Run, with: rhi.Pipeline, v: View) -> bool {
+/// Draws a run by a list, `plain` or, where that pass is `lit`, without the far sides of what is closed and seen from outside. False when it is not worth one, or there is no room: then nothing was drawn.
+fn Batch.call_roll(b: Batch, mut c: rhi.Cmd, mut pen: Pen, l: u64, run: Run, plain: rhi.Pipeline, lit: bool, v: View) -> bool {
     let n = (run.count.to_u64() + CHUNK - 1) / CHUNK
     let lot = b.lot_at(l)
     if n <= ROLL_CHUNKS || lot.roll.id == 0 { return false }
@@ -54,12 +54,14 @@ fn Batch.call_roll(b: Batch, mut c: rhi.Cmd, mut pen: Pen, l: u64, run: Run, wit
     // Of each chunk: 0 unseen, MIXED if its copies differ, else one more than their mesh.
     let fates: Vec<u8> = Vec.filled(n, 0u8)
     let (turns, last, seen): (u64, u8, u64) = (0, 0, 0)
+    let away = lit && part.shut
     for k in 0..n {
         let whole = lot.chunks[run.chunk + k]
         let fate: u8 = 0
         if v.sees(whole.at, whole.radius) {
             let count = std.num.min(CHUNK, run.count.to_u64() - k * CHUNK)
             seen += count
+            away = away && b.away(v, l, run, whole, k * CHUNK, k * CHUNK + count)
             let (fine, coarse) = b.steps_of(part, v, whole, lot.sizes[run.chunk + k])
             let alike = (part.corners(fine) - part.corners(coarse)).to_u64() * count <= DRAW_WORTH.to_u64() * 3
             fate = if run.ball.is_some() && (!alike || !(v.holds(whole.at, whole.radius) is .Whole)) { MIXED } else { fine.to_u8() + 1 }
@@ -125,7 +127,7 @@ fn Batch.call_roll(b: Batch, mut c: rhi.Cmd, mut pen: Pen, l: u64, run: Run, wit
     for s in 0..counts.len() {
         if counts[s] == 0 { continue }
         pen.step = s
-        b.ink(mut c, mut pen, l, run.part, with)
+        b.ink(mut c, mut pen, l, run.part, if away && part.closed(s) { b.shut_pipe(part) } else { plain })
         c.draw_indexed(part.corners(s), counts[s].to_u32(), if s == 0 { part.from } else { 0 }, 0, ROLL + starts[s].to_u32())
     }
     pen.step = 0

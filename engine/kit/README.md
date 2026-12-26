@@ -24,6 +24,21 @@ g.level.draw(mut g.k)
 g.hero.draw(mut g.k)                                     // and g.k.batch.push(model, place) for things of your own
 g.k.show()
 ```
+### What it does by itself, and how to have it otherwise
+
+| | By itself | Otherwise |
+| --- | --- | --- |
+| **The course of a game** | title → Enter or Play → round → `k.over` or `k.ended` → Enter → next round. Escape pauses. Every screen shows its key | `k.start()` begins a round at once, without the title too. `k.ticks == 1` or `k.starting()`: put your things back to the start |
+| **The last screen** | `k.over(title, stars, rows)` gives stars; `k.ended(title, sentence, won, rows)` says what happened, without stars. Both say how to go on | Do not draw your own over a round: ask `k.playing()` before `hud` |
+| **The hero** | walks 2 m/s, runs 5.4 (`hero.walk`, `hero.run`), is solid, turns to where it goes | another figure: `Hero.cast(…, "ranger", …)`, or `k.actor(name, looks)` moved by you; `hero.hidden = true` and `k.batch.push(model, hero.stand(k.alpha()))` puts any model in its place |
+| **Things of your own** | `let m = k.batch.add(model)` once (or `add_mesh`), `k.batch.push(m, place)` each picture before `k.show()`; shadows, fog and lamps come with it. `k.light(gfx.Light { … })` is a lamp for this picture | passes of your own: below |
+| **On the picture** | `k.hearts`, `k.caption`, `k.ui.scene_text`, `k.ui.bar`, `k.ui.prompt("E", "Open")`, `k.ui.toast` | every widget: `tools/bones api ui` |
+| **Sun and sky** | the weather makes light, air and clouds from `KitDesc.sun`, `bearing`, `weather`; `sun azimuth height` of a scene replaces the first two when it is built. `sun color power` and `sky zenith horizon ground fog exposure` then do nothing | `KitDesc.sky: false`: `k.env` counts, and with it all of those blocks. Set yours after `level.follow` said true, for it writes them anew |
+| **Water** | `water` in a scene, up to 64 of them in one draw; wide ones are a sea | in code `k.pools.set([kit.Pool { … }])` replaces all, and the next build of the level does so too. Waves that carry boats: `engine/water` |
+| **A machine without a graphics card** | `app.Quality` draws smaller, and the frame leaves out or thins what costs the processor most | nothing to do. `rhi.caps().software` tells, if you must |
+| **Sound** | starts with the first key or click. All of it goes through one `AudioWorkletNode` to `destination` | a test hears it natively: `tools/bones playtest` names silent sounds, `state` lists what was played with its loudness. In a page put an `AnalyserNode` in `AudioNode.prototype.connect` before the game loads |
+| **What the game writes** | `app.log(line)` is a line of the page's console, in a worker too | read a state from it after each picture; do not decode screenshots on the game's own page meanwhile, or both wait |
+
 **Lighting**. `light spot ies=lamps/down.ies` loads a type C photometric profile from the game assets. A scene's `sky bake=hall.bgi` loads one [baked volume](../gi/README.md). The kit reuses it on edits and detaches it when the field goes away. Restart after replacing a file under the same name. The level caches file bytes in addition to the GPU copy. `sun width` and `contact`, `sky roofs` and `mirror` also work with the weather sky. `sky ao` and `ao_radius` control the frame's ambient occlusion. The offline scene tool sets `Level.baking` before loading and takes the static models, placements and lamps with `take_static()`. Normal play keeps no extra model copies.
 
 **Even motion**: the kit draws the hero, people, cars, lifts, doors and effects between the last two ticks. Do the same with what you move: `was.lerp(now, g.k.ease())`, or take `g.k.back()` seconds off a time that counts in ticks. What a hand holds goes to `hero.stand(g.k.alpha()).mul(hero.look.joint(anim.HAND + anim.RIGHT))`, or to `hero.grip(g.k.alpha())`, after `hero.draw`.
@@ -45,6 +60,7 @@ g.k.show()
 **Quality** finds itself: `k.quality` ([app.Quality](../app/README.md#quality)) begins low in a browser and climbs within seconds where there is time to spare. The settings offer Automatic, Low, Medium, High and Ultra. It chooses pixels, shadow maps and their distance (`k.shadows` is the distance on High), clouds, and in a `Country` land, trees, grass and sea (`country.grades`). For what else your game can do with less of, ask `k.quality.pick([low, medium, high, ultra])`, or do it once when `k.regrade` is true. 2D games call `k.quality.flat()` and give `k.quality.scale` to `sprite.Camera.share`. In browsers a game that opens no scene anywhere in its files (`k.show`, `open_scene`, `open_view`) starts without compiling what draws one.
 **Antialiasing over time**: `KitDesc.taa: true` has it on every level; it costs as much as half a million pixels more, and slow pans, moving cloth and water get a little softer.
 **Organs**, modules that extend the engine: `kit.Body.open(mut k, Organs {})` before `ready`, `follow`, `tick` and `show` with the kit's own; [docs/ORGANS.md](../../docs/ORGANS.md) has the six lines. `Kit.words` holds more blocks for scenes, `Kit.air_now` the weather of one picture, `Kit.rebind` another key.
+**For other programs**: `level.hand_over(k.env)` gives the whole scene as a `gltf.Stage`, with doors, cars, pickups and lamps as they stand at the start, and says what a file of models cannot carry; `bones scene export` does it from a terminal. A figure still looks along -Z in it: to load the file as a `model` of another scene, turn it with `rot=0,180,0`.
 **Films**: `kit.Film.open(k, "intro")`, `follow`, then `show` instead of `Hero.film`. To film the game itself from outside, set `k.reel` (a `kit.Reel`: clock, input, camera) before each frame.
 
 ## Several players at one screen

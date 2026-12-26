@@ -1,12 +1,12 @@
 // The automatic playtester. It drives a headless game through the link, thousands of ticks per real second, and proves
 // each finding by replaying the same input from the start: games are deterministic, so two replays that differ in one key
 // differ only because of that key.
-import { writeFileSync } from 'node:fs'
+import { writeFileSync, rmSync } from 'node:fs'
 import { Refusal, rel, busy, gpuBusy, reads } from './core.mjs'
 import { start, Link, forget, readLog } from './link.mjs'
 import { compile, fromFile, isFile, toFile, keyName, padName, EV, chunks } from './script.mjs'
 import { Lab, Run, EVERY, PAD, AXIS, SIZE, heldAt, released, onPad } from './lab.mjs'
-import { suspicious, load } from './png.mjs'
+import { suspicious, load, save, sheet } from './png.mjs'
 import { browse } from './browser.mjs'
 
 /// The random search for one goal ends after this many ms.
@@ -20,6 +20,14 @@ export const signature = s => JSON.stringify([s.player, s.values, s.notes, s.goa
 /// such as the kit's note about its screens: for comparing a replay with the run it repeats.
 export const proof = s => JSON.stringify([s.player, s.values, { ...s.notes, interface: 0 }, s.markers, Object.entries(s.cues).map(([k, v]) => [k, v[0], v[1]])])
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
+/// What `agent` says of a camera that does not serve the player, see engine/agent/film.blood: kind, text, hint.
+const far = x => x.toFixed(1) + ' m', CUT = 'if the game wants it so, let it say `agent.busy("scene")` for as long'
+export const CAMERA = {
+  jumps: (a, b) => ['camera jumps', `from ${far(a)} to ${far(b)} away from the player in one frame, without a turn`, `let the rig move it: change \`rig.desc\`, not the view, and give \`follow\` the walls; ${CUT}`],
+  walled: a => ['camera behind a wall', `for 0.4 s something solid stands between the camera, ${far(a)} away, and the player`, `give \`follow\` the first wall of a ray, and the rig a radius above 0; ${CUT}`],
+  gone: a => ['camera loses the player', `for ${a.toFixed(0)} s the player is not in the picture`, `follow the one whom \`agent.player\` names; ${CUT}`],
+  hidden: a => ['camera loses the player', `for ${a.toFixed(0)} s something solid hides the player from the camera`, `a steeper pitch, a lower wall, or a rig with a radius above 0, which walls push in; ${CUT}`],
+}
 function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6d2b79f5 >>> 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 } }
 async function pool(list, n, f) { const out = []; let i = 0; await Promise.all(Array.from({ length: Math.min(n, list.length) }, async () => { while (i < list.length) { const k = i++; out[k] = await f(list[k], k) } })); return out }
 
@@ -197,7 +205,7 @@ export class Pilot {
       const d = flat(p, target); near = Math.min(near, d); if (d < this.w.closest.d) this.w.closest = { d, history: run().history, p, state: s }
       const under = s.way?.length > 1 && Math.abs(p[1] - target[1]) > 1.5   // a storey away: the way there is longer than it looks
       // A marker that has gone elsewhere meanwhile, as to the next of many beds to sow, is followed there.
-      if (!under && (d < cell * 0.45 || d < cell * 1.6 && bumps.length && bumps.at(-1).t === run().t)) { if (await this.act(goal)) return { done: true }; if (hazard(this.w, run().state) || run().round !== round) continue; if (this.fight(goal)) continue; const next = find(run().state); if (next && flat(next, target) > cell * 0.5) { trail = []; bumps = []; continue } const still = flat(run().state.player, target) < cell * 2; if (still) return { why: `at the marker (${d.toFixed(1)} m away) nothing the player can press completes it` } }
+      if (!under && (d < cell * 0.45 || d < cell * 1.6 && bumps.length && bumps.at(-1).t === run().t)) { if (await this.act(goal)) return { done: true }; if (hazard(this.w, run().state) || run().round !== round) continue; if (this.fight(goal)) continue; const next = find(run().state); if (next && flat(next, target) > cell * 0.5) { trail = []; bumps = []; continue } const still = flat(run().state.player, target) < cell * 2; if (still) return { why: `at the marker (${d.toFixed(1)} m away) nothing the player can press completes it${p[1] - target[1] > 0.6 ? `; the marker lies ${(p[1] - target[1]).toFixed(1)} m below the feet: bones scene fix GAME lifts what is buried` : ''}` } }
       // The game's own way first, unless it has just led into something.
       const way = run().t >= off && s.way?.length > 1 ? s.way.slice(1).find((c, i, l) => i === l.length - 1 || Math.hypot(c[0] - p[0], c[2] - p[2]) > Math.max(0.5, this.m.speed * 5)) : null
       const path = way ? [] : route(p, target, cell, key, blocked, deadly, this.w.bounds)
@@ -383,6 +391,9 @@ export async function playtest(ctx, g, o = {}) {
   const w = { session: ctx.session, signal: ctx.signal, game: g, exe: o.exe, env: o.env || {}, runs: new Set(), ticks: 0, cues: {}, findings: [], falls: 0, jams: 0, closest: { d: Infinity }, look: 0, copies: o.copies, blind: o.draw === false, web: o.web, starts: [] }, t0 = Date.now(), limit = (o.seconds || 60) * 60, laps = []
   if (o.paths) w.paths = []; const say = t => { w.lap = t; laps.push([t, Date.now() - t0]); ctx.progress?.(t) }; let crowded = o.crowded ?? gpuBusy(); w.say = say; w.lab = new Lab(w, o.jobs ?? Lab.room())
   w.report = (kind, text, h, hint, state, web) => { const same = w.findings.find(f => f.kind === kind && (kind !== 'goal not reached' || f.text === text)); if (same) { same.more = (same.more || 0) + 1; return } w.findings.push({ kind, text, hint, web, proof: state && proof(state), history: { events: [...h.events].filter(e => e.t < h.t), t: h.t } }) }
+  // The same moment is met again whenever a run goes back to before it. Of several jumps the widest is shown.
+  const met = new Set(), wide = f => f.camera?.[0] === 'jumps' ? Math.abs(f.camera[2] - f.camera[3]) : 0
+  w.filmed = (faults, run) => { for (const c of faults) { const [what, tick, a, b] = c, id = c.join(); if (met.has(id)) continue; met.add(id); const [kind, text, hint] = CAMERA[what](a, b), h = { events: run.events.filter(e => e.t <= tick), t: tick + 1 }, old = w.findings.find(f => f.kind === kind); w.report(kind, text, h, hint); if (!old) w.findings.at(-1).camera = c; else if (what === 'jumps' && Math.abs(a - b) > wide(old)) Object.assign(old, { text, history: h, camera: c }) } }
   // A cancelled playtest stops its games at once: the server may be about to end.
   const halt = () => { for (const r of w.runs) forget(r); w.runs.clear() }; w.signal?.addEventListener('abort', halt)
   // A round of a game with a calm world for the tester is lost twice at most, and each goal tried once, before it is played in there.
@@ -468,7 +479,10 @@ export async function playtest(ctx, g, o = {}) {
     say(w.findings.length ? 'proving findings' : 'done'); const images = [], env = Object.entries(w.env).map(([k, v]) => ` --env ${k}=${v}`).join('')
     await pool(w.findings, Math.min(2, w.lab.size), async (f, i) => {
       const n = `${g}-${i + 1}-${f.kind.replace(/\W+/g, '-').toLowerCase()}`; f.script = ctx.session.path('playtest', n + '.txt'); writeFileSync(f.script, toFile(f.history.events, `${f.kind}: ${f.text}`))
-      if (w.signal?.aborted) throw new Refusal('cancelled'); const p = start(w.session, g, { exe: w.exe, web: f.web && w.web, size: '960x540', env: w.env, paused: true, idle: 60, blind: w.blind }); w.runs.add(p.r); try { const l = await Link.open(p.r, { dead: () => p.code !== undefined }), file = ctx.session.path('playtest', n + '.png'), s = await l.play(f.history.events, Math.max(1, f.history.t), { draw: w.blind ? 'none' : 'settle' }); f.gone = sure && f.proof && proof(s) !== f.proof; if (w.blind) return; await l.ask('shot ' + file); l.close(); f.picture = file; const odd = suspicious(load(file)); if (odd) f.text += `; ${odd}`; images[i] = file } catch (e) { if (!e.refusal) throw e } finally { w.runs.delete(p.r); forget(p.r) }
+      if (w.signal?.aborted) throw new Refusal('cancelled'); const p = start(w.session, g, { exe: w.exe, web: f.web && w.web, size: '960x540', env: w.env, paused: true, idle: 60, blind: w.blind }); w.runs.add(p.r); try { const l = await Link.open(p.r, { dead: () => p.code !== undefined }), file = ctx.session.path('playtest', n + '.png'), { t } = f.history, jump = f.camera?.[0] === 'jumps' && t > 1 && !w.blind, first = file.replace(/png$/, 'before.png')
+        // A jump shows in two pictures, the frame before it and its own.
+        if (jump) { await l.play(f.history.events, t - 1); await l.ask('shot ' + first) }
+        const s = await l.play(f.history.events, Math.max(1, t), { draw: w.blind ? 'none' : 'settle', from: jump ? t - 1 : 0 }); f.gone = sure && (f.proof ? proof(s) !== f.proof : f.camera && !s.camera?.faults?.some(c => c[0] === f.camera[0] && c[1] === f.camera[1])); if (w.blind) return; await l.ask('shot ' + file); l.close(); if (jump) { save(file, sheet([load(first), load(file)], [`FRAME ${t - 1}`, `FRAME ${t}`], 960)); rmSync(first, { force: true }) } f.picture = file; const odd = suspicious(load(file)); if (odd) f.text += `; ${odd}`; images[i] = file } catch (e) { if (!e.refusal) throw e } finally { w.runs.delete(p.r); forget(p.r) }
     })
     const lost = w.findings.filter(f => f.gone); if (lost.length) { facts.push(`left out, because they did not happen again in a new process: ${lost.map(f => f.kind).join(', ')}`); w.findings = w.findings.filter(f => !f.gone) }
     const replay = ctx.session.path('playtest', `${g}-best.txt`); writeFileSync(replay, toFile(best.events, `best run of ${g}, ${best.t} frames`))

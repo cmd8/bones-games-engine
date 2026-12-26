@@ -36,18 +36,18 @@ win1: window at=(0,3.55,-1.28) rot=(9,0,0)
 win2: window at=(1.48,2.3,0) rot=(0,-90,0)
 win3: window at=(-1.48,2.3,0) rot=(0,90,0)
 win4: window at=(0,3.55,1.28) rot=(-9,180,0)
-axle: cylinder 0.17 1.3 at=(0,4.95,-1.45) rot=(84,0,0) mat=timber
-group sails at=(0,5.0,-2.0) rot=(-6,0,0)
+axle: cylinder 0.17 1.3 at=(0,4.95,-1.45) rot=(96,0,0) mat=timber
+group sails at=(0,5.0,-2.0) rot=(6,0,0)
   hub: cylinder 0.27 0.36 rot=(90,0,0) mat=timber round=0.04
   boss: ball (0.17,0.17,0.12) at=(0,0,-0.2) mat=brass
   ring k 4 axis=z start=20
-    spar: box (3.3,0.13,0.1) at=(1.7,0,0) mat=timber
+    spar: box (2.9,0.13,0.1) at=(1.5,0,0) mat=timber
     group blade at=(0,0,-0.02) rot=(10,0,0)
-      cloth: box (2.45,0.7,0.025) at=(2.05,0.4,0.02) mat=canvas color=#f3ead2 scale_tex=0.7
+      cloth: box (2.05,0.7,0.025) at=(1.85,0.4,0.02) mat=canvas color=#f3ead2 scale_tex=0.7
       repeat j 9
-        lath: box (0.045,0.82,0.045) at=(0.86+j*0.3,0.39,0) mat=oak
+        lath: box (0.045,0.82,0.045) at=(0.86+j*0.2475,0.39,0) mat=oak
       repeat j 3
-        long: box (2.5,0.045,0.05) at=(2.05,0.1+j*0.33,-0.005) mat=oak
+        long: box (2.1,0.045,0.05) at=(1.85,0.1+j*0.33,-0.005) mat=oak
 tailpole: box (0.12,0.12) from=(0,4.7,1.2) to=(0,1.4,3.0) mat=timber
 sack: ball (0.28,0.34,0.24) at=(1.0,1.55,-1.95) mat=canvas color=#d9c39a noise=(0.03,0.2,4)
 sack2: ball (0.26,0.3,0.24) at=(1.42,1.52,-1.65) mat=canvas color=#cdb68c noise=(0.03,0.2,8)

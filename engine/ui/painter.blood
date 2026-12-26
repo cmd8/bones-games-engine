@@ -95,21 +95,33 @@ fn cover(d: f32) -> f32 { return clamp(0.5 - d, 0.0, 1.0); }
   return c;
 }
 """
+/// What is behind frosted glass, half as large with every step down and twice with every step up again.
 const BLUR: str = """
 @group(0) @binding(0) var src: texture_2d<f32>;
 @group(0) @binding(1) var smooth_: sampler;
+fn s(uv: vec2f) -> vec3f { return textureSampleLevel(src, smooth_, uv, 0.0).rgb; }
+fn down_at(uv: vec2f) -> vec4f { let e = 1.0 / vec2f(textureDimensions(src));
+  return vec4f((s(uv) * 4.0 + s(uv + e) + s(uv - e) + s(uv + vec2f(e.x, -e.y)) + s(uv - vec2f(e.x, -e.y))) / 8.0, 1.0); }
+fn up_at(uv: vec2f) -> vec4f { let e = 0.5 / vec2f(textureDimensions(src));
+  let a = s(uv + vec2f(-2.0 * e.x, 0.0)) + s(uv + vec2f(2.0 * e.x, 0.0)) + s(uv + vec2f(0.0, -2.0 * e.y)) + s(uv + vec2f(0.0, 2.0 * e.y));
+  return vec4f((a + 2.0 * (s(uv + e) + s(uv - e) + s(uv + vec2f(e.x, -e.y)) + s(uv - vec2f(e.x, -e.y)))) / 12.0, 1.0); }
+"""
+const BLUR_DRAWN: str = """
 struct O { @builtin(position) p: vec4f, @location(0) uv: vec2f };
 @vertex fn vs(@builtin(vertex_index) i: u32) -> O { let q = vec2f(f32((i << 1u) & 2u), f32(i & 2u)); return O(vec4f(q * 2.0 - 1.0, 0.0, 1.0), vec2f(q.x, 1.0 - q.y)); }
-fn s(uv: vec2f) -> vec3f { return textureSampleLevel(src, smooth_, uv, 0.0).rgb; }
-@fragment fn down(i: O) -> @location(0) vec4f { let e = 1.0 / vec2f(textureDimensions(src));
-  return vec4f((s(i.uv) * 4.0 + s(i.uv + e) + s(i.uv - e) + s(i.uv + vec2f(e.x, -e.y)) + s(i.uv - vec2f(e.x, -e.y))) / 8.0, 1.0); }
-@fragment fn up(i: O) -> @location(0) vec4f { let e = 0.5 / vec2f(textureDimensions(src));
-  let a = s(i.uv + vec2f(-2.0 * e.x, 0.0)) + s(i.uv + vec2f(2.0 * e.x, 0.0)) + s(i.uv + vec2f(0.0, -2.0 * e.y)) + s(i.uv + vec2f(0.0, 2.0 * e.y));
-  return vec4f((a + 2.0 * (s(i.uv + e) + s(i.uv - e) + s(i.uv + vec2f(e.x, -e.y)) + s(i.uv - vec2f(e.x, -e.y)))) / 12.0, 1.0); }
+@fragment fn down(i: O) -> @location(0) vec4f { return down_at(i.uv); }
+@fragment fn up(i: O) -> @location(0) vec4f { return up_at(i.uv); }
+"""
+/// The same without a pass for each step, which costs more than its pixels do.
+const BLUR_COMPUTED: str = """
+@group(0) @binding(2) var into: texture_storage_2d<rgba8unorm, write>;
+fn place(id: vec3u) -> vec2f { return (vec2f(id.xy) + 0.5) / vec2f(textureDimensions(into)); }
+@compute @workgroup_size(8, 8) fn down(@builtin(global_invocation_id) id: vec3u) { textureStore(into, id.xy, down_at(place(id))); }
+@compute @workgroup_size(8, 8) fn up(@builtin(global_invocation_id) id: vec3u) { textureStore(into, id.xy, up_at(place(id))); }
 """
 
 /// Every shader text of this package with its entry points, for tools that read shaders.
-pub fn shaders() -> Vec<(str, Vec<str>)> { [(SHAPES.clone(), ["vs", "fs"]), (BLUR.clone(), ["vs", "down", "up"])] }
+pub fn shaders() -> Vec<(str, Vec<str>)> { [(SHAPES.clone(), ["vs", "fs"]), ("${BLUR}${BLUR_DRAWN}", ["vs", "down", "up"]), ("${BLUR}${BLUR_COMPUTED}", ["down", "up"])] }
 
 /// Draws a `Canvas` onto the screen. One pipeline, one bind group, one draw for everything (one more per `Canvas.backdrop`).
 pub struct Painter {
@@ -133,8 +145,9 @@ pub struct Painter {
     down: rhi.Pipeline
     up: rhi.Pipeline
     levels: Vec<rhi.Texture> = []
-    /// Reads the screen, then each level.
+    /// One for each step of the blur, which reads the screen or a level. Where the card computes, it writes the next one too.
     reads: Vec<rhi.Group> = []
+    computes: bool
     w: f32 = 0.0
     h: f32 = 0.0
     stale: bool = true
@@ -159,9 +172,13 @@ pub fn Painter.new() -> Painter needs { rhi.Host } {
         rhi.Slot.texture(8, f, .D2),
         rhi.Slot.texture(9, f, .D2),
     ])
-    let blur_layout = rhi.layout([rhi.Slot.texture(0, f, .D2), rhi.Slot.sampler(1, f)])
+    let computes = rhi.caps().compute
+    let by = if computes { rhi.COMPUTE } else { f }
+    let slots: Vec<rhi.Slot> = [rhi.Slot.texture(0, by, .D2), rhi.Slot.sampler(1, by)]
+    if computes { slots.push(rhi.Slot.image_write(2, by, .D2, rhi.Format.RGBA8)) }
+    let blur_layout = rhi.layout(slots)
     let s = rhi.shader(SHAPES)
-    let b = rhi.shader(BLUR)
+    let b = rhi.shader(if computes { "${BLUR}${BLUR_COMPUTED}" } else { "${BLUR}${BLUR_DRAWN}" })
     let blank = rhi.texture(sampled(1, 1, rhi.Format.RGBA8, 0))
     Painter {
         layout
@@ -176,9 +193,14 @@ pub fn Painter.new() -> Painter needs { rhi.Host } {
         blank
         user: [blank.view(), blank.view(), blank.view()]
         blur_layout
-        down: rhi.pipeline(rhi.PipelineDesc { vs: b, fs: b, fs_entry: "down", layouts: [blur_layout], targets: [rhi.Target { format: rhi.Format.RGBA8 }] })
-        up: rhi.pipeline(rhi.PipelineDesc { vs: b, fs: b, fs_entry: "up", layouts: [blur_layout], targets: [rhi.Target { format: rhi.Format.RGBA8 }] })
+        down: blur_pipe(b, "down", blur_layout, computes)
+        up: blur_pipe(b, "up", blur_layout, computes)
+        computes
     }
+}
+fn blur_pipe(b: rhi.Shader, move entry: str, l: rhi.Layout, computes: bool) -> rhi.Pipeline needs { rhi.Host } {
+    if computes { return rhi.compute(b, entry, [l]) }
+    rhi.pipeline(rhi.PipelineDesc { vs: b, fs: b, fs_entry: entry, layouts: [l], targets: [rhi.Target { format: rhi.Format.RGBA8 }] })
 }
 /// Shows a texture of yours (a minimap, a 3D preview; display-encoded, premultiplied) as picture slot 1, 2 or 3.
 pub fn Painter.set_texture(mut p: Painter, slot: u32, v: rhi.View, w: u32, h: u32) -> Image {
@@ -192,16 +214,20 @@ fn Painter.resize(mut p: Painter, w: f32, h: f32) needs { rhi.Host } {
     for g in p.reads { rhi.destroy_group(g) }
     for t in p.levels { rhi.destroy_texture(t) }
     p.levels = []
-    p.reads = [rhi.group(p.blur_layout, [rhi.Bind.view(0, rhi.SCREEN_VIEW), rhi.Bind.sampler(1, p.smooth)])]
+    p.reads = []
     // Every doubling of the screen gets one more level, so the blur looks the same at any resolution.
-    let n = (4.5 + (std.f32.min(w, h) / 720.0).log2()).clamp(3.0, 6.0).to_u32()
+    let n = (4.5 + (std.f32.min(w, h) / 720.0).log2()).clamp(3.0, 6.0).to_u64()
     let (x, y) = (w.to_u32(), h.to_u32())
     for _ in 0..n {
         x = std.num.max((x + 1) / 2, 1)
         y = std.num.max((y + 1) / 2, 1)
-        let t = rhi.texture(sampled(x, y, rhi.Format.RGBA8, rhi.TEX_RENDER))
-        p.levels.push(t)
-        p.reads.push(rhi.group(p.blur_layout, [rhi.Bind.texture(0, t), rhi.Bind.sampler(1, p.smooth)]))
+        p.levels.push(rhi.texture(sampled(x, y, rhi.Format.RGBA8, if p.computes { rhi.TEX_STORAGE } else { rhi.TEX_RENDER })))
+    }
+    for i in 0..n * 2 - 2 {
+        let (from, to) = step_of(i, n)
+        let binds: Vec<rhi.Bind> = [rhi.Bind.view(0, if from is .Some(k) { p.levels[k].view() } else { rhi.SCREEN_VIEW }), rhi.Bind.sampler(1, p.smooth)]
+        if p.computes { binds.push(rhi.Bind.texture(2, p.levels[to])) }
+        p.reads.push(rhi.group(p.blur_layout, binds))
     }
     p.w = w
     p.h = h
@@ -267,22 +293,41 @@ fn Painter.upload(mut p: Painter, mut c: Canvas, mut cmd: rhi.Cmd) needs { rhi.H
         c.img_dirty1 = 0
     }
 }
+/// What step `i` of a blur with `n` levels reads, none for the screen, and the level that it writes: down to the last level, and up again to the second.
+fn step_of(i: u64, n: u64) -> (Option<u64>, u64) { if i == 0 { (.None, 0) } else if i < n { (.Some(i - 1), i) } else { (.Some(n * 2 - 1 - i), n * 2 - 2 - i) } }
+/// Groups of eight pixels across level `k` of a screen that is `size` wide.
+fn eights(size: f32, k: u64) -> u32 { (size.to_u32() + (16u32 << k.to_u32()) - 1) >> (k.to_u32() + 4) }
 fn Painter.capture(p: Painter, mut c: rhi.Cmd) {
     let n = p.levels.len()
-    for i in 0..n {
-        c.render([rhi.Color { view: p.levels[i].view(), clear: .Some((0.0f32, 0.0f32, 0.0f32, 1.0f32)) }], .None, if i == 0 { p.blur_timer } else { 0 })
-        c.pipeline(p.down)
+    if p.computes { c.compute(p.blur_timer) }
+    for i in 0..p.reads.len() {
+        let to = p.levels[step_of(i, n).1]
+        if !p.computes { c.render([rhi.Color { view: to.view(), clear: .Some((0.0f32, 0.0f32, 0.0f32, 1.0f32)) }], .None, if i == 0 { p.blur_timer } else { 0 }) }
+        c.pipeline(if i < n { p.down } else { p.up })
         c.group(0, p.reads[i])
-        c.draw(3, 1)
-        c.end()
+        if p.computes { c.dispatch(eights(p.w, step_of(i, n).1), eights(p.h, step_of(i, n).1), 1) } else {
+            c.draw(3, 1)
+            c.end()
+        }
     }
-    for k in 1..n - 1 {
-        let i = n - 1 - k
-        c.render([rhi.Color { view: p.levels[i].view(), clear: .Some((0.0f32, 0.0f32, 0.0f32, 1.0f32)) }], .None, 0)
-        c.pipeline(p.up)
-        c.group(0, p.reads[i + 2])
-        c.draw(3, 1)
-        c.end()
+    if p.computes { c.end() }
+}
+test "the blur goes down through every level and up again to the second" {
+    for n in 3..7u64 {
+        let now: Option<u64> = .None
+        for i in 0..n * 2 - 2 {
+            let (from, to) = step_of(i, n)
+            assert from == now && to < n
+            now = .Some(to)
+        }
+        assert now == .Some(1u64)
+    }
+    for size in 1..700u32 {
+        let half = size
+        for k in 0..6u64 {
+            half = (half + 1) / 2
+            assert eights(size.to_f32(), k) == (half + 7) / 8
+        }
     }
 }
 /// Records the canvas over what is on the screen, or over `clear` when given.

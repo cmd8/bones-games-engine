@@ -42,11 +42,11 @@ block sun role=sun doc="The sun or moon."
   field azimuth number unit=deg range=-360..360 default=40 doc="Where it stands, clockwise from north (-z)."
   field height number unit=deg range=-20..90 default=45
   field width number unit=deg range=0..10 default=1.2 doc="Apparent width of the sun. Larger values soften shadows."
-  field power number range=0..20 default=6
+  field power number range=0..20 default=6 doc="Like color only where the game draws no weather: KitDesc.sky off."
   field color color default=#fff0dc
   field contact number unit=m range=0..5 default=0 doc="Small shadows where things touch, up to this far."
 block sky doc="Air and exposure."
-  field zenith color default=#7aa3e6
+  field zenith color default=#7aa3e6 doc="Like horizon, ground, fog and exposure only where the game draws no weather: KitDesc.sky off. Else KitDesc.weather makes them."
   field horizon color default=#ccdbf2
   field ground color default=#69645d
   field fog number range=0..0.5 default=0.0015 doc="Density per metre."
@@ -81,11 +81,11 @@ block effect doc="Particles by recipe name."
   field scale number range=0.01..100 default=1
 block vehicle doc="A drivable vehicle by recipe name."
   field name text required=yes
-block water role=water doc="A flat body of water at the entity's height."
+block water role=water doc="Water at the entity's height. From about 100 m on both sides it is a sea with swell and surf, from 300 m it goes on to the horizon."
   field size vec2 unit=m default=100,100
   field color color default=#1d4a55
   field depth number unit=m range=0..1000 default=3
-  field waves number unit=m range=0..5 default=0.05
+  field waves number unit=m range=0..5 default=0.05 doc="0.05 calm, 0.15 fresh with white crests, 0.3 rough."
 block terrain role=terrain doc="The ground, by recipe."
   field size number unit=m range=1..20000 default=100
   field relief number unit=m range=0..5000 default=0 doc="Height of the hills."

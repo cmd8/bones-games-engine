@@ -255,6 +255,7 @@ Each name links to a README with the API by example, and with measured costs and
 - **[wgsl](engine/wgsl/README.md)**: turns shaders into the language of WebGL2, for browsers without WebGPU. Games never call it.
 - **[rays](engine/rays/README.md)**: sun shadows and reflections traced by the graphics card. Experimental, native only, with a library you build yourself: [docs/RAY_TRACING.md](docs/RAY_TRACING.md).
 - **[vgeo](engine/vgeo/README.md)**: meshes of millions of triangles at the detail the screen can show. Also a mesh simplifier and impostors.
+- **[fewer](engine/fewer/README.md)**: the simplifier behind it. Heavy models in a batch get their levels of detail from it by themselves, while the game runs.
 
 ### World building
 - **[globe](engine/globe/README.md)**: a whole planet, from orbit down to the ground, from a seed or from map data in files.
@@ -306,7 +307,7 @@ Each name links to a README with the API by example, and with measured costs and
 - **[puppet](engine/puppet/README.md)**: figures of bones for 2D games, from a few lines of text or DragonBones files: walks whose feet stay on the ground, clothes that change, tails and cloaks that swing.
 - **[art](engine/art/README.md)**: your own 2D art from the files a painter saves: pictures, `.aseprite` files, packed sheets, Tiled maps. A saved file changes the running game.
 - **[draw](engine/draw/README.md)**: cards, badges, icons and whole sheets of them from a text recipe, as transparent pictures, without a graphics card.
-- **[style](engine/style/README.md)**: one art style for drawings and models, as a small text file: colours by their role, outlines, shadows, faces, light. `low-poly`, `comic-ink` and `cut-paper` come with it. Change one line of a game's `assets/styles.txt`, make the pictures again, and all its cards look different.
+- **[style](engine/style/README.md)**: one art style for drawings and models, as a small text file: colours by their role, outlines, shadows, faces, light. `low-poly`, `comic-ink` and `cut-paper` come with it, and for models `used` and `real`: no toys, but worn or new things. Change one line of a game's `assets/styles.txt`, make the pictures again, and all its cards look different.
 
 ### 3D modelling from text
 - **[model](engine/model/README.md)**: a recipe of a few lines becomes a finished model with parts, materials, wear, bones and clips.
@@ -314,7 +315,7 @@ Each name links to a README with the API by example, and with measured costs and
 
 ```sh
 tools/blood build model_demo.main -o build/model_demo
-build/model_demo guide recipes      # teaches the language
+build/model_demo guide              # the language on one page
 ```
 
 ### Multiplayer

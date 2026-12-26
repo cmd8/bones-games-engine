@@ -1,7 +1,8 @@
 namespace model
 
 /// Shapes of the sculpting field. `Limb` runs from (0, -h, 0) to (0, h, 0) with radius `size.x` below and `size.z` above.
-@derive(Copy, Eq) pub enum Form { Ball, Box, Limb, Disc, Ring, Mesh }
+/// `Flat` is everything below y = 0, for `Mode.Keep`: a broken face, see `Clay.chip`. Bumps are pushed out before the first one, so it stays flat.
+@derive(Copy, Eq) pub enum Form { Ball, Box, Limb, Disc, Ring, Mesh, Flat }
 @derive(Copy, Eq) pub enum Mode { Add, Carve, Keep }
 
 /// One lump of clay. Lumps are applied in order.
@@ -58,15 +59,22 @@ pub fn Lump.limb(a: math.Vec3, b: math.Vec3, ra: f32, rb: f32) -> Lump {
     Lump { form: .Limb, size: v3(ra, d.length() * 0.5, rb), place: math.Transform.from_rotation_translation(q, a.add(b).scale(0.5)) }
 }
 
-fn Clay.lump(c: Clay, i: u64, at: math.Vec3) -> f32 {
+fn Clay.lump(c: Clay, i: u64, at: math.Vec3) -> f32 { c.told(i, at).0 }
+/// How far away lump `i` is, in its own metres, and for a ball also how many times its size `at` is from its middle.
+fn Clay.told(c: Clay, i: u64, at: math.Vec3) -> (f32, f32) {
     let l = c.lumps[i]
     let p = c.inverse[i].transform_point3(at)
     let s = l.size
     if l.form is .Ball {
         let k0 = v3(p.x / s.x, p.y / s.y, p.z / s.z).length()
         let k1 = v3(p.x / (s.x * s.x), p.y / (s.y * s.y), p.z / (s.z * s.z)).length()
-        if k1 < 0.000001 { -fmin(s.x, fmin(s.y, s.z)) } else { k0 * (k0 - 1.0) / k1 }
-    } else if l.form is .Box {
+        return (if k1 < 0.000001 { -fmin(s.x, fmin(s.y, s.z)) } else { k0 * (k0 - 1.0) / k1 }, k0)
+    }
+    (l.away(p, c.trees), 0.0)
+}
+fn Lump.away(l: Lump, p: math.Vec3, trees: [Bvh]) -> f32 {
+    let s = l.size
+    if l.form is .Flat { p.y } else if l.form is .Box {
         let r = fmin(l.round, fmin(s.x, fmin(s.y, s.z)))
         let q = p.abs().sub(s).add(math.Vec3.splat(r))
         q.max(math.Vec3.ZERO).length() + fmin(fmax(q.x, fmax(q.y, q.z)), 0.0) - r
@@ -87,7 +95,7 @@ fn Clay.lump(c: Clay, i: u64, at: math.Vec3) -> f32 {
     } else if l.form is .Ring {
         v2(std.f32.sqrt(p.x * p.x + p.z * p.z) - s.x, p.y).length() - s.y
     } else {
-        let t = c.trees[l.mesh.to_u64()]
+        let t = trees[l.mesh.to_u64()]
         let d = t.nearest(p, 1000000.0).0
         if t.inside(p) { -d } else { d }
     }
@@ -97,13 +105,25 @@ fn Clay.shrink(c: Clay, i: u64) -> f32 {
     let m = c.lumps[i].place
     fmin(m.x_axis.length(), fmin(m.y_axis.length(), m.z_axis.length()))
 }
+/// How far apart two places can be in the measure of a lump that are one metre apart in ours, at most.
+fn Clay.lean(c: Clay, i: u64) -> f32 {
+    let (m, n) = (c.lumps[i].place, c.inverse[i])
+    let (x, y, z) = (m.x_axis, m.y_axis, m.z_axis)
+    let square = x.dot(y).abs() <= 0.0001 * x.length() * y.length() && y.dot(z).abs() <= 0.0001 * y.length() * z.length() && z.dot(x).abs() <= 0.0001 * z.length() * x.length()
+    if square { 1.001 / c.shrink(i) } else { std.f32.sqrt(n.x_axis.dot(n.x_axis) + n.y_axis.dot(n.y_axis) + n.z_axis.dot(n.z_axis)) }
+}
 /// Distance to the surface (negative inside) and the blended tint, over the lumps in `use_`.
 fn Clay.field(c: Clay, p: math.Vec3, use_: [u32], scale: [f32]) -> (f32, math.Vec3) {
     let d = std.f32.MAX
     let col = math.Vec3.ONE
+    let bare = c.rough != 0.0
     for u in use_ {
         let i = u.to_u64()
         let l = c.lumps[i]
+        if bare && l.form is .Flat {
+            d = c.bump(p, d)
+            bare = false
+        }
         let e = c.lump(i, p) * scale[i]
         if d == std.f32.MAX {
             if l.mode is .Add {
@@ -121,11 +141,41 @@ fn Clay.field(c: Clay, p: math.Vec3, use_: [u32], scale: [f32]) -> (f32, math.Ve
             let g = if l.mode is .Carve { -e } else { e }
             let h = unit(0.5 - 0.5 * (d - g) / k)
             d = mix(d, g, h) + k * h * (1.0 - h)
-            col = col.mix(l.tint, step(0.3, 0.7, h))
+            // Moss and dirt stay on a broken face.
+            if !(l.form is .Flat) { col = col.mix(l.tint, step(0.3, 0.7, h)) }
         }
     }
-    if c.rough != 0.0 && d < c.rough.abs() * 4.0 { d -= c.rough * fractal(p.scale(1.0 / fmax(c.rough_size, 0.0001)), c.seed) }
-    (d, col)
+    (if bare { c.bump(p, d) } else { d }, col)
+}
+fn Clay.bump(c: Clay, p: math.Vec3, d: f32) -> f32 { if d < c.rough.abs() * 4.0 { d - c.rough * fractal(p.scale(1.0 / fmax(c.rough_size, 0.0001)), c.seed) } else { d } }
+/// How far the lumps reach towards `u`, a direction of length 1, before anything is cut away.
+fn Clay.reach(c: Clay, u: math.Vec3) -> f32 {
+    let far = -std.f32.MAX
+    for l in c.lumps {
+        if !(l.mode is .Add) { continue }
+        let (m, s) = (l.place, l.size)
+        let q = v3(m.x_axis.dot(u), m.y_axis.dot(u), m.z_axis.dot(u))
+        let e = if l.form is .Ball { v3(q.x * s.x, q.y * s.y, q.z * s.z).length() } else if l.form is .Limb { fmax(s.x * q.length() - s.y * q.y, s.z * q.length() + s.y * q.y) } else if l.form is .Disc { v2(q.x, q.z).length() * s.x + q.y.abs() * s.y } else if l.form is .Ring { v2(q.x, q.z).length() * s.x + q.length() * s.y } else { q.x.abs() * s.x + q.y.abs() * s.y + q.z.abs() * s.z }
+        far = fmax(far, m.translation.dot(u) + e)
+    }
+    far
+}
+/// Breaks flat faces out of the clay, which makes stone of what looks like dough. `depth`: how deep the deepest go, as a share of half the width there; `n`: how many
+/// there are all round. None faces down, so what stands on the ground still does. Call it after all lumps are there.
+pub fn Clay.chip(mut c: Clay, depth: f32, n: u32) {
+    let flats: Vec<Lump> = []
+    for i in 0..n {
+        // Even all round, each a little off its place.
+        let k = i.to_i32()
+        let y = 1.0 - (i.to_f32() + 0.5) * 2.0 / n.to_f32()
+        let (s, x) = (i.to_f32() * 2.3999632 + hash3(k, 1, 5, c.seed) * 0.9).sin_cos()
+        let w = std.f32.sqrt(fmax(1.0 - y * y, 0.0))
+        let u = v3(x * w, y + hash3(k, 2, 5, c.seed) * 0.25, s * w).normalize_or_zero()
+        if u.y < -0.25 { continue }
+        let (far, half) = (c.reach(u), (c.reach(u) + c.reach(u.scale(-1.0))) * 0.5)
+        flats.push(Lump { form: .Flat, mode: .Keep, blend: half * 0.02, place: math.Transform.from_rotation_translation(math.Quat.from_rotation_arc(math.Vec3.Y, u), u.scale(far - half * depth * (0.55 + 0.45 * hash3(k, 3, 5, c.seed)))) })
+    }
+    for l in flats { c.add(l) }
 }
 fn Clay.bounds(c: Clay) -> math.Aabb {
     let (lo, hi) = (math.Vec3.splat(std.f32.MAX), math.Vec3.splat(-std.f32.MAX))
@@ -150,42 +200,69 @@ pub fn Clay.mesh(c: Clay, cell: f32) -> Solid needs { std.tasks.Tasks } {
     while m.step(c, true) {}
     move m.s
 }
-@derive(Copy, Eq) enum Caster { Field, Cells, Names, Points, Faces, Clean, Done }
-/// Clay on its way to a solid: distances on a grid, the cells that the surface passes through, a point in each, and a quad where it crosses an edge of the grid.
+@derive(Copy, Eq) enum Caster { Field, Cuts, Cells, Points, Faces, Clean, Done }
+/// Clay on its way to a solid, over a grid that is kept only where the surface is: bricks of 8 x 8 x 8 places. First the bricks and their distances, then the
+/// edges of the grid that the surface crosses, each once, the cells that it passes through, a point in each, and a quad round every crossed edge.
 struct Casting {
     o: math.Vec3 = math.Vec3.ZERO
     cell: f32 = 0.0
     nx: u64 = 0
     ny: u64 = 0
     nz: u64 = 0
+    /// For each lump what makes metres of its own distances, and how many of its own metres one of ours is at most.
     scale: Vec<f32> = []
+    lean: Vec<f32> = []
     all: Vec<u32> = []
-    g: Vec<f32> = []
-    /// The blocks to ask, and those that one value stands for. `sure`: every place of a block is asked, and every lump.
+    /// For each block of the grid its place in `bricks`, or `OUT` or `IN` where the surface is not.
+    which: Vec<u32> = []
+    bricks: Vec<Brick> = []
     todo: Vec<u64> = []
-    guessed: Vec<bool> = []
+    /// Every place is asked, and every lump.
     sure: bool = false
     cells: Vec<u32> = []
-    id: Keys
     pts: Vec<(math.Vec3, math.Vec3)> = []
     s: Solid = Solid {}
     at: u64 = 0
     next: Caster = Caster.Done
+    /// How often a lump was asked so far.
+    asked: u64 = 0
 }
-/// A cube of the grid. Far from the surface one value stands for all of it, else `own` has one for each of its places.
-struct Block { at: u64, value: f32 = 1.0, own: Vec<f32> = [], asked: u64 = 0 }
+const OUT: u32 = 0xffffffff
+const IN: u32 = 0xfffffffe
+/// Stands for a distance of which only the sign is known.
+const FAR: f32 = 1.0e30
+/// A block of the grid that the surface may pass through. Bits stand for places: x counts single bits, y eights, z whole numbers.
+struct Brick {
+    at: u64
+    /// `OUT`, `IN`, or 0 for one that is kept.
+    is: u32 = 0
+    /// The lumps that matter at its places, and round its cells.
+    near: Vec<u32> = []
+    round: Vec<u32> = []
+    g: Vec<f32> = []
+    neg: [u64; 8] = [0u64; 8]
+    /// Crossed edges that begin here, by axis and then z, how many come before each of these numbers, and where they are crossed and which way the surface faces there.
+    cut: [u64; 24] = [0u64; 24]
+    rank: [u32; 24] = [0u32; 24]
+    hits: Vec<(math.Vec3, math.Vec3)> = []
+    /// Cells with surface, and the number of the first one of each row.
+    full: [u64; 8] = [0u64; 8]
+    row: [u32; 64] = [0u32; 64]
+    /// Lumps asked for all this.
+    asked: u64 = 0
+}
 fn Casting.of(c: Clay, cell_: f32) -> Casting {
     let b = c.bounds()
     let size = b.max.sub(b.min)
     let big = fmax(size.x, fmax(size.y, size.z))
-    if c.lumps.len() == 0 || big <= 0.0 { return Casting { id: Keys.new(0) } }
+    if c.lumps.len() == 0 || big <= 0.0 { return Casting {} }
     let cell = fmax(cell_, big / 160.0)
     let nx = (size.x / cell).ceil().to_u64() + 4
     let ny = (size.y / cell).ceil().to_u64() + 4
     let nz = (size.z / cell).ceil().to_u64() + 4
-    let m = Casting { o: b.min.sub(math.Vec3.splat(cell * 1.5)), cell, nx, ny, nz, scale: [c.shrink(i) for i in 0..c.lumps.len()], all: [i.to_u32() for i in 0..c.lumps.len()], g: Vec.filled(nx * ny * nz, 1.0f32), id: Keys.new(0), next: Caster.Field }
-    m.todo = [i for i in 0..m.blocks(nx) * m.blocks(ny) * m.blocks(nz)]
-    m.guessed = Vec.filled(m.todo.len(), false)
+    let m = Casting { o: b.min.sub(math.Vec3.splat(cell * 1.5)), cell, nx, ny, nz, scale: [c.shrink(i) for i in 0..c.lumps.len()], lean: [c.lean(i) for i in 0..c.lumps.len()], all: [i.to_u32() for i in 0..c.lumps.len()], next: Caster.Field }
+    m.todo = [i for i in 0..blocks(nx) * blocks(ny) * blocks(nz)]
+    m.which = Vec.filled(m.todo.len(), OUT)
     m
 }
 /// The next step, or all of the same kind when `whole`. False once `s` is there.
@@ -197,48 +274,66 @@ fn Casting.step(mut m: Casting, c: Clay, whole: bool) -> bool needs { std.tasks.
             let count = m.todo.len()
             let asked: u64 = 0
             while m.at < count && (whole || asked.to_f32() * ASKED < STEP * wide.to_f32()) {
-                let some = [Block { at: m.todo[m.at + i] } for i in 0..if whole { count - m.at } else { std.num.min(wide, count - m.at) }]
+                let some = [Brick { at: m.todo[m.at + i] } for i in 0..if whole { count - m.at } else { std.num.min(wide, count - m.at) }]
                 par.chunks(mut some, if whole { 4 } else { 1 }) { _i, mut out => for q in mut out { m.fill(c, mut q) } }
-                for q in some {
-                    asked += q.asked
-                    m.lay(q)
-                }
                 m.at += some.len()
+                for q in move some {
+                    asked += q.asked
+                    m.which[q.at] = if q.is == 0 { m.bricks.len().to_u32() } else { q.is }
+                    if q.is == 0 { m.bricks.push(move q) }
+                }
             }
+            m.asked += asked
             if m.at < count { return true }
-            // Lumps that melt together are no honest distance: a block may be nearer to the surface than its middle says. Where its sign does not fit
-            // that of its neighbour it is asked after all, and so on outwards.
-            let odd = [i for i in 0..m.guessed.len() if m.guessed[i] && m.odd(i)]
+            // Whoever is left out has a neighbour of its own sign. Where that is not so, as at a crack in a solid, it is asked after all, and so on outwards.
+            let odd = [i for i in 0..m.which.len() if m.which[i] >= IN && m.odd(i)]
             m.sure = true
-            m.go(if odd.is_empty() { .Cells } else { .Field })
+            m.go(if odd.is_empty() { .Cuts } else { .Field })
             m.todo = move odd
         }
+        .Cuts => {
+            // One axis of a brick at a time.
+            let count = m.bricks.len() * 3
+            let each = if whole { 12u64 } else { 1 }
+            let asked: u64 = 0
+            while m.at < count && (whole || asked.to_f32() * ASKED < STEP * wide.to_f32()) {
+                let (from, to) = (m.at, if whole { count } else { std.num.min(m.at + wide, count) })
+                for i in from..to { if i % 3 == 0 { m.mark(i / 3) } }
+                let some: Vec<(Vec<(math.Vec3, math.Vec3)>, u64)> = [([], 0u64) for _i in from..to]
+                par.chunks(mut some, each) { ci, mut out => for i in 0..out.len() { out[i] = m.cross(c, m.bricks[(from + ci * each + i) / 3], (from + ci * each + i) % 3) } }
+                for q in move some {
+                    asked += q.1
+                    for h in q.0 { m.bricks[m.at / 3].hits.push(h) }
+                    m.at += 1
+                }
+            }
+            m.asked += asked
+            if m.at == count { m.go(.Cells) }
+        }
         .Cells => {
-            // One point per cell the surface passes through.
-            let (nx, ny) = (m.nx, m.ny)
-            let to = if whole { m.nz - 1 } else { std.num.min(m.at + 1 + 40000 / (nx * ny), m.nz - 1) }
-            let g = m.g.view_of()
-            for z in m.at..to { for y in 0..ny - 1 { for x in 0..nx - 1 {
-                let k = (z * ny + y) * nx + x
-                let neg = g[k] < 0.0
-                if (g[k + 1] < 0.0) != neg || (g[k + nx] < 0.0) != neg || (g[k + nx + 1] < 0.0) != neg || (g[k + nx * ny] < 0.0) != neg || (g[k + nx * ny + 1] < 0.0) != neg || (g[k + nx * ny + nx] < 0.0) != neg || (g[k + nx * ny + nx + 1] < 0.0) != neg { m.cells.push(k.to_u32()) }
-            } } }
+            // Cells are counted along x, then y, then z of the whole grid.
+            let (bx, by) = (blocks(m.nx), blocks(m.ny))
+            let to = if whole { blocks(m.nz) } else { m.at + 1 }
+            for bz in m.at..to { for z in 0..BLOCK { for y in 0..by * BLOCK { for x in 0..bx {
+                let q = m.which[(bz * by + y / BLOCK) * bx + x]
+                if q >= IN { continue }
+                let bits = m.bricks[q.to_u64()].full[z] >> (y % BLOCK * 8) & 255
+                if bits == 0 { continue }
+                m.bricks[q.to_u64()].row[z * 8 + y % BLOCK] = m.cells.len().to_u32()
+                let k = ((bz * BLOCK + z) * m.ny + y) * m.nx + x * BLOCK
+                while bits != 0 {
+                    m.cells.push((k + bits.trailing_zeros()).to_u32())
+                    bits = bits & (bits - 1)
+                }
+            } } } }
             m.at = to
-            if to == m.nz - 1 {
-                m.id = Keys.new(m.cells.len())
+            if to == blocks(m.nz) {
                 m.pts = Vec.filled(m.cells.len(), (math.Vec3.ZERO, math.Vec3.ZERO))
-                m.go(.Names)
+                m.go(.Points)
             }
         }
-        .Names => {
-            let to = if whole { m.cells.len() } else { std.num.min(m.at + 8192, m.cells.len()) }
-            for i in m.at..to { m.id.put(m.cells[i].to_u64(), i.to_u32()) }
-            m.at = to
-            if to == m.cells.len() { m.go(.Points) }
-        }
         .Points => {
-            // A cell asks its lumps some 37 times.
-            let each = if whole { 256u64 } else { (STEP / (ASKED * 37.0 * lumps.to_f32())).to_u64() + 1 }
+            let each = if whole { 256u64 } else { (STEP / (ASKED * (lumps + 8).to_f32())).to_u64() + 1 }
             let from = m.at
             let to = if whole { m.cells.len() } else { std.num.min(from + each * wide, m.cells.len()) }
             let pts = std.mem.take(mut m.pts)
@@ -260,7 +355,7 @@ fn Casting.step(mut m: Casting, c: Clay, whole: bool) -> bool needs { std.tasks.
         }
         .Clean => {
             m.s.clean()
-            m = Casting { s: std.mem.replace(mut m.s, Solid {}), id: Keys.new(0) }
+            m = Casting { s: std.mem.replace(mut m.s, Solid {}), asked: m.asked }
         }
         .Done => {}
     }
@@ -271,91 +366,291 @@ fn Casting.go(mut m: Casting, next: Caster) {
     m.next = next
 }
 /// Blocks along a side of so many places.
-fn Casting.blocks(m: Casting, n: u64) -> u64 { (n + BLOCK - 1) / BLOCK }
+fn blocks(n: u64) -> u64 { (n + BLOCK - 1) / BLOCK }
 /// The first place of a block, and the one past its last.
 fn Casting.span(m: Casting, at: u64) -> ([u64; 3], [u64; 3]) {
-    let (bx, by) = (m.blocks(m.nx), m.blocks(m.ny))
+    let (bx, by) = (blocks(m.nx), blocks(m.ny))
     let (x, y, z) = (at % bx * BLOCK, at / bx % by * BLOCK, at / (bx * by) * BLOCK)
     ([x, y, z], [std.num.min(x + BLOCK, m.nx), std.num.min(y + BLOCK, m.ny), std.num.min(z + BLOCK, m.nz)])
 }
-/// Whether the one value of a block has another sign than a place beside it.
+/// Where a place is.
+fn Casting.place(m: Casting, x: f32, y: f32, z: f32) -> math.Vec3 { m.o.add(v3(x, y, z).scale(m.cell)) }
+/// Whether a block that is left out has another sign than a place beside it.
 fn Casting.odd(m: Casting, at: u64) -> bool {
     let (lo, hi) = m.span(at)
-    let (bx, by) = (m.blocks(m.nx), m.blocks(m.ny))
-    let (size, beside, step) = ([m.nx, m.ny, m.nz], [1u64, bx, bx * by], [1u64, m.nx, m.nx * m.ny])
-    let first = (lo[2] * m.ny + lo[1]) * m.nx + lo[0]
-    let neg = m.g[first] < 0.0
-    for a in 0..3u64 {
-        let (u, w) = ((a + 1) % 3, (a + 2) % 3)
-        for up in [false, true] {
-            if if up { hi[a] == size[a] } else { lo[a] == 0 } { continue }
-            let next = if up { first + BLOCK * step[a] } else { first - step[a] }
-            let one = m.guessed[if up { at + beside[a] } else { at - beside[a] }]
-            for i in 0..if one { 1 } else { hi[u] - lo[u] } { for j in 0..if one { 1 } else { hi[w] - lo[w] } { if (m.g[next + i * step[u] + j * step[w]] < 0.0) != neg { return true } } }
+    let (bx, by) = (blocks(m.nx), blocks(m.ny))
+    let (size, step) = ([m.nx, m.ny, m.nz], [1u64, bx, bx * by])
+    let neg = m.which[at] == IN
+    for a in 0..3u64 { for up in [false, true] {
+        if if up { hi[a] == size[a] } else { lo[a] == 0 } { continue }
+        let q = m.which[if up { at + step[a] } else { at - step[a] }]
+        if q >= IN {
+            if (q == IN) != neg { return true }
+            continue
         }
-    }
+        // The layer of the neighbour that touches this block.
+        let k = if up { 0u64 } else { BLOCK - 1 }
+        let (u, w) = ((a + 1) % 3, (a + 2) % 3)
+        for i in 0..hi[u] - lo[u] { for j in 0..hi[w] - lo[w] {
+            let p: [u64; 3] = [0, 0, 0]
+            p[a] = k
+            p[u] = i
+            p[w] = j
+            if (m.bricks[q.to_u64()].neg[p[2]] >> (p[1] * 8 + p[0]) & 1 == 1) != neg { return true }
+        } }
+    } }
     false
 }
-fn Casting.fill(m: Casting, c: Clay, mut b: Block) {
-    let (lo, hi) = m.span(b.at)
-    let radius = m.cell * BLOCK.to_f32() * 0.87
-    let mid = m.o.add(v3(lo[0].to_f32() + 3.5, lo[1].to_f32() + 3.5, lo[2].to_f32() + 3.5).scale(m.cell))
-    // Lumps that cannot matter in this block are left out.
-    let far = [c.lump(i, mid) * m.scale[i] for i in 0..c.lumps.len()]
-    let best = std.f32.MAX
-    for i in 0..far.len() { if c.lumps[i].mode is .Add { best = fmin(best, far[i]) } }
-    let near = [i.to_u32() for i in 0..far.len() if m.sure || far[i] < best + radius * 3.0 + c.lumps[i].blend || c.lumps[i].form is .Ball || c.lumps[i].mode is .Keep]
-    b.value = c.field(mid, near, m.scale).0
-    b.asked = far.len() + near.len()
-    if !m.sure && b.value.abs() > radius * 2.0 + c.rough.abs() { return }
-    for z in lo[2]..hi[2] { for y in lo[1]..hi[1] { for x in lo[0]..hi[0] { b.own.push(c.field(m.o.add(v3(x.to_f32(), y.to_f32(), z.to_f32()).scale(m.cell)), near, m.scale).0) } } }
-    b.asked += b.own.len() * (near.len() + if c.rough != 0.0 { 4 } else { 0 })
+/// What lump `i` can say within `reach` metres of `p`, where it says `told`: the least and the most, with room for rounding.
+fn Casting.range(m: Casting, c: Clay, i: u64, p: math.Vec3, told: (f32, f32), reach: f32) -> (f32, f32) {
+    let l = c.lumps[i]
+    let big = fmax(l.size.x, fmax(l.size.y, l.size.z))
+    let r = (reach * 1.01 + (p.x.abs() + p.y.abs() + p.z.abs()) * 0.000004) * m.lean[i] + big * 0.00002
+    if l.form is .Ball {
+        // The length of p / size is an honest measure. The distance is that less 1, times something between the least and the largest of the sizes.
+        let small = fmin(l.size.x, fmin(l.size.y, l.size.z))
+        let (a, b) = (fmax(told.1 - r / small, 0.0), told.1 + r / small)
+        ((a - 1.0) * if a < 1.0 { big } else { small } * m.scale[i], (b - 1.0) * if b < 1.0 { small } else { big } * m.scale[i])
+    } else {
+        let e = r * m.scale[i] + told.0.abs() * 0.00002
+        (told.0 - e, told.0 + e)
+    }
 }
-fn Casting.lay(mut m: Casting, b: Block) {
-    let (lo, hi) = m.span(b.at)
-    m.guessed[b.at] = b.own.is_empty()
-    let i: u64 = 0
-    for z in lo[2]..hi[2] { for y in lo[1]..hi[1] {
-        let k = (z * m.ny + y) * m.nx
-        for x in lo[0]..hi[0] {
-            m.g[k + x] = if b.own.is_empty() { b.value } else { b.own[i] }
-            i += 1
+/// What each lump of `use_` says at `p`, in metres.
+fn Casting.ask(m: Casting, c: Clay, p: math.Vec3, use_: [u32], mut told: Vec<(f32, f32)>) {
+    told.clear()
+    for u in use_ {
+        let q = c.told(u.to_u64(), p)
+        told.push((q.0 * m.scale[u.to_u64()], q.1))
+    }
+}
+/// Puts into `to` those lumps of `use_` that can change the field within `reach` metres of `p`, where they say `told`, and gives the least and the most that the field can be
+/// there. A lump is left out only where it has no share at all in the seam, so with the others the field is the same to the bit.
+fn Casting.sift(m: Casting, c: Clay, p: math.Vec3, use_: [u32], told: [(f32, f32)], reach: f32, mut to: Vec<u32>) -> (f32, f32) {
+    to.clear()
+    let (lo, hi) = (std.f32.MAX, std.f32.MAX)
+    let bare = true
+    for n in 0..use_.len() {
+        let i = use_[n].to_u64()
+        let l = c.lumps[i]
+        if bare && l.form is .Flat {
+            let q = c.bumped(lo, hi)
+            lo = q.0
+            hi = q.1
+            bare = false
         }
+        if to.is_empty() && !(l.mode is .Add) { continue }
+        let r = m.range(c, i, p, told[n], reach)
+        let (a, b) = if l.mode is .Carve { (-r.1, -r.0) } else { r }
+        let k = fmax(l.blend, 0.000001)
+        if to.is_empty() {
+            lo = a
+            hi = b
+        } else if l.mode is .Add {
+            if a > hi + k { continue }
+            lo = melt(lo, a, k)
+            hi = melt(hi, b, k)
+        } else {
+            if b < lo - k { continue }
+            lo = -melt(-lo, -a, k)
+            hi = -melt(-hi, -b, k)
+        }
+        to.push(use_[n])
+    }
+    if bare { c.bumped(lo, hi) } else { (lo, hi) }
+}
+/// The least and the most that bumps make of these.
+fn Clay.bumped(c: Clay, lo: f32, hi: f32) -> (f32, f32) {
+    let most = c.rough.abs()
+    (if lo < most * 4.1 { lo - most * 1.01 } else { lo }, if hi < most * 4.1 { hi + most * 1.01 } else { hi })
+}
+/// The softer of two distances: less than both within `k` of each other. It never falls when one of them grows.
+fn melt(d: f32, e: f32, k: f32) -> f32 {
+    let h = unit(0.5 + 0.5 * (d - e) / k)
+    mix(d, e, h) - k * h * (1.0 - h)
+}
+fn Casting.fill(m: Casting, c: Clay, mut b: Brick) {
+    let (lo, hi) = m.span(b.at)
+    let far: Vec<(f32, f32)> = []
+    if !m.sure {
+        let mid = m.place(lo[0].to_f32() + 3.5, lo[1].to_f32() + 3.5, lo[2].to_f32() + 3.5)
+        m.ask(c, mid, m.all, mut far)
+        b.asked = far.len()
+        // Solids need not be closed, so what they say of inside and outside is trusted only at a distance.
+        let whole = !c.trees.is_empty()
+        // To the last corner of every cell that begins here.
+        let (least, most) = m.sift(c, mid, m.all, far, m.cell * if whole { 13.9 } else { 7.8 }, mut b.round)
+        if least > 0.0 || most < 0.0 {
+            b.is = if least > 0.0 { OUT } else { IN }
+            return
+        }
+        // The places of a brick ask those that were always asked here, by a rule of thumb: others would change the last bits of models that people have.
+        let radius = m.cell * BLOCK.to_f32() * 0.87
+        let best = std.f32.MAX
+        for i in 0..far.len() { if c.lumps[i].mode is .Add { best = fmin(best, far[i].0) } }
+        let some = [i.to_u32() for i in 0..far.len() if far[i].0 < best + radius * 3.0 + c.lumps[i].blend || c.lumps[i].form is .Ball || !(c.lumps[i].mode is .Add)]
+        let d = c.field(mid, some, m.scale).0
+        b.asked += some.len()
+        if d.abs() > radius * 2.0 + c.rough.abs() { some = m.all.clone() }
+        far = [far[i.to_u64()] for i in some]
+        let _ = m.sift(c, mid, some, far, m.cell * if whole { 13.9 } else { 6.1 }, mut b.near)
+        b.g = Vec.filled(512, FAR)
+        if !whole {
+            m.halve(c, mut b, lo, hi, mut far)
+            return
+        }
+    } else {
+        b.round = m.all.clone()
+        b.near = m.all.clone()
+        b.g = Vec.filled(512, FAR)
+    }
+    m.eight(c, mut b, lo, hi, [0u64, 0, 0], BLOCK, b.near.clone())
+}
+/// Asks the places of a brick, but for the cubes of four and then of two a side in which the surface cannot be.
+fn Casting.halve(m: Casting, c: Clay, mut b: Brick, lo: [u64; 3], hi: [u64; 3], mut far: Vec<(f32, f32)>) {
+    let (some, few): (Vec<u32>, Vec<u32>) = ([], [])
+    for i in 0..8u64 {
+        let q = [(i & 1) * 4, (i >> 1 & 1) * 4, (i >> 2 & 1) * 4]
+        if !m.near_in(c, mut b, lo, hi, q, 4, b.near.clone(), mut far, mut some) { continue }
+        for j in 0..8u64 {
+            let r = [q[0] + (j & 1) * 2, q[1] + (j >> 1 & 1) * 2, q[2] + (j >> 2 & 1) * 2]
+            if m.near_in(c, mut b, lo, hi, r, 2, some, mut far, mut few) { m.eight(c, mut b, lo, hi, r, 2, few) }
+        }
+    }
+}
+/// The lumps that matter in a cube of `n` places a side from `q` of a brick. False when the surface is not there: then its signs are laid down.
+fn Casting.near_in(m: Casting, c: Clay, mut b: Brick, lo: [u64; 3], hi: [u64; 3], q: [u64; 3], n: u64, use_: [u32], mut far: Vec<(f32, f32)>, mut to: Vec<u32>) -> bool {
+    if lo[0] + q[0] >= hi[0] || lo[1] + q[1] >= hi[1] || lo[2] + q[2] >= hi[2] { return false }
+    let half = (n - 1).to_f32() * 0.5
+    let mid = m.place((lo[0] + q[0]).to_f32() + half, (lo[1] + q[1]).to_f32() + half, (lo[2] + q[2]).to_f32() + half)
+    m.ask(c, mid, use_, mut far)
+    b.asked += use_.len()
+    let (least, most) = m.sift(c, mid, use_, far, m.cell * half * 1.7321, mut to)
+    if least > 0.0 { return false }
+    if !(most < 0.0) { return true }
+    for z in q[2]..std.num.min(q[2] + n, hi[2] - lo[2]) { for y in q[1]..std.num.min(q[1] + n, hi[1] - lo[1]) { for x in q[0]..std.num.min(q[0] + n, hi[0] - lo[0]) {
+        b.g[(z * 8 + y) * 8 + x] = -FAR
+        b.neg[z] = b.neg[z] | 1u64 << (y * 8 + x)
+    } } }
+    false
+}
+/// Asks every place of such a cube.
+fn Casting.eight(m: Casting, c: Clay, mut b: Brick, lo: [u64; 3], hi: [u64; 3], q: [u64; 3], n: u64, use_: [u32]) {
+    for z in q[2]..std.num.min(q[2] + n, hi[2] - lo[2]) { for y in q[1]..std.num.min(q[1] + n, hi[1] - lo[1]) { for x in q[0]..std.num.min(q[0] + n, hi[0] - lo[0]) {
+        let d = c.field(m.place((lo[0] + x).to_f32(), (lo[1] + y).to_f32(), (lo[2] + z).to_f32()), use_, m.scale).0
+        b.g[(z * 8 + y) * 8 + x] = d
+        if d < 0.0 { b.neg[z] = b.neg[z] | 1u64 << (y * 8 + x) }
+        b.asked += use_.len() + if c.rough != 0.0 { 4 } else { 0 }
+    } } }
+}
+/// Finds the crossed edges and the cells of brick `i` from the signs in it and beside it.
+fn Casting.mark(mut m: Casting, i: u64) {
+    let (lo, hi) = m.span(m.bricks[i].at)
+    let (bx, by) = (blocks(m.nx), blocks(m.ny))
+    // Rows of nine places, nine by nine of them; `wide` and so on say how many there are, for the grid may end here.
+    let (wide, high, deep) = (std.num.min(9u64, m.nx - lo[0]), std.num.min(9u64, m.ny - lo[1]), std.num.min(9u64, m.nz - lo[2]))
+    let rows: [u64; 81] = [0u64; 81]
+    for z in 0..deep { for y in 0..high {
+        let r = m.bricks[i].at + if y == 8 { bx } else { 0 } + if z == 8 { bx * by } else { 0 }
+        rows[z * 9 + y] = m.signs(r, y % 8, z % 8) | if wide == 9 { (m.signs(r + 1, y % 8, z % 8) & 1) << 8 } else { 0 }
     } }
+    let (along, own) = ((1u64 << (wide - 1)) - 1, (1u64 << (hi[0] - lo[0])) - 1)
+    let (cut, full): ([u64; 24], [u64; 8]) = ([0u64; 24], [0u64; 8])
+    for z in 0..hi[2] - lo[2] { for y in 0..hi[1] - lo[1] {
+        let a = rows[z * 9 + y]
+        cut[z] = cut[z] | ((a ^ a >> 1) & along) << (y * 8)
+        if y + 1 < high { cut[8 + z] = cut[8 + z] | ((a ^ rows[z * 9 + y + 1]) & own) << (y * 8) }
+        if z + 1 < deep { cut[16 + z] = cut[16 + z] | ((a ^ rows[z * 9 + y + 9]) & own) << (y * 8) }
+        if y + 1 == high || z + 1 == deep { continue }
+        let (b, c, d) = (rows[z * 9 + y + 1], rows[z * 9 + y + 9], rows[z * 9 + y + 10])
+        let (some, each) = (a | b | c | d, a & b & c & d)
+        full[z] = full[z] | ((some | some >> 1) & ~(each & each >> 1) & along) << (y * 8)
+    } }
+    let n: u32 = 0
+    for k in 0..24u64 {
+        m.bricks[i].rank[k] = n
+        n += cut[k].popcount().to_u32()
+    }
+    m.bricks[i].cut = cut
+    m.bricks[i].full = full
+}
+/// A row of eight signs in block `at`.
+fn Casting.signs(m: Casting, at: u64, y: u64, z: u64) -> u64 {
+    let q = m.which[at]
+    if q == OUT { 0 } else if q == IN { 255 } else { m.bricks[q.to_u64()].neg[z] >> (y * 8) & 255 }
+}
+/// The distance at a place, asked now if it was not needed before.
+fn Casting.value(m: Casting, c: Clay, x: u64, y: u64, z: u64) -> f32 {
+    let q = m.which[(z / BLOCK * blocks(m.ny) + y / BLOCK) * blocks(m.nx) + x / BLOCK]
+    let p = m.place(x.to_f32(), y.to_f32(), z.to_f32())
+    if q >= IN { return c.field(p, m.all, m.scale).0 }
+    let b = m.bricks[q.to_u64()]
+    let d = b.g[(z % 8 * 8 + y % 8) * 8 + x % 8]
+    if d.abs() < FAR { d } else { c.field(p, b.near, m.scale).0 }
+}
+/// Where the surface crosses the edges along `axis` that begin in a brick, which way it faces there, and how many lumps were asked for it.
+fn Casting.cross(m: Casting, c: Clay, b: Brick, axis: u64) -> (Vec<(math.Vec3, math.Vec3)>, u64) {
+    let (lo, _) = m.span(b.at)
+    let cell = m.cell
+    let (hits, far, few, asked): (Vec<(math.Vec3, math.Vec3)>, Vec<(f32, f32)>, Vec<u32>, u64) = ([], [], [], 0)
+    let ax = axis.to_u32()
+    for w in axis * 8..axis * 8 + 8 {
+        let bits = b.cut[w]
+        while bits != 0 {
+            let k = bits.trailing_zeros()
+            bits = bits & (bits - 1)
+            let (x, y, z) = (lo[0] + k % 8, lo[1] + k / 8, lo[2] + w % 8)
+            let (ga, gb) = (m.value(c, x, y, z), m.value(c, if ax == 0 { x + 1 } else { x }, if ax == 1 { y + 1 } else { y }, if ax == 2 { z + 1 } else { z }))
+            let p0 = m.place(x.to_f32(), y.to_f32(), z.to_f32())
+            let (from, to, fa, fb) = (0.0f32, 1.0f32, ga, gb)
+            let t = fa / (fa - fb)
+            // What matters round the first guess matters on the whole edge.
+            let first = p0.add(axis_unit(ax).scale(t * cell))
+            m.ask(c, first, b.round, mut far)
+            let _ = m.sift(c, first, b.round, far, cell * if c.trees.is_empty() { 1.04 } else { 13.9 }, mut few)
+            asked += far.len() + few.len() * 9 + if c.rough != 0.0 { 36 } else { 0 }
+            for _r in 0..3 {
+                let f = c.field(p0.add(axis_unit(ax).scale(t * cell)), few, m.scale).0
+                if (f < 0.0) == (fa < 0.0) {
+                    from = t
+                    fa = f
+                } else {
+                    to = t
+                    fb = f
+                }
+                t = if fa == fb { (from + to) * 0.5 } else { from + (to - from) * std.f32.clamp(fa / (fa - fb), 0.05, 0.95) }
+            }
+            let p = p0.add(axis_unit(ax).scale(t * cell))
+            let e = cell * 0.02
+            let n = v3(c.field(p.add(v3(e, 0.0, 0.0)), few, m.scale).0 - c.field(p.sub(v3(e, 0.0, 0.0)), few, m.scale).0, c.field(p.add(v3(0.0, e, 0.0)), few, m.scale).0 - c.field(p.sub(v3(0.0, e, 0.0)), few, m.scale).0, c.field(p.add(v3(0.0, 0.0, e)), few, m.scale).0 - c.field(p.sub(v3(0.0, 0.0, e)), few, m.scale).0).normalize_or_zero()
+            hits.push((p, n))
+        }
+    }
+    (hits, asked)
 }
 /// The point of cell `k` and its tint: planes at the edge crossings, solved for the point closest to all of them.
 fn Casting.corner_in(m: Casting, c: Clay, k: u64) -> (math.Vec3, math.Vec3) {
-    let (o, cell, nx, ny) = (m.o, m.cell, m.nx, m.ny)
-    let (g, all, scale) = (m.g.view_of(), m.all.view_of(), m.scale.view_of())
-    let (x, y, z) = (k % nx, k / nx % ny, k / (nx * ny))
-    let base = v3(x.to_f32(), y.to_f32(), z.to_f32())
+    let (bx, by) = (blocks(m.nx), blocks(m.ny))
+    let (x, y, z) = (k % m.nx, k / m.nx % m.ny, k / (m.nx * m.ny))
+    let home = (z / BLOCK * by + y / BLOCK) * bx + x / BLOCK
     let hits: Vec<(math.Vec3, math.Vec3)> = []
     let sum = math.Vec3.ZERO
-    for a in 0..8u64 { for ax in 0..3u32 {
-        if a & (1u64 << ax.to_u64()) != 0 { continue }
-        let q = a | (1u64 << ax.to_u64())
-        let (ga, gb) = (g[k + corner(a, nx, ny)], g[k + corner(q, nx, ny)])
-        if (ga < 0.0) == (gb < 0.0) { continue }
-        let p0 = o.add(base.add(v3((a & 1).to_f32(), (a >> 1 & 1).to_f32(), (a >> 2 & 1).to_f32())).scale(cell))
-        let (lo, hi, fa, fb) = (0.0f32, 1.0f32, ga, gb)
-        let t = fa / (fa - fb)
-        for _r in 0..3 {
-            let f = c.field(p0.add(axis_unit(ax).scale(t * cell)), all, scale).0
-            if (f < 0.0) == (fa < 0.0) {
-                lo = t
-                fa = f
-            } else {
-                hi = t
-                fb = f
-            }
-            t = if fa == fb { (lo + hi) * 0.5 } else { lo + (hi - lo) * std.f32.clamp(fa / (fa - fb), 0.05, 0.95) }
+    for a in 0..8u64 {
+        let (u, v, w) = (x % BLOCK + (a & 1), y % BLOCK + (a >> 1 & 1), z % BLOCK + (a >> 2 & 1))
+        // Beside a brick that is left out there is no crossed edge.
+        let q = m.which[home + u / BLOCK + v / BLOCK * bx + w / BLOCK * bx * by]
+        if q >= IN { continue }
+        let b = m.bricks[q.to_u64()]
+        let bit = v % BLOCK * 8 + u % BLOCK
+        for ax in 0..3u64 {
+            if a >> ax & 1 == 1 { continue }
+            let g = ax * 8 + w % BLOCK
+            if b.cut[g] >> bit & 1 == 0 { continue }
+            let h = b.hits[b.rank[g].to_u64() + (b.cut[g] & ((1u64 << bit) - 1)).popcount()]
+            hits.push(h)
+            sum = sum.add(h.0)
         }
-        let p = p0.add(axis_unit(ax).scale(t * cell))
-        let e = cell * 0.02
-        let n = v3(c.field(p.add(v3(e, 0.0, 0.0)), all, scale).0 - c.field(p.sub(v3(e, 0.0, 0.0)), all, scale).0, c.field(p.add(v3(0.0, e, 0.0)), all, scale).0 - c.field(p.sub(v3(0.0, e, 0.0)), all, scale).0, c.field(p.add(v3(0.0, 0.0, e)), all, scale).0 - c.field(p.sub(v3(0.0, 0.0, e)), all, scale).0).normalize_or_zero()
-        hits.push((p, n))
-        sum = sum.add(p)
-    } }
+    }
     let mid = sum.scale(1.0 / fmax(hits.len().to_f32(), 1.0))
     let l: f32 = 0.03
     let (r0, r1, r2, rb) = (v3(l, 0.0, 0.0), v3(0.0, l, 0.0), v3(0.0, 0.0, l), math.Vec3.ZERO)
@@ -367,30 +662,44 @@ fn Casting.corner_in(m: Casting, c: Clay, k: u64) -> (math.Vec3, math.Vec3) {
     }
     let det = r0.dot(r1.cross(r2))
     let q = r1.cross(r2).scale(rb.x).add(r2.cross(r0).scale(rb.y)).add(r0.cross(r1).scale(rb.z)).scale(1.0 / det)
-    let low = o.add(base.scale(cell))
-    let p = mid.add(q).clamp(low, low.add(math.Vec3.splat(cell)))
-    (p, c.field(p, all, scale).1)
+    let low = m.place(x.to_f32(), y.to_f32(), z.to_f32())
+    let p = mid.add(q).clamp(low, low.add(math.Vec3.splat(m.cell)))
+    let brick = m.which[home]
+    (p, c.field(p, if brick >= IN { m.all.view_of() } else { m.bricks[brick.to_u64()].round.view_of() }, m.scale).1)
+}
+/// The number of cell `k`, or `NONE` when the surface does not pass through it.
+fn Casting.number(m: Casting, x: u64, y: u64, z: u64) -> u32 {
+    let q = m.which[(z / BLOCK * blocks(m.ny) + y / BLOCK) * blocks(m.nx) + x / BLOCK]
+    if q >= IN { return NONE }
+    let row = m.bricks[q.to_u64()].full[z % 8] >> (y % 8 * 8) & 255
+    let bit = 1u64 << (x % 8)
+    if row & bit == 0 { NONE } else { m.bricks[q.to_u64()].row[z % 8 * 8 + y % 8] + (row & (bit - 1)).popcount().to_u32() }
 }
 /// The faces that begin in the cells from `from` to `to`.
 fn Casting.cover(mut m: Casting, from: u64, to: u64) {
     let (nx, ny) = (m.nx, m.ny)
-    let steps = [1u64, nx, nx * ny]
     for i in from..to {
         let k = m.cells[i].to_u64()
         let (x, y, z) = (k % nx, k / nx % ny, k / (nx * ny))
+        let q = m.which[(z / BLOCK * blocks(ny) + y / BLOCK) * blocks(nx) + x / BLOCK].to_u64()
+        let bit = y % 8 * 8 + x % 8
+        let a = m.bricks[q].neg[z % 8] >> bit & 1 == 1
         for ax in 0..3u64 {
-            let (u, w) = ((ax + 1) % 3, (ax + 2) % 3)
+            if m.bricks[q].cut[ax * 8 + z % 8] >> bit & 1 == 0 { continue }
             let at = [x, y, z]
+            let (u, w) = ((ax + 1) % 3, (ax + 2) % 3)
             if at[u] == 0 || at[w] == 0 { continue }
-            let (a, b) = (m.g[k] < 0.0, m.g[k + steps[ax]] < 0.0)
-            if a == b { continue }
-            let (i0, i1, i2, i3) = (m.id.find(k), m.id.find(k - steps[u]), m.id.find(k - steps[u] - steps[w]), m.id.find(k - steps[w]))
-            if i0 == NONE || i1 == NONE || i2 == NONE || i3 == NONE { continue }
-            if a { m.s.quad(i0, i1, i2, i3, 0) } else { m.s.quad(i0, i3, i2, i1, 0) }
+            at[u] -= 1
+            let i1 = m.number(at[0], at[1], at[2])
+            at[w] -= 1
+            let i2 = m.number(at[0], at[1], at[2])
+            at[u] += 1
+            let i3 = m.number(at[0], at[1], at[2])
+            if i1 == NONE || i2 == NONE || i3 == NONE { continue }
+            if a { m.s.quad(i.to_u32(), i1, i2, i3, 0) } else { m.s.quad(i.to_u32(), i3, i2, i1, 0) }
         }
     }
 }
-fn corner(a: u64, nx: u64, ny: u64) -> u64 { (a & 1) + (a >> 1 & 1) * nx + (a >> 2 & 1) * nx * ny }
 
 /// Rebuilds a closed solid from even quads of `cell` metres: joins overlapping shells and repairs small faults.
 pub fn Solid.remesh(mut s: Solid, cell: f32) needs { std.tasks.Tasks } {

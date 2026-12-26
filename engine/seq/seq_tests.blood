@@ -80,6 +80,40 @@ test "walls move the camera in without popping and never let it inside" {
     }
     assert worst < 0.35
 }
+/// The farthest a rig's length goes in one tick while somebody runs `(pos, vel)` past boxes. The eye is never in one of them.
+fn widest_step(boxes: [math.Aabb], look: f32, turn: f32, ticks: u32, run: |f32| -> (math.Vec3, math.Vec3)) -> f32 {
+    let r = Rig.new(RigDesc { recenter: 0.0, ..RigDesc.new(.Orbit) })
+    r.face(look, -0.24)
+    let (last, worst) = (0.0f32, 0.0f32)
+    for i in 0..ticks {
+        let (pos, vel) = run(i.to_f32() / 60.0)
+        let v = r.tick([Subject { pos, vel }], RigInput { look_x: turn }, 1.0 / 60.0, { a, b, c => cast_boxes(boxes, a, b, c) })
+        if i > 0 { worst = worst.max((r.boom - last).abs()) }
+        last = r.boom
+        for b in boxes { assert !b.contains(v.eye) }
+    }
+    worst
+}
+test "whoever runs into a wall and along it keeps the camera at its distance" {
+    // The point looked at trails and leads the runner: here it would be inside the house, from where every ray ends at once.
+    let house = [block(6.0, 0.0, -20.0, 6.0, 5.0, 60.0)]
+    let step = widest_step(house, 0.0, 0.0, 240, { t =>
+        let x = (t * 3.8 - 2.0).min(2.7)
+        (v3(x, 0.0, -(t * 3.8)), v3(3.8, 0.0, -3.8))
+    })
+    assert step < 0.3
+}
+test "the camera sets out for a corner, a roof and a pit's edge before they are in the way" {
+    // Round the corner of a house, with the mouse turning.
+    let house = [block(5.0, 0.0, -10.0, 8.0, 5.0, 8.0)]
+    assert widest_step(house, 0.0, -0.02, 240, { t => (v3(0.3, 0.0, 4.0 - t * 5.0), v3(0.0, 0.0, -5.0)) }) < 0.45
+    // Out from under a roof and up by a jump, and down into a pit.
+    let edge = [math.Aabb.new(v3(-9.0, -4.0, 0.0), v3(9.0, 0.0, 12.0))]
+    assert widest_step(edge, 0.0, 0.0, 120, { t =>
+        let (z, y) = (2.0 - t * 5.0, if t < 0.5 { 0.0 } else { (-9.8 * (t - 0.5) * (t - 0.5)).max(-4.0) })
+        (v3(0.0, y, z), v3(0.0, if y < 0.0 && y > -4.0 { -19.6 * (t - 0.5) } else { 0.0 }, -5.0))
+    }) < 0.45
+}
 test "blends start and end on the cameras and never jump" {
     let s = Switcher { seconds: 1.0 }
     let (a, b, c) = (View.look(v3(0.0, 2.0, 5.0), v3(0.0, 1.0, 0.0), 0.8), View.look(v3(5.0, 2.0, 0.0), v3(0.0, 1.0, 0.0), 0.6), View.look(v3(0.0, 9.0, -20.0), v3(4.0, 0.0, 9.0), 1.1))

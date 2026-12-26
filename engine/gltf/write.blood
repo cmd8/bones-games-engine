@@ -159,7 +159,7 @@ priv fn section(mut out: std.bytes.Bytes, key: str, l: List) {
 /// `lean`: vertex colours, and texture coordinates inside of the picture, in 16 bits instead of 32, right to a hundred-thousandth, and indices in 8 bits for meshes of up to 255 vertices. That asks for no
 /// extension, so every program reads it.
 /// Meshes of one node, as `read` hands them out, become one mesh with a material for each part of it.
-pub fn write(m: geo.Model, small: bool = false, lean: bool = false) -> Vec<u8> fails { Error } { emit(m, [], small, lean)? }
+pub fn write(m: geo.Model, small: bool = false, lean: bool = false) -> Vec<u8> fails { Error } { emit(m, [], small, lean, [])? }
 /// Where nodes and meshes go in the file. A child that only shows one more mesh of its node, as `read` makes them, is no node there.
 priv struct Folded { node: Vec<u64> = [], gone: Vec<bool> = [], more: Vec<u64> = [], mesh: Vec<u64> = [] }
 priv fn folded(m: geo.Model) -> Folded {
@@ -203,7 +203,7 @@ priv fn folded(m: geo.Model) -> Folded {
     o
 }
 /// `far` are the top nodes of coarser versions of node 0: outside the scene, named by its MSFT_lod.
-fn emit(m: geo.Model, far: Vec<u64>, small: bool, lean: bool) -> Vec<u8> fails { Error } {
+fn emit(m: geo.Model, far: Vec<u64>, small: bool, lean: bool, lights: [Light]) -> Vec<u8> fails { Error } {
     let w = Writer { accessors: list(), small, lean }
     let fold = folded(m)
     for g in m.meshes {
@@ -272,8 +272,9 @@ fn emit(m: geo.Model, far: Vec<u64>, small: bool, lean: bool) -> Vec<u8> fails {
         if fold.gone[i] { continue }
         if p < 0 { if !far.contains(i) { roots.add("${fold.node[i]}") } } else { children[p.to_u64()].add("${fold.node[i]}") }
     }
-    for i in 0..m.nodes.len() { if !fold.gone[i] { nodes.add(node(m, i, children[i], moving[i], if i == 0 { [fold.node[f] for f in far] } else { [] }, fold)?) } }
+    for i in 0..m.nodes.len() { if !fold.gone[i] { nodes.add(node(m, i, children[i], moving[i], if i == 0 { [fold.node[f] for f in far] } else { [] }, fold, lights)?) } }
     if far.len() > 0 { w.uses("MSFT_lod") }
+    if lights.len() > 0 { w.uses(LAMPS) }
     if m.nodes.len() == 0 {
         for i in 0..m.meshes.len() { roots.add("${nodes.add("{\"mesh\":$i}")}") }
     }
@@ -322,6 +323,11 @@ fn emit(m: geo.Model, far: Vec<u64>, small: bool, lean: bool) -> Vec<u8> fails {
     let used = list()
     for u in w.used { used.add("\"$u\"") }
     section(mut j, "extensionsUsed", used)
+    if lights.len() > 0 {
+        let lit = list()
+        for l in lights { lit.add(punctual(l)) }
+        j.push_str(",\"extensions\":{\"$LAMPS\":{\"lights\":[${lit.b.to_str() ?? ""}]}}")
+    }
     if w.used.contains(QUANTIZED) { j.push_str(",\"extensionsRequired\":[\"$QUANTIZED\"]") }
     j.push_str("}")
     glb(move j, bin)
@@ -469,12 +475,19 @@ pub fn decompose(t: math.Transform) -> (math.Vec3, math.Quat, math.Vec3, bool) {
     let off = back.x_axis.sub(t.x_axis).length() + back.y_axis.sub(t.y_axis).length() + back.z_axis.sub(t.z_axis).length()
     (s, r, t.translation, off <= 0.00001 * (s.x.abs() + s.y.abs() + s.z.abs()))
 }
-priv fn node(m: geo.Model, i: u64, children: List, moving: bool, far: Vec<u64>, fold: Folded) -> str fails { Error } {
+priv fn node(m: geo.Model, i: u64, children: List, moving: bool, far: Vec<u64>, fold: Folded, lights: [Light]) -> str fails { Error } {
     let n = m.nodes[i]
     let l = list()
     if !n.name.is_empty() { l.add("\"name\":${quoted(n.name)}") }
     if children.n > 0 { l.add("\"children\":[${children.b.to_str() ?? ""}]") }
-    if far.len() > 0 { l.add("\"extensions\":{\"MSFT_lod\":{\"ids\":[${std.text.join(["$f" for f in far], ",")}]}}") }
+    let more = list()
+    if far.len() > 0 { more.add("\"MSFT_lod\":{\"ids\":[${std.text.join(["$f" for f in far], ",")}]}") }
+    // A node bears one light.
+    for k in 0..lights.len() { if lights[k].node.to_u64() == i {
+        more.add("\"KHR_lights_punctual\":{\"light\":$k}")
+        break
+    } }
+    if more.n > 0 { l.add("\"extensions\":{${more.b.to_str() ?? ""}}") }
     if !n.local.is_finite() { fail Error { message: "node \"${n.name}\" has a transform that is not finite" } }
     let (s, q, t, whole) = decompose(n.local)
     // Parts of an enormous matrix can be too large to multiply; the matrix itself still fits.

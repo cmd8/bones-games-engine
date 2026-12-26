@@ -124,7 +124,7 @@ pub fn Ui.title_screen(mut u: Ui, name: str, tagline: str, items: [str], footer:
     u.title(name)
     if !tagline.is_empty() { u.styled(tagline, u.style(19.0, u.theme.body, u.theme.dim), true) }
     u.space(18.0)
-    for i in 0..items.len() { if u.button_as(items[i], Button { tone: if i == 0 { Tone.Accent } else { Tone.Normal }, size: 1.15, w: .Px(280.0) }) || i == 0 && u.main { picked = .Some(i) } }
+    for i in 0..items.len() { if u.button_as(items[i], Button { tone: if i == 0 { Tone.Accent } else { Tone.Normal }, size: 1.15, w: .Px(280.0), main: i == 0 }) || i == 0 && u.main { picked = .Some(i) } }
     u.close()
     if !footer.is_empty() {
         u.open("footer", Area { anchor: .BottomRight, dx: 20.0, dy: 14.0 })
@@ -149,7 +149,7 @@ pub fn Ui.pause_with(mut u: Ui, more: [str]) -> (PauseChoice, Option<u64>) {
     if !u.notice.is_empty() { u.text(u.notice.clone()) }
     u.close()
     u.space(4.0)
-    let resume = u.button_as("@ui.resume", Button { tone: .Accent, icon: .Play })
+    let resume = u.button_as("@ui.resume", Button { tone: .Accent, icon: .Play, main: true })
     if opened { u.lead_pad() }
     if resume || (u.back || u.main || u.buttons.contains(PAD_START)) && !opened { out = .Resume }
     for i in 0..more.len() { if u.button_as(more[i], Button { icon: .User }) { own = .Some(i) } }
@@ -328,39 +328,46 @@ pub struct Score { pub label: str, pub value: str, pub best: bool = false }
 /// Seconds for which the results screen takes no answer: the last jump or blow of the game would otherwise close it unread.
 const UNREAD: f32 = 0.6
 /// Results after a match or level, with 0 to 3 stars. Answers which of `actions` was chosen; the first is the main one.
-pub fn Ui.results_screen(mut u: Ui, title: str, stars: u32, rows: [Score], actions: [str]) -> Option<u64> {
+pub fn Ui.results_screen(mut u: Ui, title: str, stars: u32, rows: [Score], actions: [str]) -> Option<u64> { u.ending_screen(title, "", .Some(stars), rows, actions) }
+/// The same with a sentence below the title that says what happened, and without stars for a game that gives none. Enter takes the main action, and its button says so.
+pub fn Ui.ending_screen(mut u: Ui, title: str, words: str, stars: Option<u32>, rows: [Score], actions: [str]) -> Option<u64> {
     let out: Option<u64> = .None
     u.dialog("results", Area { w: .Px(std.f32.min(480.0, u.w - 24.0)), gap: 14.0 })
     let age = u.states[u.nodes[u.top().to_u64()].state].age
     u.open("results title", Area { align: .Some(.Center), gap: 12.0 })
     let face = u.titled(title)
     u.styled(title, TextStyle { upper: u.theme.upper, spacing: u.theme.spacing, glow: u.theme.title_glow, glow_color: u.theme.accent.alpha(0.6), ..u.style(38.0, face, u.theme.text) }, false)
-    u.open("stars", Area { dir: .Row })
-    for k in 0..3u32 {
-        // Stars pop in one after another.
-        let t = if u.access.reduced_motion { 1.0 } else { ((age - 0.25 - k.to_f32() * 0.22) / 0.3).clamp(0.0, 1.0) }
-        let on = k < stars
-        let big: f32 = if k == 1 { 64.0 } else { 52.0 }
-        let pop = 1.0 + (t * std.f32.PI).sin() * 0.25
-        u.open("star", Area { w: .Px(big * 1.25), h: .Px(big * 1.25), dir: .Stack, justify: .Center })
-        u.icon(.Star, big * (if on { 0.55 + 0.45 * t } else { 1.0 }) * (if on { pop } else { 1.0 }), if on { u.theme.dim.alpha(0.3).mix(rgb(0xffc933), t) } else { u.theme.dim.alpha(0.3) })
+    if stars is .Some(count) {
+        u.open("stars", Area { dir: .Row })
+        for k in 0..3u32 {
+            // Stars pop in one after another.
+            let t = if u.access.reduced_motion { 1.0 } else { ((age - 0.25 - k.to_f32() * 0.22) / 0.3).clamp(0.0, 1.0) }
+            let on = k < count
+            let big: f32 = if k == 1 { 64.0 } else { 52.0 }
+            let pop = 1.0 + (t * std.f32.PI).sin() * 0.25
+            u.open("star", Area { w: .Px(big * 1.25), h: .Px(big * 1.25), dir: .Stack, justify: .Center })
+            u.icon(.Star, big * (if on { 0.55 + 0.45 * t } else { 1.0 }) * (if on { pop } else { 1.0 }), if on { u.theme.dim.alpha(0.3).mix(rgb(0xffc933), t) } else { u.theme.dim.alpha(0.3) })
+            u.close()
+        }
         u.close()
     }
+    if !words.is_empty() { u.styled(words, TextStyle { align: .Center, ..u.style(18.0, u.theme.body, u.theme.text) }, true) }
     u.close()
-    u.close()
-    u.open("rows", Area { look: .Well, pad: 14.0, gap: 8.0 })
-    for r in rows {
-        u.open("row", Area { dir: .Row, gap: 12.0 })
-        u.styled(r.label, u.style(16.0, u.theme.body, u.theme.dim), false)
-        u.spring()
-        if r.best { u.icon(.Trophy, 18.0, u.theme.warn) }
-        let digits = u.counted(r.value)
-        u.styled(r.value, u.style(18.0, digits, u.theme.text), false)
+    if rows.len() > 0 {
+        u.open("rows", Area { look: .Well, pad: 14.0, gap: 8.0 })
+        for r in rows {
+            u.open("row", Area { dir: .Row, gap: 12.0 })
+            u.styled(r.label, u.style(16.0, u.theme.body, u.theme.dim), false)
+            u.spring()
+            if r.best { u.icon(.Trophy, 18.0, u.theme.warn) }
+            let digits = u.counted(r.value)
+            u.styled(r.value, u.style(18.0, digits, u.theme.text), false)
+            u.close()
+        }
         u.close()
     }
-    u.close()
     u.open("actions", Area { dir: if u.narrow() { Dir.Column } else { Dir.Row }, gap: 10.0 })
-    for i in 0..actions.len() { if u.button_as(actions[i], Button { tone: if i == 0 { Tone.Accent } else { Tone.Normal }, w: if u.narrow() { Size.Fit } else { Size.Grow(1.0) } }) || i == 0 && u.main { out = .Some(i) } }
+    for i in 0..actions.len() { if u.button_as(actions[i], Button { tone: if i == 0 { Tone.Accent } else { Tone.Normal }, w: if u.narrow() { Size.Fit } else { Size.Grow(1.0) }, main: i == 0 }) || i == 0 && u.main { out = .Some(i) } }
     u.close()
     u.close()
     if age < UNREAD { .None } else { out }

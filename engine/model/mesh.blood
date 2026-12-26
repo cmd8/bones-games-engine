@@ -191,6 +191,147 @@ fn Solid.links(s: Solid) -> Links {
     l
 }
 
+/// The same, and where more than two faces share an edge each has its neighbour too. Pieces that only touch in a point or an edge get corners of
+/// their own there.
+fn Solid.linked(mut s: Solid) -> Links {
+    let l = s.links()
+    let rest: Vec<(u64, u32)> = [(edge_key(s.idx[c], s.idx[l.next[c].to_u64()]), c.to_u32()) for c in 0..s.idx.len() if l.twin[c] == NONE]
+    rest.sort_by() { (a: (u64, u32), b: (u64, u32)) -> Ordering => if a.0 != b.0 { a.0.cmp(b.0) } else { a.1.cmp(b.1) } }
+    let from: u64 = 0
+    while from < rest.len() {
+        let to = from
+        let (u, w) = ((rest[from].0 >> 32).to_u32(), (rest[from].0 & 0xffffffff).to_u32())
+        let way = d3(s.p[w.to_u64()]).sub(d3(s.p[u.to_u64()]))
+        let ring: Vec<Fin> = []
+        while to < rest.len() && rest[to].0 == rest[from].0 {
+            let c = rest[to].1
+            let along = s.idx[c.to_u64()] == u
+            let f = l.face[c.to_u64()]
+            ring.push(Fin { h: c, along, face: f, into: d3(s.normal(f.to_u64())).cross(if along { way } else { way.scale(-1.0) }) })
+            to += 1
+        }
+        from = to
+        if ring.len() > 1 { pair_fins(ring, way, mut l.twin) }
+    }
+    // Walks around each point: what it does not come by hangs on another piece.
+    let named: Vec<bool> = Vec.filled(s.idx.len(), false)
+    let used: Vec<bool> = Vec.filled(s.p.len(), false)
+    for c0 in 0..s.idx.len() {
+        if named[c0] { continue }
+        let v = s.idx[c0]
+        let c = c0.to_u32()
+        while true {
+            let t = l.twin[c.to_u64()]
+            if t == NONE || l.next[t.to_u64()] == c0.to_u32() { break }
+            c = l.next[t.to_u64()]
+        }
+        // From one open edge to the other, or once around.
+        let first = c
+        let own = v
+        if used[v.to_u64()] {
+            own = s.point(s.p[v.to_u64()])
+            if s.tint.len() > 0 { s.tint.push(s.tint[v.to_u64()]) }
+        }
+        used[v.to_u64()] = true
+        while true {
+            named[c.to_u64()] = true
+            s.idx[c.to_u64()] = own
+            c = l.twin[l.prev[c.to_u64()].to_u64()]
+            if c == NONE || c == first { break }
+        }
+    }
+    l
+}
+
+/// Sees to it that every edge has two triangles, when the faces are cut up too. Where walls touch along an edge four faces share it: each pair gets
+/// corners of its own, and one in the middle where the ends are common to both. The same where a face is cut along such a line.
+fn Solid.part_walls(mut s: Solid) { for round in 0..6 {
+    let l = s.linked()
+    let own = Keys.new(s.idx.len())
+    let mid: Vec<u32> = Vec.filled(s.idx.len(), NONE)
+    for c in 0..s.idx.len() {
+        let t = l.twin[c]
+        if t == NONE || t < c.to_u32() { continue }
+        let k = edge_key(s.idx[c], s.idx[l.next[c].to_u64()])
+        if own.find(k) == NONE { own.put(k, c.to_u32()) } else { s.halve(l, c, mut mid) }
+    }
+    // Lines along which faces are cut: on an edge of others that edge gives way, and of two on one line the second face stays in pieces.
+    let cuts = Keys.new(s.idx.len())
+    let split: Vec<bool> = Vec.filled(s.faces(), false)
+    for f in 0..s.faces() {
+        let v = s.face(f).to_vec()
+        if v.len() < 4 { continue }
+        let t = s.cut_face(f)
+        for i in 0..t.len() {
+            let (x, y) = (t[i].to_u64(), t[after3(i)].to_u64())
+            if x > y || y - x == 1 || (x == 0 && y == v.len() - 1) { continue }
+            let k = edge_key(v[x], v[y])
+            let c = own.find(k)
+            if c != NONE { s.halve(l, c.to_u64(), mut mid) } else if cuts.find(k) != NONE { split[f] = true }
+            cuts.put(k, 1)
+        }
+    }
+    if split.contains(true) {
+        // The corners on edges come in the next round, when these have their edges.
+        let o = Solid {}
+        for f in 0..s.faces() { if split[f] { s.cut_into(f, s.mat[f], mut o) } else { o.add(s.face(f), s.mat[f]) } }
+        s.idx = move o.idx
+        s.at = move o.at
+        s.mat = move o.mat
+        continue
+    }
+    if !mid.any({ q => q != NONE }) { return }
+    if round < 3 && s.press_flat(l) { continue }
+    s.with_corners(mid, l.twin)
+} }
+/// Takes out triangles without height: their middle corner goes onto the edge of the neighbour. False when there are none.
+fn Solid.press_flat(mut s: Solid, l: Links) -> bool {
+    let mid: Vec<u32> = Vec.filled(s.idx.len(), NONE)
+    let taken: Vec<bool> = Vec.filled(s.faces(), false)
+    let any = false
+    for f in 0..s.faces() {
+        let from = s.at[f].to_u64()
+        if s.at[f + 1].to_u64() - from != 3 || taken[f] { continue }
+        for k in 0..3u64 {
+            let (a, b, m) = (s.idx[from + k], s.idx[from + (k + 1) % 3], s.idx[from + (k + 2) % 3])
+            let t = l.twin[from + k]
+            if t == NONE || taken[l.face[t.to_u64()].to_u64()] || !on_way(s.p[a.to_u64()], s.p[m.to_u64()], s.p[b.to_u64()]) { continue }
+            mid[from + k] = m
+            taken[f] = true
+            taken[l.face[t.to_u64()].to_u64()] = true
+            any = true
+            break
+        }
+    }
+    if any {
+        s.with_corners(mid, l.twin)
+        s.clean()
+    }
+    any
+}
+/// Puts a corner in the middle of the edge at corner c.
+fn Solid.halve(mut s: Solid, l: Links, c: u64, mut mid: Vec<u32>) {
+    let (a, b) = (s.idx[c].to_u64(), s.idx[l.next[c].to_u64()].to_u64())
+    if mid[c] != NONE { return }
+    mid[c] = s.point(s.p[a].mix(s.p[b], 0.5))
+    if s.tint.len() > 0 { s.tint.push(s.tint[a].mix(s.tint[b], 0.5)) }
+}
+/// Puts corners on edges, for both faces there: `mid` has them by the corner where the edge begins.
+fn Solid.with_corners(mut s: Solid, mid: [u32], twin: [u32]) {
+    let o = Solid {}
+    for f in 0..s.faces() {
+        for c in s.at[f]..s.at[f + 1] {
+            o.idx.push(s.idx[c.to_u64()])
+            if mid[c.to_u64()] != NONE { o.idx.push(mid[c.to_u64()]) }
+            let t = twin[c.to_u64()]
+            if t != NONE && mid[t.to_u64()] != NONE { o.idx.push(mid[t.to_u64()]) }
+        }
+        o.at.push(o.idx.len().to_u32())
+    }
+    s.idx = move o.idx
+    s.at = move o.at
+}
+
 /// Joins points closer than `eps`, then drops collapsed faces and unused points.
 pub fn Solid.weld(mut s: Solid, eps: f32) {
     let n = s.p.len()
@@ -264,53 +405,6 @@ pub fn Solid.clean(mut s: Solid) {
 }
 
 fn cross2(a: math.Vec2, b: math.Vec2, c: math.Vec2) -> f32 { (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) }
-fn in_tri(p: math.Vec2, a: math.Vec2, b: math.Vec2, c: math.Vec2) -> bool { cross2(a, b, p) >= 0.0 && cross2(b, c, p) >= 0.0 && cross2(c, a, p) >= 0.0 }
-/// Cuts a counter-clockwise polygon into triangles by clipping ears. `order` lists its corners; ids come back in threes.
-fn ears(q: [math.Vec2], order: [u32]) -> Vec<u32> {
-    let out: Vec<u32> = []
-    let v = order.to_vec()
-    while v.len() > 3 {
-        let n = v.len()
-        let best = n
-        let score: f32 = -2.0
-        for i in 0..n {
-            let (ia, ib, ic) = (v[(i + n - 1) % n], v[i], v[(i + 1) % n])
-            let (a, b, c) = (q[ia.to_u64()], q[ib.to_u64()], q[ic.to_u64()])
-            let area = cross2(a, b, c)
-            if area <= 0.0 { continue }
-            let clear = for j in v {
-                if j == ia || j == ib || j == ic { continue }
-                let p = q[j.to_u64()]
-                if p == a || p == b || p == c { continue }
-                if in_tri(p, a, b, c) { break false }
-            } else { true }
-            if !clear { continue }
-            // Prefer the ear whose smallest angle is widest: fewer slivers.
-            let (l0, l1, l2) = (a.distance(b), b.distance(c), c.distance(a))
-            let worst = area / fmax(l0 * l1, fmax(l1 * l2, l2 * l0))
-            if worst > score {
-                score = worst
-                best = i
-            }
-        }
-        if best == n {
-            // Nothing clean left: drop the flattest corner and go on.
-            best = 0
-            let flat = std.f32.MAX
-            for i in 0..n {
-                let area = cross2(q[v[(i + n - 1) % n].to_u64()], q[v[i].to_u64()], q[v[(i + 1) % n].to_u64()]).abs()
-                if area < flat {
-                    flat = area
-                    best = i
-                }
-            }
-        }
-        for i in [v[(best + n - 1) % n], v[best], v[(best + 1) % n]] { out.push(i) }
-        let _ = v.try_remove(best)
-    }
-    if v.len() == 3 { for i in v { out.push(i) } }
-    out
-}
 /// Corner positions of a face, seen flat from outside.
 fn Solid.flat(s: Solid, f: u64) -> Vec<math.Vec2> {
     let n = s.normal(f)
@@ -331,9 +425,90 @@ fn Solid.cut_face(s: Solid, f: u64) -> Vec<u32> {
     let q = s.flat(f)
     let convex = true
     for i in 0..q.len() { if cross2(q[i], q[(i + 1) % q.len()], q[(i + 2) % q.len()]) <= 0.0 { convex = false } }
-    if convex && n == 4 { return if q[0].distance_sq(q[2]) <= q[1].distance_sq(q[3]) * 1.0001 { [0, 1, 2, 0, 2, 3] } else { [0, 1, 3, 1, 2, 3] } }
-    let order = [i for i in 0..n]
-    ears(q, order)
+    if convex && n == 4 {
+        // A corner on the line between its neighbours gets the cut, however long: the neighbour across that line may have the same three corners.
+        let (even, odd) = (on_line(q[1], q[2], q[3]) || on_line(q[3], q[0], q[1]), on_line(q[0], q[1], q[2]) || on_line(q[2], q[3], q[0]))
+        return if if even != odd { even } else { q[0].distance_sq(q[2]) <= q[1].distance_sq(q[3]) * 1.0001 } { [0, 1, 2, 0, 2, 3] } else { [0, 1, 3, 1, 2, 3] }
+    }
+    if s.bent(f) { return creases(q) }
+    facets([p2(v) for v in q], [n])
+}
+/// Whether `b` lies on the way from a to c, but for a ten-thousandth of its length.
+fn on_line(a: math.Vec2, b: math.Vec2, c: math.Vec2) -> bool { cross2(a, b, c).abs() < a.distance_sq(c) * 0.0001 }
+/// The same in space, and not beyond either end by more than that.
+fn on_way(a: math.Vec3, b: math.Vec3, c: math.Vec3) -> bool {
+    let (d, q) = (c.sub(a), b.sub(a))
+    let (l, t) = (d.length_sq(), q.dot(d))
+    q.cross(d).length() < l * 0.00001 && t > l * -0.00001 && t < l * 1.00001
+}
+/// Whether the corners of a face leave its plane by more than a thousandth of its size: then it matters where it is folded.
+fn Solid.bent(s: Solid, f: u64) -> bool {
+    let v = s.face(f)
+    let (n, o) = (s.normal(f), s.p[v[0].to_u64()])
+    let (lo, hi, far) = (0.0f32, 0.0f32, 0.0f32)
+    for c in v {
+        let d = s.p[c.to_u64()].sub(o)
+        lo = fmin(lo, d.dot(n))
+        hi = fmax(hi, d.dot(n))
+        far = fmax(far, d.length_sq())
+    }
+    (hi - lo) * (hi - lo) > far * 0.000001
+}
+/// Triangles of a face that is not flat: it is folded where that leaves the widest angles, corner by corner.
+fn creases(q: [math.Vec2]) -> Vec<u32> {
+    let out: Vec<u32> = []
+    let v = [i.to_u32() for i in 0..q.len()]
+    // How good each corner is to cut off, and the corner that is in the way there.
+    let score: Vec<f32> = Vec.filled(q.len(), -3.0f32)
+    let stop: Vec<u32> = Vec.filled(q.len(), NONE)
+    let gone = NONE
+    while v.len() > 3 {
+        let n = v.len()
+        let best = n
+        for i in 0..n {
+            let (ia, ib, ic) = (v[(i + n - 1) % n], v[i], v[(i + 1) % n])
+            let k = ib.to_u64()
+            if score[k] == -3.0 || (gone != NONE && stop[k] == gone) {
+                let (a, b, c) = (q[ia.to_u64()], q[k], q[ic.to_u64()])
+                let area = cross2(a, b, c)
+                score[k] = -2.0
+                stop[k] = NONE
+                if area > 0.0 {
+                    for j in v {
+                        let p = q[j.to_u64()]
+                        if j == ia || j == ib || j == ic || p == a || p == b || p == c { continue }
+                        if cross2(a, b, p) >= 0.0 && cross2(b, c, p) >= 0.0 && cross2(c, a, p) >= 0.0 {
+                            stop[k] = j
+                            break
+                        }
+                    }
+                    let (l0, l1, l2) = (a.distance(b), b.distance(c), c.distance(a))
+                    if stop[k] == NONE { score[k] = area / fmax(l0 * l1, fmax(l1 * l2, l2 * l0)) }
+                }
+            }
+            if score[k] > -2.0 && (best == n || score[k] > score[v[best].to_u64()]) { best = i }
+        }
+        if best == n {
+            // Nothing clean left: drop the flattest corner and go on.
+            best = 0
+            let flat = std.f32.MAX
+            for i in 0..n {
+                let area = cross2(q[v[(i + n - 1) % n].to_u64()], q[v[i].to_u64()], q[v[(i + 1) % n].to_u64()]).abs()
+                if area < flat {
+                    flat = area
+                    best = i
+                }
+            }
+        }
+        let (a, c) = (v[(best + n - 1) % n], v[(best + 1) % n])
+        gone = v[best]
+        for i in [a, gone, c] { out.push(i) }
+        score[a.to_u64()] = -3.0
+        score[c.to_u64()] = -3.0
+        let _ = v.try_remove(best)
+    }
+    if v.len() == 3 { for i in v { out.push(i) } }
+    out
 }
 pub fn Solid.triangulate(mut s: Solid) {
     let o = Solid {}
@@ -377,38 +552,9 @@ fn Solid.rims(s: Solid) -> Vec<(u32, u32, u32)> {
     }
     open
 }
-/// Closes cracks narrower than `width`.
-fn Solid.close_cracks(mut s: Solid, width: f32) {
-    let rims = s.rims()
-    if rims.len() == 0 { return }
-    // The missing face runs against the edges that lack it.
-    let after = Keys.new(rims.len())
-    for r in rims { after.put(r.1.to_u64(), r.0) }
-    for r in rims {
-        let v: Vec<u32> = []
-        let e = r.1
-        while v.len() <= rims.len() && !v.contains(e) {
-            v.push(e)
-            let n = after.find(e.to_u64())
-            if n == NONE { break }
-            after.put(e.to_u64(), NONE)
-            e = n
-        }
-        if v.len() < 3 || e != v[0] { continue }
-        let long: f32 = 0.0
-        for i in 0..v.len() { long = fmax(long, s.p[v[i].to_u64()].distance(s.p[v[(i + 1) % v.len()].to_u64()])) }
-        s.add(v, s.mat[r.2.to_u64()])
-        if s.area_normal(s.faces() - 1).length() > width * long {
-            let n = s.at[s.faces() - 1].to_u64()
-            s.idx.truncate(n)
-            let _ = s.at.try_pop()
-            let _ = s.mat.try_pop()
-        }
-    }
-}
 /// Splits edges at points that lie on them, so neighbours of different detail share every corner.
 pub fn Solid.stitch(mut s: Solid, eps: f32) {
-    for _round in 0..4 {
+    for round in 0..6 {
         let l = s.links()
         let open: Vec<u32> = []
         let rim: Vec<u32> = []

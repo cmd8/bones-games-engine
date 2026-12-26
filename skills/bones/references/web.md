@@ -28,13 +28,13 @@ Rules give the same bits in both, so a replay recorded natively checks in the br
 
 ## Browsers without WebGPU
 
-**A plainly started Chromium has no WebGPU.** For a picture take `tools/bones screenshot NAME --web` or `node tools/web-shot.mjs NAME out.png`; in a test of your own, `launch` from `tools/browser.mjs`. `await launch()` has WebGPU, `await launch(true)` has WebGL2 on the graphics card, `await launch('software')` has no graphics card.
+**A plainly started Chromium has no WebGPU.** The processor draws there, and Bones makes the picture smaller and plainer until it moves well: nothing for you to tune. Players have WebGPU. For a picture take `tools/bones screenshot NAME --web` or `node tools/web-shot.mjs NAME out.png`; in a test of your own, `launch` from `tools/browser.mjs`. `await launch()` has WebGPU, `await launch(true)` has WebGL2 on the graphics card, `await launch('software')` has no graphics card.
 
 Without WebGPU Bones draws through WebGL2, by itself; this is experimental. All starters and show games play. Look at yours with `?gpu=webgl2` in the address, and with `?gpu=software` as on a machine without a graphics card.
 
 - **Left out by itself**, with one line in the log that begins "without WebGPU": grass and flowers of `foliage` (what `cover` grows in a scene stays), particles of `vfx` (their lights stay), spray, `fluid`, bounced light (`gi`).
 - **A game with compute shaders of its own** asks `rhi.caps().compute` first and does without them; if it draws what they would have made, it ends with "This game needs WebGPU".
-- **Without a graphics card** light, shadows, clouds, water and distant models get plainer by themselves. More: [engine/rhi](../../../engine/rhi/README.md#browsers-without-webgpu).
+- **Without a graphics card** light, shadows, clouds, water, grass and distant models get plainer by themselves, and the picture is drawn as small as it must be for 30 a second. More: [engine/rhi](../../../engine/rhi/README.md#browsers-without-webgpu).
 
 What a kind of game costs, in pictures a second (seconds to the first picture), at 1280x720 on an M4 with ten cores, Chromium 1259 without a window:
 
@@ -53,7 +53,8 @@ What a kind of game costs, in pictures a second (seconds to the first picture), 
 
 - The first two ways at High and free of the screen's 60 beats; the last with automatic quality, which draws a quarter of the width there. Single runs; the processor alone swings by a third from run to run, `start_tiles` from 13 to 42.
 - Measured before the levels of the starters had `cover`. The grass of `foliage` is in the first column only. A game that takes under 60 through WebGL2 at High is given less by `app.Quality`.
-- For a machine without a graphics card, a 2D game is the honest choice. In 3D: few models, few triangles, one camera.
+- If your players themselves have no graphics card: few models, few triangles, one camera, or 2D.
+- A tester of your own reads the game's state from the console, where a game in a worker writes too. It should not decode pictures on the game's own page while it waits for the next line.
 - Yours: `tools/build-web.sh NAME`, then `node tools/web-paths.mjs NAME --table`. The first two columns above: `--paths=webgpu,webgl2 --free --query=BONES_QUALITY=2`.
 
 ## The next visit

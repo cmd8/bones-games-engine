@@ -524,10 +524,49 @@ So while a game starts, `host.js` lets at most ten be made at a time there. The 
 
 Other systems have no such limit, and whether it would help them was not measured. Once a game runs, what nothing has used yet is made four at a time in every Chrome: fifty at once held up `show_sprites` for half a second on this Mac.
 
+### What a shader costs to compile
+Linux, RTX 5090, driver 620.85, Chromium 148 without a window, every store of shaders empty. 0.6.0 (5919a5b8) beside the branch v07/shaders (4dec3ea5), 26 December 2026.
+200 copies of one pipeline at once, each with a text of its own, milliseconds for each; three rounds in turns, the middle with the least and the most. Other programs were at work in the first two, so the quiet third stands beside them.
+
+| | 0.6.0 | Now | Quiet round |
+| --- | --- | --- | --- |
+| `gfx.Batch`, a lit material | 80 (73 to 127) | 39 (28 to 49) | 73 → 28 |
+| `terrain`, a rock: the heaviest | 145 (128 to 219) | 84 (57 to 88) | 128 → 57 |
+| three.js r188, `MeshStandardNodeMaterial` | 18 (12 to 20) | | 12 |
+| three.js r188, the material with everything switched on | 31 (22 to 43) | | 22 |
+
+It is the driver that takes the time, not the browser, and it takes it for code: calls are put in place, so a function that is called twice is compiled twice, and a branch that is never taken costs as much as one that is. So:
+- **What a material does not name is not in its shader.** The light of coats, cloth, leaves, skin, hair, rain and roofs is left out by `//#if` unless the shader says its words ([rhi](../engine/rhi/README.md)).
+- **One call instead of two**: a loop over sun and moon, near and far shadow, both looks of a shadow; far ground and near ground share lamps, rain and decals.
+- **An effect's look is made with the first effect that has it.** 28 patterns had been in the shader of every spark.
+
+What is left is spread evenly: sun shadow, lamps and the light of the sky take 15 to 20 % each. Some 30 pictures of demos and starters differ by 0 to 6 of 255 at the most and by 0.000 on the mean; `start_world` by 24 on a few pixels at far edges.
+
+The graphics card draws as fast as before: `render_demo` at 1920x1080 natively, the least of 400 frames, five runs in turns, opaque pass 0.774 and 0.774 ms, by night with 600 lamps 0.983 and 0.993, `starter` 0.320 and 0.317, effects 0.106 and 0.102.
+
+**What a player notices** depends on how many processors compile beside the building of the world. First picture of a first visit, the middle of three in turns, 1280x800, the browser on 8 threads and on all 24:
+
+| | 8 threads | 24 threads |
+| --- | --- | --- |
+| `starter` as `bones new` makes it | 1.99 → 1.67 s | 1.61 → 1.52 |
+| `show_players` | 1.77 → 1.54 | 1.69 → 1.51 |
+| `third` as `bones new` makes it | 1.75 → 1.74 | 1.53 → 1.39 |
+
+A second visit is no faster for it, for the browser keeps what it compiled.
+
+### The first second after the first picture
+Pictures are missed there, the same in the worker and on the page. A trace of `show_players` and `starter` on a second visit says why:
+- **The climb of the quality.** A browser begins on Low, and 0.75 s later `Quality` has seen enough and goes to High. The four sun shadow maps are then made anew (64 MB) with two pictures of half the size, and one submit holds the browser's graphics process for 31 ms: a gap of 50 to 100 ms, once 216. With `BONES_QUALITY=2` there is none.
+- **Right after the first picture** one frame comes 33 to 50 ms late, also in 0.6.0.
+- It is not the page's cover: the gaps stay when it goes without fading, and when it never goes. Nor render bundles, nor late pipelines: one start every two pictures instead of four at once changed nothing.
+
+A browser that has just been started takes 0.2 s and more for the first line that anything draws, also in the page's cover, because its graphics process is still waking. In one that is already open the cover takes 2 ms. So open an empty page first when you measure a second visit.
+
 ### What did not help
 - Dropping unused functions from shaders in `host.js` helped little: 2.5 MB of WGSL became 1.25 MB, and the first picture came no sooner (dogfight, Chrome on Linux with an empty driver store: 2.20 and 2.16 s; the last pipeline 3.8 and 3.6 s). The compilers do that well themselves.
   A later trial on 0.5.0 saw 1.99 and 1.82 s. `host.js` does it all the same since 0.6.0, as it costs next to nothing (4 to 20 ms for all shaders of a game) and shows equal pipelines: a second `vfx.Vfx` makes none.
 - More than four threads: 4.25 s for voyage's world with four, 3.9 to 4.0 with eight.
+- One loop for the sun and the lamps: no difference. Telling the driver not to unroll loops: 6 %, and a risk on Apple's cards. Lamps as a part that joins with the first lamp: everything would be compiled twice in most games.
 - A small pipeline made while the file still comes, to wake the compiler: nothing.
 - Four, eight or sixteen spare pipelines at a time beside a loading screen: no difference in show_sprites and show_worlds.
 - Limiting rays of shade by the ground, flat nodes for `model.Bvh`: 1 % at the most.
