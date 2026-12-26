@@ -143,10 +143,20 @@ fn hide(text: str) -> str {
 
 const EXPORT: str = "{\"bones-realm-export\":1}"
 /// One line of JSON per record after a first line with the version; the last line holds their number and a checksum.
+/// The file gets its name when it is whole: an export that fails leaves nothing, and can be repeated.
 fn export(folder: str, file: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { realm.Trouble, std.sys.IoError } {
     if file.is_empty() { fail realm.Trouble { why: "export FOLDER FILE: which file?" } }
-    let to = std.sys.Fs.open_mode_os(std.path.OsPath.from_str(file), .CreateNew, 384)?
-    defer std.sys.close_quiet(move to)
+    if std.sys.Fs.exists(file)? { fail realm.Trouble { why: "'$file' is there already" } }
+    let to = std.sys.AtomicFile.create(file, 384)?
+    let n = {
+        errdefer std.sys.AtomicFile.abort(move to)
+        write_records(folder, to)?
+    }
+    // Its name too is on the disk then: whoever reads the next line may delete the world.
+    std.sys.AtomicFile.commit_durable(move to, .Stable)?
+    out("'$file': $n records\n")?
+}
+fn write_records(folder: str, to: std.sys.AtomicFile) -> u64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { realm.Trouble, std.sys.IoError } {
     let some = std.bytes.Bytes.new()
     some.push_str(EXPORT)
     let sum = std.hash.Blake3.new()
@@ -157,18 +167,15 @@ fn export(folder: str, file: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Pro
         n += 1
         if some.len() > 1 << 20 && bad is .None {
             sum.update(some)
-            bad = (try std.sys.Fs.write_all(to, some)).err()
+            bad = (try to.write_all(some)).err()
             some.clear()
         }
     }?
-    if bad is .Some(e) { fail std.sys.IoError { kind: e.kind, path: file.clone() } }
+    if bad is .Some(e) { fail e.clone() }
     sum.update(some)
     some.push_str("\n{\"records\":$n,\"blake3\":\"${std.enc.base64_str(sum.finish(), .Standard)}\"}\n")
-    std.sys.Fs.write_all(to, some)?
-    std.sys.Fs.sync(to, .Stable)?
-    // Its name too: whoever reads the next line may delete the world.
-    std.sys.Fs.sync_dir_os(std.path.OsPath.from_str(above(file)))?
-    out("'$file': $n records\n")?
+    to.write_all(some)?
+    n
 }
 fn import(file: str, folder: str) needs { std.sys.Fs, std.sys.Stdio } fails { realm.Trouble, std.sys.IoError } {
     if folder.is_empty() { fail realm.Trouble { why: "import FILE FOLDER: which folder?" } }
@@ -187,6 +194,8 @@ fn import(file: str, folder: str) needs { std.sys.Fs, std.sys.Stdio } fails { re
     // It gets its name when it is whole: a half one would look like a world.
     let part = "$folder.part"
     if std.sys.Fs.exists(part)? { fail realm.Trouble { why: "'$part' is there, from an import that was stopped: remove it" } }
+    // From here on it is ours: when something fails it goes again, and the import can be repeated.
+    errdefer { let _ = (try std.sys.Fs.remove_tree(part)).is_ok() }
     let disk = realm.Disk.open(part)?
     let went = try fill(mut disk, text[EXPORT.len() + 1..last])
     realm.Disk.close(move disk)?
