@@ -111,7 +111,7 @@ fn cache_order(tri: [u32]) -> Vec<u32> {
 priv struct Coded { bits: Bits = Bits {}, verts: u32 = 0, cone: u32 = 0 }
 fn Coded.make(w: Work, c: Cl) -> Coded {
     let tri = w.tri[c.first.to_u64()..(c.first + c.count).to_u64()]
-    let (local, _) = weld(tri.len(), 1, tri)
+    let (local, _) = fewer.weld(tri.len(), 1, tri)
     let order = cache_order(local)
     // Number vertices as they first appear, so most corners need one bit.
     let name: Vec<u32> = Vec.filled(256, NONE)
@@ -403,8 +403,8 @@ fn Asset.extract(a: Asset, list: [u32]) -> geo.Mesh {
         m.pos[i * 3 + 1] += a.origin.y
         m.pos[i * 3 + 2] += a.origin.z
     }
-    let s = Soup.from_mesh(m)
-    Soup.to_mesh(s, m)
+    let s = soup_of(m)
+    mesh_of(s, m)
 }
 fn unpack_normal(n: u32) -> math.Vec3 {
     let (x, y) = (((n & 4095).to_f32() - 2048.0) / 2047.0, ((n >> 12).to_f32() - 2048.0) / 2047.0)
