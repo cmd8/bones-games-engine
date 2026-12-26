@@ -267,7 +267,7 @@ fn View.lay(mut v: View, picks: Vec<Pick>) -> Vec<Lot> needs { rhi.Host } {
     rhi.write_f32(v.rows, v.used * ROW_WORDS * 4, v.words.view_of()[0..n * ROW_WORDS])
     if v.noting { rhi.write_f32(v.past, v.used * ROW_WORDS * 4, v.past_words.view_of()[0..n * ROW_WORDS]) }
     v.used += n
-    runs.sort_by { a, b => if a.dist < b.dist { .Less } else if a.dist > b.dist { .Greater } else { .Equal } }
+    sorting.by(mut runs) { a, b => if a.dist < b.dist { .Less } else if a.dist > b.dist { .Greater } else { .Equal } }
     runs
 }
 fn View.bind(v: View, mut c: rhi.Cmd) {

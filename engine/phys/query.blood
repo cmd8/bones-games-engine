@@ -76,7 +76,7 @@ pub fn World.ray_all(w: World, from: math.Vec3, dir: math.Vec3, max: f32, f: Fil
     in_order(mut out)
     out
 }
-fn in_order(mut v: Vec<geo.Hit>) { v.sort_by { a, b => if a.t < b.t { Ordering.Less } else if a.t > b.t { Ordering.Greater } else { a.id.cmp(b.id) } } }
+fn in_order(mut v: Vec<geo.Hit>) { sorting.by(mut v) { a, b => if a.t < b.t { Ordering.Less } else if a.t > b.t { Ordering.Greater } else { a.id.cmp(b.id) } } }
 
 /// The nearest thing a convex shape touches when moved from `pos` along unit `dir`, without turning. `t` is 0 when it starts in contact.
 pub fn World.sweep(w: World, c: Convex, pos: math.Vec3, rot: math.Quat, dir: math.Vec3, max: f32, f: Filter) -> Option<geo.Hit> { w.sweep_if(c, pos, rot, dir, max, f) { _id => true } }

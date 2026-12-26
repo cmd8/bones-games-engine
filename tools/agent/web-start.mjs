@@ -12,3 +12,10 @@ export async function started(page, limit = PATIENCE, every = 100) {
   ]
   try { return await Promise.race(ends) } finally { over = true; clearTimeout(timer) }
 }
+
+/** Runs in the page: whether picture `n` is there, or the last one of a game that BONES_FRAMES has ended. The page counts pictures that were shown, and a game's first frames run ahead of
+ * its picture, so such a game may stand still for good some fifteen short of its number. It has ended when no picture came for eight times the longest wait between two, 0.7 s at least. */
+export const reached = ([n, ends]) => { const b = window.bones, now = performance.now(), w = b.waited ??= { frames: -1, at: now, longest: 0 }
+  if (b.frames >= n) return true; if (b.busy()) { w.at = now; return false }
+  if (b.frames !== w.frames) { if (w.frames > 0) w.longest = Math.max(w.longest, now - w.at); w.frames = b.frames; w.at = now; return false }
+  return ends && b.frames > 0 && now - w.at > Math.max(700, 8 * w.longest) }

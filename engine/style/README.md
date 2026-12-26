@@ -62,6 +62,28 @@ Behind the name stand settings: the colours by role, those of `style.game_settin
 
 `games/show_styles` has a yard, a valley and a hall to try a look in: `BONES_STYLE=NAME SHOW_PLACE=0 tools/shot.sh show_styles build/a.png 200 1920x1080`, places 0 to 2.
 
+### The drawn looks
+
+| Name | What it does | Its own settings |
+| --- | --- | --- |
+| `cel` | two tones with one hard border, clean lines, a band of light in hair | `hair` |
+| `comic-ink` | shade is solid ink with feathered edges, light in flat colour | `cold wedge` |
+| `halftone` | four inks as dots of print that lie on the things | `shadow loud slip` |
+| `clear-line` | one even line, one flat colour and a second for shade | `distance lift` |
+| `pencil` | up to three layers of strokes, harder where it is darker, on rough paper; `beat=8` | `tint sharp` |
+| `ink-wash` | two tones of wash with a pooled edge, distance thins into the paper | `hue mist dry` |
+| `one-bit` | two colours, big pixels, light as a pattern of dots | `bright` |
+| `woodcut` | cuts across every plane, opened by light; in the black a line is a cut | `cuts` |
+| `two-tints` | no lines: near things in one tint, far ones in another | `near far high depth tint` |
+| `folded-paper` | each face one tone, bright cut edges, a shade on what lies behind | `fibre layer fold` |
+| `flow-bands` | bands of loud colour that flow over everything | `one two three four size flow keep` |
+| `glow-grid` | night, shining edges, a grid on all that is level, a striped sun | `lines edge field sunset body` |
+| `old-rpg` | few colours, coarse points, a veil of fog | `levels veil flat` |
+
+Each `library/styles/NAME.style` has all its settings with their bounds. `//@with strokes.wgsl` behind `//@light` gives your own look the marks they share: strokes, dots, flat skies, waves.
+
+**What looks poor**: `one-bit` changes about twice as much from picture to picture as the game without a look, for its big pixels jump; small figures far away are hard to read in it. `woodcut` changes as much, but its cuts stay on the things. `folded-paper` is close to plain low-poly. People in the dark stay dark in `ink-wash` and `comic-ink`. Lamps have hard circles in `cel`. Loud colours of `flow-bands` hide what a player should see.
+
 ### The painted looks
 
 | Name | What it does | Its own settings |
@@ -107,13 +129,16 @@ Every setting is a constant in the shader: `LOOK_LINE`, `LOOK_COOL` (linear), `L
 - **Colours are linear, and 1 is the white of the screen.** What `look_page` returns is what one sees: exposure, tone curve and grade do nothing under a look. A colour `#bc3541` comes out as `#bc3541`.
 - **`Ink`** (engine/gfx/ink.blood has it with a remark on each field): `albedo`, `n`, `v`, `w`, `facing` (cosine to the sun), `shadow` (1 in the open), `cloud`, `warm` and `cool` (white in the sun and in the shade, as bright as the day), `lamps` (on white), `glow`, `rough`, `metal`, `ao`, `foot` (metres a pixel), `px`, `day`, `time`, `beat`, `turn` (from the resting thing to the world, for marks with a direction: `q.turn[1]` is where its up points now), `unit` (metres to one unit of `at`, for models that are not in metres).
 - **Marks stick to things**: draw strokes and dots by `q.at`. That is the place on the *resting* thing where `q.sticks` is true, before bones move it, so they walk along with a figure; else the place in the world. `q.mark` is a number for its material, `ink_origin(q)` the middle of a rigid thing in the world, so that two alike need not have the same marks. Divide `q.at` by a power of two near `q.foot` times the distance you want, and mix two of them, so that strokes keep their distance on the screen when the camera comes near.
-- **`q.what`** says what it is: `BONES_THING HAIR SKIN FACE EYE GRASS LEAF GROUND WATER SKY`.
-- **Lines** come from depth (`q.line`, round things) and from normals (`q.inner`, where a side bends), as wide as `line=` and `inner=` say, thinner far away. `thin=` says how much is left of the line of what is hardly wider than it, such as stalks. Set `bones_line = 0.0` in `look_light` for what shall have none; grass, leaves and near ground have none.
+- **`q.what`** says what it is: `BONES_THING HAIR SKIN FACE EYE GRASS LEAF GROUND WATER SKY`. People of planes (`look facet`) say `SKIN`, `HAIR` and `EYE` too, their face is `SKIN`. The ground of a scene is `GROUND`, the stones of a path on it are things; ground of your own says so by `Batch.is_ground(model)`. `q.living` is true for all that has a skeleton, with what it wears.
+- **Two numbers are rough**: `q.unit` differs a little from triangle to triangle on bent limbs, so round it before a mark takes its size from it; `ink_origin(q)` is a little noisy from pixel to pixel on large things such as houses, so round it too, to a tenth of a metre, before you make a number for a thing of it.
+- **Lines** come from depth (`q.line`, round things) and from normals (`q.inner`, where a side bends), as wide as `line=` and `inner=` say, thinner far away. `thin=` says how much is left of the line of what is hardly wider than it, such as stalks. Set `bones_line = 0.0` in `look_light` for what shall have none; grass, leaves and near ground have none. Just `0.5` means a line only before what is a third of a metre behind: strands of hair with holes have that by themselves.
 - **`calm=60`** averages the pictures on materials over sixty times a pixel, and photographs become even colours; 6 only takes the grain out of ground. Houses (`town`) keep their stones, which are built and not pictures.
 - **`beat=12`** draws by hand twelve times a second: figures hold their pose for that long (`gfx.Batch.hold`), and `q.beat` is the time held, for strokes and lines that breathe. Where a figure stands goes on, or it would shake before a camera that follows it; so at a low beat its feet slide a little.
 - **A text for several looks**: a line `//@with strokes.wgsl` is replaced by that file of `library/styles/` or of the game's own `styles/`, which may name others. Before `//@light` it is there for both halves.
 - **The old light** is still there: every function that a look replaces goes on under its name with `_true`, such as `bones_light_true(s, w, px)`. `bones_shadow`, `bones_irradiance(n, w)`, `bones_reflection(d, rough, w)` and the rest of `gfx.PRELUDE` may be used in the light, not in the page.
-- **Helpers for both halves**: `ink_cut(x, at, soft)` (a border as sharp as a pixel), `ink_noise(vec2f)`, `ink_noise3(vec3f)`, `ink_hash`, `ink_grey`. In the light also `ink_day()`, `ink_shown(c)` (light of the world as the screen would show it).
+- **Helpers for both halves**: `ink_cut(x, at, soft)` (a border as sharp as a pixel), `ink_noise(vec2f)`, `ink_noise3(vec3f)` (exact at the borders of its cells, so slopes may be made from it), `ink_hash`, `ink_grey`. In the light also `ink_day()`, `ink_shown(c)` (light of the world as the screen would show it).
+- **Brackets round `a && b` beside `||`**: Chrome refuses the shader without them and the page stays black, while the native game draws. `tools/build-web.sh` stops at such a line and names it.
+- **Names of your own begin with `look_`**: the text stands in every shader of a game, and a plain name such as `noise` may be there already.
 - `fwidth` and `dpdx` behind an `if` need `@diagnostic(off, derivative_uniformity)` before `fn`, or Chrome refuses the shader.
 
 **How it gets everywhere.** `gfx.Frame.wear` hands the text to `rhi.dress`, which puts it into every shader that has the light of `gfx.PRELUDE`, those of packages and games too, and makes their pipelines anew when they are next used. What does not go through that light says what it is between `//#ink` and `//#end` (grass, water, sky, painted people): such parts are there only while a look is on.

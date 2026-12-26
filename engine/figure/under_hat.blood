@@ -44,7 +44,7 @@ fn shade_way(i: u64, wide: u64) -> math.Vec3 {
 const SHADE_BLOCK: u64 = 8
 /// Sorts the triangles by direction, in each the outermost first; to be called once all are there.
 fn Canopy.sort(mut h: Canopy) {
-    h.tris.sort_by() { a, b => if a.far > b.far { .Less } else if a.far < b.far { .Greater } else { .Equal } }
+    sorting.by(mut h.tris) { a, b => if a.far > b.far { .Less } else if a.far < b.far { .Greater } else { .Equal } }
     let ways = [shade_way(i, 1) for i in 0..6 * SHADE_CELLS * SHADE_CELLS]
     h.cells = [[] for _w in ways]
     let blocks: Vec<(u64, math.Vec3)> = []

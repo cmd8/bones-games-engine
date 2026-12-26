@@ -299,7 +299,7 @@ fn Joined.open(f: Joined, shells: [Shell], t: Bvh, whole: math.Aabb, mut r: Repo
         if !seen { if below { under.push(i) } else { sheets.push(i) } }
     }
     if bad.len() > 0 {
-        bad.sort_by { a, b => if a.0 > b.0 { .Less } else if a.0 < b.0 { .Greater } else { a.1.cmp(b.1) } }
+        sorting.by(mut bad) { a, b => if a.0 > b.0 { .Less } else if a.0 < b.0 { .Greater } else { a.1.cmp(b.1) } }
         r.faults.push(Finding { text: "${bad[0].1}: one looks in, and the backs of its faces are not drawn${if bad.len() > 1 { "; ${bad.len() - 1} more such ${if bad.len() == 2 { "hole" } else { "holes" }}" } else { "" }}; close it, or make the material double-sided", places: [b.1.clone() for b in bad] })
     }
     f.told(shells, under, mut r, false, "open underneath, where nobody looks:", "")
