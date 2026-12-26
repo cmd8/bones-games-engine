@@ -77,8 +77,28 @@ test "every material feature survives a round trip" {
         assert a.albedo == b.albedo && a.rough == b.rough && a.metal == b.metal && a.clearcoat == b.clearcoat && a.sheen == b.sheen
         assert a.transmission == b.transmission && a.translucency == b.translucency && a.ior == b.ior && a.alpha == b.alpha && a.opacity == b.opacity
         assert a.emissive.sub(b.emissive).length() < 0.0001 && a.double_sided == b.double_sided
-        assert (a.albedo_tex >= 0) == (b.albedo_tex >= 0)
+        assert (a.albedo_tex >= 0) == (b.albedo_tex >= 0) && a.sides == b.sides
     }
+}
+test "a material shows its front sides only, unless the file or a game says otherwise" {
+    let m = geo.Model { name: "four", meshes: [geo.sphere(1.0, 8) for _ in 0..4u32] }
+    for i in 0..3u32 { m.meshes[i.to_u64()].material = i }
+    m.materials = [geo.Material { sides: .Front }, geo.Material {}, geo.Material { double_sided: true }]
+    let f = write(m)?
+    assert report(check(f, [])) == ""
+    let k = read(f, Options {})?.model.materials
+    assert k[0].sides is .Front && k[1].sides is .Any && k[2].sides is .Any && !k[1].double_sided && k[2].double_sided
+    // As every other program writes it: without a word about it, or without any material.
+    let t = std.text.from_utf8_slice(f[20..20 + std.bytes.load_u32_le(f, 12).to_u64()])?
+    let bare = ",\"extras\":{\"sides\":\"any\"}"
+    assert t.contains(bare)
+    let g = f.clone()
+    let from = 20 + t.find(bare)?
+    for i in 0..bare.len() { g[from + i] = 32 }
+    assert read(g, Options {})?.model.materials[1].sides is .Front
+    let whole = std.bytes.of_str("{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":36,\"uri\":\"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA\"}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":36}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[1,1,0]}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0}}]}],\"nodes\":[{\"mesh\":0}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}")
+    let plain = read(whole, Options {})?.model
+    assert plain.materials[plain.meshes[0].material.to_u64()].sides is .Front
 }
 test "levels of detail share one file, and each reads back alone" {
     let fine = walker()

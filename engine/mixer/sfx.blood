@@ -287,7 +287,7 @@ fn hear(text: str) -> Heard {
     let r = if noun == "step" { step_of(mats, hash) } else if noun.is_empty() || (noun == "land" && mats.len() > 0) {
         let a = if mats.len() > 0 { mats[0] } else { stuff(geo.WOOD) }
         let b = if mats.len() > 1 { mats[1] } else { a }
-        if mats.is_empty() { notes.push("nothing named that makes a sound: used a wooden knock\n") }
+        if mats.is_empty() && !words.any({ w => w == "hit" || w == "thud" || w == "thump" || w == "bump" }) { notes.push("nothing named that makes a sound: used a wooden knock\n") }
         collide(a, b, 0.6, 1.0, hash)
     } else {
         let x = Sfx.preset(noun, hash) ?? Recipe {}
@@ -426,7 +426,7 @@ pub fn Sfx.explain(text: str) -> str { hear(text).notes }
 pub fn Sfx.understands(text: str) -> bool { !hear(text).notes.contains("nothing named that makes a sound") }
 test "a sound that nobody can make out is told apart, and every ready sound is found by its name" {
     for w in PRESETS { assert Sfx.understands(w) && Sfx.unknown(w).is_empty() }
-    for w in ["fanfare", "heavy wood thud", "slime squish", "metal hit"] { assert Sfx.understands(w) }
+    for w in ["fanfare", "heavy wood thud", "low short grunt thud", "knock", "slime squish", "metal hit"] { assert Sfx.understands(w) }
     assert !Sfx.understands("loud flugelhorn") && Sfx.unknown("loud flugelhorn") == ["flugelhorn"]
 }
 /// The words that `describe` has no meaning for and leaves out.

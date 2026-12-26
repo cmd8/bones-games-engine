@@ -286,3 +286,4 @@ Never make shaders from text that came from a player, a graft or a room.
 
 Need a look no package has? `games/contract/contract.blood` is the model to copy: 120 lines with a WGSL shader in all three passes, lit by the same light,
 shadows and fog through `gfx.PRELUDE`. Bind group 0 is the frame's; yours start at 1.
+A pass that draws onto `rhi.SCREEN_VIEW` itself should leave alpha at 1: what is seen is the same without, but a page that saves the canvas (`toBlob`) saves that alpha too.

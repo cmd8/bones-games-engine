@@ -17,9 +17,10 @@ const MANY: u32 = 0xffffffff
 /// `lot` has all its things; `rows` those of them that share calls.
 struct Sheet { lot: Lot, owners: rhi.Buffer = rhi.Buffer {}, rows: Vec<Row> = [], members: Vec<u32> = [], gone: u64 = 0 }
 /// Things of one page that are drawn alike, in the order of their triangles. `mark` is the item that a call names for all of them.
-/// `shut`: all are closed and none is a mirror image, see closed.blood.
-struct Row { part: u32, mark: u32, singles: Vec<Single> = [], chunks: Vec<Ball> = [], upright: bool = true, shut: bool = false }
-@derive(Copy) struct Single { part: u32, from: u32, to: u32, ball: Ball }
+/// `upright`: none is a mirror image. `front`: they show front sides only, and none is a mirror image. `shut` of a single: it is closed, see closed.blood, and worth telling
+/// from its neighbours.
+struct Row { part: u32, mark: u32, singles: Vec<Single> = [], chunks: Vec<Ball> = [], upright: bool = true, front: bool = false }
+@derive(Copy) struct Single { part: u32, from: u32, to: u32, ball: Ball, shut: bool = false }
 
 /// Lots by number: those of `place`, then the sheets.
 @inline(always) fn Batch.lot_at(b: Batch, l: u64) -> view Lot { if l < b.lots.len() { b.lots[l] } else { b.sheets[l - b.lots.len()].lot } }
@@ -91,8 +92,8 @@ fn Batch.fits_sheet(b: Batch, l: Lot) -> bool {
         let q = b.parts[part.to_u64()]
         // A mesh that shows another picture than the page was made for (`show_live`) is drawn alone.
         if at - from == 1 && q.page != NONE && b.pages[q.page.to_u64()].kin == kin_of(q) && q.thin.len() == 0 && b.lots[all[from].1.to_u64()].chunks_hold(wide) {
-            // Page, whether it is closed, place in the page and place in `all`: in this order, and each has room enough.
-            singles.push(q.page.to_u64() << 33 | (if q.seamless { 1u64 } else { 0u64 }) << 32 | q.from.to_u64() << 13 | from)
+            // Page, whether it shows front sides only or is closed, place in the page and place in `all`: in this order, and each has room enough.
+            singles.push(q.page.to_u64() << 34 | (if q.front { 2u64 } else if q.seamless { 1u64 } else { 0u64 }) << 32 | q.from.to_u64() << 13 | from)
             continue
         }
         let first = spots.len()
@@ -109,7 +110,7 @@ fn Batch.fits_sheet(b: Batch, l: Lot) -> bool {
         let from = i
         while i < singles.len() && singles[i] >> 32 == singles[from] >> 32 { i += 1 }
         let one = all[singles[from] & 0x1fff]
-        let row = Row { part: one.0, mark: nobody + 1 + rows.len().to_u32() }
+        let row = Row { front: b.parts[one.0.to_u64()].front, part: one.0, mark: nobody + 1 + rows.len().to_u32() }
         let (low, high): (u32, u32) = (PAGE_MOST, 0)
         for s in singles[from..i] {
             let q = b.parts[all[s & 0x1fff].0.to_u64()]
@@ -127,6 +128,7 @@ fn Batch.fits_sheet(b: Batch, l: Lot) -> bool {
             row.singles.push(Single { part: who.0, from: q.from, to: q.from + q.count, ball: spots[spots.len() - 1] })
         }
         let balls: Vec<Ball> = [x.ball for x in row.singles]
+        row.front = row.front && row.upright
         for k in 0..(balls.len() + CHUNK - 1) / CHUNK { row.chunks.push(group_of(balls[k * CHUNK..std.num.min((k + 1) * CHUNK, balls.len())]).0) }
         rows.push(row)
         marks.push(less(table.to_u32(), low))
@@ -145,7 +147,22 @@ fn Batch.fits_sheet(b: Batch, l: Lot) -> bool {
     b.bind_sheet(number.to_u64())
     b.shut_rows(number.to_u64())
 }
-@cold fn Batch.shut_rows(mut b: Batch, s: u64) { for r in 0..b.sheets[s].rows.len() { b.sheets[s].rows[r].shut = b.sheets[s].rows[r].upright && b.sheets[s].rows[r].singles.all({ x => b.parts[x.part.to_u64()].shut }) } }
+@cold fn Batch.shut_rows(mut b: Batch, s: u64) {
+    for r in 0..b.sheets[s].rows.len() { if b.sheets[s].rows[r].upright {
+        for i in 0..b.sheets[s].rows[r].singles.len() { b.sheets[s].rows[r].singles[i].shut = b.parts[b.sheets[s].rows[r].singles[i].part.to_u64()].shut }
+        part_ways(mut b.sheets[s].rows[r].singles)
+    } }
+}
+/// Closed things without their far sides need a call apart from open ones. A few closed ones between two that are open are not worth it, and go along with those.
+fn part_ways(mut all: Vec<Single>) {
+    let from: u64 = 0
+    while from < all.len() {
+        let to = from
+        while to < all.len() && all[to].shut == all[from].shut { to += 1 }
+        if all[from].shut && to - from < all.len() && all[to - 1].to - all[from].from < DRAW_WORTH { for i in from..to { all[i].shut = false } }
+        from = to
+    }
+}
 /// Whether all in it are smaller than this.
 fn Lot.chunks_hold(l: Lot, wide: f32) -> bool { l.chunks.all({ c => c.radius < wide }) }
 @overflow(wrap) fn less(a: u32, b: u32) -> u32 { a - b }
@@ -218,7 +235,7 @@ fn Lot.chunks_hold(l: Lot, wide: f32) -> bool { l.chunks.all({ c => c.radius < w
 fn Batch.record_row(b: Batch, mut c: rhi.Cmd, mut pen: Pen, l: u64, row: Row, look: u32, pipe: u64, view: Option<View>) {
     let part = b.parts[row.part.to_u64()]
     if !b.wanted(part, look, pipe, view) { return }
-    let plain = b.pipe_for(part, pipe)
+    let (plain, shut) = (b.pipe_for(part, pipe), b.shut_pipe(part))
     let with = plain
     let shy = b.shy && pipe != 2 && pipe != 3
     let (from, to): (u32, u32) = (0, 0)
@@ -227,8 +244,9 @@ fn Batch.record_row(b: Batch, mut c: rhi.Cmd, mut pen: Pen, l: u64, row: Row, lo
         let held = if view is .Some(v) { if v.sees(whole.at, whole.radius) { v.holds(whole.at, whole.radius) } else { Held.Out } } else { Held.Whole }
         if held is .Out && !shy { continue }
         let ones = row.singles[k * CHUNK..std.num.min((k + 1) * CHUNK, row.singles.len())]
-        let best = if pipe == 0 && row.shut && view is .Some(v) { if v.outside([whole]) || ones.all({ x => v.outside([x.ball]) }) { b.shut_pipe(part) } else { plain } } else { plain }
+        let away = pipe == 0 && !row.front && row.upright && if view is .Some(v) { v.outside([whole]) || ones.all({ x => !x.shut || v.outside([x.ball]) }) } else { false }
         for one in ones {
+            let best = if away && one.shut || pipe == 0 && row.front { shut } else { plain }
             let hidden = shy && b.parts[one.part.to_u64()].hidden
             if !hidden && !(held is .Whole) && view is .Some(v) { if !v.sees(one.ball.at, one.ball.radius) { continue } }
             // What is hidden must not come along.
@@ -247,6 +265,22 @@ fn Batch.record_row(b: Batch, mut c: rhi.Cmd, mut pen: Pen, l: u64, row: Row, lo
         b.ink(mut c, mut pen, l, row.part, with)
         c.draw_indexed(to - from, 1, from, 0, row.mark)
     }
+}
+fn in_a_row(shut: [bool], corners: u32) -> Vec<Single> {
+    [Single { part: 0, from: i.to_u32() * corners, to: (i.to_u32() + 1) * corners, ball: Ball { at: math.Vec3.ZERO, radius: 1.0 }, shut: shut[i] } for i in 0..shut.len()]
+}
+test "one open thing keeps the far sides of itself, and not of all beside it" {
+    let big = in_a_row([true, true, false, true, false], DRAW_WORTH)
+    part_ways(mut big)
+    assert [x.shut for x in big] == [true, true, false, true, false]
+    // Two of them are worth a call, one alone is not.
+    let small = in_a_row([true, true, false, true, false], DRAW_WORTH / 2)
+    part_ways(mut small)
+    assert [x.shut for x in small] == [true, true, false, false, false]
+    // Where all are closed nothing is parted, however small they are.
+    let all = in_a_row([true, true], 3)
+    part_ways(mut all)
+    assert [x.shut for x in all] == [true, true]
 }
 /// How many things placed by hand share their calls with others so far.
 pub fn Batch.gathered(b: Batch) -> u64 {

@@ -52,6 +52,38 @@ test "what was placed one by one is drawn together, and the picture stays the sa
         assert rhi.take_error() == ""
     }
 }
+/// Balls and boxes, each a mesh of its own that is placed by itself. Every seventh is a box that lacks a wall, so that one sees into it.
+fn some_open(mut b: gfx.Batch) needs { rhi.Host } {
+    for i in 0..ODD {
+        let m = if i % 2 == 0 { geo.sphere(0.17, 24 + i % 5) } else { geo.box(math.Vec3.splat(0.24 + (i % 5).to_f32() * 0.01)) }
+        if i % 7 == 3 {
+            m = geo.box(math.Vec3.splat(0.3))
+            // Two triangles are one wall.
+            m.idx.truncate(m.idx.len() - 6)
+        }
+        let _ = b.place(b.add_mesh(m, geo.Material { albedo: math.Vec3.new((i % 5).to_f32() * 0.2, 0.6, (i % 3).to_f32() * 0.4) }), [odd_spot(i, 0.0)], [])
+    }
+}
+test "an open thing keeps its far sides among closed ones that are drawn together" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let f = plain()
+        // From before and from behind, for the missing wall is on one side only.
+        for z in [4.0f32, -4.0f32] {
+            let cam = gfx.Camera { eye: math.Vec3.new(0.3, 0.6, z) }
+            let b = gfx.Batch.new(f)
+            some_open(mut b)
+            look_through(mut b)
+            let alone = shoot_from(mut f, mut b, cam, day(), [])
+            assert b.gathered() == 0
+            settle(mut b)
+            assert b.gathered() >= 60
+            assert shoot_from(mut f, mut b, cam, day(), []) == alone
+            gfx.Batch.free(move b)
+        }
+        assert rhi.take_error() == ""
+    }
+}
 /// What a game may do to things that were gathered.
 fn meddle(mut b: gfx.Batch, models: [u32], mut lots: Vec<u32>, step: u32) needs { rhi.Host } {
     match step {

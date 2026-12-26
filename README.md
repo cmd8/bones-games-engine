@@ -173,6 +173,7 @@ tools/blood check
 
 - **Build your game again** afterwards, for browsers too: more speed comes with the build, not with the checkout. If friends play it together, raise `version` in its `net.RoomDesc` before you put the new build out, or old and new builds meet in one room and drift apart.
 - **Publish all of `build/web/GAME`**, the new folder `fonts/` too: some letters lie there now and are fetched when they are first drawn.
+- **From 0.6.0 nothing has to change** for a game to build: the compiler and the libraries are the same. Look at lakes wider than 300 m, which are a sea now, and raise `version` in `net.RoomDesc` as said above.
 - **What your game may have to change** stands under Changed and Removed of each version in the [changelog](CHANGELOG.md), with what to do.
 - **The compiler comes by itself.** `workspace.blood` names Blood 0.0.23, and an older `blood` (0.0.19 or later) fetches it at the first command, into `~/.blood/toolchains` (about 230 MB). It is used in this folder only; your default stays. Tried on macOS and on Linux, x86-64 and arm64.
 - **Without that download**, set `BLOOD_TOOLCHAIN_AUTO=0`. `blood` then stops and names the version it lacks, and `blood toolchain install 0.0.23` fetches it when you want.
@@ -273,7 +274,7 @@ Each name links to a README with the API by example, and with measured costs and
 - **[plans](engine/plans/README.md)**: such a plan as plain numbers, shared by `floorplan` and `town`.
 - **[city](engine/city/README.md)**: roads, bridges, blocks and traffic, generated or read from an OpenStreetMap extract.
 - **[water](engine/water/README.md)**: sea, breakers, rivers, lakes, wakes. Physics can ask for the height of the waves.
-- **[scene](engine/scene/README.md)**: a level as text, with prefabs and placement rules (“on top of table”). A running game follows edits.
+- **[scene](engine/scene/README.md)**: a level as text, with prefabs and placement rules (“on top of table”). A running game follows edits. `tools/bones scene export my_game --save level.glb` writes all of it for Blender, three.js or another engine.
 
 ### Physics and vehicles
 - **[phys](engine/phys/README.md)**: rigid bodies, joints, ragdolls, casts, events, a walking character. The same bits on any number of threads, native and in the browser.
@@ -282,7 +283,7 @@ Each name links to a README with the API by example, and with measured costs and
 - **[ruin](engine/ruin/README.md)**: buildings from a short text that break where they are hit, bear their own weight and come down when it finds no way to the ground.
 
 ### Animation
-- **[anim](engine/anim/README.md)**: people and animals generated from numbers, walking on real ground without sliding, 30 ready moves, clips from text or glTF, blending, state machines, inverse kinematics. People who are hit stagger, fall and get up.
+- **[anim](engine/anim/README.md)**: people and animals generated from numbers, walking on real ground without sliding, 30 ready moves, clips from text or glTF, blending, state machines, inverse kinematics. People who are hit stagger, fall and get up. Motion capture (`.bvh`) plays on all of them, with feet that stay where they stand.
 - **[cast](engine/cast/README.md)**: finished characters from text recipes: faces that blink, hands with fingers, hair, clothes and gear. They use every move of `anim`. **[figure](engine/figure/README.md)** is all of it that needs no graphics card.
 
 ### Gameplay
@@ -308,7 +309,7 @@ Each name links to a README with the API by example, and with measured costs and
 - **[sprite](engine/sprite/README.md)**: 2D games with square, isometric and hex tiles, lights with shadows, platform movement, physics and paths.
 - **[letters](engine/letters/README.md)**: text shaping, from joined Arabic to Devanagari and Thai, with places for the caret; compared with another shaper word by word in 34 scripts, but not yet looked at by people who read them. Glyphs and places only: it draws nothing.
 - **[lines](engine/lines/README.md)**: the rules around it: which way text runs, where a letter ends, where a line may end, in every language. `ui` uses both. `tools/bones font cut` makes a font small: only the letters your texts need.
-- **[puppet](engine/puppet/README.md)**: figures of bones for 2D games, from a few lines of text or DragonBones files: walks whose feet stay on the ground, clothes that change, tails and cloaks that swing.
+- **[puppet](engine/puppet/README.md)**: figures of bones for 2D games, from a few lines of text or DragonBones files: walks whose feet stay on the ground, clothes that change, tails and cloaks that swing. Or one flat picture of your own that bends where you put pins.
 - **[standee](engine/standee/README.md)**: figures of pixel art that stand in a 3D world: hard points, lit, with shadows, seen from the side they show. Hundreds are one draw call; a line in a scene is enough.
 - **[art](engine/art/README.md)**: your own 2D art from the files a painter saves: pictures, `.aseprite` files, packed sheets, Tiled maps. A saved file changes the running game.
 - **[draw](engine/draw/README.md)**: cards, badges, icons and whole sheets of them from a text recipe, as transparent pictures, without a graphics card.
@@ -316,7 +317,7 @@ Each name links to a README with the API by example, and with measured costs and
 
 ### 3D modelling from text
 - **[model](engine/model/README.md)**: a recipe of a few lines becomes a finished model with parts, materials, wear, bones and clips.
-  The tool draws it from all sides, names faults such as floating parts or holes, and says in words how it differs from a reference picture.
+  The tool draws it from all sides, cut open or at any moment of a clip, names faults such as floating parts or holes, measures what the recipe promises (`must leg on ground`), and says in words how it differs from a reference picture.
 
 ```sh
 tools/blood build model_demo.main -o build/model_demo
@@ -340,7 +341,7 @@ build/model_demo guide              # the language on one page
 - **[blocks](engine/blocks/README.md)**: compresses textures into BC, ASTC, ETC2 and EAC, decodes them, and reads and writes KTX2 files.
 - **[press](engine/press/README.md)**: keeps textures compressed on the graphics card: packs them while a game starts, or takes KTX2 files as they are.
 - **[asset](engine/asset/README.md)**: loads files by name in the background, reloads them when they change, packs them for release.
-- **[gltf](engine/gltf/README.md)**: reads and writes glTF, OBJ, STL and PLY. **FBX:** versions 6000 to 7700, with skeletons and moves. `tools/bones assets info FILE` says what was left out. Ship .glb: it is smaller and loads faster.
+- **[gltf](engine/gltf/README.md)**: reads and writes glTF, OBJ, STL and PLY. **FBX:** versions 6000 to 7700, with skeletons and moves. `tools/bones assets info FILE` says what was left out, and `assets check FILE` whether its shape has holes, sides turned inside out or the wrong size. Ship .glb: it is smaller and loads faster.
 
 ### Foundation
 - **[app](engine/app/README.md)**: window, main loop and input. **[geo](engine/geo/README.md)**: meshes, materials, ground. **[par](engine/par/README.md)**: work for all cores, in browsers too. **[sorting](engine/sorting/README.md)**: lists in order, with one copy of the code for all of them. **[live](engine/live/README.md)**: models thought up during play, made a little in each frame. **[rhi](engine/rhi/README.md)**: graphics card. **[plat](engine/plat/README.md)**: window, files, sound and network of the machine. **[input](engine/input/README.md)**: keys, fingers and pads without a window. **[kept](engine/kept/README.md)**: results kept under a key of all that they were made from, in browsers also for the player's next visit. **[held](engine/held/README.md)**: what a browser build leaves out because no file of the game names it.
@@ -382,7 +383,7 @@ tools/bones docs shadows                             # searches the guides and s
 | compare | The difference from a reference, in words. | vfx, model, seq |
 | fit | Searches the settings that come closest to a reference. | vfx |
 
-The playtester walks towards the goals that the game declares, tries every control, and reports crashes, soft locks, falls out of the world and slow frames, each with a script that replays it.
+The playtester walks towards the goals that the game declares, tries every control, and reports crashes, soft locks, falls out of the world, slow frames and a camera that jumps, stands in a wall or loses its player, each with a script that replays it.
 From start to finish: [docs/AGENTS_GUIDE.md](docs/AGENTS_GUIDE.md). The first page for agents: [AGENTS.md](AGENTS.md). Rules for work on the engine: [docs/ENGINE.md](docs/ENGINE.md).
 
 ## Where it runs
@@ -394,7 +395,7 @@ From start to finish: [docs/AGENTS_GUIDE.md](docs/AGENTS_GUIDE.md). The first pa
 | Linux, x86-64 and arm64 | Native: every demo runs on an NVIDIA GB10 (arm64) through Vulkan, most were also run on an RTX 5090 (x86-64). Tried without a window so far. Most run in Chromium there too: [docs/LINUX.md](docs/LINUX.md). |
 | Windows, x86-64 | New: tried on one PC, with an RTX 5080 and Windows 10, through Vulkan; Windows 11 has not been tried. Games are built for it on Linux; there is no Bones to install there yet: [docs/WINDOWS.md](docs/WINDOWS.md). |
 | Browser: Safari | In Safari 27.3 on macOS 27.3 (M4 Max) `start_world`, `start_coop` and `start_split` showed their title screens through WebGPU, with four threads and without a GPU error, at 49 to 53 frames a second; nobody has played a game there. The five demos of the web site ran on their first and second visit at 55 to 60 ([docs/perf/safari-mac.md](docs/perf/safari-mac.md)). In its engine, WebKit, eight demos that the web site showed before 0.5 ran on macOS 27 (M4 Max) without a GPU error. Safari compiles shaders one at a time, so the first start of a demo can take a minute. |
-| Browsers without WebGPU | Experimental, through WebGL2. 2D games and menus (`sprite`, `ui`) look the same. Every starter and show game runs. The grass that `cover` gives a scene grows there too; that of `foliage`, particles, fluids and bounced light are left out. On a computer without a graphics card they run small and slow: 3D starters show 3 to 14 pictures a second (Chromium, the processor of an M4, 1280x720). Tried in Chromium, in part in Safari 27 on a Mac and on a simulated iPhone; no real phone yet. [The list](engine/rhi/README.md#browsers-without-webgpu) |
+| Browsers without WebGPU | Experimental, through WebGL2. 2D games and menus (`sprite`, `ui`) look the same. Every starter and show game runs. The grass that `cover` gives a scene grows there too; that of `foliage`, particles, fluids and bounced light are left out. On a computer without a graphics card they run small and slow: 3D starters show 2 to 14 pictures a second (Chromium, the processor of an M4, 1280x720). Tried in Chromium, in part in Safari 27 on a Mac and on a simulated iPhone; no real phone yet. [The list](engine/rhi/README.md#browsers-without-webgpu) |
 | Browser: Firefox | On Windows, with Firefox 162 and an RTX 5080, the five demos of the web site ran without a GPU error, and they came up on Linux too (Firefox 162, RTX 5090). It compiles shaders one after another at every visit, so with 0.5.0 the first picture of a 3D game could take 10 to 40 seconds there ([docs/perf/windows-browsers.md](docs/perf/windows-browsers.md)). Since 0.6.0 it makes first what is drawn: on Linux with an RTX 5090 the starter shows its first picture after 6.1 instead of 6.7 s, `start_blocks` after 5.0 instead of 6.8. On Windows with an RTX 5080 (Firefox 150) it is 12.6 instead of 17.6 s, and 8.3 instead of 19.2; what is left is compiled while the game runs, which then halts for up to 3 s at a time. Games that talk to others while nobody sees their page have a mend for Firefox that nobody has tried there yet. |
 | Phones | No demo has run live on a real one yet. |
 | Consoles | No. |
@@ -403,7 +404,9 @@ From start to finish: [docs/AGENTS_GUIDE.md](docs/AGENTS_GUIDE.md). The first pa
 
 Unless a line says otherwise: one Apple M4 with 10 cores, 1920 × 1080, before 0.5, **while many other programs were using it**. Most are the best times seen: read them as what is possible, not as a promise. No quiet machine has been available yet. Each package README says how its numbers were taken.
 
-What 0.6.0 changed, the losses too: [docs/PERFORMANCE.md](docs/PERFORMANCE.md#060-beside-050). How the five demos of 0.5.0 did in four browsers, and beside the same games written with three.js, where Bones is ahead in some things and behind in others: [docs/PERFORMANCE.md](docs/PERFORMANCE.md#beside-threejs).
+What 0.7.0 changed, the losses too: [docs/PERFORMANCE.md](docs/PERFORMANCE.md#070-beside-060).
+
+**Beside three.js** (r188, WebGPU, both drawing the same): `show_isle` shows 1.35 times as many pictures a second on a Mac mini M4 and 2.7 times on an RTX 5080, `show_worlds` 1.37 times there, `show_players` 1.36 on a MacBook M4 Max, all with Bones 0.6.0. Bones is behind where thousands of small things each move or have a material of their own, in the memory of the card, and in the longest pause of a first visit; with next to nothing on the screen the browser's own work decides, and nobody can be much faster. TODO(number: the same with 0.7.0, Mac mini M4 and RTX 5080). [All scenes, the losses first](docs/PERFORMANCE.md#beside-threejs).
 
 | What | Cost | Conditions |
 | --- | --- | --- |

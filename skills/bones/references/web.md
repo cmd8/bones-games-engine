@@ -41,8 +41,8 @@ Rules give the same bits in both, so a replay recorded natively checks in the br
 
 Two different things, which are easily taken for one:
 
-- **A player's browser without WebGPU** still draws on the graphics card, through WebGL2, by itself. The 3D starters give 41 to 82 pictures a second there at High on an M4, where WebGPU gives 90 to 242 (the table below); `app.Quality` sees to 60. Moonlight, sea, mist, glow, shadows, clouds and [shaders of your own](pictures.md) are all there. Missing are the things in the list below. This way is younger than the other and called experimental; the suite `webgl` starts every starter and show game on it.
-- **A test browser without a graphics card**, as a plainly started headless Chromium is: there the processor draws, 3 to 14 pictures a second in 3D, and Bones makes the picture smaller and plainer until it moves well. That is no measure of what players see, and nothing for you to tune.
+- **A player's browser without WebGPU** still draws on the graphics card, through WebGL2, by itself. The 3D starters give 44 to 96 pictures a second there at High on an M4, where WebGPU gives 94 to 284 (the table below); `app.Quality` sees to 60. Moonlight, sea, mist, glow, shadows, clouds and [shaders of your own](pictures.md) are all there. Missing are the things in the list below. This way is younger than the other and called experimental; the suite `webgl` starts every starter and show game on it.
+- **A test browser without a graphics card**, as a plainly started headless Chromium is: there the processor draws, 2 to 14 pictures a second in 3D, and Bones makes the picture smaller and plainer until it moves well. That is no measure of what players see, and nothing for you to tune.
 
 For a picture take `tools/bones screenshot NAME --web` or `node tools/web-shot.mjs NAME out.png`; in a test of your own, `launch` from `tools/browser.mjs`. `await launch()` has WebGPU, `await launch(true)` has WebGL2 on the graphics card, `await launch('software')` has no graphics card.
 
@@ -52,23 +52,23 @@ Look at yours with `?gpu=webgl2` in the address, and with `?gpu=software` as on 
 - **A game with compute shaders of its own** asks `rhi.caps().compute` first and does without them; if it draws what they would have made, it ends with "This game needs WebGPU".
 - **Without a graphics card** light, shadows, clouds, water, grass and distant models get plainer by themselves, and the picture is drawn as small as it must be for 30 a second. More: [engine/rhi](../../../engine/rhi/README.md#browsers-without-webgpu).
 
-What a kind of game costs, in pictures a second (seconds to the first picture), at 1280x720 on an M4 with ten cores, Chromium 1259 without a window:
+What a kind of game costs, in pictures a second (seconds to the first picture), at 1280x720 on an M4 with ten cores, Chromium 160 without a window:
 
 | What it draws | Game | WebGPU | WebGL2 on the card | Processor alone |
 | --- | --- | --- | --- | --- |
-| 2D tiles and sprites | `start_tiles` | 1060 (0.3) | 627 (0.2) | about 30 (1.8) |
-| a small lit scene | `starter` | 146 (1.3) | 82 (1.1) | 14 (17) |
-| voxels | `start_blocks` | 185 (2.8) | 76 (1.5) | 12 (19) |
-| rooms and lamps | `start_first` | 225 (0.7) | 70 (1.0) | 8.6 (13) |
-| from above, many figures | `start_top` | 242 (0.8) | 70 (1.2) | 8.9 (9.6) |
-| a village with people | `start_third` | 172 (1.1) | 47 (1.4) | 6.0 (10) |
-| a wide land | `start_world` | 132 (1.0) | 69 (1.2) | 6.9 (8.5) |
-| the sea | `start_boat` | 90 (2.1) | 46 (2.1) | 5.8 (21) |
-| a forest | `start_race` | 170 (2.0) | 75 (1.9) | 5.6 (20) |
-| two cameras | `start_split` | 143 (1.2) | 41 (3.2) | 3.2 (13) |
+| 2D tiles and sprites | `start_tiles` | 1133 (0.4) | 704 (0.4) | 29 (2.0) |
+| a small lit scene | `starter` | 143 (0.9) | 82 (1.8) | 13 (14) |
+| voxels | `start_blocks` | 284 (1.5) | 77 (2.1) | 8.6 (12) |
+| rooms and lamps | `start_first` | 214 (0.7) | 80 (1.5) | 7.2 (14) |
+| from above, many figures | `start_top` | 279 (0.9) | 96 (1.1) | 9.6 (9.2) |
+| a village with people | `start_third` | 144 (1.1) | 50 (1.4) | 2.7 (10) |
+| a wide land | `start_world` | 122 (1.0) | 72 (1.3) | 5.0 (10) |
+| the sea | `start_boat` | 94 (3.2) | 47 (2.8) | 5.8 (21) |
+| a forest | `start_race` | 167 (1.7) | 77 (2.0) | 5.6 (20) |
+| two cameras | `start_split` | 138 (1.2) | 44 (1.7) | 1.9 (16) |
 
-- The first two ways at High and free of the screen's 60 beats; the last with automatic quality, which draws a quarter of the width there. Single runs; the processor alone swings by a third from run to run, `start_tiles` from 13 to 42.
-- Measured before the levels of the starters had `cover`. The grass of `foliage` is in the first column only. A game that takes under 60 through WebGL2 at High is given less by `app.Quality`.
+- The first two ways at High and free of the screen's 60 beats; the last with automatic quality, which draws a quarter of the width there. The middle of two or three runs, of five for `start_third` by the processor; `start_tiles` and `start_blocks` ran once by the processor, which swings by a third from run to run.
+- Measured on 26 December 2026, some hours before 0.7.0 was done. What the processor does with `start_boat` and `start_race` is older, from before their levels had `cover`. The grass of `foliage` is in the first column only. A game that takes under 60 through WebGL2 at High is given less by `app.Quality`.
 - If your players themselves have no graphics card: few models, few triangles, one camera, or 2D.
 - **Play it there without a script of your own**: `tools/bones playtest NAME --web` presses every control in the browser build, plays the best run and compares it with the native game; `tools/bones screenshot NAME --web --play "hold W 2s"` gives the picture and the errors.
 - `app.log(line)`, or `g.k.app.log(line)`, is a line of the page's console. One each ten pictures for a state is no load; a long one in every picture is. A tester of your own reads the game's state from there, where a game in a worker writes too. It should not decode pictures on the game's own page while it waits for the next line.
@@ -87,7 +87,7 @@ No special headers are needed. For threads the page must be isolated: `isolate.j
 
 ## Size
 
-An empty lit game is about 0.6 MB of wasm; every package adds to it. The game in [frame.md](frame.md) with physics, sky, models, effects, sound and a HUD is 3 MB. `size.txt` from `tools/pack.sh` lists every part.
+An empty lit game is about 0.6 MB of wasm; every package adds to it. The game in [frame.md](frame.md) with physics, sky, models, effects, sound and a HUD is 3 MB. TODO(number: both sizes with 0.7.0, Linux x86-64) `size.txt` from `tools/pack.sh` lists every part.
 
 ## Before you call it done
 

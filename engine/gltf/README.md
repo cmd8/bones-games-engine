@@ -60,6 +60,9 @@ Untried: Cinema 4D, Houdini, Mixamo, and motion-capture programs themselves (onl
 
 `gltf.fbx.write(model, gltf.fbx.How {})` writes one, so do `tools/assets.sh convert` and `bones assets convert`. Skin, eyes, hair, clearcoat, sheen and translucency of this engine come back from such a file; other programs do not see them. The reader follows public descriptions of the format and files that programs wrote; it holds no code of a vendor's kit or of another reader.
 
+**Sides**: a material without `doubleSided` shows only the front of its triangles (`geo.Material.sides` is `.Front`), as the format has it. Where a model has holes through which one looks at the inside, set `doubleSided` in the file, or `m.materials[i].sides = .Any` after reading.
+What Bones writes says `"extras": {"sides": "any"}` where the game drew both sides, so that its own models come back as they were. FBX, OBJ, STL and PLY say nothing about it and stay `.Any`.
+
 **The checker** says where and what to fix: `error /accessors/3/max: ...`. It covers container, buffers, accessors and their bounds, indices, images, materials, nodes, skins and clips, and warns about inside-out meshes.
 It is this package's own reading of the specification; the Khronos validator has not been run against it.
 

@@ -264,9 +264,10 @@ export class Pilot {
   }
   /// Where the player left the ground on its last walk.
   edge(trail) { let i = trail.length - 1; while (i > 0 && trail[i - 1].p[1] >= trail[i].p[1] - 0.001 && trail[i - 1].p[1] > trail[i].p[1] + 0.02) i--; return i }
-  /// Goes back to before the edge and remembers it as deadly.
+  /// Goes back to before the edge and remembers it as deadly. Who falls there again and again stands still first, longer each time: it may be a ferry, a lift or a door that has to come.
   async retreat(trail) {
-    const i = this.edge(trail), edge = trail[i] ?? { t: 0, p: this.w.start }, next = trail[Math.min(i + 1, trail.length - 1)]?.p ?? edge.p; await this.back(edge.t - 24); const spot = [next[0], next[2]]; this.deadly.add(JSON.stringify(spot)); return spot
+    const i = this.edge(trail), edge = trail[i] ?? { t: 0, p: this.w.start }, next = trail[Math.min(i + 1, trail.length - 1)]?.p ?? edge.p; await this.back(edge.t - 24); const spot = [next[0], next[2]]; this.deadly.add(JSON.stringify(spot))
+    const falls = this.falls ??= [], again = falls.filter(q => Math.hypot(q[0] - spot[0], q[1] - spot[1]) < 2.5).length; falls.push(spot); if (again) await this.run.step(Math.min(again * 40, 600)); return spot
   }
   /// Goes back to before the edge and tries to jump over what lies behind it, taking off a little earlier each time.
   async leap(trail, find) {

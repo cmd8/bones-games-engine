@@ -8,6 +8,132 @@ PATCH goes up when things are only repaired or made faster. Entries that ask som
 
 ## [Unreleased]
 
+0.7.0 makes games start sooner and draw faster without a change to them, puts Bones beside three.js scene by scene, and lets your agent find faults in models, cameras and files by itself. Build your game again and it has the first part:
+
+* shaders compile in about half the time, so the first picture of a first visit comes sooner: `starter` after 1.26 instead of 1.49 s, `show_players` after 1.15 instead of 1.36 (Chromium, Linux, RTX 5090), and a plain page with one glTF helmet after 0.53 instead of 0.90;
+* the graphics card draws solid things nearest first and leaves out the far sides of closed models: an NVIDIA GB10 has two fifths less work with `start_top`, a sixth less with `start_third`, an eighth less with `start_first`, and as much as before with `starter`;
+* many copies of a fine model get their levels of detail by themselves: with 100,000 copies the card has 1.07 instead of 2.88 ms of work for a picture (Chromium, Linux, RTX 5090);
+* what is new in the picture, such as a first effect, no longer costs a picture when its shader is ready in time;
+* the camera of `kit` no longer jumps to the player's back at a wall: 3 jumps instead of 53 in twelve minutes of random walking through `start_third`;
+* TODO(number: first picture at the first and second visit, thread and card of the twelve untouched starters, 0.6.0 → 0.7.0, the frozen commit on the DGX Spark).
+
+New to work with: a whole scene as one file for Blender or three.js (`bones scene export`), promises in model recipes that are measured (`must leg on ground`), models cut open and at any moment of a clip, a check of the shape of files from elsewhere, rock with flat faces, two looks for models that are no toys, a playtester that watches the camera, motion capture from `.bvh` files on every figure, and flat pictures that bend where pins move them.
+
+What it costs:
+
+* `game.wasm` grows, for the solid shapes of models can do more: packed 2 to 5 % in the starters (`start_third` 2.99 → 3.08 MB). `show_sprites` gets 13 % smaller, `show_isle` 2 %. A game that reads a `.bvh` gets 90 KB larger over the line, one with a bent picture 63 KB; one that uses neither 0.4 KB.
+* Rounding an edge after a cut takes about 3.4 ms a part instead of 0.9, and hollowing a part with cuts about 21 instead of 0.8. Both used to spoil shapes: of 300 made-up parts with cuts, 15 had holes after rounding and 263 passed through themselves after hollowing; now none does.
+* `bones model check` takes about a fifth longer, for it looks for more.
+* What the levels of detail take off the card they ask in part of the thread that draws: with 40,000 large things that stand still it needs 0.69 instead of 0.44 ms a picture, the card 0.66 instead of 1.13.
+* In a browser the ground turns wet, and a new kind of effect shows, a moment later when this first happens in play.
+
+**Beside three.js** (r188, WebGPU, both drawing the same): `show_isle` shows 1.27 to 2.7 times as many pictures a second on three machines, `show_worlds` 1.37 times on one. Bones is behind where thousands of small things each move or each have a material of their own, in the memory of the card, and in the longest pause of a first visit. With hardly anything on the screen the browser's own work decides, and nobody can be much faster there. These are numbers of 0.6.0; TODO(number: the same with 0.7.0, five games and nine small scenes, Mac mini M4, RTX 5080 on Windows, RTX 5090 on Linux). [All of it, the losses too](docs/PERFORMANCE.md#beside-threejs).
+
+[Before and after, with machine and browser](docs/PERFORMANCE.md#070-beside-060).
+
+A game written for 0.6.0 needs no change to build. What may look or behave otherwise stands first.
+
+### Changed
+- **How to update your checkout**: `git pull`, then `tools/blood check`. The compiler stays Blood 0.0.23, and no library changed. Coming from an older version, read [how](README.md#updating) and what stands under 0.6.0 first. Then build your game again, for browsers too.
+- **Friends who play together must have the same build.** Solids that are made from a model with cuts have other corners now, so a throw or a bump can end differently. If your game uses `rollback`, or bodies made from such models, raise `version` in its `net.RoomDesc` before you put the new build out, and record replays again.
+- **Wide `water` in a scene is a sea.** It takes effect by the shorter of its two sides: below 60 m it looks as before; from there swell, breaking crests and surf along the shore come in, and are full from 160 m. From 300 m the water goes on for 3 km in every direction, to the horizon. If a lake of yours is that large and land lies behind it lower than its surface, make it narrower than 300 m on one side.
+- Ground with `cover` and no `material` looks grown over between the blades and beyond them. A path stays bare earth. For the old look give the ground a `material`: yours counts as before.
+- In a browser the ground turns wet, a roof keeps off the light of the sky, and an effect shows a look that no effect had before, a moment later when this first happens in a running game: the shaders for it are made then, and the picture goes on meanwhile. Natively only a new look makes the picture wait, once. To have it at once, say `rhi.part_gently("wet")` or `rhi.part_gently("roofs")` at the start, or define the effect there.
+- **`bones model check` finds more, so a recipe of yours that was sound may now have a `!` line.** It always had the fault, and the model is built as before. `bones preflight` only warns of it.
+- `bones assets check` ends with exit code 1 when the shape of a file has a fault, not only its format. If a script of yours counts on the old meaning, take `tools/assets.sh check --format`.
+- `bones model look` draws 1120 x 868 pixels instead of 1680 x 1302, about 1,300 instead of 2,900 tokens for an agent that reads it, with as many rays a pixel as before. In 20 recipes, 16 of them with a planted fault, the large picture showed nothing that the small one hid. `--large` gives the old size.
+- **13 models of the library look different**, listed under Fixed. A copy in your game stays as it is until you copy it again.
+- **Moves from files hold the feet.** With `Cast.learn` and `bones character film WHO --move FILE` a foot that stands in the file stands still on the new body too; before, it slid with the difference between the two pairs of legs. Hips and knees of such a move are up to a few centimetres elsewhere than before, so look at moves that must reach something. `Anim.retargeted` is as it was.
+- `gltf.read` gives the lights of a file in `Import.lights`, which was empty before. A game that lights those itself must not do it twice.
+- What a game in a worker writes appears once on the console of its page, also for tools that listen over the browser's debugging protocol.
+- Shaders of your own: `bones_lamps_crowded`, which no paper named, is gone; `bones_lamps` does its work.
+
+### Added
+- **Your scene in other programs**
+  - `bones scene export GAME --save level.glb`: the whole scene as one file for Blender, three.js or another engine. Every entity is a node with its name, pivot and parent, in the places of the scene file; doors, cars, pickups, ground and paths are in it, lamps and the sun as lights (KHR_lights_punctual). A model that stands often is there once, and so are equal materials. `--light` takes fewer bytes. It is read back before it is saved, and says what it leaves out: sky, grass, water, people, effects, sounds. Khronos' validator finds no error in a village of 1,543 nodes.
+  - In code: `kit.Level.hand_over` gives a game the same, `gltf.Stage` puts any models on a stage and writes them, `gltf.write_lit` writes lights, and `gltf.within_white` fits colours brighter than white into what a file can hold.
+- **Models that do what you asked**
+  - Promises in recipes: `must seat.top < 0.5`, `must leg on ground`, `must gap(lid,box) > 0.002`, `must open clear`. `bones model look` and `check` measure them on the finished model and say what is, what was wanted and by how much. The model stays the same to the bit, and a game does not judge them. `bones model guide promises` has them all.
+  - `bones model check` runs every clip through its whole length and says which part goes into which, how deep and when; hinges, axles and sockets that are sunk into each other at rest are let be. It also names, each with its line or place: pieces that hang in the air while others are held, a bevel wider than its part allows, a cut that touches nothing, a missing height (1 m is taken), a part inside others where nobody sees it, one that lies twice in one place, and one that is folded over or lies inside out.
+  - `bones model look --clip "open 0.8"` shows the model at that moment of a clip, `--clip open` twelve moments of it. `--cut x` (or `y`, `z`, `y=0.4`) shows it cut open: what is hollow, how thick walls are, what is inside. Both work with `view` too, and together.
+  - One page that is enough to begin: `bones model guide` and `bones sprite guide` without a topic print it, with every word that most models of the library use. An agent reads about 2,300 tokens before its first model where it was 4,900. `guide shapes,changes` prints several topics. Over MCP the tools `model` and `sprite` carry the first half of their page.
+  - An error in a recipe ends with a corrected line that was tried: `write: a: cylinder 0.1 2`. It knows slips of the pen, the words of other programs (`radius= fillet= rotate=`), `for` lines, parts used before they are made, and single lines of OpenSCAD, CadQuery, Blender and three.js. All mistakes come in one answer. Your file is never changed. In a tool of yours: `model.mended`.
+- **New shapes and looks in recipes**
+  - `chips=0.3` on a `blob` breaks flat faces out of it, so that rock looks like rock and not like dough, with fewer triangles; `chips=(0.3,20)` says how many faces. See `bones model guide blobs`. `boulders` of the library has it: 1,976 triangles instead of 3,368.
+  - `round=(0.1,6,upright)`, and `bevel=` with the same word, take only the edges that go up, as at a table top, a phone or a tray; `top` and `bottom` take the rim of that side. Without a word it is every edge, as before.
+  - Two art styles for models that shall not look like toys: `style art=used` (dark worn wood, dull metal, patchy colour) and `style art=real` (new things in quiet colours). Both take strong colours back and give round shapes their sides by size, with new settings that any style can use: `worn=(edges, patches)`, `tone=(colour, light)` and `within=` metres. They are chosen, not usual: a model without a style is the same byte for byte. A barrel takes 10,444 instead of 7,772 triangles with them.
+- **Files from elsewhere**: `bones assets check` judges the shape of a finished file and not only its format, in every kind that comes in: glb, gltf, fbx, obj, stl and ply. It names holes that one looks into, bodies turned inside out, two colours in one plane and a size that is a unit off, each with its place, and notes what hangs in the air, lies twice in one place, is never seen or lies on its back.
+- **Motion capture**
+  - A `.bvh` file plays on every figure, built from a recipe or loaded from a `.glb`, like any other move. With `kit`: `hero.learn_file(mut k, "dance", "dance.bvh", kit.Take { looped: true })`, then `hero.act("dance")` and `hero.stop()`. Skeletons of the CMU collection, Mixamo and Blender are known; unit, way up, front and frame rate are found out, and a faulty file is told with its line ([how](docs/CHARACTERS.md#a-model-from-elsewhere)).
+  - `Hero.learn_file` takes a clip of a `.glb` or `.fbx` as well; `Kit.recorded` and `Kit.take` give a recorded move for anybody else; `Hero.stop` ends a move softly.
+  - Without the kit: `Anim.grounded` puts a recording on another body with its feet held, `Anim.part` cuts a stretch out of a clip, `Anim.looping` finds a loop in a recording; `gltf.read_bvh`, and `.bvh` in `read_any`; `cast.learn_on` for a body of which there is only the skeleton.
+- **Flat pictures that bend**: `puppet.bent(art, PINS)` puts pins into a picture, a flag, a fish, a plant, one line each, and moves, springs or the game move them. `Player.put` holds a pin to a place, `art.Png` loads the picture, `bones puppet show flag.txt` paints its moves ([how](docs/RECIPES.md#a-picture-that-bends-where-its-pins-move-it)).
+- **Playing and testing**
+  - `bones playtest` watches the camera and names one that jumps, stands behind a wall or loses its player, each with a picture and a replay; a jump shows the frame before it and its own side by side. Games on `kit` need nothing for it. Others are watched through `agent.view` and `agent.player`, and may tell more with `agent.films`.
+  - `bones play` and the link: `camera` in the state, where the camera is and how far from the player.
+- **Endings and buttons**
+  - `k.ended(title, sentence, won, rows)` closes a round with a sentence that says what happened, without stars; `ui.ending_screen` is the same without the kit.
+  - The main button of the title, the pause and the last screen shows the key that takes it, Enter or the gamepad's sign. `Button.main` does it for a button of yours.
+  - A table in the guide of [kit](engine/kit/README.md) says what a game has without a line of its own, and how to have it otherwise.
+- `bones model export` needs no graphics driver any more: in a fresh checkout it works after `tools/blood pkg fetch`, as `look` and `check` did. What does need it says so, and names `sh tools/fetch-native.sh` instead of a C compiler's error.
+- **For shaders and frames of your own**
+  - `bones_fog_solid(light, world)` in the opaque pass: the picture of `bones_fog`, and quicker to compile. `bones_fog` stays as it is, and is the right one for glass, water and particles.
+  - `bones_far_light`: a shader that lights what is far away in fewer steps shares lamps, rain and decals with `bones_light` ([how](engine/gfx/README.md)).
+  - `Batch.expect` asks for the plain scene shader early, so that a browser makes it while the game builds its world. A game with `Kit` has it already.
+  - `rhi`: a part of a shader between `//#if WORDS` and `//#end if` is in it only when the shader says one of the words elsewhere; `rhi.part_gently` joins a part while the game runs on. `PipelineDesc.until` names a pipeline that draws in the place of another while a browser still makes that one.
+
+### Faster
+Nothing to do for any of it but to build again. Each was measured alone, on the machine named beside it, before all was joined; what is known of the joined version is in [docs/PERFORMANCE.md](docs/PERFORMANCE.md#070-beside-060).
+
+- **Shaders compile in about half the time, in every game.** A lit material takes 25 instead of 66 ms when a browser makes 64 at once, and 0.11 instead of 0.27 s alone; ground, grass and trees 0.13 to 0.21 instead of 0.26 to 0.49 s, sprites of an effect 0.04 instead of 0.15 (Chromium, Linux, RTX 5090, nothing kept). A shader has the light of clear coats, cloth, leaves, skin, hair, rain and roofs only when its material or the scene has them, and nothing twice. The picture is the same.
+- **Something new costs no picture any more when it is ready in time.** In a browser the frame after a new shader was left out although its picture had long been shown: 33 instead of 17 ms, right after the first picture and at every new effect or material in play.
+- **Many copies of a fine still model** draw faster by themselves: `gfx.Batch` makes coarser meshes of it while the game runs, a little in each frame, and shows them, in the picture and in every shadow map, only where the difference is smaller than a pixel. Files from other programs and models made in play gain as well; `batch.thins = false` refuses it.
+- **Solid models are drawn nearest first**, so that a card which paints as it goes lights fewer things that are hidden a moment later. With the next line an NVIDIA GB10 needs two fifths less for `start_top`, a sixth less for `start_third`, an eighth less for `start_first`, and for `starter` as much as before.
+- **Models without a hole are drawn without the far sides of their triangles**, by themselves and without a trace in the picture. In `show_players` the card's frame takes a sixth less (NVIDIA GB10). What is open, folded through itself or a mirror image is drawn as before, and so is what the camera stands in.
+- **Memory of the card**: the samples of a picture take none on a card that paints in tiles, such as Apple's, while no pass goes on with them: 66 MB less at 1920x1080 by reckoning, in every game in Chrome; nobody has measured it yet. Particles take what they need, not at once what `VfxDesc.particles` allows for: 31 MB less in a game with `kit` that has few of them.
+- The blur behind frosted glass is computed in one pass instead of one for each of its up to ten steps. The picture is the same.
+- **Models from recipes**
+  - A `blob` (creatures, trees, rocks, clouds) is made 3 to 20 times as fast, natively and in browsers, and comes out the same to the bit. `dragon` in a browser's WebAssembly on one thread: 79 instead of 1,534 ms; `boulders`: 16 instead of 66. The thinning out that follows takes as long as before.
+  - Cuts take a third to half of the time, and leave fewer triangles: a plate with 8 by 8 round holes has 8,460 instead of 2.8 million and is there in 0.3 s instead of 9.5.
+  - Drawings with many corners or holes take a time that grows with their corners and no longer with the cube of them: an outline of 1,600 corners 1.2 ms instead of 1,400, a plate drawn with 100 round holes 3 ms instead of 7,400. Flat faces with holes get wider triangles, so they shade more evenly.
+- **`bones model look` and `view`** draw in about half the time, and the picture is the same to the byte on any number of threads: `look chest` 130 instead of 242 ms, `lantern` 118 instead of 244, `robot` 175 instead of 299, `balloon` 230 instead of 332. (The program alone, middle of five, Intel Core Ultra 9 285K, 24 threads, other work beside it; the command `bones` adds 50 to 75 ms.)
+
+### Fixed
+- **The camera at walls** (`seq.Rig`, and with it every game on `kit`)
+  - It no longer shoots in to the player's back when they run into a wall and along it. The point it looks at slipped into the wall, from where every ray ends at once. In twelve random walks of a minute through `start_third` it jumped 53 times, at worst from 3.5 to 1.9 m in one frame; now 3 times, by half a metre at most.
+  - It sets out before a corner, a roof or an edge is in its way instead of when it is, and a post that passes between for a moment no longer jerks it in. It still never stands inside a wall. Games need no change; the rules of a game do not depend on it unless they read `k.view`.
+- **Solid shapes in recipes**
+  - `bevel=` and `round=` after a cut no longer tear or fold the surface. Where a hole leaves no room for the width it shrinks there and nowhere else. The advice to bevel before every cut is gone.
+  - `shell=` after a cut has walls of the asked thickness that do not pass through each other. Where no room is left inside, or the walls cannot be made clean, the line is refused with the reason, instead of giving a solid turned inside out.
+  - `cut`, `join` and `common` leave no edge that is used twice and hardly any needle-thin triangles, and no longer fall back to a coarse grid, which melted corners. A result of more than 400,000 faces is an error that says so.
+  - A `cut` deep in a thick `blob` with small cells is no longer forgotten; the hole was missing without a word. All `blob` recipes of the library and the starters keep their shape to the bit.
+  - Small letters and drawings with fine corners keep a clean rim: it narrows where it would fold over.
+- **Library: 13 models look different**, because the new checks and a look at the clips found what their recipes said and nobody saw. `chest` opens its lid outwards, no longer into itself; `traffic_cone` and `buoy` have their white bands, `hammer` the slot in its claw, `ship` all its gun ports, `tree_stump` its mushrooms and moss, `car` its louvres, `shield` its small stars, `tower` its upper roof rings, `submarine` a seat and a wheel behind the glass. The sails of `windmill` are 0.4 m shorter and turn clear of porch and door. `biplane` and `sci_crate` lost what lay double or hidden. Smaller mends: `astronaut` no longer waves its arm through its own chest, and the rim of `bucket` no longer crosses its own wall.
+- **People**
+  - A figure from a `.glb` or `.fbx` file no longer spreads its chest like a hood when it lifts its arms. The skin under the arm draws in as on the people of Bones. Figures whose arms are pieces of their own stay as they were.
+  - A skeleton with a joint `LHipJoint` or `LeftHip` between the hips and a leg of its own had its thighs taken for shins, and left and right swapped.
+  - Browser builds keep the paint of people when only a text file of the game asks for it with `look painted`; they came out in one plain colour.
+- **What was cut short, by a kill, a full disk or a power cut, can be repeated or taken back.** Thanks to drj613, who found the first five.
+  - `realm`: a first start that was cut short left a `server.key` that was none, and every later start ended with "is not a key". Now the next start makes one and runs; the same goes for the copy in a zone's folder, also for one that an older version left there. And a power cut soon after the first start can no longer cost the key that players were already given. If an older version left you an empty `server.key` and no player ever got in, delete it ([#1](https://github.com/spacemandev-git/bones-games-engine/issues/1)).
+  - `bones organ remove NAME` that was cut short right after it had moved the organ away: `bones organ undo` then deleted the only copy, with your own changes in it, and said nothing. Now it comes back, wherever `remove` stopped, and an `undo` that finds nothing to take back says so ([#2](https://github.com/spacemandev-git/bones-games-engine/issues/2)).
+  - `bones organ undo` that was cut short could not be finished: the next one said that a file "was edited since", and every earlier command was stuck behind it. Now the next `undo` goes on where the first stopped. The same goes for an `add` that was cut short ([#3](https://github.com/spacemandev-git/bones-games-engine/issues/3)).
+  - `realm-data export` and `import` say how many records there are only when the new file or folder would survive a power cut: its name was not on the disk yet ([#4](https://github.com/spacemandev-git/bones-games-engine/issues/4)).
+  - `realm-data export` that failed left an empty file, and the next one refused because of it. Now the file gets its name when it is whole, and an `import` that failed takes its half folder away too ([#5](https://github.com/spacemandev-git/bones-games-engine/issues/5)).
+  - `realm`: a world, a backup and a zone in folders that the server had to make first no longer depend on the disk to remember those folders after a power cut. `tools/realm-zones.sh` leaves no half `realm.key` or map.
+  - `bones organ new`, `bones organ demo` and `bones graft new` leave no half organ, demo or graft that keeps the name.
+  - `bones scene undo` and `redo` that were cut short after they had changed the file are finished by the next one, instead of saying that somebody else changed it.
+- `bones screenshot` and its relatives show the lines that name the cause of a shader error, not only "Validation Error".
+- `bones playtest` says when a goal cannot be reached because it lies under the ground, and which command lifts it.
+- `bones assets check` no longer refuses every good .obj, .stl and .ply with "not a glTF".
+- `bones model export`: a bright picture under dark vertex colours lost its light parts to white. The vertex colours take now what the picture has no room for.
+
+### Known limits
+- The camera of `kit` can still hop by up to half a metre where a thin post or a corner comes between it and the player.
+- `bones scene export` leaves out sky, grass, water, people, effects and sounds.
+- Motion capture: while somebody turns on one foot, that foot can slide for moments, by up to 20 cm a second. Fingers one by one, faces, two people who touch and stairs are left out; feet are held on level ground only.
+- A picture with pins gets slimmer at the shoulders when arms are raised far.
+- Recipes: an edge without any room for its `round=` or `bevel=` stays sharp without a word, and `round=` on a `rock` does nothing. Twelve recipes of the library have small folds that `bones model check` does not name. `shell=` refuses a part that it cannot make clean, one of 300 made-up ones.
+
 ## [0.6.0] - 2026-12-25
 
 0.6.0 makes games start sooner and run faster without a change to them, shows them in browsers without WebGPU too, and gives you more to make them with. Build your game again and it has the first part:
@@ -515,7 +641,7 @@ Numbers are times of one machine, named beside them; [docs/PERFORMANCE.md](docs/
 - `cast`: people in words. `look facet|painted|real`, `body age=34 sex=female build=athletic`, `hair bob`, `wear jeans`, `gear staff at=grip_r`, `pose relaxed`, `mood happy`, and `seed 12` for a believable person by chance; 22 cuts, 38 garments, 14 things and 27 sockets, listed by `cast.ready` and `cast.sockets`. A game adds its own cut, garment, mesh or whole part through `Options.own`, `Options.meshes` and `cast.build_with`.
 - `anim.Talk`: who says a line nods on the words that matter, shifts the weight and speaks with the hands. For bodies a game moves itself; `cast.Actor.gesture` is for people of `cast`. In `games/village` lips follow the words on the screen; before, they read the name of the text.
 - `anim.Brace`: people who push a crate or a barrel take hold of its edge, lean on it and walk with short steps. The hero of `games/village` does.
-- A small game, [Crag](games/crag/README.md): fight the thornback in a ring of stones. It shows choreography written as text, with feet that stay where they stand and a blade that lands to the frame, and one walk by four characters whose recipes differ in a few words.
+- A small game, [Crag](https://github.com/spacemandev-git/bones-games-engine/blob/v0.4.0/games/crag/README.md): fight the thornback in a ring of stones. It shows choreography written as text, with feet that stay where they stand and a blade that lands to the frame, and one walk by four characters whose recipes differ in a few words.
 - `cast`: `Actor.wind`: wind in the world lifts cloaks, skirts and hair, also of somebody who stands still. `anim.Spring.push` does the same for a single chain.
 - `cast`: faces as in life. `person:12` is a believable stranger for every number, `person:12:woman age=70 tone=0.8` narrows it down; `nora` and `tomas` are finished by hand. Recipes know `real`, `broad`, `hump`, `mouth`, `open`, `slant`, `wide`, `odd`, `corners`, `grin`, `curl`, `bare` on the `face` line and `crown` on the `body` line, see [the README](engine/cast/README.md).
 - `anim`: `Face.named("happy+brow_up:0.4")` makes an expression from words, `Face.of_move` gives the one that goes with a move, and `FaceRig` moves any face that has joints with the usual names. Talking faces close their lips on m, b and p and raise their brows on stressed words.
@@ -532,7 +658,7 @@ Numbers are times of one machine, named beside them; [docs/PERFORMANCE.md](docs/
 - `geo.Material.strands` lights any surface as hair.
 - `cast.Options`: a part left out with `without` can be put back in another form with `extra`; until now `without` removed the added line as well.
 - `cast`: five low-poly heroes, `fighter`, `archer`, `mender`, `veteran` and `smith`, and recipe words for their gear: belts with buckles, pouches, harness, shoulder plates, quilted panels, cloak, hood, scarf, apron, braid, scabbard, quiver and more
-- `cast`: `Fighter` moves a character with sword, axe, hammer, bow or staff: it draws and stows, stands ready, strikes, blocks, leaps, looses arrows that fly, casts, and tells the game when a blow lands. [`games/heroes`](games/heroes/README.md) shows all of it.
+- `cast`: `Fighter` moves a character with sword, axe, hammer, bow or staff: it draws and stows, stands ready, strikes, blocks, leaps, looses arrows that fly, casts, and tells the game when a blow lands. [`games/heroes`](https://github.com/spacemandev-git/bones-games-engine/blob/v0.4.0/games/heroes/README.md) shows all of it.
 - `cast`: people in clear flat planes. The line `look facet` in a recipe builds them on the same skeleton with the same moves; `wayfarer` and `wanderer` are two to start from, and [the README](engine/cast/README.md) lists the functions for gear and haircuts of your own.
 - `cast`: packs, rope, scabbards and lanterns have joints and lag behind the body; the arm that carries a lantern keeps it clear of coat and leg. `anim.refresh` places the joints below one that you moved yourself.
 - `cast`: people that look painted by hand. The line `look painted` in a recipe gives smooth, strong shapes, big sculpted locks, cloth with thick edges and folds, and brushed light; `courier`, `falconer` and `ferryman` are three to start from, and [the README](engine/cast/README.md) lists the words.
@@ -565,7 +691,7 @@ Numbers are times of one machine, named beside them; [docs/PERFORMANCE.md](docs/
 - `kit`: a page of switches in the title menu (`Kit.page`, `switched`), for grafts and other extras.
 - `rhi`: `Plat.dropped` gives files that were dropped on the game, `file_put` lays a file over another, `dir_list` lists a folder.
 - [`wasm`](engine/wasm/README.md): a small, closed machine that runs WebAssembly inside a game, natively and in browsers with the same bits: a budget of instructions, calls into the game as answers, marks to go back to, states to save and hash. It is what grafts (mods) run on.
-- The game `games/market`, [Lampwick](games/market/README.md): a market town for everybody at once, over the network, in the browser, or alone. Carry crates, trade with other players, talk, and let the lanterns rise together. It shows `realm` with accounts and a store, one set of rules for server and client, and hundreds of clothed people on the screen. `tools/market-crowd.sh 1020 FILE` fills its square with real connections.
+- The game `games/market`, [Lampwick](https://github.com/spacemandev-git/bones-games-engine/blob/v0.4.0/games/market/README.md): a market town for everybody at once, over the network, in the browser, or alone. Carry crates, trade with other players, talk, and let the lanterns rise together. It shows `realm` with accounts and a store, one set of rules for server and client, and hundreds of clothed people on the screen. `tools/market-crowd.sh 1020 FILE` fills its square with real connections.
 - `town`: `Recipe.keep` lists ground that no house or street may take, such as a quay; streets end at its edge. `Pen.paving` lays a level pavement of worn setts.
 - `kit`: while a tool plays, `Kit.over` leaves the note `last round`, so that the playtester knows when it has lost.
 - `tools/bones run GAME --draw=false`: a game that runs without a graphics card, for `play`, `state`, `set`, `call` and `time`. `look` says that there is no picture.
@@ -587,7 +713,7 @@ Numbers are times of one machine, named beside them; [docs/PERFORMANCE.md](docs/
 - `ui`: `Settings.extras`, lines that a game adds to the settings. With any, the screen has a tab "More".
 - `kit`: `Kit.air_now` sets weather and wet ground for one picture, `Kit.words` holds more blocks for scenes, `Kit.rebind` gives an action another key.
 - `tools/bones playtest GAME --paths` also writes where the player went in every run, with goals and findings, as a text file to draw or measure.
-- A small game, [Low Tide](games/low_tide/README.md): carry five bells home over the sand before the sea returns. It shows a tide that rises over a beach, wet sand as a surface shader, and a start behind a picture.
+- A small game, [Low Tide](https://github.com/spacemandev-git/bones-games-engine/blob/v0.4.0/games/low_tide/README.md): carry five bells home over the sand before the sea returns. It shows a tide that rises over a beach, wet sand as a surface shader, and a start behind a picture.
 - Plants for close 4K pictures, off by default: `ForestDesc.picture`, `TurfDesc.floor`, `GrassDesc.fine`, `bark_pictures` and `fallen_leaf`.
 - `terrain.ViewDesc.fine`: snow drifts, glitter and cracked rock close to the lens. Off by default.
 - `water.WaterDesc.shore_detail` draws a beach down to bubbles and wet ripples, `fine_drops` in `fluid` drops that fill the picture. Off by default.
@@ -683,7 +809,7 @@ Numbers are times of one machine, named beside them; [docs/PERFORMANCE.md](docs/
 - `gi`: light settles in about 8 frames after a start or a cut; `Gi.stir` says that much has changed at once.
 - For films: movement between ticks (`Batch.between`, `Drape.between`, `Vfx.look_back`), sharper shadow maps (`set_shadow_size`, `set_lamp_size`), pictures drawn up to twice as large (`Post.scale`), and `Stage.steady`, which keeps the quality. `BONES_ANISO=16` sharpens slanted textures.
 - `stage`: `exposure`, `shadows` and your own `lights`.
-- Films of a running game with real motion blur, camera keys and colour: `games/film` for any demo, `tools/film.sh` to run it, and [the trailer](docs/trailer.md) as an example.
+- Films of a running game with real motion blur, camera keys and colour: `games/film` for any demo, `tools/film.sh` to run it, and [the trailer](https://github.com/spacemandev-git/bones-games-engine/blob/v0.4.0/docs/trailer.md) as an example.
 - `tools/bones playtest` tells what it is doing without a terminal too, and what it has found when it is interrupted.
 - `kit.Reel`: whoever films a kit game sets `Kit.reel` before each frame and gives it the clock, the input and the camera; the interface stays away, unless `interface` is set, and `finger` draws a dot where one rests.
 - `kit`: ponds mirror lamps. A lamp near the water of a scene lays a path of light on it that the ripples break up. `Pools` also works without `Kit`.

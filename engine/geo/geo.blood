@@ -43,6 +43,10 @@ namespace geo
 /// whatever exposure, tone curve and fog do to the rest. For opaque things; it casts shadows like any other, and `contour` draws round it in a dark of its own colour.
 @derive(Copy, Eq, kept.Data) pub enum Paint { Off, Plain, Hair, Written }
 
+/// Which sides of its triangles a solid surface shows. `Any`: both, but `gfx.Batch` leaves out the far ones where it finds that nobody can see them. `Front`: only the side
+/// from which the corners go round against the clock, in every place and also where the mesh has a hole, on the word of whoever made it. That is up to half the work of drawing it.
+@derive(Copy, Eq, kept.Data) pub enum Sides { Any, Front }
+
 /// Physically based surface. Texture fields index `Model.textures`; -1 means none.
 @derive(Copy, kept.Data) pub struct Material {
     pub albedo: math.Vec3 = math.Vec3 { x: 0.8, y: 0.8, z: 0.8 }
@@ -75,6 +79,8 @@ namespace geo
     /// vertices from both sides, and `gfx.combed` puts the way the fibres run into the alpha of its vertex colours.
     pub strands: f32 = 0.0
     pub double_sided: bool = false
+    /// `Front` for a solid thing whose far sides nobody needs to see. Files of glTF say it of every material that is not `doubleSided`. `double_sided` goes before it, and what is cut out, blended or glass goes on as it was.
+    pub sides: Sides = Sides.Any
     /// False for the paper, glass or bulb around a lamp: the light inside must get out.
     pub casts: bool = true
     pub paint: Paint = Paint.Off

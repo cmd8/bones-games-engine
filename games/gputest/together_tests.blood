@@ -10,6 +10,7 @@ test "a texture that was on the card already is seen, and small things with text
         let cube = geo.box(math.Vec3.splat(0.4))
         for i in 0..12u32 {
             let id = match i % 3 { 0 => b.add_mesh(cube, look), 1 => b.add_maps(cube, look, gfx.Maps { size: 128, albedo: red }), _ => b.add_maps(cube, look, gfx.Maps { size: 256, albedo: blue }) }
+            assert b.part_info(i.to_u64()).bare == (b.apart && i % 3 == 0 && rhi.caps().compute && !rhi.caps().software)
             let _ = b.place(id, [math.Mat4.from_translation(math.Vec3.new((i % 4).to_f32() * 0.6 - 0.9, (i / 4).to_f32() * 0.6 - 0.6, 0.0))], [])
         }
         look_through(mut b)

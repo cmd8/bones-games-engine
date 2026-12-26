@@ -30,7 +30,7 @@ fn stool(mut b: gfx.Batch) -> u32 needs { rhi.Host, std.tasks.Tasks } fails { mo
 ```
 
 ### live: models thought up during play, without a stop
-`model.build_text` and `finish` hold the picture for 5 to 200 ms: right while the game starts, a stop in play. `k.model` gives the number at once and makes the model over the next frames.
+`model.build_text` and `finish` hold the picture for 5 to 200 ms (TODO(number: least and most of the 87 library recipes with 0.7.0, one thread)): right while the game starts, a stop in play. `k.model` gives the number at once and makes the model over the next frames.
 ```blood
 /// Another sword for every chest.
 const SWORD: str = """
