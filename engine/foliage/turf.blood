@@ -121,6 +121,8 @@ pub struct Turf {
     far: Option<rhi.Pipeline>
     visible: u32 = 0
     bounds: Vec<(f32, f32)>
+    /// Only with `Turf.rolling`.
+    roll: Option<Roll> = .None
 }
 
 /// `mask(x, z)` answers (grass, crown cover, bare earth, flowers), each 0..1. It is asked a million times on this thread; `Turf.from_mask` takes
@@ -141,6 +143,16 @@ pub fn mask_room() -> Vec<u8> { Vec.filled(MASK.to_u64() * MASK_ROW, 0u8) }
 pub fn mask_row(land: geo.Heights, j: u64, mut row: [u8], mask: |f32, f32| -> (f32, f32, f32, f32) from {}) {
     row_of(land.origin_x, land.origin_z, (land.n - 1).to_f32() * land.cell, 0, j.to_u32(), mut row, mask)
 }
+fn turf_layout(floor: bool) -> rhi.Layout needs { rhi.Host } {
+    let all = rhi.VERTEX | rhi.FRAGMENT | rhi.COMPUTE
+    let slots: Vec<rhi.Slot> = [rhi.Slot.uniform(0, all), rhi.Slot.texture_raw(1, all, .D2), rhi.Slot.texture(2, all, .D2), rhi.Slot.sampler(3, all)]
+    if floor { for q in [rhi.Slot.texture(4, rhi.FRAGMENT, .D2Array), rhi.Slot.sampler(5, rhi.FRAGMENT)] { slots.push(q) } }
+    rhi.layout(slots)
+}
+/// Its colours as the shaders read them.
+fn TurfDesc.colours(d: TurfDesc, mut u: Vec<f32>) {
+    for (c, w) in [(d.grass, 0.0f32), (d.dry, 0.0), (d.dirt, d.gravel), (d.litter, 0.0), (d.moss, 0.0), (d.canopy, 0.0)] { for v in [c.x, c.y, c.z, w] { u.push(v) } }
+}
 /// `Turf.new` with a mask that `mask_row` filled.
 pub fn Turf.from_mask(f: gfx.Frame, land: geo.Heights, d: TurfDesc, px: [u8]) -> Turf needs { rhi.Host } {
     let use_ = rhi.TEX_BIND | rhi.TEX_COPY_DST
@@ -157,12 +169,9 @@ pub fn Turf.from_mask(f: gfx.Frame, land: geo.Heights, d: TurfDesc, px: [u8]) ->
     for h in land.h { mean += h.to_f64() }
     let masks = rhi.texture(rhi.TextureDesc { w: MASK, h: MASK, format: rhi.Format.RGBA8, usage: use_ })
     rhi.write_texture(masks, rhi.Region { w: MASK, h: MASK }, MASK * 4, px)
-    let all = rhi.VERTEX | rhi.FRAGMENT | rhi.COMPUTE
-    let slots: Vec<rhi.Slot> = [rhi.Slot.uniform(0, all), rhi.Slot.texture_raw(1, all, .D2), rhi.Slot.texture(2, all, .D2), rhi.Slot.sampler(3, all)]
-    if d.floor > 0 { for q in [rhi.Slot.texture(4, rhi.FRAGMENT, .D2Array), rhi.Slot.sampler(5, rhi.FRAGMENT)] { slots.push(q) } }
-    let layout = rhi.layout(slots)
+    let layout = turf_layout(d.floor > 0)
     let u: Vec<f32> = [land.origin_x, land.origin_z, size, land.cell, land.n.to_f32(), (mean / land.h.len().to_f64()).to_f32(), grass * share, crowns * share]
-    for (c, w) in [(d.grass, 0.0f32), (d.dry, 0.0), (d.dirt, d.gravel), (d.litter, 0.0), (d.moss, 0.0), (d.canopy, 0.0)] { for v in [c.x, c.y, c.z, w] { u.push(v) } }
+    d.colours(mut u)
     let ix: Vec<u32> = []
     // In columns of eight: the graphics card then remembers a row until the next one uses it again.
     for i in 0..8u32 { for j in 0..64u32 { for k in 0..8u32 {
@@ -210,8 +219,9 @@ fn row_of(x0: f32, z0: f32, size: f32, i0: u32, j: u32, mut row: [u8], mask: |f3
 }
 fn texel(v: f32) -> u32 { v.clamp(0.0, MASK.to_f32()).to_u32() }
 /// Asks `mask` again around a place, after plants were added or erased there or a path was trodden: ground colour, grass
-/// and flowers follow at once. Give the reach of the change; crowns shade about 9 m beyond a trunk.
+/// and flowers follow at once. Give the reach of the change; crowns shade about 9 m beyond a trunk. For `Turf.rolling` it is `redo`.
 pub fn Turf.repaint(t: Turf, x: f32, z: f32, radius: f32, mask: |f32, f32| -> (f32, f32, f32, f32) from {}) needs { rhi.Host } {
+    if t.roll.is_some() { return }
     let size = (t.n - 1).to_f32() * t.cell
     let k = MASK.to_f32() / size
     let (i0, i1) = (texel((x - radius - t.x0) * k), texel((x + radius - t.x0) * k + 1.0))
@@ -228,6 +238,7 @@ fn behind(p: [f32], c: math.Vec3, r: f32) -> bool {
 }
 /// Picks the visible ground tiles. Call after `Frame.begin`.
 pub fn Turf.upload(mut t: Turf, f: gfx.Frame) needs { rhi.Host } {
+    if t.roll.is_some() { return }
     let planes = view_planes(f.view_proj)
     let side = (t.n + 62) / 64
     let w = t.cell * 64.0
@@ -246,6 +257,7 @@ const GROUND_LABEL: str = """
 fn ground_twin(l: rhi.Layout) -> rhi.Twin { rhi.Twin { still: true, wgsl: "${WIND}${far_light(false)}${TURF}${GROUND}${GROUND_LABEL}", desc: rhi.PipelineDesc { vs: rhi.Shader {}, fs_entry: "known_fs", layouts: [l], buffers: slot_layout() } } }
 /// Inside `Frame.begin_opaque`. Goes on to the horizon. Leave it out when a terrain system draws the ground.
 pub fn Turf.draw(t: Turf, mut c: rhi.Cmd) {
+    if t.roll.is_some() { return }
     c.pipeline(t.pipe)
     gfx.twin(mut c, t.pipe) { ground_twin(t.layout) }
     c.group(1, t.group)

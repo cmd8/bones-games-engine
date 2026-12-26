@@ -270,6 +270,8 @@ pub struct Kit {
     began: u64 = 0
     /// Heroes drawn in this frame: each is one thing in labels.
     heroes: u32 = 0
+    /// What `unknown` has said.
+    missed: Vec<str> = []
 }
 
 //# Setting up
@@ -734,12 +736,23 @@ pub fn Kit.find_sound(k: Kit, name: str) -> Option<mixer.Sound> {
     for s in k.sounds { if s.name == name { return .Some(s.sound) } }
     .None
 }
+/// Says once that a game asked for something by a name that nobody taught the kit: it does nothing, and else nobody would know why.
+fn Kit.unknown(mut k: Kit, what: str, name: str, known: Vec<str>) {
+    let key = "$what $name"
+    if name.is_empty() || k.missed.contains(key) || k.missed.len() > 40 { return }
+    k.missed.push(key)
+    k.app.log(untaught(what, name, known))
+}
+fn untaught(what: str, name: str, known: Vec<str>) -> str {
+    let some = std.text.join(known.slice(0, std.num.min(known.len(), 12)), ", ")
+    "kit: no $what is called `$name`, so nothing happens; ${if known.is_empty() { "the game has taught the kit none" } else { "there are $some${if known.len() > 12 { " and ${known.len() - 12} more" } else { "" }}" }}"
+}
 /// Plays a sound for the player's own ears.
 pub fn Kit.hear(mut k: Kit, name: str) { k.play(name, mixer.Play {}) }
-/// Plays a sound at a point in the world.
+/// Plays a sound at a point in the world. A name that nobody taught the kit does nothing but say so once in the log.
 pub fn Kit.hear_at(mut k: Kit, name: str, pos: math.Vec3) { k.play(name, mixer.Play { place: .Some(mixer.Place { pos }) }) }
 pub fn Kit.play(mut k: Kit, name: str, p: mixer.Play) {
-    let .Some(s) = k.find_sound(name) else { return }
+    let .Some(s) = k.find_sound(name) else { return k.unknown("sound", name, [s.name.clone() for s in k.sounds]) }
     if p.place is .Some(at) { k.agent.cue_at(name, at.pos) } else { k.agent.cue(name) }
     let _ = k.mix.play(s, p)
 }
@@ -758,14 +771,19 @@ pub fn Kit.shake_of(mut k: Kit, pad: u64, name: str, power: f32) {
 
 /// Teaches the kit an effect: the name of a preset, or words such as `small puff of dust`.
 pub fn Kit.effect(mut k: Kit, name: str, words: str) {
-    let e = vfx.preset(words) ?? vfx.Effect.describe(words).effect
+    let e = vfx.preset(words) ?? {
+        let said = vfx.Effect.describe(words)
+        if said.unknown.len() > 0 { k.app.log("kit: the effect `$name` is made without these words, which are not understood: ${std.text.join(said.unknown, ", ")}") }
+        said.effect
+    }
     k.add_effect(name, e)
 }
 pub fn Kit.add_effect(mut k: Kit, name: str, e: vfx.Effect) { k.bursts.push(Burst { name: name.clone(), effect: k.fx.define(e) }) }
-/// Plays an effect. Unknown names do nothing, and return an effect that has ended.
+/// Plays an effect. Unknown names do nothing but say so once in the log, and return an effect that has ended.
 pub fn Kit.burst(mut k: Kit, name: str, pos: math.Vec3) -> vfx.Playing { k.burst_as(name, vfx.Place { pos }) }
 pub fn Kit.burst_as(mut k: Kit, name: str, at: vfx.Place) -> vfx.Playing {
     for b in k.bursts { if b.name == name { return k.fx.play(b.effect, vfx.Place { seed: at.seed + k.ticks.to_u32() * 7, ..at }) } }
+    k.unknown("effect", name, [b.name.clone() for b in k.bursts])
     vfx.Playing {}
 }
 
