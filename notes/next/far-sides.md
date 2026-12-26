@@ -35,3 +35,15 @@ The looks said no to them before 0.7.0 and still do; `outward` says yes, and tha
   and not only whether it is there.
 - **One level was wrong, in 0.6.0 as well**: the third level of a piece of cloth of `nora` (mesh 6, 78 triangles, 4 cm wide), folded through itself. It shows only where it differs by under a pixel. Meshes of up to 133 triangles are now looked at in 36
   places a triangle instead of 10. No level is wrong after that; 54 levels and one mesh keep their far sides that did not before. Small meshes that `outward` does not know take up to four times as many frames until they are known.
+
+## For whoever makes the verdict at build time
+- **How much is there to gain?** Of 1,791 meshes (figures, creatures, vehicles, shapes, recipes) 1,502 have no open edge and 1,372 are drawn without far sides. 20,000 rays a mesh see a far side of 67 of the 130 between. So up to
+  63 more could follow, fewer if more rays find something; houses were not counted this way. The larger gain is time: what is known at build time holds in the first picture, not after seconds.
+- **Do not let rays decide, only judge.** They miss narrow gaps (54 found with 2,000 rays, 67 with 20,000). At build time there is room for an exact question: can the pocket behind this triangle be reached from outside? If it cannot, its folds do not matter.
+- **The look at run time has to stay** for meshes that a game makes while it runs, and for the levels of detail: they are made on the player's machine from what is read back (`levels.blood`), and each needs a verdict of its own.
+  A closed mesh can have a level that is not (`nora`), and the other way round. Either the levels are made at build time as well, or they keep `outward` and `Sift`.
+- **A verdict belongs to one exact list of triangles.** `remesh.blood` takes it back when a mesh changes. A stored one needs a sum over places and order of triangles beside it, or an old one makes holes. Anything that moves corners after
+  the verdict (bones, shapes that blend, wind) is a question to settle first: I did not look into how far the present one is safe there.
+- **It says nothing about the eye inside.** The far sides are left out only where the eye is outside the box of the copy, and never for a mirror image (`closed.blood`: `outside`, `stand_of`). That stays a question of each picture.
+- **`tools/far_sides` asks `gfx.leaves_out`**, which works the verdict out afresh. If it comes from a file, let the tool ask what the engine will really use, or it judges something else.
+- In a row of things placed one by one (`sheets.blood`) closed ones under `DRAW_WORTH` corners go along with open neighbours, for a call of their own costs more. More closed meshes make these rows whole, so count the calls as well as the time.
