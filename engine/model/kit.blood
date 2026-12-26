@@ -44,6 +44,8 @@ pub struct Part {
     /// Where the shape itself has a joint, such as the end that a pipe begins at, in the part's frame. Only `Bake.apart` asks for it.
     pub joint: Option<math.Vec3> = .None
     pub origin: Origin = Origin {}
+    /// For a group: the index behind the last part that its lines made. 0 for all else.
+    pub until: u32 = 0
 }
 /// A joint of a skeleton: from `head` to `tail` in model space.
 pub struct Bone { pub name: str, pub parent: i32 = -1, pub head: math.Vec3, pub tail: math.Vec3, pub reach: f32 = 0.0 }
@@ -77,6 +79,16 @@ pub struct Slipped {
     pub asked: f32 = 0.0
     pub got: f32 = 0.0
 }
+/// A `must` line of a recipe, with what its own words were worth when it ran. Building only keeps it; `report` says whether it holds.
+pub struct Promise {
+    pub line: Line
+    /// Its file when that is not the recipe itself.
+    pub file: str = ""
+    /// The endings that copies get where it stands, and the group that it is in, or -1.
+    suffix: str
+    within: i32
+    vars: Vec<(str, Value)>
+}
 /// A modelled object before baking: parts, looks, bones and motions.
 pub struct Kit {
     pub name: str = ""
@@ -91,6 +103,8 @@ pub struct Kit {
     pub pictures: Vec<geo.Image> = []
     /// What went another way than its line says, for `report`.
     pub slips: Vec<Slipped> = []
+    /// What the recipe says must be so.
+    pub promises: Vec<Promise> = []
 }
 /// What `finish` adds to the bare shapes.
 @derive(Copy) pub struct Bake {

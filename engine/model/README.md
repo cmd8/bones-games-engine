@@ -32,7 +32,7 @@ up on each side. A recipe names its pictures by paths from its own folder, and w
 inside the project and behind no links, or `model.collect` with a reader of your own. `build_text` alone says which picture it misses.
 The borders of a print stay where they are in `lods`, so a model with prints keeps a few more triangles there.
 
-`model.guide(topic)` teaches the language: recipes shapes changes place materials prints blobs rig drawing quality example variants ink export.
+`model.guide(topic)` teaches the language: recipes shapes changes place materials prints blobs rig drawing quality example variants ink export promises.
 **Parts by their names**: `Kit.finish(Bake { apart: true })` makes every part and group a node of its own, with its name, its place in the tree and its pivot, and names the
 materials in `geo.Model.material_names`. `bones model export` writes files that way, `--list` prints them, `guide export` tells what is called how. `model.lods_apart` thins
 such a model out. Without `apart`, parts that no clip moves become one mesh for each material: fewer draws, and what games get from a recipe.
@@ -95,7 +95,38 @@ size 1.7 x 0.5 x 1 m (x y z), 7 parts, 308 triangles, 3 materials
 
 It also names what a line asked for and did not get, which a picture rarely shows: a `bevel=` or `round=` wider than half of the thinnest side, a
 `cut` that touches nothing (a row of cuts needs one hit), a cylinder, cone, capsule or tube without a height (it is 1 m high then), a part that
-lies twice in one place, and one that lies wholly inside others, where nobody can see it. Behind glass, with a hole that leads to it, moved out by a clip, or with more than half of the copies of its line in sight, a part is not buried. The mesh stays as it is: `Kit.slips` only notes what happened.
+lies twice in one place, and one that lies wholly inside others, where nobody can see it. Behind glass, with a hole
+that leads to it, moved out by a clip, or with more than half of the copies of its line in sight, a part is not buried. Of one part in several pieces it tells
+those that touch nothing while others are held: the outer letters of a flat `text` on a round body. The mesh stays as it is: `Kit.slips` only notes what happened.
+
+**While clips play.** `check` runs every clip through its whole length and names what runs into what, how deep, when it is worst and when it begins:
+
+```
+! clip `open` runs into something: `leaf` (line 11) goes 0.025 m into `body` (line 2), worst at 0.25 s, from 0.16 s on; see it: --clip "open 0.25"
+```
+
+The pose at rest is the measure: a hinge, an axle or a ball that is sunk into its socket there may be so all the time, and near the line that something turns around
+nothing counts. What moves together is not held against itself. When the same clip runs clear with its signs changed, the report says so: that is the usual slip.
+What goes in by less than 2 % of what moves is let pass, unless the place is long. The skin of a `blob` that bones bend is not judged, only the hard parts that they carry.
+`look --clip "open 0.25"` shows that moment from all sides, `look --clip open` twelve moments of the clip; in code `turntable_seen` with a `Sight`.
+
+**Promises.** What no check can guess the recipe says itself: `must seat.top < 0.5`, `must leg on ground`, `must gap(lid,box) > 0.002`, `must open clear` (`guide promises`).
+`report` measures them on the finished model; `Report.kept` counts those that hold.
+
+```
+! broken promise, line 11, `must leg4 on ground`: `leg4` (line 22) ends 0.03 m above the ground
+! broken promise, line 5, `must 0.7 < shelf.top < 0.9`: shelf.top is 0.95 m, wanted less than 0.9 m, so it is 0.05 m too much
+```
+
+Building only keeps the line (`Kit.promises`), so a model is the same to the bit with promises and without, also with wrong ones, and a game pays nothing for them.
+
+**Finished files.** `form(model, name, up)` judges a `geo.Model` of any origin (`form.blood`; `bones assets check FILE`): bodies turned inside out, holes that a camera
+could look into, two colours in one plane, a size that is a unit off. A fault is only what is wrong for every use; open sheets, what hangs in the air, lies twice in
+one place or is never seen are notes. Of the 87 models of the library, exported, none has a fault.
+Distances are between surfaces; how deep two bodies are in each other is felt at some hundred points. In a clip 96 moments and every key are tried.
+
+**Cut open.** `look --cut x`, or `y=0.4` for a place in metres, leaves away the half towards the camera, also for shadows and mirrors, and closes what the plane goes through with
+a striped face in the colour of the part: the smallest one that holds the place. Views that look along the plane stay whole, open meshes have no inside. In code: `Sight { cut: .Some(model.cut_of(m, "x")?) }`.
 
 The shift counts as `at=` does on that line, inside `mirror`, `group rot=…` or `on=` too: `at=(0.8,0.3,0)` becomes `at=(-0.241,0,0)+(0.8,0.3,0)`.
 It was tried on all copies of the line before it is told. Where no one shift holds them all, `--long` has one for each. Several files that are all
@@ -123,6 +154,9 @@ Measured on an M-series laptop (10 cores) that was busy with other builds, so th
 | `model` in `games/same`, before and after the work on 0.5 (as wasm on one thread, NVIDIA GB10 (20 arm64 cores, Linux, shared with other work), Node 24, median of five) | 659 → 535 ms |
 | Shade and levels of `site/scene/meadow` in Chromium, start of the game, 1 / 4 threads, least of six | 2.54 → 1.96 s / 1.53 → 0.89 s |
 | Gallery, 628k triangles, 1920×1080 | 3.5 ms GPU for the whole frame on an M4 Max at full clock, 0.8 of it for the shadows of two lamps; CPU 1.1–2.1 ms |
+
+**Pictures** follow eight rays through the tree at once (`pack.blood`), all cells of a sheet share the cores. Where two surfaces lie in one place, the ray is asked again alone,
+so that a picture is the same to the byte with one thread or many, and as it was before: 261 pictures of the 87 models of the library were compared. `pack_tests` holds that.
 
 **Ink** (`View.ink`, `guide("ink")`): light in steps, a contour, lines between parts and colours, hatching; widths in pixels of the finished picture.
 Bake with `Bake { flat: true, texture: 0 }`: lit places then have exactly the colours of the recipe. A contour counts as cover, so it stays in cut-outs.
