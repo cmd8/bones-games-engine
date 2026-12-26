@@ -94,13 +94,16 @@ block standee doc="A figure of pixel art in the 3D scene: hard points, turned to
   field legs color
   field boots color
   field hat color doc="A cap with a brim; with hood=yes the hood."
+  field brim number range=0..2 default=0 doc="Makes the cap a hat with a brim all round; 1 is wide."
+  field peak number range=0..2 default=0 doc="How high such a hat is: 0.4 a traveller's, 1 a wizard's."
+  field scarf color
   field hood bool default=no
   field beard bool default=no
   field cape color
   field tool color doc="Something long in the right hand."
   field reach number range=0.1..1 default=0.4 doc="How long the tool is, against the figure."
   field hem number range=0..1 default=0.15 doc="How far the coat hangs down: 1 is a robe."
-  field broad number range=0.6..1.8 default=1
+  field broad number range=0.6..1.8 default=1.15
 block pickup doc="Something to collect: it turns, bobs, and is gone when taken."
   field what text default=coin
   field worth int range=0..100000 default=1

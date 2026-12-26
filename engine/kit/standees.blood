@@ -32,7 +32,7 @@ pub fn Kit.stand(mut k: Kit, who: standee.Kin, pose: u32, o: standee.Standee) { 
 fn Level.stood(mut l: Level, mut k: Kit, g: scene.Block, n: u32) -> Option<Stood> needs { rhi.Host, plat.Plat } {
     let s = l.schemas
     let clip = s.value(g, "clip").clone()
-    let name = if g.has("name") { g.raw("name").to_owned() } else { std.text.join([g.raw(f).to_owned() for f in ["file", "frames", "clip", "tall", "sides", "coat", "skin", "hair", "legs", "boots", "hat", "hood", "beard", "cape", "tool", "reach", "hem", "broad"]], " ") }
+    let name = if g.has("name") { g.raw("name").to_owned() } else { std.text.join([g.raw(f).to_owned() for f in ["file", "frames", "clip", "tall", "sides", "coat", "skin", "hair", "legs", "boots", "hat", "brim", "peak", "scarf", "hood", "beard", "cape", "tool", "reach", "hem", "broad"]], " ") }
     let at: Option<u64> = .None
     for i in 0..k.figures.len() { if k.figures[i].name == name { at = .Some(i) } }
     if at is .None {
@@ -65,9 +65,9 @@ fn Level.stood(mut l: Level, mut k: Kit, g: scene.Block, n: u32) -> Option<Stood
     .Some(Stood { figure: (at ?? 0).to_u32(), clip: first, high: s.num(g, "high"), glow: s.num(g, "glow"), late: scene.chance(n, 3, 5) * 7.0, quick: s.num(g, "quick") })
 }
 fn doll_of(s: scene.Schemas, g: scene.Block) -> sprite.Doll {
-    let d = sprite.Doll { tall: s.num(g, "tall").to_i32(), hood: s.yes(g, "hood"), beard: s.yes(g, "beard"), reach: s.num(g, "reach"), hem: s.num(g, "hem"), broad: s.num(g, "broad") }
+    let d = sprite.Doll { tall: s.num(g, "tall").to_i32(), hood: s.yes(g, "hood"), beard: s.yes(g, "beard"), reach: s.num(g, "reach"), hem: s.num(g, "hem"), broad: s.num(g, "broad"), brim: s.num(g, "brim"), peak: s.num(g, "peak") }
     // Small ones need a large head to have a face.
-    d.head = 0.27 + (32.0 - d.tall.to_f32()).clamp(-12.0, 16.0) * 0.005
+    d.head = 0.30 + (32.0 - d.tall.to_f32()).clamp(-12.0, 16.0) * 0.005
     if g.has("skin") { d.skin = ramp_of(s, g, "skin", 4) }
     if g.has("hair") { d.hair = ramp_of(s, g, "hair", 4) }
     if g.has("coat") { d.coat = ramp_of(s, g, "coat", 5) }
@@ -75,6 +75,7 @@ fn doll_of(s: scene.Schemas, g: scene.Block) -> sprite.Doll {
     if g.has("boots") { d.boots = ramp_of(s, g, "boots", 4) }
     if g.has("hat") { d.hat = ramp_of(s, g, "hat", 4) }
     if d.hood && d.hat.is_empty() { d.hat = d.coat.clone() }
+    if g.has("scarf") { d.scarf = ramp_of(s, g, "scarf", 3) }
     if g.has("cape") { d.cape = ramp_of(s, g, "cape", 4) }
     if g.has("tool") { d.tool = ramp_of(s, g, "tool", 4) }
     d

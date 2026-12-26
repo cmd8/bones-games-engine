@@ -30,9 +30,9 @@ fn Game.enter(mut g: Game) needs { rhi.Host, plat.Plat } {
     g.level.clear()
     g.flat.clear()
     match STYLES[g.at] {
-        "02" => g.flat.push(Flat.quay("handheld", 4, 1, sprite.Doll { tall: 17, head: 0.38, hem: 0.4 }))
-        "03" => g.flat.push(Flat.quay("8-bit", 4, 1, sprite.Doll { tall: 24, head: 0.34, hem: 0.4 }))
-        "04" => g.flat.push(Flat.quay("16-bit", 6, 2, sprite.Doll { tall: 38, hem: 0.45 }))
+        "02" => g.flat.push(Flat.quay("handheld", 4, 1, sprite.Doll { tall: 16, head: 0.42, around: .Some(0xd9e8a2) }))
+        "03" => g.flat.push(Flat.quay("8-bit", 4, 1, sprite.Doll { tall: 23, head: 0.38 }))
+        "04" => g.flat.push(Flat.quay("16-bit", 6, 2, sprite.Doll { tall: 36 }))
         "05" => g.flat.push(Flat.works())
         "07" => g.flat.push(Flat.letters())
         "93" => g.flat.push(Flat.horde())
@@ -87,11 +87,12 @@ fn Game.step(mut g: Game) needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
     let look = if g.flat.len() > 0 { g.flat[0].hero.clone() } else if g.figure is .Some(k) { k.look.clone() } else { sprite.Look {} }
     h.show.tick(look, kit.TICK)
     h.pose = h.show.pose(look).to_u64()
-    for l in mut g.level { l.step(mut g.k, v3(h.x, h.y, h.z)) }
+    for l in mut g.level { if l.ready { l.step(mut g.k, v3(h.x, h.y, h.z)) } }
     g.hero = h
 }
 pub fn frame(mut g: Game) needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
     if !g.k.begin() { return }
+    for l in mut g.level { let _ = l.follow(mut g.k) }
     while g.k.tick() { g.step() }
     if !g.k.drawing() { return }
     let t = g.k.app.time.to_f32()

@@ -18,6 +18,12 @@ pub struct Doll {
     pub boots: Vec<u32> = [0x1c1218, 0x46302c, 0x74503c]
     /// A cap with a brim.
     pub hat: Vec<u32> = []
+    /// Turns the cap into a hat with a brim all round: 1 is as wide again as the head.
+    pub brim: f32 = 0.0
+    /// How high the hat is, in heads, above the cap; it runs to a point: 0.4 a traveller's, 1 a wizard's.
+    pub peak: f32 = 0.0
+    /// Around the neck.
+    pub scarf: Vec<u32> = []
     /// Draws the hat as a hood that hides the hair.
     pub hood: bool = false
     pub beard: bool = false
@@ -28,14 +34,16 @@ pub struct Doll {
     pub eye: u32 = 0x1a1420
     /// How far the coat hangs below the belt: 0 none, 0.5 to the knee, 1 a robe to the floor.
     pub hem: f32 = 0.15
-    /// 1 is a lean grown-up; 1.4 stout, 0.8 thin.
-    pub broad: f32 = 1.0
-    /// The head's part of the height. Small figures want large heads: 0.34 at 16 pixels, 0.24 at 40.
-    pub head: f32 = 0.27
+    /// 1 is a lean grown-up; 1.4 stout, 0.8 thin. Figures of few points read better a little too broad.
+    pub broad: f32 = 1.15
+    /// The head's part of the height. Small figures want large heads: 0.40 at 16 pixels, 0.30 at 32, 0.24 for a lifelike one of 48.
+    pub head: f32 = 0.30
     /// How dark the outline is, 0 for none. It follows the light from the upper left.
-    pub outline: f32 = 0.75
+    pub outline: f32 = 0.85
     /// Seen from above by this much, as in a game with a map from above: 0 from the side, 0.4 steep.
     pub above: f32 = 0.0
+    /// A line around the outline, in this colour, for a small figure before a busy ground.
+    pub around: Option<u32> = Option.None
     /// When given, the figure has no colour but these: the outline and all else take the nearest. For a `Palette` of few colours, `only: p.colors`.
     pub only: Vec<u32> = []
 }
@@ -181,7 +189,7 @@ pub fn moves() -> Vec<str> { [m.name.clone() for m in moves_of(MOVES).0] }
 /// Width and height of all its pictures. It stands on the middle of the lower edge.
 pub fn Doll.size(d: Doll) -> (i32, i32) {
     let arm = if d.tool.is_empty() { 0.0 } else { d.reach * d.tall.to_f32() }
-    ((d.tall.to_f32() * 0.62 + arm * 0.8 + 3.0).ceil().to_i32() * 2, (d.tall.to_f32() * 1.30 + arm * 0.45 + 3.0).ceil().to_i32())
+    ((d.tall.to_f32() * 0.62 + arm * 0.8 + 4.0).ceil().to_i32() * 2, (d.tall.to_f32() * (1.30 + d.peak * d.head * 0.9) + arm * 0.45 + 4.0).ceil().to_i32())
 }
 /// One picture. `side`: 0 looks at us, 2 to the right, 4 away, 6 to the left, the odd ones between them. A movement or a number that is not there gives the first.
 pub fn Doll.picture(d: Doll, move_: str, at: u32, side: u32) -> Art { d.drawn(d.key(moves_of(MOVES).0, move_, at), side) }
@@ -324,6 +332,8 @@ fn Doll.drawn(d: Doll, k: Key, side: u32) -> Art {
         4 => {
             // Half as wide from the side; the larger of the two measures where it stands aslant.
             let half = ((wide * c) * (wide * c) + (deep * s) * (deep * s)).sqrt()
+            // A robe is round.
+            if d.hem > 0.4 { half = half.max(wide * 0.80) }
             let (p, q) = (t.of(chest), t.of(hip))
             if low {
                 a.limb((p.0, p.1), (q.0, q.1), deep, deep * 0.9, d.coat, 0.5)
@@ -332,7 +342,7 @@ fn Doll.drawn(d: Doll, k: Key, side: u32) -> Art {
                 if d.hem > 0.0 {
                     // The hem hangs over both knees.
                     let down = leg * d.hem
-                    let (x0, x1) = (q.0 - half * (0.9 + d.hem * 0.5), q.0 + half * (0.9 + d.hem * 0.5))
+                    let (x0, x1) = (q.0 - half * (0.9 + d.hem * 0.65), q.0 + half * (0.9 + d.hem * 0.65))
                     let swing = [t.of(knee[0]).0, t.of(knee[1]).0]
                     let v = d.hem.min(1.0)
                     a.panel([(q.0 - half * 0.9, q.1), (q.0 + half * 0.9, q.1), (x1.max(swing[0].max(swing[1]) * v + x1 * (1.0 - v)), q.1 + down), (x0.min(swing[0].min(swing[1]) * v + x0 * (1.0 - v)), q.1 + down)], d.coat, 0.47)
@@ -343,6 +353,13 @@ fn Doll.drawn(d: Doll, k: Key, side: u32) -> Art {
         }
         5 => {
             let p = t.of(skull)
+            if !d.scarf.is_empty() {
+                let n = t.of(chest)
+                a.limb((n.0 - wide * 0.6, n.1 + 0.3), (n.0 + wide * 0.6, n.1 + 0.3), limb * 0.9, limb * 0.9, d.scarf, 0.55)
+                // Its end hangs down behind.
+                let e = t.of(At { f: chest.f - deep * 2.2 - k.lean.max(0.0) * tall * 0.004, l: wide * 0.5, u: chest.u - trunk * 0.45 })
+                a.limb((n.0, n.1), (e.0, e.1), limb * 0.7, limb * 0.8, d.scarf, 0.45)
+            }
             d.head_on(mut a, p.0.round(), (p.1 + head * 0.04).round(), head * 0.5, if low { 4u32 } else { side % 8 }, s, c)
         }
         _ => {
@@ -352,6 +369,7 @@ fn Doll.drawn(d: Doll, k: Key, side: u32) -> Art {
         }
     } }
     if d.outline > 0.0 { a.rim(-1.0, -1.0, d.outline) }
+    if d.around is .Some(line) { a.outline(ui.rgb(line)) }
     if !d.only.is_empty() { a.to_palette(Palette { name: "", colors: d.only.clone() }, 0.0) }
     a
 }
@@ -384,7 +402,17 @@ fn Doll.head_on(d: Doll, mut a: Art, x: f32, y: f32, r: f32, side: u32, s: f32, 
     if !d.hat.is_empty() && !d.hood {
         // The brim runs round and reaches out in front.
         let by = (y - r * 0.12).floor().to_i32()
-        let (l, h) = (x - rx - 1.0 + s.min(0.0) * r * 0.45, x + rx + 1.0 + s.max(0.0) * r * 0.45)
+        let (l, h) = if d.brim > 0.0 { (x - rx * (1.1 + d.brim), x + rx * (1.1 + d.brim)) } else { (x - rx - 1.0 + s.min(0.0) * r * 0.45, x + rx + 1.0 + s.max(0.0) * r * 0.45) }
+        if d.brim > 0.0 {
+            // The lit upper side of the brim, and the crown of the hat, whose point leans back a little.
+            for i in (l + 1.0).round().to_i32()..(h - 1.0).round().to_i32() { a.dot(i, by - 1, lit(d.hat, 0.72 - (i.to_f32() - x) / rx * 0.16)) }
+            let high = (r * (0.55 + d.peak * 1.7)).round().to_i32()
+            for q in 0..high {
+                let v = q.to_f32() / high.to_f32()
+                let (half, lean) = (rx * (1.0 - v * if d.peak > 0.0 { 0.86 } else { 0.25 }), -s * v * v * r * 0.5 * d.peak)
+                for i in (x + lean - half).round().to_i32()..(x + lean + half).round().to_i32() { a.dot(i, by - 2 - q, lit(d.hat, 0.58 - (i.to_f32() + 0.5 - x - lean) / rx * 0.34 - if q == 0 { 0.3 } else { 0.0 })) }
+            }
+        }
         for i in l.round().to_i32()..h.round().to_i32() { a.dot(i, by, lit(d.hat, 0.30 - (i.to_f32() - x) / rx * 0.14)) }
     }
 }

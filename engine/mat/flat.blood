@@ -54,7 +54,7 @@ pub fn Screen.apply_flat(s: Screen, mut c: rhi.Cmd) { if s.flat is .Some(f) { s.
 /// The program of an effect without a frame. The author's lines keep their numbers.
 fn Checked.wrap_flat(c: Checked) -> Wrapped {
     let lib: str = ""
-    for l in SCREEN_LIB.lines() { if !l.contains("bones_scene_depth") { lib.push("$l\n") } }
+    for l in SCREEN_LIB.lines() { if !l.contains("bones_scene_depth") && !l.starts_with("fn normal_at") { lib.push("$l\n") } }
     let head = "$FLAT$NOISE$lib$FLAT_DEPTH\n"
     Wrapped { first: head.lines().len(), text: "${head}${c.code}${SCREEN_ENTRY.replace("MAT_INIT", setters(c.params, "", "mat_e"))}" }
 }

@@ -34,10 +34,10 @@ test "a figure of points stands in the light, throws a shadow, and shows the sid
         let one = stage_of(mut k, floor, kin, 1, before)
         assert count(one, { r, g, b => b > r + 40 && b > g + 40 }) > (SIDE * SIDE / 100)
         assert count(empty, { r, g, b => b > r + 40 && b > g + 40 }) == 0
-        // Its shadow: parts of the floor that were bright are darker now.
+        // Its shadow: parts of the floor that were bright are far darker now. The figure itself has hardly any red.
         let dark: u32 = 0
-        for i in 0..one.len() / 4 { if one[i * 4 + 2].to_i32() - one[i * 4].to_i32() < 25 && empty[i * 4].to_i32() - one[i * 4].to_i32() > 25 { dark += 1 } }
-        assert dark > SIDE * SIDE / 400
+        for i in 0..one.len() / 4 { if one[i * 4] > 40 && empty[i * 4].to_i32() - one[i * 4].to_i32() > 60 { dark += 1 } }
+        assert dark > 100
         // The cape hangs behind.
         let green = [count(stage_of(mut k, floor, doll, 1, e), { r, g, b => g > r + 40 && g > b + 40 }) for e in [before, math.Vec3.new(0.0, 1.2, 5.0)]]
         assert green[1] > green[0] * 2 + 20
@@ -80,7 +80,8 @@ test "screen effects over a picture without a frame: four colours are left, and 
         // All of the ready ones run without a frame too.
         for name in ["glass tube", "dither", "underwater", "vignette"] {
             let q = mat.Screen.flat()
-            assert q.add(name, mat.effect_source(name)).report() == ""
+            let id = q.add(name, mat.effect_source(name))
+            assert q.problem(id) == ""
             q.upload_flat(SPREAD, TALL, 1.0, [2.0, 0.0, 0.0])
             let c = rhi.Cmd.new()
             p.draw(mut b, sprite.Sky {}, mut c)

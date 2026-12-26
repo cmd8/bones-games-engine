@@ -133,7 +133,7 @@ pub fn Art.hills(mut a: Art, foot: i32, top: f32, wide: f32, ramp: [u32], seed: 
 pub fn Art.cloud(mut a: Art, x: f32, foot: f32, w: f32, h: f32, ramp: [u32], seed: u32) {
     // Large balls in the middle, smaller ones outward, all of them on one flat foot. Light falls on the whole and a little on each ball, so that they melt together.
     let balls: Vec<(f32, f32, f32)> = []
-    let n = std.num.clamp((w / h * 1.6).to_i32() + 1, 3, 9)
+    let n = std.num.clamp((w / h * 1.6).to_i32() + 1, 3, 16)
     let top = 0.0f32
     for i in 0..n * 2 {
         let u = (i.to_f32() + 0.5) / n.to_f32() - 1.0

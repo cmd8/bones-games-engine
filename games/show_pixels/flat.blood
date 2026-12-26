@@ -1,6 +1,18 @@
 /// The looks that are only a picture: 02, 03, 04, 05, 07, 93 and 100.
 namespace show_pixels
 
+const BAT: [[str; 9]; 2] = [
+    ["kk..........kk", "kvk..k..k..kvk", "kVvkkVkkVkkvVk", ".kVvVVVVVVvVk.", "..kVVrVVrVVk..", "...kVVVVVVk...", "....kVwwVk....", ".....kVVk.....", "......kk......"]
+    ["..............", ".....k..k.....", "....kVkkVk....", "..kkVVVVVVkk..", ".kVvVrVVrVvVk.", "kVvkVVVVVVkvVk", "kVk.kVwwVk.kVk", "kk...kVVk...kk", "......kk......"]
+]
+const GHOST: [[str; 12]; 2] = [
+    ["....kkkk....", "..kkggggkk..", ".kggGGGGggk.", ".kGGGGGGGgk.", "kGGkkGGkkGgk", "kGGkwGGkwGgk", "kGGGGGGGGGgk", "kGGGkkkGGGgk", "kGGGGGGGGGgk", "kGGGGGGGGGgk", "kGkkGGkkGGkk", ".k..kk..kk.."]
+    ["....kkkk....", "..kkggggkk..", ".kggGGGGggk.", ".kGGGGGGGgk.", "kGGkkGGkkGgk", "kGGkwGGkwGgk", "kGGGGGGGGGgk", "kGGGkkkGGGgk", "kGGGGGGGGGgk", "kGGGGGGGGGgk", "kkGGkkGGkkGk", "..kk..kk..k."]
+]
+const CRAB: [[str; 9]; 2] = [
+    ["kk..........kk", "kok.kk..kk.kok", ".kokwk..kwkok.", "..kkooooookk..", ".kooOOOOOOook.", "kooOOOOOOOOook", ".kkooooooookk.", ".k.kk.kk.kk.k.", "k..k..k...k..k"]
+    ["..............", "kk..kk..kk..kk", "kokkwk..kwkkok", ".kkoooooooookk", ".kooOOOOOOook.", "kooOOOOOOOOook", ".kkooooooookk.", "..k.kk.kk.kk..", ".k...k..k...k."]
+]
 /// A painted layer that moves with a share of the camera's way.
 @derive(Copy) struct Layer { cell: u32, x: f32, y: f32, far: f32, at: i32 }
 pub struct Flat {
@@ -49,7 +61,16 @@ fn Flat.quay(palette: str, n: u32, u: i32, hero: sprite.Doll) -> Flat {
     f.lay(hills, 0.0, 0.0, 0.3, 2)
     f.lay(land, 0.0, 0.0, 1.0, 4)
     f.waves = f.batch.sheet.add_all(sprite.water(320 * u, 34 * u, s.sea, 4, 3))
-    f.hero = sprite.Doll { coat: s.red.clone(), hat: s.red.clone(), cape: s.door.clone(), legs: s.beam.clone(), boots: s.beam.clone(), skin: s.wall.clone(), hair: s.beam.clone(), only: p.colors.clone(), ..hero.clone() }.look(mut f.batch.sheet, 1)
+    f.hero = sprite.Doll { coat: s.red.clone(), hat: s.red.clone(), scarf: s.door.clone(), brim: 0.8, peak: 0.6, hem: 0.5, legs: s.beam.clone(), boots: s.beam.clone(), skin: s.wall.clone(), hair: s.beam.clone(), only: p.colors.clone(), ..hero.clone() }.look(mut f.batch.sheet, 1)
+    if u == 1 {
+        let top = sprite.Art.new(if n == 4 && palette == "handheld" { 160 } else { 256 }, 16)
+        let ink = if palette == "handheld" { [p.colors[3], p.colors[0], p.colors[0], p.colors[1]] } else { [0x000000u32, 0xf8f8f8, p.nearest(0xf8b800), p.nearest(0xe04020)] }
+        fill(mut top, 0, 0, top.w, 16, ink[0])
+        fill(mut top, 0, 15, top.w, 1, ink[1])
+        for w in [("QUAY 3", 4i32, 1u64), ("OIL", 62, 2)] { say(mut top, w.0, w.1, 4, 1, ink[w.2]) }
+        for i in 0..8i32 { fill(mut top, 84 + i * 6, 4, 4, 7, if i < 5 { ink[3] } else { sprite.tone(s.stone, 0.6) }) }
+        f.front = .Some(f.batch.sheet.add(top))
+    }
     f
 }
 /// 05: a machine of plates, tubes, domes and wheels.
@@ -61,7 +82,7 @@ fn machine() -> sprite.Art {
     a.tube(96, 70, 100, 6, true, steel, 24)
     a.dome(128.0, 92.0, 46.0, 44.0, green, 3.0, true)
     for q in [(14i32, 78i32, 92i32, 58i32, 0u32), (100, 88, 110, 44, 0), (186, 46, 68, 58, 0), (18, 84, 40, 26, 1), (106, 94, 34, 30, 1), (62, 82, 40, 24, 0), (180, 40, 80, 10, 1), (190, 76, 60, 22, 1), (206, 102, 66, 34, 1), (144, 94, 60, 14, 2), (250, 92, 34, 38, 2), (10, 132, 206, 14, 1)] {
-        a.plate(q.0, q.1, q.2, q.3, if q.4 == 0 { green } else if q.4 == 1 { steel } else { brass }, rust, 0.5, q.0.to_u32())
+        a.plate(q.0, q.1, q.2, q.3, if q.4 == 0 { green } else if q.4 == 1 { steel } else { brass }, rust[0..if q.0 % 4 == 0 { 4u64 } else { 0u64 }], 0.5, q.0.to_u32())
     }
     for k in 0..3i32 { for j in 0..13i32 { fill(mut a, 194 + k * 19, 58 + j, 15, 1, sprite.tone(sprite.ramp(0xf08c30, 6), 1.0 - j.to_f32() / 15.0)) } }
     for q in [(23i32, 90i32), (196, 82)] { for k in 0..4i32 { fill(mut a, q.0, q.1 + k * 4, 28, 2, steel[0]) } }
@@ -115,7 +136,7 @@ fn Flat.works() -> Flat {
     f.front = .Some(f.batch.sheet.add(top))
     f
 }
-fn courier(tall: i32) -> sprite.Doll { sprite.Doll { tall, coat: sprite.ramp(0xc8443c, 5), hat: sprite.ramp(0xc8443c, 5), cape: sprite.ramp(0x2f7078, 4), hem: 0.45, head: if tall < 24 { 0.36 } else { 0.27 } } }
+fn courier(tall: i32) -> sprite.Doll { sprite.Doll { tall, coat: sprite.ramp(0xc8443c, 5), hat: sprite.ramp(0xc8443c, 5), scarf: sprite.ramp(0x2f7078, 4), brim: 0.8, peak: 0.6, hem: 0.5, head: if tall < 28 { 0.38 } else { 0.30 } } }
 /// 07: the picture of a quay in letters. Of all letters each cell takes the one whose points lie most like the bright points of the picture.
 fn Flat.letters() -> Flat {
     let f = Flat { batch: sprite.Batch.new(), wide: 640.0, w: 640.0, h: 360.0, ground: 270.0 }
@@ -154,6 +175,12 @@ fn Flat.letters() -> Flat {
     } }
     say(mut out, "Quay 3  Night 12   HP 18/24 [######==]   Oil 40%   The tower turns its light over the sea.", 6, 346, 1, 0xf0d060)
     f.lay(out, 0.0, 0.0, 0.0, 1)
+    // The hero, in letters too.
+    let me = sprite.Art.new(30, 48)
+    for (i, row) in [(0i32, "  ^"), (1, " /M\\"), (2, "=====") , (3, " (o\""), (4, "/###\\"), (5, " / >")] { say(mut me, row, 0, i * 8, 1, if i == 3 { 0xf0c090 } else { 0xff6048 }) }
+    f.hero.w = 30.0
+    f.hero.h = 48.0
+    f.hero.add("idle", [f.batch.sheet.add(me)], 1.0, 0)
     f
 }
 /// 93: a horde. Every one of them walks in eight pictures.
@@ -161,16 +188,18 @@ fn Flat.horde() -> Flat {
     let f = Flat { batch: sprite.Batch.new(), wide: 640.0, w: 426.0, h: 240.0 }
     let green = sprite.ramp(0x4b8a4a, 6)
     let field = sprite.Art.new(256, 256)
-    for y in 0..256i32 { for x in 0..256i32 { field.set(x, y, ui.rgb(if sprite.soft_noise((x % 256).to_f32() / 32.0, y.to_f32() / 32.0, 5) > 0.62 { green[3] } else { 0x3f7a46 })) } }
+    for y in 0..256i32 { for x in 0..256i32 { field.set(x, y, ui.rgb(if sprite.soft_noise(x.to_f32() / 24.0, y.to_f32() / 16.0, 5) > 0.66 && x > 8 && x < 248 { 0x478346 } else { 0x3f7a46 })) } }
     for k in 0..24i32 { field.tufts(6 + k * 10, 0, 256, 4, green[1..5], k.to_u32()) }
     f.bits.push([f.batch.sheet.add(field)])
     let bush = sprite.Art.new(44, 34)
     bush.crown(22.0, 17.0, 40.0, 30.0, green, 4)
     bush.rim(-1.0, -1.0, 0.8)
     f.bits.push([f.batch.sheet.add(bush)])
-    for d in [sprite.Doll { coat: sprite.ramp(0x7a4cb0, 4), hood: true, hat: sprite.ramp(0x7a4cb0, 4), hem: 0.9 }, sprite.Doll { coat: sprite.ramp(0xd8ecec, 4), skin: sprite.ramp(0xd8ecec, 4), hood: true, hat: sprite.ramp(0xd8ecec, 4), hem: 1.0 }, sprite.Doll { coat: sprite.ramp(0xe86a3a, 4), skin: sprite.ramp(0x8fb05a, 4), broad: 1.3 }] {
-        f.cast.push(sprite.Doll { tall: 17, head: 0.38, ..d }.look_with(mut f.batch.sheet, 1, sprite.moves_only("walk,creep")))
-    }
+    let inks = [("k", 0x1c1430u32), ("v", 0x9a5cc8), ("V", 0x5c3490), ("r", 0xff5a48), ("w", 0xfff8e8), ("g", 0x8fb8c8), ("G", 0xd8ecec), ("o", 0xe86a3a), ("O", 0xf8a058)]
+    f.bits.push(f.batch.sheet.add_all([sprite.Art.from_text(q, inks) for q in BAT]))
+    f.bits.push(f.batch.sheet.add_all([sprite.Art.from_text(q, inks) for q in CRAB]))
+    f.bits.push(f.batch.sheet.add_all([sprite.Art.from_text(q, inks) for q in GHOST]))
+    f.cast.push(sprite.Doll { tall: 17, head: 0.42, broad: 1.4, coat: sprite.ramp(0x9a6a3a, 4), skin: sprite.ramp(0x7fb04a, 4), hair: [], eye: 0xfff040 }.look_with(mut f.batch.sheet, 1, sprite.moves_only("creep")))
     f.hero = courier(22).look(mut f.batch.sheet, 1)
     let top = sprite.Art.new(426, 28)
     fill(mut top, 0, 0, 426, 8, 0x3c78d8)
@@ -185,7 +214,7 @@ fn Flat.curtain() -> Flat {
     let beads: Vec<sprite.Art> = []
     for c in [0xff6a8au32, 0x58c8ff, 0xffe070, 0x8890ff] {
         let a = sprite.Art.new(12, 12)
-        a.dome(6.0, 6.0, 5.0, 5.0, [0xffffff, c, c, 0xffffff, 0xffffff], 0.0, false)
+        for q in [(5.0f32, 0xffffffu32), (4.2, c), (2.2, 0xffffff)] { a.disc(6.0, 6.0, q.0, q.0, ui.rgb(q.1)) }
         beads.push(a)
     }
     f.bits.push(f.batch.sheet.add_all(beads))
@@ -207,8 +236,8 @@ fn Flat.show(mut f: Flat, kind: str, h: Hero, t: f32, w: u32, high: u32) needs {
         f.w = 160.0
         f.h = 144.0
     }
-    let eye = sprite.Camera { min_w: f.w, min_h: f.h, x: me.clamp(f.w * 0.5, (f.wide - f.w * 0.5).max(f.w * 0.5)), y: if small { 60.0 } else { f.h * 0.5 } }
-    if small { eye.min_w = 160.0 }
+    let eye = sprite.Camera { min_w: f.w, min_h: f.h, x: me.clamp(f.w * 0.5, (f.wide - f.w * 0.5).max(f.w * 0.5)), y: if small { 56.0 } else if kind == "03" { 48.0 } else { f.h * 0.5 } }
+    eye.x = eye.x.round()
     f.batch.begin(eye.view(w, high))
     let v = f.batch.view
     let left = (eye.x - f.w * 0.5).floor()
@@ -236,13 +265,13 @@ fn Flat.show(mut f: Flat, kind: str, h: Hero, t: f32, w: u32, high: u32) needs {
         "93" => {
             let (bx, by) = (h.x * 24.0, h.z * 24.0)
             for i in -1..2i32 { for j in -1..2i32 { f.batch.put(sprite.Sprite { cell: f.bits[0][0], x: left + i.to_f32() * 256.0 - bx % 256.0, y: j.to_f32() * 256.0 - by % 256.0, px: 0.0, py: 0.0, glow: 1.0 }) } }
-            let steps = [[f.cast[k].poses[p.to_u64()].cell for p in f.cast[k].clips[k % 2].poses] for k in 0..3u64]
+            let steps = [f.bits[2].clone(), f.bits[3].clone(), f.bits[4].clone(), [f.cast[0].poses[p.to_u64()].cell for p in f.cast[0].clips[0].poses]]
             f.batch.put_all(1100) { _, mut p => { for i in p[0].from..p[0].to {
                 let n = i.to_i32()
                 let (g, d) = (sprite.noise(n, 0, 3) * std.f32.TAU, 46.0 + ((sprite.noise(n, 1, 3) * 330.0 - t * (9.0 + sprite.noise(n, 2, 3) * 14.0)) % 330.0 + 330.0) % 330.0)
                 let (x, y) = (g.cos() * d, g.sin() * d * 0.8)
-                let kind_ = (n % 7).to_u64() % 3
-                p[0].put(sprite.Sprite { cell: steps[kind_][(t * 10.0 + sprite.noise(n, 4, 3) * 8.0).to_u64() % 8], x: (left + 213.0 + x).round(), y: (128.0 + y).round(), sx: if x > 0.0 { -1.0 } else { 1.0 }, glow: 1.0, layer: 5, order: y })
+                let kind_ = (n % 7).to_u64() % 4
+                p[0].put(sprite.Sprite { cell: steps[kind_][(t * 6.0 + sprite.noise(n, 4, 3) * 8.0).to_u64() % steps[kind_].len()], x: (left + 213.0 + x).round(), y: (128.0 + y).round(), sx: if x > 0.0 { -1.0 } else { 1.0 }, glow: 1.0, layer: 5, order: y })
             } } }
             for i in 0..14i32 { f.batch.put(sprite.Sprite { cell: f.bits[1][0], x: (left + sprite.noise(i, 5, 3) * 560.0 - bx % 60.0 - 40.0).round(), y: (sprite.noise(i, 6, 3) * 280.0).round(), glow: 1.0, layer: 5, order: sprite.noise(i, 6, 3) * 280.0 - 128.0 }) }
             me_too.x = left + 213.0
@@ -273,7 +302,7 @@ fn Flat.show(mut f: Flat, kind: str, h: Hero, t: f32, w: u32, high: u32) needs {
         _ => {}
     }
     f.batch.put(me_too)
-    if f.front is .Some(c) { f.batch.put(sprite.Sprite { cell: c, x: v.left.max(left), y: 0.0, px: 0.0, py: 0.0, glow: 1.0, layer: 12 }) }
+    if f.front is .Some(c) { f.batch.put(sprite.Sprite { cell: c, x: v.left.max(left), y: v.top.max(-16.0), px: 0.0, py: 0.0, glow: 1.0, layer: 12 }) }
 }
 /// The picture a clip shows at `t`.
 fn pose(l: sprite.Look, clip: str, t: f32) -> u32 {
