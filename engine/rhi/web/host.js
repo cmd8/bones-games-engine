@@ -1,4 +1,7 @@
 // Web host: the same ABI as native/*.c, over WebGPU and the DOM. Keep the two in step.
+// The canvas' `alphaMode`. For an opaque one Chrome (only it has `userAgentData`) sets the alpha of every picture to 1 by itself, with a pass over the whole canvas and a submit for it alone, and makes a pipeline for that at
+// the start. With black behind the canvas a premultiplied picture looks the same there, whatever its alpha: colour + (1 - alpha) * black. WebKit shows black where alpha is 0, and it does not have that price: opaque elsewhere.
+const GLASS = globalThis.navigator?.userAgentData ? 'premultiplied' : 'opaque'
 const FMT = [undefined, 'r8unorm', 'rg8unorm', 'rgba8unorm', 'rgba8unorm-srgb', 'bgra8unorm', 'bgra8unorm-srgb', 'r16float', 'rg16float', 'rgba16float', 'r32float', 'rg32float', 'rgba32float', 'r32uint', 'rg32uint', 'rgba32uint', 'r8uint', 'rgba8uint', 'rg11b10ufloat', 'rgb10a2unorm', 'depth32float', 'depth24plus', 'depth16unorm', 'depth24plus-stencil8', 'r16uint', 'r32sint', 'rgba8snorm', 'rg16uint']
 for (const [i, f] of ['bc1-rgba-unorm', 'bc1-rgba-unorm-srgb', 'bc3-rgba-unorm', 'bc3-rgba-unorm-srgb', 'bc4-r-unorm', 'bc5-rg-unorm', 'bc7-rgba-unorm', 'bc7-rgba-unorm-srgb', 'bc6h-rgb-ufloat', 'astc-4x4-unorm', 'astc-4x4-unorm-srgb', 'astc-6x6-unorm', 'astc-6x6-unorm-srgb', 'astc-8x8-unorm', 'astc-8x8-unorm-srgb', 'etc2-rgb8unorm', 'etc2-rgb8unorm-srgb', 'etc2-rgba8unorm', 'etc2-rgba8unorm-srgb', 'eac-r11unorm', 'eac-rg11unorm'].entries()) FMT[40 + i] = f
 const VF = [undefined, 'float32', 'float32x2', 'float32x3', 'float32x4', 'uint32', 'uint32x2', 'uint32x3', 'uint32x4', 'unorm8x4', 'snorm8x4', 'uint8x4', 'uint16x2', 'uint16x4', 'unorm16x2', 'unorm16x4', 'snorm16x2', 'snorm16x4', 'float16x2', 'float16x4', 'sint32']
@@ -106,7 +109,7 @@ const face = canvas => {
   // One pixel of the canvas is one of the screen, or pixel art goes soft. The browser says how many its box covers (`exact`), except Safari, and except where a tool
   // only plays a finer screen: there it counts CSS pixels, so it is believed only when it is near. Otherwise the canvas has the nearest whole size, and the browser may not
   // smooth away the part of a pixel that is left; ending the box on a whole pixel does not help, for Safari and Chromium lay it out in whole CSS pixels.
-  canvas.style.background = '#000' // what shows through where a picture's alpha is below 1, see `glass` in `play`
+  canvas.style.background = '#000' // what shows through where a picture's alpha is below 1, see GLASS
   let exact = null; const smooth = canvas.style.imageRendering, near = (a, css) => Math.abs(a - css * (devicePixelRatio || 1)) <= (devicePixelRatio || 1) / 2 + 1
   if (!size) { try { new ResizeObserver(([e]) => { const b = e.devicePixelContentBoxSize[0]; exact = [b.inlineSize, b.blockSize]; on.size?.() }).observe(canvas, { box: 'device-pixel-content-box' }) } catch { new ResizeObserver(() => on.size?.()).observe(canvas) }
     const finer = () => matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => { finer(); on.size?.() }, { once: true }); finer(); addEventListener('resize', () => on.size?.()) }
@@ -280,7 +283,7 @@ export const serve = () => {
     peer: (calls, stun, say) => { const id = ++n; let going = 0, load = 0; lines.set(id, (k, v, l) => { if (k === 'sent') { going -= v; load = l } else say(k, v) }); post(['peer', id, calls, stun])
       return { send: b => { if (words) return words(id, 0, b); going += b.length; post(['line', id, 'send', b], [b.buffer]) }, load: () => going + load, meet: t => post(['line', id, 'meet', t]), close: () => { lines.delete(id); post(['line', id, 'close']) } } },
     // Frames are asked for while the card is still on its way.
-    stage: async D => { if (!D) throw Error('a worker has no graphics card here'); const c = new OffscreenCanvas(1, 1).getContext('webgpu'); if (!c) throw Error('no WebGPU on an OffscreenCanvas'); c.configure({ device: D, format: 'bgra8unorm', alphaMode: 'premultiplied' }); c.unconfigure() // as `glass` in `play`
+    stage: async D => { if (!D) throw Error('a worker has no graphics card here'); const c = new OffscreenCanvas(1, 1).getContext('webgpu'); if (!c) throw Error('no WebGPU on an OffscreenCanvas'); c.configure({ device: D, format: 'bgra8unorm', alphaMode: GLASS }); c.unconfigure()
       if (!hidden && !await Promise.race([frame, new Promise(r => setTimeout(r, 2500))]) && !hidden) throw Error('a worker gets no frames here')
       return new Promise(r => { does.canvas = (c, size, h) => { room = size; hidden = h; staged = true; r(c) }; post(['ready', D.limits.maxTextureDimension2D]) }) },
     news: () => { if (!page.state) return; const s = page.state; const now = [s.frames, s.errors(), s.text(), s.busy(), s.threads(), !!on.talks?.(), s.stands()]; if (now.every((v, i) => v === was[i])) return; post(['news', now[0], now[1], now[2] === was[2] ? null : now[2], now[3], now[4], now[5], now[6]]); was = now } }
@@ -400,9 +403,8 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   // shaders see no difference, and what goes between such a texture and a buffer or the game's memory is turned round on the way.
   let turned = false, form = FMT, ctx; card(() => { turned = !D.webgl && navigator.gpu.getPreferredCanvasFormat?.() === 'rgba8unorm'; if (turned) form = FMT.map(f => f?.replace('bgra8', 'rgba8'))
     ctx = D.context ?? canvas.getContext('webgpu') })
-  // Not `opaque`: there Chrome sets the alpha of every picture to 1 by itself, with a pass over the whole canvas and a submit for it alone, and makes a pipeline for that at the start. With black behind the canvas
-  // a premultiplied picture looks the same, whatever its alpha: colour + (1 - alpha) * black. A copy of the canvas (`toBlob`) has the alpha the game drew, which is 1 in all that `gfx` and `ui` draw.
-  let framed = false; const glass = () => { if (!framed) { framed = true; ctx.configure({ device: D, format: form[5], usage: 0x17, alphaMode: 'premultiplied' }) } return ctx } // a SCREEN for one frame
+  // A copy of the canvas (`toBlob`) has the alpha the game drew, which is 1 in all that `gfx` and `ui` draw.
+  let framed = false; const glass = () => { if (!framed) { framed = true; ctx.configure({ device: D, format: form[5], usage: 0x17, alphaMode: GLASS }) } return ctx } // a SCREEN for one frame
   const T = Array.from({ length: 9 }, () => [null]), free = Array.from({ length: 9 }, () => [])
   const [BUF, TEX, VIEW, SAMP, SHAD, LAY, GRP, PIPE] = [1, 2, 3, 4, 5, 6, 7, 8]
   // An id is a slot, and above it (bit 20 to 30) how often the slot was used before, so that a freed id does not reach what came after it.
