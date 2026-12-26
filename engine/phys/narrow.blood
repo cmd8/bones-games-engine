@@ -28,8 +28,14 @@ struct Narrow {
     cands: Vec<Cand> = []
     ids: Vec<u32> = []
     tiles: Vec<Tile> = []
+    /// Nothing, see `Copies.apart` of `gfx`: the lengths of the lists above go up with every pair, and the chunks of all threads lie side by side.
+    apart: [u64; 16] = [0u64; 16]
 }
 const CHUNK: u64 = 64
+test "no two threads that find contacts write to one line of memory" {
+    // What a chunk needs, and a whole line of the widest kind more.
+    assert std.mem.size_of<Narrow>() >= 24 * 6 + 128
+}
 
 /// Works out the contacts of every pair.
 fn World.narrow(mut w: World) needs { std.tasks.Tasks } {
