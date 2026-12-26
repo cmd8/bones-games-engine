@@ -166,7 +166,7 @@ fn shine(p: Pat, l: vec3f) -> f32 { if (p.neg.x < 0.0) { let d = dot(p.n, l); re
   c += glow * p.heat; return fogged(c * a, a * cover, i.haze);
 }
 """
-/// Sprites that only add light, see `Layer.adds`: the same picture for less work. What is one for a whole sprite, its colour, its strength and the haze before it, comes from
+/// Sprites that only add light, see `Layer.adds`: the same picture for less work. What is one for a whole sprite, its colour and strength of this moment, comes from
 /// `GATHER` and is worked out neither at its corners nor for every pixel. What is too faint to see adds nothing: `discard` would cost Apple's cards more than that saves.
 const GLOW: str = """
 struct O { @builtin(position) p: vec4f, @location(0) uv: vec3f, @location(1) @interpolate(flat) id: vec2u, @location(2) @interpolate(flat) glow: vec4f, @location(3) @interpolate(flat) t: vec4f, @location(4) @interpolate(flat) soft: f32 };
@@ -176,11 +176,12 @@ fn rim(least: f32) -> f32 {
   let a = max(vec4f(0.1, 0.3, 0.5, 0.7), 1.0 - sqrt(least / vec4f(0.10507, 0.02758, 0.01409, 0.00897))); let b = max(0.85, 1.0 - sqrt(least / 0.00694)); return min(min(min(a.x, a.y), min(a.z, a.w)), min(b, 1.0));
 }
 @vertex fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> O {
-  let s = sprites[order[i].y]; let k = corner(s, v); let def = s.c.w; let d = def * DEF; let look = u32(defs[d + 10u].x); let edge = defs[d + 11u]; let rg = unpack2x16float(s.d.x); let bw = unpack2x16float(s.d.y); let eh = unpack2x16float(s.d.z); let life = mix(defs[d].x, defs[d].y, 0.5);
-  var o: O; let strength = bw.y * k.dim; let least = 0.002 / (1.0 + max(rg.x, max(rg.y, bw.x))); var w = k.w; var q = k.q; if (look == 0u) { let r = sqrt(rim(least / max(strength, 1e-6))); q *= r; w = mix(s.a.xyz, w, r); }
-  var haze = eh.y; if (bones_sky_k.air.x > 0.0) { haze = haze_at(w).w; }
-  o.p = bones.vp * vec4f(w, 1); o.uv = vec3f(q, haze); o.id = vec2u(look, s.c.z); o.glow = vec4f(rg, bw.x, strength);
-  o.t = vec4f(bitcast<f32>(s.d.w) * life, eh.x, edge.w, least); o.soft = max(edge.z, select(0.0, k.half * 0.6, look == 0u && edge.z > 0.0)); return o;
+  let s = sprites[order[i].y]; let k = corner(s, v); let def = s.c.w; let d = def * DEF; let look = u32(defs[d + 10u].x); let edge = defs[d + 11u]; let rg = unpack2x16float(s.d.x); let bw = unpack2x16float(s.d.y); let el = unpack2x16float(s.d.z); let life = mix(defs[d].x, defs[d].y, 0.5);
+  var o: O; let strength = bw.y * k.dim; var w = k.w; var q = k.q;
+  // A pixel is worked out in its middle and counts by how much of it is covered: one whose middle is lit stays covered whole.
+  if (look == 0u) { let r = min(1.0, sqrt(rim(el.y / max(strength, 1e-6))) + 0.7 * k.dist * bones.screen.w / (bones.proj[1][1] * k.half)); q *= r; w = mix(s.a.xyz, w, r); }
+  o.p = bones.vp * vec4f(w, 1); o.uv = vec3f(q, haze_at(w).w); o.id = vec2u(look, s.c.z); o.glow = vec4f(rg, bw.x, strength);
+  o.t = vec4f(bitcast<f32>(s.d.w) * life, el.x, edge.w, el.y); o.soft = max(edge.z, select(0.0, k.half * 0.6, look == 0u && edge.z > 0.0)); return o;
 }
 @fragment fn fs(i: O) -> @location(0) vec4f {
   one_side(i.p); let p = pattern(i.id.x, i.uv.xy, i.id.y, i.t.x, i.t.y, i.t.z, fwidth(i.uv.x) * 0.75 + 1e-3); var a = (max(p.a * i.glow.w, i.t.w) - i.t.w) / (1.0 - i.t.w);

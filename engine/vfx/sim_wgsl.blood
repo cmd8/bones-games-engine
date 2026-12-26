@@ -6,7 +6,7 @@ const COMMON: str = """
 struct P { a: vec4f, b: vec4f, c: vec4u };  // position, age | velocity, life (0 = never born) | seed, angle bits, run, flags | ticks << 8
 struct Run { i: vec4u, j: vec4u, k: vec4f, x: vec4f, y: vec4f, z: vec4f, q: vec4f, tint: vec4f };
 // i: def, base, cap, first ordinal. j: end ordinal, parent + 1, fresh, history base. k: scale, grid slot, seed bits, 1 for sprites or -1; plus or minus 1 + the slot whose light it adds to. xyz columns with position in w. q: last position, speed of time.
-struct S { a: vec4f, b: vec4f, c: vec4u, d: vec4u };  // position, half size | axis, angle | tint 2x16f x2, seed, def | lamp colour, lamp direction, sun and sky, life fraction; of what only adds light: glow and strength 2x16f x2, erosion and haze 2x16f, life fraction
+struct S { a: vec4f, b: vec4f, c: vec4u, d: vec4u };  // position, half size | axis, angle | tint 2x16f x2, seed, def | lamp colour, lamp direction, sun and sky, life fraction; of what only adds light: glow and strength 2x16f x2, erosion and the least that shows 2x16f, life fraction
 const HIT = 1u; const DIED = 2u; const REST = 4u;
 const DEF = 112u; const SEG = 24u;
 fn hash(x: u32) -> u32 { let s = x * 747796405u + 2891336453u; let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }
@@ -180,8 +180,8 @@ fn back(p: P) -> vec3f { return was_at(p, runs[p.c.z], bitcast<f32>(room.w)); }
     if (dot(way, way) > 1e-9) { ldir = normalize(way); }
   }
   s.d = vec4u(pack_rgb(lamp), pack4x8snorm(vec4f(ldir, 0)), pack4x8unorm(vec4f(sun, sky, 0, 0)), bitcast<u32>(t));
-  // What only adds light asks for none: in the place of the lamps stand colour, strength, erosion and haze, for `GLOW`.
-  if (defs[d + 14u].y > 0.0) { let g = min(lut(r.i.x, 1u, t).rgb * tint, vec3f(6e4)); var h = 1.0; if (bones_sky_k.air.x <= 0.0) { h = saturate(1.0 - bones_haze(x).w); } s.d = vec4u(pack2x16float(g.rg), pack2x16float(vec2f(g.b, lut(r.i.x, 0u, t).w * r.tint.a * fl)), pack2x16float(vec2f(lut(r.i.x, 2u, t).x, h)), bitcast<u32>(t)); }
+  // What only adds light asks for none: in the place of the lamps stand colour, strength, erosion and what is too faint to show, for `GLOW`.
+  if (defs[d + 14u].y > 0.0) { let peak = lut(r.i.x, 1u, t).rgb; let g = min(peak * tint, vec3f(6e4)); s.d = vec4u(pack2x16float(g.rg), pack2x16float(vec2f(g.b, lut(r.i.x, 0u, t).w * r.tint.a * fl)), pack2x16float(vec2f(lut(r.i.x, 2u, t).x, 0.002 / (1.0 + max(peak.r, max(peak.g, peak.b))))), bitcast<u32>(t)); }
   sprites[at] = s;
   var key = 65535.0 * (1.0 - saturate(log2(1.0 + max(dist - defs[d + 14u].x * r.k.x, 0.0)) / 11.0)); if (look == 17u || look == 18u) { key = 0.0; } keys[at] = vec2u(u32(key), at);
 }
