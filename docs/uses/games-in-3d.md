@@ -103,11 +103,11 @@ If Windows says that VCRUNTIME140.dll is missing, install https://aka.ms/vs/17/r
 | `party` | up to sixteen who come by one link and sow a meadow against each other, see [One link for all your friends](worlds-for-many.md#one-link-for-all-your-friends) |
 
 **Your own `third` game for two at one screen?** Set `players: 2` in its `KitDesc` and turn `hero` into `heroes: Vec<kit.Hero>`, one for each seat; then
-`for p in g.k.players() { … }` with `g.k.turn_to(p)` around the steps, the camera and the display, as in [the kit's guide](../../engine/kit/README.md#several-players-at-one-screen).
+`for p in g.k.players() { … }` with `g.k.turn_to(p)` around the steps, the camera and the display, as in [the kit's guide](../../engine/kit/MORE.md#several-players-at-one-screen).
 `variant.blood` needs it too: its last function, `Game.vary`, casts `g.hero` anew, and the game does not build until it casts `g.heroes`. Do you record no data? Then delete `variant.blood` and the line with `g.vary(v)`.
 The tester (`tools/bones playtest`) plays the first player and goes for the goals in the order in which your code names them with `agent.goal`: name first what must be done first.
 
-**More cameras**, such as a monitor, a mirror or a map: [a few lines each](../../engine/kit/README.md#further-cameras-a-monitor-a-mirror-a-map).
+**More cameras**, such as a monitor, a mirror or a map: [a few lines each](../../engine/kit/MORE.md#further-cameras-a-monitor-a-mirror-a-map).
 
 **An idea of your own?** Add `--empty`: `tools/bones new my_idea --kind top --empty`. It takes every kind. You get the same camera, controls, menus, sound and ending, but nothing of the
 game above: plain ground, two blocks and five points to gather. Its main file is short, and its first ten lines say where your rules go, how to place a thing, how to change a screen and how to test it.
@@ -146,7 +146,7 @@ For a sign that always faces the player, add one unit quad with `gfx.face(1.0, 1
 | a town, castle or station from pieces that fit, that players build on | `tools/bones pieces print harbour --save build/mine.pieces`, then `pieces check` and `pieces look` | [pieces](../../engine/pieces/README.md) |
 | a ruin, a castle | `RECIPE="ruined stone village with a chapel" build/town_demo`, `HOUSES="castle style stone" build/town_demo` | [town](../../engine/town/README.md) |
 | a dungeon, mine, bunker or space station | `dungeon.Recipe.describe("a small dark crypt with 3 locks").build()` | [dungeon](../../engine/dungeon/README.md) |
-| houses that break, collapse and burn | `building kind=house style=timber breaks=yes` in the scene | [Things that break](../../engine/kit/README.md#things-that-break), [ruin](../../engine/ruin/README.md) |
+| houses that break, collapse and burn | `building kind=house style=timber breaks=yes` in the scene | [Things that break](../../engine/kit/MORE.md#things-that-break), [ruin](../../engine/ruin/README.md) |
 | your own objects | `tools/bones guide models` | [model](../../engine/model/README.md) |
 | sky, rain, snow, storm | a `sky.Look` by name, such as `rainy_dusk` | [sky](../../engine/sky/README.md) |
 | forests and meadows | [a forest with a clearing](../RECIPES.md#a-forest-with-a-clearing) | [foliage](../../engine/foliage/README.md) |

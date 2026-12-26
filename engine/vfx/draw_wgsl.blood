@@ -117,7 +117,8 @@ const WHOLE: str = "fn one_side(p: vec4f) {}"
 const BEFORE: str = "fn one_side(p: vec4f) { if (p.z < textureLoad(bones_scene_depth, vec2i(p.xy), 0).y) { discard; } }"
 const BEHIND: str = "fn one_side(p: vec4f) { if (p.z >= textureLoad(bones_scene_depth, vec2i(p.xy), 0).y) { discard; } }"
 
-const SPRITE: str = """
+/// What every shader of sprites begins with.
+const CORNER: str = """
 /// How much of a sprite is left `soft` metres before the thing behind it. In the late pass `bones_scene_depth` is as large as the picture and tells. At the end of the
 /// opaque pass there is no such depth yet: then by that of the last picture, where this place was in it, and what stood before the place there says nothing.
 fn faded(p: vec4f, soft: f32) -> f32 {
@@ -129,10 +130,10 @@ fn faded(p: vec4f, soft: f32) -> f32 {
 }
 @group(1) @binding(5) var<storage, read> sprites: array<S>;
 @group(1) @binding(6) var<storage, read> order: array<vec2u>;
-struct O { @builtin(position) p: vec4f, @location(0) uv: vec2f, @location(1) @interpolate(flat) id: vec2u, @location(2) @interpolate(flat) t: vec4f, @location(3) @interpolate(flat) tint: vec4f, @location(4) @interpolate(flat) sun: vec4f, @location(5) @interpolate(flat) lamp: vec4f, @location(6) @interpolate(flat) ldir: vec4f, @location(7) @interpolate(flat) up: vec4f, @location(8) haze: vec4f };
-fn unpack_rgb(p: u32) -> vec3f { return vec3f(f32(p & 511u), f32((p >> 9u) & 511u), f32((p >> 18u) & 511u)) / 511.0 * exp2(f32(p >> 27u) - 15.0); }
-@vertex fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> O {
-  let s = sprites[order[i].y]; let d = s.c.w * DEF; let facing = u32(defs[d + 10u].y); let q = vec2f(f32(v & 1u), f32(v >> 1u)) * 2.0 - 1.0; let eye = -bones_from_eye(s.a.xyz); let dist = length(eye); let view = eye / max(dist, 1e-4);
+/// A corner of a sprite: where it is, the axes of the sprite, half its width, how far away it is, and how much a tiny or a very near one is dimmed.
+struct Corner { w: vec3f, right: vec3f, up: vec3f, back: vec3f, view: vec3f, q: vec2f, half: f32, dist: f32, dim: f32 };
+fn corner(s: S, v: u32) -> Corner {
+  let d = s.c.w * DEF; let facing = u32(defs[d + 10u].y); let q = vec2f(f32(v & 1u), f32(v >> 1u)) * 2.0 - 1.0; let eye = -bones_from_eye(s.a.xyz); let dist = length(eye); let view = eye / max(dist, 1e-4);
   var right = vec3f(bones.view[0][0], bones.view[1][0], bones.view[2][0]); var up = vec3f(bones.view[0][1], bones.view[1][1], bones.view[2][1]); var back = view; var half = vec2f(s.a.w, s.a.w * defs[d + 10u].z);
   // Screens cannot show less than a pixel: keep tiny sprites one pixel wide and dim them instead.
   let px = dist * bones.screen.w / bones.proj[1][1]; let floor_w = min(half.x / px, 1.0); half = max(half, vec2f(px)); var dim = floor_w; if (facing != 1u) { dim *= floor_w; }
@@ -140,9 +141,17 @@ fn unpack_rgb(p: u32) -> vec3f { return vec3f(f32(p & 511u), f32((p >> 9u) & 511
   else if (facing == 2u) { back = s.b.xyz; let r0 = normalize(cross(select(vec3f(0, 0, 1), vec3f(1, 0, 0), abs(back.z) > 0.9), back)); let u0 = cross(back, r0); let c = cos(s.b.w); let n = sin(s.b.w); right = r0 * c + u0 * n; up = u0 * c - r0 * n; if (dot(back, view) < 0.0) { back = -back; } }
   else if (facing == 3u) { up = vec3f(0, 1, 0); right = normalize(cross(up, view) + vec3f(1e-5, 0, 0)); back = cross(right, up); if (hash01(s.c.z, 5u) > 0.5) { right = -right; } }
   else { let r0 = right; let c = cos(s.b.w); let n = sin(s.b.w); right = r0 * c + up * n; up = up * c - r0 * n; }
-  let w = s.a.xyz + right * q.x * half.x + up * q.y * half.y; let light = unpack4x8unorm(s.d.z); let l = normalize(unpack4x8snorm(s.d.y).xyz + vec3f(0, 1e-4, 0)); let sd = bones.sun_dir.xyz; let age = bitcast<f32>(s.d.w);
-  var o: O; o.p = bones.vp * vec4f(w, 1); o.uv = q; o.id = vec2u(s.c.w, s.c.z); o.t = vec4f(age, light.y, half.x, dist); o.tint = vec4f(unpack2x16float(s.c.x), unpack2x16float(s.c.y)); o.tint.w *= dim * select(smoothstep(0.02, 0.35, dist - 0.1), smoothstep(0.5, 6.0, dist), u32(defs[s.c.w * DEF + 10u].x) == 28u);  // nobody looks through dust from inside
-  o.sun = vec4f(dot(sd, right), dot(sd, up), dot(sd, back), light.x * bones.sun_dir.w); o.lamp = vec4f(unpack_rgb(s.d.x), 0); o.ldir = vec4f(dot(l, right), dot(l, up), dot(l, back), 0); o.up = vec4f(right.y, up.y, back.y, pow(saturate(dot(-view, sd)), 6.0)); o.haze = haze_at(w); return o;
+  let w = s.a.xyz + right * q.x * half.x + up * q.y * half.y;
+  return Corner(w, right, up, back, view, q, half.x, dist, dim * select(smoothstep(0.02, 0.35, dist - 0.1), smoothstep(0.5, 6.0, dist), u32(defs[s.c.w * DEF + 10u].x) == 28u));  // nobody looks through dust from inside
+}
+"""
+const SPRITE: str = """
+struct O { @builtin(position) p: vec4f, @location(0) uv: vec2f, @location(1) @interpolate(flat) id: vec2u, @location(2) @interpolate(flat) t: vec4f, @location(3) @interpolate(flat) tint: vec4f, @location(4) @interpolate(flat) sun: vec4f, @location(5) @interpolate(flat) lamp: vec4f, @location(6) @interpolate(flat) ldir: vec4f, @location(7) @interpolate(flat) up: vec4f, @location(8) haze: vec4f };
+fn unpack_rgb(p: u32) -> vec3f { return vec3f(f32(p & 511u), f32((p >> 9u) & 511u), f32((p >> 18u) & 511u)) / 511.0 * exp2(f32(p >> 27u) - 15.0); }
+@vertex fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> O {
+  let s = sprites[order[i].y]; let k = corner(s, v); let light = unpack4x8unorm(s.d.z); let l = normalize(unpack4x8snorm(s.d.y).xyz + vec3f(0, 1e-4, 0)); let sd = bones.sun_dir.xyz; let age = bitcast<f32>(s.d.w);
+  var o: O; o.p = bones.vp * vec4f(k.w, 1); o.uv = k.q; o.id = vec2u(s.c.w, s.c.z); o.t = vec4f(age, light.y, k.half, k.dist); o.tint = vec4f(unpack2x16float(s.c.x), unpack2x16float(s.c.y)); o.tint.w *= k.dim;
+  o.sun = vec4f(dot(sd, k.right), dot(sd, k.up), dot(sd, k.back), light.x * bones.sun_dir.w); o.lamp = vec4f(unpack_rgb(s.d.x), 0); o.ldir = vec4f(dot(l, k.right), dot(l, k.up), dot(l, k.back), 0); o.up = vec4f(k.right.y, k.up.y, k.back.y, pow(saturate(dot(-k.view, sd)), 6.0)); o.haze = haze_at(k.w); return o;
 }
 fn shine(p: Pat, l: vec3f) -> f32 { if (p.neg.x < 0.0) { let d = dot(p.n, l); return saturate(d * 0.7 + 0.3) + 0.25 * saturate(-d); } let s = l * l; return dot(s, select(p.neg, p.six, l > vec3f(0))) * 1.15; }
 @fragment fn fs(i: O) -> @location(0) vec4f {
@@ -155,6 +164,20 @@ fn shine(p: Pat, l: vec3f) -> f32 { if (p.neg.x < 0.0) { let d = dot(p.n, l); re
     if (lit > 0.0) { let far = 1.0 + 1.6 * i.up.w; let up = i.up.xyz; let sky = shine(p, up); let low = shine(p, -up); let amb = (mix(bones.sky_horizon.rgb, bones.sky_zenith.rgb, 0.5) * sky * mix(0.25, 1.0, i.t.y) + bones.ground.rgb * low * 0.6) * 0.8; light = mix(light, mix(bones.sun_color.rgb, vec3f(dot(bones.sun_color.rgb, vec3f(0.3, 0.6, 0.1))), select(0.0, 0.4, look == 28u)) * i.sun.w * shine(p, i.sun.xyz) * 0.42 * far + amb + i.lamp.rgb * shine(p, i.ldir.xyz) * 0.36, min(lit, 1.0)); }
     c = albedo * light * cover; if (p.clear > 0.0) { let uv = i.p.xy * bones.screen.zw + p.n.xy * vec2f(1, -1) * 0.02; c = mix(c, textureSampleLevel(bones_scene_color, bones_linear, uv, 0).rgb * (0.6 + 0.5 * albedo), p.clear) + light * 0.5 * p.heat * cover; } }
   c += glow * p.heat; return fogged(c * a, a * cover, i.haze);
+}
+"""
+/// Sprites that only add light, see `Layer.adds`: the same picture for less work. What is one for a whole sprite, its colour and strength of this moment, is looked up
+/// at its corners and not for every pixel. What is too faint to see adds nothing: `discard` would cost Apple's cards more than that saves.
+const GLOW: str = """
+struct O { @builtin(position) p: vec4f, @location(0) uv: vec3f, @location(1) @interpolate(flat) id: vec2u, @location(2) @interpolate(flat) glow: vec4f, @location(3) @interpolate(flat) t: vec4f, @location(4) @interpolate(flat) soft: f32 };
+@vertex fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> O {
+  let s = sprites[order[i].y]; let k = corner(s, v); let def = s.c.w; let d = def * DEF; let look = u32(defs[d + 10u].x); let age = bitcast<f32>(s.d.w); let tint = vec4f(unpack2x16float(s.c.x), unpack2x16float(s.c.y)); let peak = lut(def, 1u, age).rgb; let edge = defs[d + 11u];
+  var o: O; o.p = bones.vp * vec4f(k.w, 1); o.uv = vec3f(k.q, haze_at(k.w).w); o.id = vec2u(look, s.c.z); o.glow = vec4f(peak * tint.rgb, lut(def, 0u, age).w * (tint.w * k.dim));
+  o.t = vec4f(age * mix(defs[d].x, defs[d].y, 0.5), lut(def, 2u, age).x, edge.w, 0.002 / (1.0 + max(peak.r, max(peak.g, peak.b)))); o.soft = max(edge.z, select(0.0, k.half * 0.6, look == 0u && edge.z > 0.0)); return o;
+}
+@fragment fn fs(i: O) -> @location(0) vec4f {
+  one_side(i.p); let p = pattern(i.id.x, i.uv.xy, i.id.y, i.t.x, i.t.y, i.t.z, fwidth(i.uv.x) * 0.75 + 1e-3); var a = (max(p.a * i.glow.w, i.t.w) - i.t.w) / (1.0 - i.t.w);
+  if (i.soft > 0.0) { a *= faded(i.p, i.soft); } return vec4f(i.glow.rgb * p.heat * a * i.uv.z, 0.0);
 }
 """
 

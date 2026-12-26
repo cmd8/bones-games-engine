@@ -6,6 +6,17 @@ node tools/web-shot.mjs my_game build/web.png 60   # 60 frames in headless Chrom
 tools/pack.sh my_game "My Game"                    # build/release/my_game: an app, web/, a zip of it, and size.txt
 ```
 
+**What a browser is sent**, brotli (gzip), measured on 26 December 2026: everything a page fetches until it plays.
+
+| Page | Sent |
+| --- | --- |
+| an empty game, `tools/bones new NAME --kind third --empty`: figure, physics, sound, menus, sky, grass | 1.72 MB (2.30) |
+| `start_third`, a small finished game with its village, people, sounds and models | 2.37 MB (3.20) |
+| the same two without WebGPU | 0.17 MB more |
+| for comparison: three.js 0.188 alone, minified with one lit cube; with bloom, sky, water and the glTF loader | 0.11 MB (0.14); 0.15 MB (0.18) |
+
+So Bones begins about 1.6 MB heavier. Its models, land, materials and sounds are texts of a few KB, made in the browser; in three.js they are files, and physics, menus and sound come on top. Five whole games built on both sides sent 1.2 to 2.8 MB with Bones and 0.9 to 9.6 with three.js ([the table](../../../docs/PERFORMANCE.md#beside-threejs), 0.5.0).
+
 The build leaves out what no file of the game names: castles, cars, FBX and so on (`node tools/wasm/held.mjs --why my_game`). A level that names one later needs a new build; until then the log says what is missing.
 
 To play it yourself: `python3 -m http.server -d build/web/my_game 8000`, then open http://localhost:8000. Opening `index.html` as a file does not work: browsers refuse to load wasm that way.
@@ -28,9 +39,14 @@ Rules give the same bits in both, so a replay recorded natively checks in the br
 
 ## Browsers without WebGPU
 
-**A plainly started Chromium has no WebGPU.** The processor draws there, and Bones makes the picture smaller and plainer until it moves well: nothing for you to tune. Players have WebGPU. For a picture take `tools/bones screenshot NAME --web` or `node tools/web-shot.mjs NAME out.png`; in a test of your own, `launch` from `tools/browser.mjs`. `await launch()` has WebGPU, `await launch(true)` has WebGL2 on the graphics card, `await launch('software')` has no graphics card.
+Two different things, which are easily taken for one:
 
-Without WebGPU Bones draws through WebGL2, by itself; this is experimental. All starters and show games play. Look at yours with `?gpu=webgl2` in the address, and with `?gpu=software` as on a machine without a graphics card.
+- **A player's browser without WebGPU** still draws on the graphics card, through WebGL2, by itself. The 3D starters give 41 to 82 pictures a second there at High on an M4, where WebGPU gives 90 to 242 (the table below); `app.Quality` sees to 60. Moonlight, sea, mist, glow, shadows, clouds and [shaders of your own](pictures.md) are all there. Missing are the things in the list below. This way is younger than the other and called experimental; the suite `webgl` starts every starter and show game on it.
+- **A test browser without a graphics card**, as a plainly started headless Chromium is: there the processor draws, 3 to 14 pictures a second in 3D, and Bones makes the picture smaller and plainer until it moves well. That is no measure of what players see, and nothing for you to tune.
+
+For a picture take `tools/bones screenshot NAME --web` or `node tools/web-shot.mjs NAME out.png`; in a test of your own, `launch` from `tools/browser.mjs`. `await launch()` has WebGPU, `await launch(true)` has WebGL2 on the graphics card, `await launch('software')` has no graphics card.
+
+Look at yours with `?gpu=webgl2` in the address, and with `?gpu=software` as on a machine without a graphics card.
 
 - **Left out by itself**, with one line in the log that begins "without WebGPU": grass and flowers of `foliage` (what `cover` grows in a scene stays), particles of `vfx` (their lights stay), spray, `fluid`, bounced light (`gi`).
 - **A game with compute shaders of its own** asks `rhi.caps().compute` first and does without them; if it draws what they would have made, it ends with "This game needs WebGPU".
@@ -54,7 +70,8 @@ What a kind of game costs, in pictures a second (seconds to the first picture), 
 - The first two ways at High and free of the screen's 60 beats; the last with automatic quality, which draws a quarter of the width there. Single runs; the processor alone swings by a third from run to run, `start_tiles` from 13 to 42.
 - Measured before the levels of the starters had `cover`. The grass of `foliage` is in the first column only. A game that takes under 60 through WebGL2 at High is given less by `app.Quality`.
 - If your players themselves have no graphics card: few models, few triangles, one camera, or 2D.
-- A tester of your own reads the game's state from the console, where a game in a worker writes too. It should not decode pictures on the game's own page while it waits for the next line.
+- **Play it there without a script of your own**: `tools/bones playtest NAME --web` presses every control in the browser build, plays the best run and compares it with the native game; `tools/bones screenshot NAME --web --play "hold W 2s"` gives the picture and the errors.
+- `app.log(line)`, or `g.k.app.log(line)`, is a line of the page's console. One each ten pictures for a state is no load; a long one in every picture is. A tester of your own reads the game's state from there, where a game in a worker writes too. It should not decode pictures on the game's own page while it waits for the next line.
 - Yours: `tools/build-web.sh NAME`, then `node tools/web-paths.mjs NAME --table`. The first two columns above: `--paths=webgpu,webgl2 --free --query=BONES_QUALITY=2`.
 
 ## The next visit

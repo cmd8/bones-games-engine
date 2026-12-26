@@ -41,7 +41,7 @@ fn Kit.fetch_takes(mut k: Kit) needs { plat.Plat } {
         let bytes = Vec.filled(std.num.max(n, 0).to_u64(), 0u8)
         let _ = plat.Plat.file_read(w.ticket, mut bytes)
         if n < 0 {
-            app.log("move ${w.file}: the file is missing")
+            app.mistake("move ${w.file}: the file is missing")
             continue
         }
         match fit(w.file, bytes, w.rig, w.how) {
@@ -49,7 +49,7 @@ fn Kit.fetch_takes(mut k: Kit) needs { plat.Plat } {
                 w.clip = .Some(r.0)
                 for s in r.1 { app.log("move ${w.file}: $s") }
             }
-            .Err(why) => app.log("move ${w.file}: $why")
+            .Err(why) => app.mistake("move ${w.file}: $why")
         }
     }
     if waits { k.loading() }

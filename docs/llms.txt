@@ -20,7 +20,7 @@ Games live inside a checkout of the engine, in `games/NAME`. `tools/bones` is th
 ## Look up
 - [Characters](https://raw.githubusercontent.com/spacemandev-git/bones-games-engine/main/docs/CHARACTERS.md): people and creatures from lines of text
 - [Controllers](https://raw.githubusercontent.com/spacemandev-git/bones-games-engine/main/docs/CONTROLLERS.md): gamepads, also several at one screen; not tried with real pads yet
-- [Players at one screen, further cameras](https://raw.githubusercontent.com/spacemandev-git/bones-games-engine/main/engine/kit/README.md): split screens, monitors, mirrors, maps
+- [Players at one screen, further cameras](https://raw.githubusercontent.com/spacemandev-git/bones-games-engine/main/engine/kit/MORE.md): split screens, monitors, mirrors, maps
 - [Your own 2D files](https://raw.githubusercontent.com/spacemandev-git/bones-games-engine/main/engine/art/README.md): formats and limits; one picture at most 2046 x 2046
 - [2D pictures from text](https://raw.githubusercontent.com/spacemandev-git/bones-games-engine/main/engine/draw/README.md): cards, badges, icons and sheets of them, transparent, from a recipe
 - [Art styles](https://raw.githubusercontent.com/spacemandev-git/bones-games-engine/main/engine/style/README.md): one look for drawings and models, as a text file; a .glb cannot hold outlines, a game needs a shader for them

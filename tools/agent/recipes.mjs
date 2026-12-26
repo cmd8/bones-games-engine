@@ -1,0 +1,77 @@
+// The recipes a game holds as text: in its source and as files of its assets. `bones check GAME` has them read by the engine's own readers, so that a wrong word is told
+// with its line and the words that exist, and not first by a game that shows flat land.
+import { readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { ROOT, rel } from './core.mjs'
+import { program } from './make.mjs'
+import { blocksOf } from './organ.mjs'
+
+/// The text literals of a source file: { text, line, tall, before, open }. `line` is the line of the source where the text begins, `tall` says that each line of the text has one of the
+/// source, `before` is the code in front of it, and `open` tells that something is filled in while the game runs.
+export function literals(src) {
+  const out = []; let i = 0, line = 1
+  const skip = () => { // From a quote to the end of its literal, with the literals inside `${…}`.
+    const tall = src.startsWith('"""', i), at = i, from = line; let text = '', open = false; i += tall ? 3 : 1
+    while (i < src.length) {
+      if (tall ? src.startsWith('"""', i) : src[i] === '"') { i += tall ? 3 : 1; break }
+      if (!tall && src[i] === '\n') break
+      if (src[i] === '\\') { const c = src[i + 1]; text += { n: '\n', t: '\t', '"': '"', '\\': '\\', $: '$' }[c] ?? ''; i += 2; continue }
+      if (src[i] === '$' && src[i + 1] === '{') { open = true; let deep = 0; i++; do { if (src[i] === '"') { skip.inner = true; skip(); skip.inner = false; continue } if (src[i] === '{') deep++; else if (src[i] === '}') deep--; else if (src[i] === '\n') line++; i++ } while (deep && i < src.length); text += '\u0002'; continue }
+      if (src[i] === '$' && /[a-z_]/i.test(src[i + 1] ?? '')) { open = true; i++; while (/\w/.test(src[i] ?? '')) i++; text += '\u0002'; continue }
+      if (src[i] === '\n') line++; text += src[i++]
+    }
+    if (skip.inner) return
+    const own = tall && /^[ \t]*\n/.test(text); if (own) { // As the compiler reads it: without the indentation that all its lines share.
+      text = text.slice(text.indexOf('\n') + 1); const by = Math.min(...text.split('\n').filter(l => l.trim()).map(l => /^ */.exec(l)[0].length)); if (by > 0 && by < 1e9) text = text.split('\n').map(l => l.slice(by)).join('\n')
+    }
+    out.push({ text, line: own ? from + 1 : from, tall, open, before: src.slice(src.lastIndexOf('\n', at - 1) + 1, at) })
+  }
+  while (i < src.length) {
+    if (src[i] === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') i++; continue }
+    if (src[i] === "'") { const m = /^'(\\.|[^\\'])'/.exec(src.slice(i, i + 4)); i += m ? m[0].length : 1; continue }
+    if (src[i] === '"') { skip(); continue } if (src[i] === '\n') line++; i++
+  }
+  return out
+}
+/// Which reader a text is for, by the call it stands in or by how it begins; nothing for a text that is no recipe.
+export function kindOf({ text, before = '', open }) {
+  const call = /\.?(\w+)\((?:[^()]*,\s*)?$/.exec(before)?.[1], named = /\.(\w+)\((?:mut \w+, )?"[^"]*",\s*$/.exec(before)?.[1], first = text.split('\n').map(l => l.replace(/(^|\s)#.*/, '').trim()).find(Boolean) ?? ''
+  if (!open) {
+    if (named === 'sound' && !text.includes('\n')) return 'sound words'
+    if (named === 'effect' && !text.includes('\n')) return 'effect words'
+    if (/\.actor\($/.test(before)) return 'actor'
+  }
+  if (call === 'land_from' || /^terrain \w+=/.test(first) || first === 'terrain' && text.includes('\n')) return 'terrain'
+  // A text with places to fill in is whole only when the game runs, and says there what is wrong with it. Of a land the lines stand alone, so the others can be read.
+  if (open || !text.includes('\n') && !/^\d/.test(first)) return
+  // `use` and `include` bring in files that the game hands over itself, and `style art=` a style.
+  if (/^model [\w-]+/.test(first)) return /^\s*(use|include)\s|^\s*style .*\bart=/m.test(text) ? undefined : 'model'
+  if (/^effect [\w-]+$/.test(first)) return 'effect'
+  if (/^sound [\w-]+( |$)/.test(first)) return 'sound'
+  if (/^about \S/.test(first)) return 'material'
+  if (/^figure [\w-]+/.test(first)) return 'puppet'
+  if (/^(colours|body) \w+=/.test(first) && /^\s*body \w+=/m.test(text)) return 'person'
+  if (/^\d+(\.\d+)?\s+[a-z_]/.test(first) && /[;\n]\s*\d+(\.\d+)?\s+[a-z_]/.test(text)) return 'move'
+}
+const FILES = { '.land': 'terrain', '.sfx': 'sound', '.vfx': 'effect', '.mat': 'material', '.scene': 'scene' }
+const walk = d => { try { return readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]) } catch { return [] } }
+/// Everything of a game that is a recipe: { kind, text, at(line) }. Tests are left out: they write mistakes on purpose.
+export function recipesOf(g) {
+  const dir = join(ROOT, 'games', g), out = []
+  for (const f of walk(dir).sort()) {
+    const ext = /\.\w+$/.exec(f)?.[0]
+    if (ext === '.blood' && !/(_tests|\/package)\.blood$/.test(f.replaceAll('\\', '/'))) {
+      for (const l of literals(readFileSync(f, 'utf8'))) { const kind = kindOf(l); if (kind) out.push({ kind, text: kind === 'terrain' ? l.text.replace(/^.*\u0002.*$/gm, '') : l.text, at: n => `${rel(f)}:${l.line + (l.tall && n ? n - 1 : 0)}` }) }
+    } else if (FILES[ext]) out.push({ kind: FILES[ext], text: readFileSync(f, 'utf8'), scene: ext === '.scene' ? f : undefined, at: n => `${rel(f)}${n ? ':' + n : ''}` })
+  }
+  return out
+}
+/// The mistakes in the recipes of a game, one line each, and how many recipes there are.
+export async function misread(ctx, g) {
+  const all = recipesOf(g); if (!all.length) return { count: 0, wrong: [] }
+  const file = ctx.session.path('work', `recipes-${process.pid}.txt`), scene = all.find(r => r.scene)?.scene
+  writeFileSync(file, all.map(r => `\u0001${r.kind}\n${r.text}`).join('')); let r; try { r = await program(ctx, 'studio', ['recipes', file], scene ? await blocksOf(ctx, scene) : {}) } finally { rmSync(file, { force: true }) }
+  const wrong = r.text.split('\n').map(l => /^(\d+)\t(.*)$/.exec(l)).filter(Boolean).map(([, i, why]) => { const x = all[+i], n = +(/\bline (\d+)/.exec(why)?.[1] ?? 0); const at = x.at(n), told = at !== x.at(0) || n === 1 && !/ words$/.test(x.kind); return `${at} ${x.kind}: ${told && why.match(/\bline \d+/g).length === 1 ? why.replace(/^line \d+(, |: )/, '') : why}` })
+  if (r.sig || r.code && !wrong.length) wrong.push(`the recipes could not be read: ${r.text.slice(-400)}`)
+  return { count: all.length, wrong }
+}

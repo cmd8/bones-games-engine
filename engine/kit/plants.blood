@@ -173,7 +173,7 @@ fn Level.plant(mut l: Level, mut k: Kit, f: scene.Flat, moved: bool) -> bool nee
     if had { l.world.refresh() }
     let ground = l.ground.clone()
     let .Some(g) = ground else {
-        if !key.is_empty() { app.log("level: plants need a ground: put a terrain block into the scene") }
+        if !key.is_empty() { app.mistake("level: plants need a ground: put a terrain block into the scene") }
         k.woods.clear()
         return had
     }
@@ -191,7 +191,7 @@ fn Level.plant(mut l: Level, mut k: Kit, f: scene.Flat, moved: bool) -> bool nee
     q.plan.damp = damp_of(g, l.wets)
     let wrong = q.plan.problem(g)
     if !wrong.is_empty() {
-        app.log("level: plants: $wrong")
+        app.mistake("level: plants: $wrong")
         k.woods.clear()
         return had
     }

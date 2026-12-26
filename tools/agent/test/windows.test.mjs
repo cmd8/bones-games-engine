@@ -1,6 +1,6 @@
 // What Windows needs beside the other systems: jobs of tools/test.mjs, and what those start, open no window on somebody's screen (tools/windows.mjs);
 // several browser builds may ask for their linker at once (tools/linker.sh).
-import { test } from 'node:test'; import assert from 'node:assert/strict'; import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path'
+import { test } from 'node:test'; import assert from 'node:assert/strict'; import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { delimiter, join } from 'node:path'; import { fileURLToPath } from 'node:url'
 import '../../windows.mjs'
 
 test('on Windows a job and what it starts by itself open no console window', { skip: process.platform !== 'win32' && 'only Windows opens one' }, async () => {
@@ -22,5 +22,13 @@ test('on Windows eight builds at once all get their linker, and leave nothing ha
       for (const x of await Promise.all(Array.from({ length: 8 }, one))) { assert.equal(x.code, 0, x.said); assert.match(x.said.trim(), /^\S*\/build\/linker\/wasm-ld\.exe$/) }
       assert.deepEqual(readdirSync(join(dir, 'build/linker')).sort(), ['script.exe', 'wasm-ld.exe', 'wasm-ld.sh']); rmSync(join(dir, 'build/linker', 'wasm-ld.exe'))
     }
+  } finally { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }) }
+})
+test('on Windows tools/bones reaches the compiler, which stands behind a script', { skip: process.platform !== 'win32' && 'the others start the script itself' }, async () => {
+  const { execFileSync, spawnSync } = await import('node:child_process'), dir = mkdtempSync(join(tmpdir(), 'bones-reach-')), root = fileURLToPath(new URL('../../../', import.meta.url))
+  try {
+    // A compiler that finds nothing wrong. Without NODE_OPTIONS, for somebody who types the command has none.
+    copyFileSync(execFileSync('where', ['true'], { encoding: 'utf8' }).split(/\r?\n/)[0], join(dir, 'blood.exe')); const env = { ...process.env, NODE_OPTIONS: '' }, path = Object.keys(env).find(k => k.toUpperCase() === 'PATH'); env[path] = dir + delimiter + env[path]
+    const r = spawnSync(process.execPath, ['tools/bones', 'lint', 'starter'], { cwd: root, env, encoding: 'utf8' }); assert.match(r.stdout, /^ok: no findings/, r.stderr)
   } finally { rmSync(dir, { recursive: true, force: true, maxRetries: 5 }) }
 })

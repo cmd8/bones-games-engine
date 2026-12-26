@@ -390,7 +390,7 @@ fn asphalt(uv: vec2f) -> M { let c = cell(uv, 170, 111u); let d = cell(uv + 0.3,
 /// and the first picture of a land waits for them.
 const PAINT_WGSL: str = """
 @compute @workgroup_size(8, 8) fn bake(@builtin(global_invocation_id) id: vec3u) {
-  let size = vec2f(textureDimensions(paint)); let uv = (vec2f(id.xy) + 0.5) / size; let i = vec2i(id.xy); let l = PAGE;
+  let size = vec2f(textureDimensions(paint)); let uv = (vec2f(id.xy) + 0.5) / size; let i = vec2i(id.xy); let l = i32(id.z);
   let deep = DEEP; let e = 1.0 / size.x; var m: M; var h: array<f32, 5>;
   // One call in a loop of a length the compiler cannot know: written out five times, the one shader for all pages took 5 s instead of 0.6. The same in the loops of `gn`, `fb`, `cell`
   // and `blade` saves Vulkan's compiler 0.04 to 0.1 s and costs that of Direct3D, which every browser on Windows uses, 1.4 s more than its 1.4. The layers of `paint` are not
@@ -404,14 +404,15 @@ const PAINT_WGSL: str = """
 const NOISE_WGSL: str = """
 @compute @workgroup_size(8, 8) fn bake(@builtin(global_invocation_id) id: vec3u) {
   let uv = (vec2f(id.xy) + 0.5) / vec2f(textureDimensions(paint)); let i = vec2i(id.xy);
-  textureStore(paint, i, PAGE, saturate(vec4f(fb(uv, 3, 7, 1u), fb(uv + 0.25, 4, 7, 201u), fb(uv + 0.5, 5, 7, 401u), fb(uv, 16, 5, 601u)) * 0.85 + 0.5)); textureStore(grain, i, PAGE, vec4f(0));
+  textureStore(paint, i, i32(id.z), saturate(vec4f(fb(uv, 3, 7, 1u), fb(uv + 0.25, 4, 7, 201u), fb(uv + 0.5, 5, 7, 401u), fb(uv, 16, 5, 601u)) * 0.85 + 0.5)); textureStore(grain, i, i32(id.z), vec4f(0));
 }
 """
 /// Name of a page's function, and metres of relief over metres per repeat.
 const KINDS: [(str, str); 8] = [("rock", "0.16"), ("dirt", "0.034"), ("grass", "0.015"), ("sand", "0.018"), ("snow", "0.030"), ("mud", "0.022"), ("gravel", "0.050"), ("asphalt", "0.008")]
-/// The shader that paints a page: the materials, and after them the noise.
+/// The shader that paints a page: the materials, and after them the noise. It writes to the layer of its own number and is bound to that page alone: WebGL2 has compute shaders
+/// only as far as each invocation writes the texel of its own number, layer and all.
 fn bake_text(page: u64) -> str {
-    if page >= KINDS.len() { return "${BAKE_WGSL}${NOISE_WGSL.replace("PAGE", "$page")}" }
+    if page >= KINDS.len() { return "${BAKE_WGSL}${NOISE_WGSL}" }
     let (name, deep) = KINDS[page]
-    "${BAKE_WGSL}${PAINT_WGSL.replace("PAGE", "$page").replace("DEEP", deep).replace("PAINTER", name)}"
+    "${BAKE_WGSL}${PAINT_WGSL.replace("DEEP", deep).replace("PAINTER", name)}"
 }

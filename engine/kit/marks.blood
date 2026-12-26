@@ -26,7 +26,7 @@ fn Kit.ink(mut k: Kit, name: str, recipe: str, with: str, side: u32) -> Option<g
         if part.len() == 2 { sets.push(mat.Set { name: part[0].clone(), value: (std.num.parse_f64(part[1]) ?? 0.0).to_f32() }) }
     }
     let p = mat.compile(recipe, sets, 1) catch { b => {
-        app.log("decal $name: ${b.text()}")
+        app.mistake("decal $name: ${b.text()}")
         return .None
     } }
     if k.inks.baker.is_empty() { k.inks.baker.push(mat.Baker.new()) }
@@ -42,7 +42,7 @@ pub fn Kit.decal(k: Kit, name: str) -> Option<gfx.Decal> {
 /// Leaves a mark of something that happened: a hit, a splash. `facing` is the normal of what was hit, `turn` in radians. The last 300 stay.
 /// Unknown names do nothing but say so once in the log.
 pub fn Kit.mark(mut k: Kit, name: str, at: math.Vec3, facing: math.Vec3, turn: f32) {
-    let .Some(d) = k.decal(name) else { return k.unknown("decal", name, [i.name.clone() for i in k.inks.all]) }
+    let .Some(d) = k.decal(name) else { return k.miss("decal", name, [i.name.clone() for i in k.inks.all]) }
     let ring = k.inks.marks ?? k.frame.decals.ring(MARKS)
     k.inks.marks = .Some(ring)
     let _ = k.frame.decals.mark(ring, gfx.Decal { at, facing, turn, ..d })
@@ -59,7 +59,7 @@ pub fn Hero.track(mut h: Hero, mut k: Kit, name: str) {
     let fresh = now & ~h.trod
     h.trod = now
     if fresh == 0 || !h.body.grounded { return }
-    let .Some(d) = k.decal(name) else { return k.unknown("decal", name, [i.name.clone() for i in k.inks.all]) }
+    let .Some(d) = k.decal(name) else { return k.miss("decal", name, [i.name.clone() for i in k.inks.all]) }
     let ring = k.inks.prints ?? k.frame.decals.ring(PRINTS)
     k.inks.prints = .Some(ring)
     let clear = takes_print(h.body.ground_kind)
@@ -93,15 +93,15 @@ fn Level.ink(l: Level, mut k: Kit, b: scene.Block) -> Option<gfx.Decal> needs { 
     if file.is_empty() { return .None }
     if !file.ends_with(".png") {
         if held.stuffs() { return k.ink(name, l.text_of(file), with, side) }
-        app.log("level: $file: ${held.missing("materials")}")
+        app.mistake("level: $file: ${held.missing("materials")}")
         return .None
     }
     if !held.images() {
-        app.log("level: $file: ${held.missing("pictures from files")}")
+        app.mistake("level: $file: ${held.missing("pictures from files")}")
         return .None
     }
     let m = held.picture(l.bytes(file), image.Caps {}) catch { _ => {
-        app.log("level: decal $file cannot be read")
+        app.mistake("level: decal $file cannot be read")
         return .None
     } }
     let (w, h) = (m.w, m.h)

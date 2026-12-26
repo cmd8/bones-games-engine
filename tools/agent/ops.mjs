@@ -9,7 +9,7 @@ import * as blood from './build.mjs'
 import { search } from './docs.mjs'
 import { apiOp } from './api.mjs'
 import { troubles, browserRules } from './shaders.mjs'
-export { TROUBLE } from './shaders.mjs'
+export { TROUBLE, troubles } from './shaders.mjs'
 import { load, save, shrink, compare, sheet, suspicious } from './png.mjs'
 import { playtest } from './playtest.mjs'
 import { MAKE } from './make.mjs'
@@ -27,6 +27,7 @@ import { advice, ideaArg, plan, sceneSettings, settingsFor } from './gameplay.mj
 import { digest, report, trace, regressions, saveBaseline } from './profile.mjs'
 import * as browser from './profile-web.mjs'
 import { driver, NO_DRIVER } from '../browser.mjs'
+import { misread } from './recipes.mjs'
 
 const GAME = { type: 'string', pos: 0, required: true, about: 'game name, a folder in games/' }, LIVE = { type: 'string', pos: 0, about: 'running game; may be left out when only one runs' }
 const DRAW = { type: 'boolean', about: 'no: draw nothing, for a machine without a graphics chip; default yes' }
@@ -138,7 +139,12 @@ export const OPS = {
       const next = a.empty ? `next: read ${main} whole, ${readFileSync(join(ROOT, main), 'utf8').split('\n').length} lines: its head says where everything goes` : `next: edit ${main}${kind === undefined ? '' : ` and ${to}/assets/`}`
       return { text: `made ${to}${a.empty ? `, an empty game of kind ${kind}` : design && kind ? ' from ' + kind : ''}${tips}\n${next}, then: bones check, bones screenshot ${a.name}, bones playtest ${a.name}${kind === 'world' ? `\nshared: bones run ${a.name} starts its server and a player, again another player, with --crowd 100 simulated ones` : ''}${blood.flat(a.name) ? `\nyour own art: put hero.png, hero.aseprite or level.tmx (Tiled) into ${to}/assets/, see it with: bones sprite show FILE, and play it with art.Shelf: bones guide art` : ''}${a.empty ? '' : `\na game of your own instead, with nothing of this one in it: bones new NAME --kind ${kind ?? 'KIND'} --empty`}` } })
   },
-  check: { about: 'Type checks the whole workspace (about a second), or one game with what it uses, so that nobody else\'s fault is in the way. Errors come as file:line:col, reason, source line and fix.', args: { game: { ...GAME, required: false } }, run: async (ctx, a) => ({ text: await blood.check(ctx, a.game) }) },
+  check: { about: 'Type checks the whole workspace (about a second), or one game with what it uses, so that nobody else\'s fault is in the way. Errors come as file:line:col, reason, source line and fix. Of a game it reads the recipes too, in its source and its assets: land, models, people, moves, sounds, effects, materials, scenes. A wrong word is told with its line and the words that exist.', args: { game: { ...GAME, required: false } }, run: async (ctx, a) => {
+    const text = await blood.check(ctx, a.game); if (!a.game) return { text }
+    // A word that a sound or an effect does without is worth a line; anything else is a mistake that the game would hide behind flat land or a grey box.
+    const { count, wrong } = await misread(ctx, a.game), lost = wrong.filter(l => /^\S+ \w+ words: /.test(l)), bad = wrong.filter(l => !lost.includes(l)); if (bad.length) throw new Refusal(`${text}, but ${bad.length === 1 ? 'a recipe has a mistake' : `${bad.length} recipes have mistakes`}\n${bad.slice(0, 12).join('\n')}${bad.length > 12 ? `\n… ${bad.length - 12} more` : ''}${lost.length ? '\n' + lost.join('\n') : ''}`)
+    return { text: `${text}${count ? `, and ${count === 1 ? 'its recipe reads' : `its ${count} recipes read`} well` : ''}${lost.length ? '\nnote: ' + lost.join('\nnote: ') : ''}` }
+  } },
   test: { about: 'Runs the tests of one package, or of all.', args: { package: { type: 'string', pos: 0, about: 'engine/NAME, games/NAME or just NAME' }, name: { type: 'string', about: 'only tests whose title contains this' } }, run: async (ctx, a) => ({ text: await blood.test(ctx, a.package && pkg(a.package), a.name) }) },
   lint: { about: 'Style and correctness advice for our own files.', args: { package: { type: 'string', pos: 0, about: 'engine/NAME, games/NAME or just NAME' } }, run: async (ctx, a) => ({ text: await blood.lint(ctx, a.package && pkg(a.package)) }) },
   build: { about: 'Builds a game natively or for the browser, into this session\'s folder.', args: { game: GAME, web: WEB }, run: async (ctx, a) => { const p = await blood.build(ctx, a.game, a.web); return { text: `built ${rel(p)}${a.web ? `/ (index.html, host.js, game.wasm; serve the folder over http)\nplayers have WebGPU; a plainly started headless browser has not, and draws a smaller, plainer picture on the processor: no reason to change the game. What players see: bones screenshot ${a.game} --web, or launch() of tools/browser.mjs in a script of yours` : ''}` } } },

@@ -41,11 +41,11 @@ fn Level.stood(mut l: Level, mut k: Kit, g: scene.Block, n: u32) -> Option<Stood
         let kin = if g.has("file") {
             let file = g.raw("file").to_owned()
             if !held.images() {
-                app.log("level: $file: ${held.missing("pictures from files")}")
+                app.mistake("level: $file: ${held.missing("pictures from files")}")
                 return .None
             }
             let m = image.decode(l.bytes(file), image.Caps {}) catch { _ => {
-                app.log("level: standee $file cannot be read")
+                app.mistake("level: standee $file cannot be read")
                 return .None
             } }
             let count = s.num(g, "frames").max(1.0).to_u32()

@@ -68,8 +68,8 @@ In PowerShell, in a clone made with `git clone -c core.autocrlf=false`:
 Frame 180 of that `starter.exe` is the same picture, bit for bit, as from the program built on Linux.
 There is no `flock` here, so `tools/blood` does not limit how many compilers run at once.
 
-Windows starts programs only, no scripts. For the linker of browser builds `tools/linker.sh` makes a small program that starts the script; for the tests `tools/windows.mjs` lets Node start
-scripts with the shell of Git. Both do nothing on other systems. A browser build has everything there, `game.threads.wasm` for several threads too.
+Windows starts programs only, no scripts. For the linker of browser builds `tools/linker.sh` makes a small program that starts the script; for the tests and for `tools/bones` `tools/windows.mjs` lets Node start
+scripts with the shell of Git. Both do nothing on other systems. PowerShell does not start `tools/bones` itself: type `node tools/bones assets check FILE`. Up to 0.6.0 whatever needs the compiler ended there with `spawn ... tools\blood ENOENT`. A browser build has everything there, `game.threads.wasm` for several threads too.
 
 ### The tests on Windows
 

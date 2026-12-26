@@ -469,7 +469,9 @@ export async function playtest(ctx, g, o = {}) {
       if (spikes.length && o.crowded === undefined) { await new Promise(r => setTimeout(r, 1500)); crowded = gpuBusy() }   // others may have begun since; our own games are closed by now
       judge(o.load ?? busy())
       if (spikes.length) { const [k, ms] = spikes.toSorted((x, y) => y[1] - x[1])[0]; w.report('frame spike', `${spikes.length} slow frame${spikes.length > 1 ? 's' : ''}, every time the run was drawn; worst ${ms.toFixed(0)} ms at ${secs(k)}, usual ${mid.toFixed(1)} ms`, { events: best.events, t: k }, `profile it: bones profile ${g}`) }
-      if (one.errors.length) w.report('GPU error', `${one.errors.reduce((s, e) => s + e.n, 0)} errors, first at ${secs(one.errors[0].t)}: ${troubles(one.log, g).find(t => /shader refused|\[bones gpu\]/.test(t))?.replace('[bones gpu] ', '').slice(0, 900) || 'see the log'}`, { events: best.events, t: one.errors[0].t }, 'the message names the call; look for bad handles, sizes and layouts')
+      // GPU errors have a report of their own, and a run that broke off never comes here.
+      const told = troubles(one.log, g), gpu = /shader refused|\[bones gpu\]/, wrong = told.filter(t => !gpu.test(t) && !/^and \d+ more$/.test(t)).map(t => t.replace(/^mistake: /, '')); if (wrong.length) w.report('mistake', wrong.join('\n   '), { events: [], t: 60 }, 'write one of the words it names, or bring the file: the game put something in its place')
+      if (one.errors.length) w.report('GPU error', `${one.errors.reduce((s, e) => s + e.n, 0)} errors, first at ${secs(one.errors[0].t)}: ${told.find(t => gpu.test(t))?.replace('[bones gpu] ', '').slice(0, 900) || 'see the log'}`, { events: best.events, t: one.errors[0].t }, 'the message names the call; look for bad handles, sizes and layouts')
     }
     if (w.web && !broken && sure) {
       say('the browser'); const alive = model.controls.filter(c => c.alive), buttons = zero.pads ?? {}

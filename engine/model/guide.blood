@@ -19,8 +19,8 @@ fn colour_words() -> Vec<str> {
 /// What an agent needs before its first model, on one page. The first block, up to the empty line, is enough to begin: `tools/agent/make.mjs` prints the
 /// page without building anything, and puts that block into the description of the MCP tool.
 const GUIDE_CARD: str = """
-A recipe is text, one statement a line; metres and degrees; +Y up, front -Z, right +X. `# ` starts a comment.
-  model NAME ground=yes materials=2  stands it on y=0; materials=2: walls and metals with the newer grain, for every new recipe
+A recipe is text, one statement a line; metres, degrees; +Y up, front -Z, right +X. `# ` starts a comment.
+  model NAME ground=yes materials=2  stands on y=0; materials=2, in every new recipe: newer grain of walls and metals
   style mat=oak soft=1 detail=1      for all parts: material, softness of edges (0 is sharp), roundness of circles
   style art=used                     not a toy: dark worn wood, dull metal, true curves; art=real for new things in quiet colours
   NAME: SHAPE sizes key=value …      a part, centred on its origin
@@ -29,11 +29,11 @@ Shapes: box (x,y,z) | ball r or (rx,ry,rz) | cylinder r h top= | cone r h | pris
   extrude points=[(x,y),…] depth, or path="M0 0 L1 0 Q1 1 0 1 Z": Q rounds a corner; axis=y a floor plan, axis=x a side view
   lathe [(r,y),…] smooth=8 | pipe [(x,y,z),…] r= smooth=0 closed=1 flat=(w,h) | loft [(pos,w,h),…] axis=z square=2 round … 8 boxy
   from=(x,y,z) to=(x,y,z) instead of a height: struts, legs, ropes. Rarer: sheet thick=, hull, poly, mesh, copy
-Place: at=(x,y,z) rot=(x,y,z) scale= | on=body.top (left front …; top(0.5,-1) slides in halves of the size): it rests on that side
+Place: at=(x,y,z) rot=(x,y,z) scale= | on=body.top (left front …; top(0.5,-1) slides in halves of the size): rests on that side
 Materials, a word alone or mat=: steel iron chrome aluminium gunmetal brass gold copper rust oak pine walnut planks bark stone darkstone
   brick marble concrete plaster terracotta enamel paint plastic rubber glass darkglass ceramic fabric canvas leather rope paper thatch
   wax leaf moss skin bone ice gem glow. A colour tints: color=red or #c04020, or alone: black white orange; tint=rand(0.85,1.1) varies copies
-  material trim = brass wear=1 rough=0.5      then mat=trim. Reuse them: each is a draw call
+  material trim = brass wear=1 rough=0.5  then mat=trim. Reuse them: each is a draw call
   model stool ground=yes
   style mat=oak
   seat: cylinder 0.18 0.04 at=(0,0.45,0)
@@ -43,18 +43,18 @@ Materials, a word alone or mat=: steel iron chrome aluminium gunmetal brass gold
 
 Change, on a part's line: bevel=w round=w every edge | shell=(w,top) hollow, open there | taper=0.5 twist=90 bend=(y,x,45) mirror=x
   noise=(height,size) subdiv=1 sink=w | later: edit PART: …, also bevel, round and shell after a cut
-  cut PART: SHAPE … | join PART: … | common PART: …      same coordinates as any line; make a tool longer than its hole
-Many, each with indented lines: repeat i 5 | ring i 8 r=0.4 axis=y start=0 turn=360 | mirror x | along i 9 points=[…] | group NAME at=(…)
+  cut PART: SHAPE … | join PART: … | common PART: …  same coordinates as any line; make a tool longer than its hole
+Many, with indented lines: repeat i 5 | ring i 8 r=0.4 axis=y start=0 turn=360 | mirror x | along i 9 points=[…] | group NAME at=(…)
   stack NAME, layers | if i>2 … else … | shape leg h=1, your own shape: `a: leg h=2 at=(…)`. i counts from 0
   param size=1 | let t = size*0.05 | at([1,2,3],i) picks | if(i%2==0,a,b) | sin(30) cos sqrt abs min max. Outside brackets no spaces in a sum
 Soft bodies: blob NAME blend=0.1 mat=skin cell=0.04, with ball, limb, box … indented below: they melt together
 Moving: a group turns about its at=, a part about pivot=back.bottom
   anim open lid rx=110 time=1 | anim roll wheel spin=(x,1) time=1 | anim idle arm swing=(z,8) time=3
 Promises for look: must seat.top < 0.5 | must leg on ground | must gap(lid,box) > 0.002 | must open clear
-Good: the outline first, then trim and seams; let parts sink into each other, none wholly; two colours in one plane flicker.
-  tools/bones model look FILE                       pictures from all sides, and the faults, each with its line and what to write
-  tools/bones model export FILE --save build/x.glb  every part a node with its name and pivot
-More, only when a line needs it: tools/bones model guide shapes,changes | place materials prints blobs rig drawing use promises variants ink quality export
+Good: outline first, then trim and seams; let parts sink into each other, none wholly; two colours in one plane flicker.
+  tools/bones model look FILE  pictures from all sides, and each fault with its line and what to write
+  tools/bones model export FILE --save build/x.glb  each part a node with name and pivot
+More, when a line needs it: tools/bones model guide shapes,changes | place materials prints blobs rig drawing use promises variants ink quality export
 """
 const GUIDE_RECIPES: str = """
 One statement per line; metres and degrees; +Y up, front is -Z, right is +X. `#` and a space start a comment.

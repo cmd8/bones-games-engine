@@ -131,6 +131,8 @@ fn App.show_pads(a: App) needs { plat.Plat } { for i in 0..a.pads.len() / 21 { i
 /// Writes a line to the terminal or the console, like `app.log`, from a function that declares no `needs`: `g.k.app.log("hit ${n}")`. The line comes out at the end of the
 /// frame, so one that a crash cuts short loses it: to hunt a crash take `app.log`.
 pub fn App.log(mut a: App, text: str) { a.said.push(text.clone()) }
+/// `app.mistake` from a function that declares no `needs`.
+pub fn App.mistake(mut a: App, text: str) { a.log("mistake: $text") }
 fn App.speak(mut a: App) needs { plat.Plat } {
     for t in a.said { log(t) }
     a.said.clear()

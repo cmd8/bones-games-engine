@@ -55,7 +55,7 @@ pub fn Models.hulls(mut l: Models, b: gfx.Batch, id: u32) -> Option<Vec<geo.Mesh
 fn Job.step(mut j: Job, mut d: Desk, mut b: gfx.Batch, whole: bool) -> bool needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
     if b.mark(j.model) != j.mark { return false }
     let ready = j.making.step(mut d.woven, whole) catch { model.Bad { text } => {
-        app.log("recipe: $text")
+        app.mistake("recipe: $text")
         let grey = geo.Model { meshes: [geo.box(math.Vec3.splat(0.5))], materials: [geo.Material { albedo: math.Vec3.splat(0.3) }] }
         b.fill(j.model, if d.wrong.meshes.is_empty() { grey } else { d.wrong }, true)
         j.ready = .Whole

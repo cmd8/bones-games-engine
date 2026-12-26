@@ -5,7 +5,7 @@ import { ROOT, Refusal, game, hasAgent, rel, busy } from './core.mjs'
 import * as blood from './build.mjs'
 import { program, scenesOf } from './make.mjs'
 import { blocksOf } from './organ.mjs'
-import { readLog } from './link.mjs'
+import { wholeLog } from './link.mjs'
 import { load, save, sheet, suspicious, shrink } from './png.mjs'
 
 const SIZES = [['1280x720', 'window'], ['3440x1440', 'ultrawide'], ['1024x768', '4:3'], ['844x390', 'phone'], ['390x844', 'phone, upright']]
@@ -58,7 +58,7 @@ export const preflight = ({ session, target, complaints, shotFile }) => ({
       const film = async (web, part) => {
         const t = await target(ctx, g, web), f = shotFile(ctx, `${g}-${part}`)
         // Every pipeline is compiled, used or not: that is the test of the shaders.
-        const notes = await session(ctx, g, { ...t, size: '1280x720', env: web ? {} : { BONES_MODELS: '1' }, lazy: false }, async (l, r) => { await l.play([], 90); await l.ask('shot ' + f); const s = await l.ask('state'); return { log: complaints(r), flicker: flickering(readLog(r, 4000)), silent: Object.entries(s.cues).filter(([, c]) => c[2] < 0.001).map(([k]) => k), errors: s.gpuErrors } })
+        const notes = await session(ctx, g, { ...t, size: '1280x720', env: web ? {} : { BONES_MODELS: '1' }, lazy: false }, async (l, r) => { await l.play([], 90); await l.ask('shot ' + f); const s = await l.ask('state'); return { log: complaints(r), flicker: flickering(wholeLog(r)), silent: Object.entries(s.cues).filter(([, c]) => c[2] < 0.001).map(([k]) => k), errors: s.gpuErrors } })
         const flat = suspicious(load(f)), wrong = [...notes.log, notes.errors && `${notes.errors} GPU errors`, flat].filter(Boolean); images.push(f); say(wrong.length ? 'FAIL' : 'PASS', part, wrong.length ? wrong.join('\n') : `runs, all shaders compile: ${rel(f)}`); if (notes.silent.length) say('WARN', part, `silent when played: ${notes.silent.join(', ')}`); if (notes.flicker.length) say('WARN', part, `two colours in one plane flicker when the camera moves, shift one by 1 mm or cut it out:\n${notes.flicker.join('\n')}`)
       }
       if (hasAgent(g)) {

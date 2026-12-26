@@ -21,7 +21,8 @@ fn run(text: str) -> str {
     n
 }
 @export("wgsl_take") pub fn web_take(h: u64, mut out: [u8]) {
-    let v: Vec<u8> = std.hot.box_take(h)
+    // Gives the handle back too: there are 1023 of them, and a page asks for more shaders than that.
+    let v: Vec<u8> = std.hot.box_into_inner(h)
     let _ = std.slice.copy_from(mut out, v)
 }
 pub fn main() -> u8 { provide { std.sys.Host } {
