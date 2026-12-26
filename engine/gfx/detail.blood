@@ -230,7 +230,9 @@ fn Batch.photograph(mut b: Batch, parts: [u32], centre: math.Vec3, radius: f32, 
     let items = rhi.buffer_u32(words, rhi.BUF_STORAGE)
     let group = rhi.group(b.layout, [rhi.Bind.buffer(0, items), rhi.Bind.buffer(1, b.pal_buf), rhi.Bind.buffer(2, b.mat_buf), rhi.Bind.buffer(3, b.shift_buf)])
     let temp = [rhi.texture(rhi.TextureDesc { w: edge, h: edge, samples: 4, format: f, usage: rhi.TEX_RENDER }) for f in [page_format(true), page_format(false), DEPTH]]
-    let to = [b.shelf.layer(size, true, colour, 0), b.shelf.layer(size, false, shape, 0)]
+    // The parts' maps may lie in the shelf's arrays of this very size, and no texture is read and drawn into at once: the pictures are made beside them first.
+    let made = [rhi.texture(rhi.TextureDesc { w: edge, h: edge, format: page_format(k), usage: rhi.TEX_RENDER | rhi.TEX_BIND }) for k in [true, false]]
+    let to = [made[0].view(), made[1].view()]
     let none = (0.0f32, 0.0f32, 0.0f32, 0.0f32)
     let c = rhi.Cmd.new()
     c.render([rhi.Color { view: temp[0].view(), resolve: to[0], clear: .Some(none), store: false }, rhi.Color { view: temp[1].view(), resolve: to[1], clear: .Some(none), store: false }], .Some(rhi.Depth { view: temp[2].view(), clear: .Some(0.0f32), store: false }), 0)
@@ -246,12 +248,16 @@ fn Batch.photograph(mut b: Batch, parts: [u32], centre: math.Vec3, radius: f32, 
         }
     }
     c.end()
+    let into = [b.shelf.layer(size, true, colour, 0), b.shelf.layer(size, false, shape, 0)]
+    let copies = [rhi.group(b.shelf.blit_layout, [rhi.Bind.texture(0, t), rhi.Bind.sampler(1, b.shelf.lin)]) for t in made]
+    for k in 0..2u64 { draw_to(mut c, into[k], false, b.shelf.fill[k], copies[k], 0) }
     let _ = c.submit()
     b.shelf.shrink(size, true, colour, false)
     b.shelf.shrink(size, false, shape, false)
     for t in temp { rhi.destroy_texture(t) }
-    for v in to { rhi.destroy_view(v) }
-    for g in [shot, group] { rhi.destroy_group(g) }
+    for t in made { rhi.destroy_texture(t) }
+    for v in into { rhi.destroy_view(v) }
+    for g in [shot, group, copies[0], copies[1]] { rhi.destroy_group(g) }
     for x in [shot_buf, items] { rhi.destroy_buffer(x) }
     let material = b.rows_for(1)
     own.first = material
