@@ -20,6 +20,10 @@ pub struct Copies {
     chunks: Vec<(Ball, (f32, f32))> = []
     held: u64 = 0
     mirrored: bool = false
+    /// Nothing. The pens of all threads lie side by side in one list, and `held` goes up with every copy. Processors hand memory to each other in lines of 64 bytes,
+    /// Apple's of 128: two threads that write to one line, though each to bytes of its own, take it from each other every time, which made 20,000 copies a sixth of a
+    /// millisecond slower. Whether two pens share one depends on where the list begins, thus on whatever asked for memory before. So much room parts them wherever that is.
+    apart: [u64; 16] = [0u64; 16]
 }
 /// Like `Batch.push_tinted`.
 pub fn Copies.put(mut p: Copies, m: math.Mat4, tint: math.Vec4) {
@@ -117,4 +121,8 @@ pub fn Batch.push_all(mut b: Batch, model: u32, count: u64, f: |u64, mut [Copies
         } }
     } }
     b.pens = pens
+}
+test "no two threads that push copies write to one line of memory" {
+    // What a pen needs, and a whole line of the widest kind more.
+    assert std.mem.size_of<Copies>() >= 8 * 3 + 24 * 4 + 1 + 128
 }
