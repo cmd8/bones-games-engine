@@ -1,9 +1,14 @@
 // The browser half of a playtest. The simulation is the same to the bit in a native and in a browser build, so the browser
 // is not explored again: it repeats what was played natively and must end up in the same states at every step.
-import { start, Link, forget, wholeLog } from './link.mjs'
+import { start, Link, Runs, forget, wholeLog } from './link.mjs'
 import { troubles } from './shaders.mjs'
-import { EV, chunks, keyName } from './script.mjs'
+import { EV, compile, KEYS, chunks, keyName } from './script.mjs'
 import { EVERY, SIZE, PAD, AXIS, press, release } from './lab.mjs'
+import { ROOT, Refusal, lock, rel } from './core.mjs'
+import { build } from './build.mjs'
+import { cardFree, driver, NO_DRIVER } from '../browser.mjs'
+import { existsSync, mkdtempSync, statSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 
 const RECORD = 60
 /// What must agree, by name. How loud a sound has been so far depends on when it is asked, so only its count and tick matter.
@@ -40,4 +45,90 @@ export async function browse(w, best, keys, pads) {
   if (there.gpu + b.gpu) w.report('GPU error', `in the browser: ${there.gpu + b.gpu} errors: ${first(/shader refused|\[bones gpu\]|gpu error/i) ?? 'see the log'}`, { events: best.events, t: best.t }, 'the message names the call; browsers check more than native drivers', null, true)
   else if (there.errors + b.errors) w.report('page error', `${there.errors + b.errors} errors in the page: ${first(/page error|error/i) ?? 'see the log'}`, { events: best.events, t: best.t }, 'the message is the browser\'s own', null, true)
   else facts.push('no page or GPU errors'); return facts.join(', ')
+}
+
+const help = 'Enter, hold W 2s, Space, move 320 180, click, wait 500ms, shot finish'
+/** A keyboard and a mouse, in real time. Use the same codes and times as play. */
+export function stepsOf(text) {
+  const names = new Set(), steps = []
+  for (const word of text.split(/[,;\n]/).map(s => s.trim()).filter(Boolean)) {
+    const shot = /^shot\s+([\w-]{1,60})$/i.exec(word)?.[1]
+    if (shot) {
+      if (names.has(shot.toLowerCase())) throw new Refusal('give every shot a different name: ' + shot)
+      names.add(shot.toLowerCase()); steps.push({ shot }); continue
+    }
+    const s = word.split('+').every(k => Object.hasOwn(KEYS, k.toLowerCase())) ? 'press ' + word : word
+    if (!/^(?:(?:hold|press) [\w+]+(?: [\d.]+(?:ms|s|f)?)?|(?:down|up) \w+|wait [\d.]+(?:ms|s|f)?|move \d+ \d+|click(?: (?:left|right|middle))?(?: \d+ \d+)?|wheel -?\d+)$/i.test(s)) throw new Refusal('unknown step "' + word + '"', help)
+    steps.push(compile(s))
+  }
+  if (steps.length > 500 || steps.reduce((n, s) => n + (s.frames ?? 0), 0) > 60 * 600) throw new Refusal('use at most 500 steps and ten minutes')
+  return steps
+}
+
+// One browser per session. A different executable, driver or host must start afresh.
+async function visitLink(ctx) {
+  const { session } = ctx, host = join(ROOT, 'tools/agent/web-host.mjs')
+  const version = JSON.stringify([process.env.CHROME, process.env.BROWSER, process.env.GPU, process.env.VK_DRIVER_FILES, ...[host, join(ROOT, 'tools/agent/web-start.mjs'), join(ROOT, 'tools/browser.mjs')].map(f => statSync(f).mtimeMs)])
+  cardFree()
+  for (const r of Runs.parts(session, 'web-visit', 'browser')) {
+    if (r.version === version) {
+      try { return await Link.open(r, { timeout: 1000 }) } catch {}
+    }
+    Runs.stop(session, r)
+  }
+  const p = start(session, 'web-visit', { exe: process.execPath, args: [host, '--visit'], part: 'browser' })
+  const r = Object.assign(p.r, { web: true, linked: true, version })
+  try {
+    const link = await Link.open(r, { dead: () => p.code !== undefined, say: ctx.progress })
+    Runs.keep(session, r)
+    return link
+  } catch (e) { forget(r); throw e }
+}
+
+async function delivered(ctx, a) {
+  if (!driver()) throw new Refusal(...NO_DRIVER)
+  const other = Object.keys(a).find(k => !['game', 'web', 'keys', 'folder', 'quick'].includes(k))
+  if (other) throw new Refusal('--' + other + ' belongs to the automatic playtest', 'give the steps with --keys')
+  if (a.folder && a.quick) throw new Refusal('--folder takes a page as it is, so omit --quick')
+  const steps = stepsOf(a.keys ?? ''), began = performance.now()
+  const folder = a.folder && resolve(a.game)
+  if (folder && !existsSync(join(folder, 'index.html'))) throw new Refusal('no index.html in ' + folder)
+  const out = mkdtempSync(ctx.session.path('playtest', 'page-'))
+  return lock(ctx.session.name + '-visit', async () => {
+    // Browser startup overlaps the build. Never leave an open client if the other half fails.
+    const [program, browser] = await Promise.allSettled([folder || build(ctx, a.game, true), visitLink(ctx)])
+    if (program.status === 'rejected') { browser.value?.close(); throw program.reason }
+    if (browser.status === 'rejected') throw browser.reason
+    const dir = program.value, link = browser.value, stop = () => Runs.stop(ctx.session, link.r)
+    ctx.signal?.addEventListener('abort', stop, { once: true })
+    try {
+      if (ctx.signal?.aborted) throw new Refusal('cancelled')
+      const start = performance.now()
+      const { result: r } = await link.ask('visit ' + JSON.stringify({ dir, steps, out, folder: !!folder }), { timeout: 960000 })
+      const ok = !r.errors && !r.gpu && !r.outside && r.first !== undefined
+      const mode = a.folder ? 'folder' : a.quick ? 'QUICK, DO NOT SHIP' : 'delivery'
+      const first = r.first === undefined ? 'no picture' : 'first picture ' + r.first + ' ms (' + Math.round(start - began + r.first) + ' ms with build and browser)'
+      const report = [`${ok ? 'PASS' : 'FAIL'} ${mode} ${a.game}: ${first}, ${steps.length} steps, ${r.errors} errors, ${r.warnings} warnings, ${r.gpu} GPU errors, ${r.outside} outside`, r.issue, 'console: ' + rel(r.file)]
+      return { ok, text: report.filter(Boolean).join('\n'), images: r.images }
+    } finally { ctx.signal?.removeEventListener('abort', stop); link.close() }
+  }, { signal: ctx.signal })
+}
+
+/** CLI only. A folder from outside the workspace must never become an MCP argument. */
+export function webOptions(ops) {
+  for (const name of ['build', 'screenshot', 'playtest']) {
+    const op = ops[name], run = op.run
+    op.args.quick = { type: 'boolean', about: 'try a single-thread browser build in build/try, never for delivery' }
+    if (name === 'playtest') {
+      op.args.keys = { type: 'string', about: 'visit the actual page with real input instead of goal search, e.g. ' + help }
+      op.args.folder = { type: 'boolean', about: 'GAME is a folder with index.html, served as delivered. No sources needed.' }
+    }
+    op.run = async (ctx, a) => {
+      if (a.quick) ctx = { ...ctx, quick: true }
+      if (name === 'playtest' && (a.keys !== undefined || a.folder || a.quick)) return delivered(ctx, a)
+      if (!a.quick) return run(ctx, a)
+      const r = await run(ctx, { ...a, web: true })
+      return { ...r, text: 'QUICK, DO NOT SHIP. For delivery run tools/build-web.sh ' + a.game + '\n' + r.text }
+    }
+  }
 }
