@@ -256,7 +256,8 @@ fn Recipe.stretch(mut r: Recipe, pitch: f32, time: f32) {
     }
 }
 /// What `Sfx.explain` and `Sfx.describe` share: the recipe, and how each word was taken.
-struct Heard { recipe: Recipe, notes: str }
+/// `named` holds each word that names a sound with that sound, `heard` the one that counts, and `lost` the words without a meaning.
+struct Heard { recipe: Recipe, notes: str, named: Vec<(str, str)>, heard: str, lost: Vec<str> }
 fn hear(text: str) -> Heard {
     let clean: str = ""
     let hash: u32 = 17
@@ -271,6 +272,7 @@ fn hear(text: str) -> Heard {
     let notes: str = ""
     let noun: str = ""
     let mats: Vec<Stuff> = []
+    let (named, lost): (Vec<(str, str)>, Vec<str>) = ([], [])
     for w in words {
         if word_stuff(w) is .Some(m) {
             mats.push(m)
@@ -281,6 +283,7 @@ fn hear(text: str) -> Heard {
             // "door" beats "slam": the thing over what happens to it, and the first thing named over the rest.
             if noun.is_empty() || (noun == "door" && p.1 != "door") { noun = p.1.clone() }
             notes.push("$w: ${p.1}\n")
+            named.push((w.clone(), p.1.clone()))
             break
         } }
     }
@@ -323,10 +326,13 @@ fn hear(text: str) -> Heard {
             if known { said.push(w.clone()) }
         }
         if known { notes.push("$w: changes the sound\n") }
-        else if word_stuff(w) is .None && !noun_known(w) && ![q.clone() for q in SMALL].contains(w) { notes.push("$w: not understood, ignored\n") }
+        else if word_stuff(w) is .None && !noun_known(w) && ![q.clone() for q in SMALL].contains(w) {
+            notes.push("$w: not understood, ignored\n")
+            lost.push(w.clone())
+        }
     }
     r.origin_note(text)
-    Heard { recipe: r.clone(), notes }
+    Heard { recipe: r.clone(), notes, named, heard: noun, lost }
 }
 const SMALL: [str; 28] = ["hit", "thud", "thump", "bump", "a", "an", "the", "and", "or", "with", "in", "on", "at", "of", "to", "by", "from", "into", "onto", "like", "being", "sound", "some", "very", "is", "as", "it", "then"]
 fn noun_known(w: str) -> bool {
@@ -430,7 +436,31 @@ test "a sound that nobody can make out is told apart, and every ready sound is f
     assert !Sfx.understands("loud flugelhorn") && Sfx.unknown("loud flugelhorn") == ["flugelhorn"]
 }
 /// The words that `describe` has no meaning for and leaves out.
-pub fn Sfx.unknown(text: str) -> Vec<str> { [l.replace(": not understood, ignored", "") for l in hear(text).notes.split("\n") if l.ends_with(": not understood, ignored")] }
+pub fn Sfx.unknown(text: str) -> Vec<str> { hear(text).lost.clone() }
+/// What `describe` makes of the words otherwise than one may think, in a sentence, or nothing: two of them name different sounds and one is heard, as in `sword whoosh`,
+/// or a word has no meaning and another decides, as in `bow shot`.
+pub fn Sfx.doubt(text: str) -> str {
+    if Sfx.preset(text, 1).is_some() { return "" }
+    let h = hear(text)
+    let said: Vec<str> = []
+    if !h.lost.is_empty() { said.push("not understood: ${std.text.join(h.lost, ", ")}${if h.heard.is_empty() { "" } else { "; heard as ${h.heard}" }}") }
+    let by = ""
+    for n in h.named { if by.is_empty() && n.1 == h.heard { by = n.0.clone() } }
+    // A door is only where it creaks or somebody knocks.
+    for n in h.named { if n.1 != h.heard && n.1 != "door" && !alike(n.1, h.heard) { said.push("`$by` and `${n.0}` name two sounds, ${h.heard} and ${n.1}, and only ${h.heard} is heard: leave out the word you do not mean") } }
+    std.text.join(said, "; ")
+}
+/// Sounds so much alike that whoever names both misses nothing.
+fn alike(a: str, b: str) -> bool {
+    for p in [("sparkle", "bell"), ("explosion", "thunder"), ("alarm", "siren"), ("zap", "laser")] { if a == p.0 && b == p.1 || a == p.1 && b == p.0 { return true } }
+    false
+}
+test "two words that pull towards different sounds are named, and one that nobody knows" {
+    assert Sfx.doubt("sword whoosh") == "`sword` and `whoosh` name two sounds, sword and whoosh, and only sword is heard: leave out the word you do not mean"
+    assert Sfx.doubt("bow shot") == "not understood: bow; heard as gunshot"
+    for w in ["creaking wooden door", "knock on a door", "heavy wood thud", "footsteps running on gravel", "metal door slam", "gunshot", "heavy metal door slam with long echo", "tiny glass bell", "magic chime", "explosion with a deep rumble"] { assert Sfx.doubt(w) == "" }
+    for w in PRESETS { assert Sfx.doubt(w) == "" }
+}
 
 fn check_presets(from: u64, to: u64) {
     for k in from..to {

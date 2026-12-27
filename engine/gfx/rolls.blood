@@ -90,6 +90,10 @@ fn Batch.call_list(b: Batch, mut c: rhi.Cmd, mut pen: Pen, l: u64, id: u32, mut 
         c.sends[to].words = words
         c.sends[to].count = first + seen
         pen.rolls = true
+        if pen.heeds {
+            pen.moves = pen.moves || l == 0 || part.kind != RIGID
+            for s in list { pen.sum = mixed(mixed(pen.sum, s.at.to_u64() << 32 | s.n.to_u64()), s.kind.to_u64()) }
+        }
         for s in 0..counts.len() {
             if counts[s] == 0 { continue }
             pen.step = s / 2

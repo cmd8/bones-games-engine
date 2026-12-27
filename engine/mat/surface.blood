@@ -137,7 +137,7 @@ struct MatOut { @builtin(position) p: vec4f, @location(0) world: vec3f, @locatio
 fn mat_in(i: MatOut, front: bool) -> SurfaceIn {
   let n = normalize(select(-i.n, i.n, front)); mat_begin(i.world, i.local, i.uv, n, mat_m(mat_items[i.i])); return SurfaceIn(i.world, n, i.uv, i.local, bones_to_eye(i.world), i.p.xy, bones.eye.w, mat_items[i.i].k.z, i.tint.rgb, front);
 }
-@fragment fn mat_opaque(i: MatOut, @builtin(front_facing) front: bool) -> @location(0) vec4f { MAT_INIT let in = mat_in(i, front); let s = surface(in); if (s.alpha < 0.5) { discard; }
+@fragment fn mat_opaque(i: MatOut, @builtin(front_facing) front: bool) -> @location(0) vec4f { MAT_INIT let in = mat_in(i, front); let s = surface(in); MAT_HOLE
 //#if written(
   if (s.unlit > 1.5) { return bones_written(s.emissive); }
 //#end if
