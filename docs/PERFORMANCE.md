@@ -281,7 +281,7 @@ With the state on its way, against three.js at its best: **level** in 400 panes 
 
 **Another browser gives other ratios.** The same card, Chromium 148 and Chrome 159 by turns within the same minutes, 0.8 on its way, times against three.js at its best: large things 1.85 and 1.74, things of their own 1.40 and 1.49, copies 1.11 and 0.97 (both beside the visibility buffer), panes 1.01 and **0.93**, lamps 1.12 and 1.05. **So does another state of the machine**: a few hours after the table above the same card needed 1.3 to 1.6 times as long for the same pictures of both sides, and "large things" stood at 2.21 instead of 2.79 beside three.js as before. The cause was not found, so no milliseconds of that state are printed.
 
-**How many copies fit** at 60 pictures a second is no difference worth a number: with meshlets three.js holds nearly as many as Bones, and what was measured last is where each side was slowed by something other than its drawing.
+**How many copies fit** at 60 pictures a second is no difference worth a number: with meshlets three.js holds nearly as many as Bones.
 
 **Mac mini M4**, macOS 26.2, Chrome 160 in a window, 1920x1080, the whole way of the camera, milliseconds a picture, `[0.8: commit, date, rounds]`.
 
@@ -421,7 +421,7 @@ With 0.8, from what is measured so far: [a start on a slow line](#a-start-on-a-s
 **A crowd in which nobody does anything of their own** is another: three.js can bake one walk for all and showed 36,000 people at 60 pictures a second, Bones 7,700, each with a pace and a life of their own. With a mixer for each, as people of three.js need who shall do the same, 1,000 of them keep the page's thread busy for 76 ms, those of Bones for 2.6.
 
 ### Small scenes that load one thing
-Each scene has one load and hardly anything else. A plain picture (no occlusion, bloom or FXAA), 1920x1080, no limit, **in a window**, Bones a17a22cc. Both sides are measured 1.2 s and 20 s after a scene is ready. Milliseconds from picture to picture, **Bones / three.js**; *times* says how many times as many pictures Bones shows. Losses are **bold**; less than 8 % is no difference. three.js counts with its fastest way and with the quicker of its two canvases.
+Each scene has one load and hardly anything else. A plain picture (no occlusion, bloom or FXAA), 1920x1080, no limit, **in a window**, Bones a17a22cc. Both sides are measured 1.2 s and 20 s after a scene is ready. Milliseconds from picture to picture, **Bones / three.js**; *times* says how many times as many pictures Bones shows. Losses are **bold**; less than 8 % is no difference. three.js counts with the fastest way that we knew then ([three more](#three-quick-ways-that-07-left-out) came later) and with the quicker of its two canvases.
 
 - **The two times are two views as well.** The camera goes round a scene once in 31.4 s, so at 20 s it stands nearly across from where it stood at 1.2 s, at the same place for both sides of the comparison. Each ratio is right for its view; none of them is a mean over all. On the M4 the whole way was measured, and at its end each side takes what it took at its begin: what changes is the view, not the state. Lamps and sparks do not depend on it.
 - **Panes** are dear from some sides and cheap from others; that is no slow start.

@@ -245,6 +245,7 @@ bones sound render "heavy wooden door slams" --save build/door.wav    report and
 bones sound analyse games/NAME/assets/theme.qoa                       loudness, clicks, silence
 bones sound list                                                      presets
 ```
+Two words that each name a sound ("sword whoosh") give one of them, and the command says which: render both and play them together.
 In code: `k.sound("coin", "coin")`, then `k.hear("coin")` or `k.hear_at("coin", pos)`. In a scene: `sound say="crackling camp fire"`.
 
 ## terrain
@@ -352,7 +353,7 @@ about: measuring, and the budget
 `bones profile GAME --save` measures CPU zones and GPU passes and names the worst; the next run compares. `bones profile GAME --web` does it in Chrome, as a player has it (`docs/PERFORMANCE.md`). Goal: 16 ms for a whole frame at 1080p on an M4.
 Measure only while the machine is quiet; the report says when it is not.
 **Edges in motion** cost: `KitDesc.taa: true` keeps them calm for about half a million pixels more. `one_sample: true` beside it takes a sixth to a fifth off the graphics card's time (measured on an RTX 5090 only), and thin bright lines flicker more while the camera turns: for dense scenes on weak cards, not for wires and grass.
-**Without a graphics card** the game draws plainer by itself, natively too, and one line of the console says so. `BONES_GPU=card` draws there as players with a card see it, only slowly: set it for pictures from such a machine.
+**Without a graphics card** the game draws plainer by itself, natively too, and one line of the console says so. To see there what players with a card see, only slowly: `BONES_GPU=card tools/shot.sh GAME build/a.png 60`, or the same word in front of the built game. `bones screenshot` does not hand it on.
 
 ## many things
 packages: gfx, mat
@@ -381,14 +382,14 @@ entity pond at=20,0,-10
 ```
 Save the scene while the game runs, and it follows. `bones scene blocks` has every field.
 - **Night**: things keep enough light to play in. `sky black=1` takes that away, for horror, and for lamps that shall be all there is. A `mesh` with `glow` lights the ground round it at night.
-- **From code**: `KitDesc.look: "moonlit"`, `k.wear("storm")` while it runs. Mist, two colours of fog: `sky fog_near=#e8c8a0 fog_far=#7a90b0`.
+- **From code**: `KitDesc.look: "moonlit"`; while it runs `k.wear(sky.Look.named("storm") ?? sky.Look {})`. Mist, two colours of fog: `sky fog_near=#e8c8a0 fog_far=#7a90b0`.
 - **A land that never ends**, places by wish, roads and villages on one map: `bones guide worlds`. The land itself from a sentence: `bones guide terrain`.
 
 ## worlds
 packages: worlds
 about: a land without an end, or one map of an island on which places, roads and villages find each other
 ```
-BONES_HEADLESS=1 BONES_FRAMES=60 BONES_SHOT=build/land.png build/show_endless     after: tools/blood build show_endless.main -o build/show_endless
+bones run show_endless --window                 walk through one; bones screenshot show_endless for a picture
 ```
 - **Without an end**: `worlds.Endless.new(seed.Seed.new(7), worlds.Rules { height, things, plants, places, regions })`, then `follow` once a frame. `games/show_endless` is a whole game of it to copy from, `engine/worlds/ENDLESS.md` the guide: digging and felling that are saved as a short text, ground for `phys` and `nav`, several players, a server without a card.
 - **One finite land**: `worlds.Chart.of(map, 4.0)` knows heights, water and claims. `find` gives a place by wish, `road` the cheapest way with bridges, `town` a village on the land as it is. A refusal is a sentence that names what to loosen. `games/isle_demo` makes an island so, with beach, village, road and crypt.

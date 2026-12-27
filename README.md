@@ -426,7 +426,7 @@ With next to nothing on the screen the browser's own work decides, and nobody ca
 | Bounce light, medium quality | 5.6 ms GPU | 19 % mean error against a path-traced picture; Low is 2.2 ms and 28 % |
 | 46.7 billion source triangles in 29,998 copies | 5.7 ms opaque pass | plus 3.8 ms culling and depth, 3.0 ms shadows; 1 pixel of error |
 | Meadow with 162,000 plants | 16 ms opaque pass | uses up the goal of 16 ms for a whole game by itself |
-| 5,000 rigid bodies in a heap, all awake | 7.4 to 9.5 ms a tick | 10 threads; 29.5 ms on one |
+| 5,000 rigid bodies in a heap that settles | 4.1 ms a tick | Bones 0.8, 10 threads, Linux arm64 (Cortex-X925); 11 ms on one |
 | 1,000 animated people | 0.13 ms CPU | all cores, best; 0.23 ms typical |
 | 10,000 walkers in a crowd | 1.3 to 2.2 ms a tick | all threads; 12 to 18 ms on one, as in a browser that shares no memory |
 | 25,000 walkers in a browser | 60 frames a second on four threads | 18 on one; Chromium, 960 × 540 |
@@ -435,7 +435,7 @@ With next to nothing on the screen the browser's own work decides, and nobody ca
 | Rollback for two players | 4.9 KB/s each | simulated 120 ms round trip, 20 ms jitter, 5 % loss |
 | `show_players` in a browser, 3D | 60 frames a second, first picture after 3.3 s, at the second visit 0.6 | Bones 0.6.0, Edge 159, Windows 10, RTX 5080; 0.5.0 took 3.7 and 1.3. [Ten games there](docs/PERFORMANCE.md#on-other-machines) |
 | Second visit to `start_flight` in a browser | first picture after 0.95 s, on several threads 0.78 | Bones 0.6.0, one thread, Chromium 148, Linux, RTX 5090; without what the first visit kept 2.6 and 1.6. [The others](docs/PERFORMANCE.md#the-second-visit) gain less |
-| Starter game for the browser | 5.3 MB of wasm | Bones 0.6.0, one thread; 2.1 MB with gzip. [All of them](docs/PERFORMANCE.md#bytes) |
+| Starter game for the browser | [0.8: MB] of wasm | Bones 0.8, one thread; [0.8: MB] with gzip. [All of them](docs/PERFORMANCE.md#bytes-of-080) |
 
 ## Limits
 

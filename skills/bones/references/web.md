@@ -6,7 +6,7 @@ node tools/web-shot.mjs my_game build/web.png 60   # 60 frames in headless Chrom
 tools/pack.sh my_game "My Game"                    # build/release/my_game: an app, web/, a zip of it, and size.txt
 ```
 
-**What a browser is sent**, brotli (gzip), measured on 26 December 2026: everything a page fetches until it plays.
+**What a browser is sent**, brotli (gzip), measured on 26 December 2026 with Bones 0.7: everything a page fetches until it plays. `[0.8: the first three rows again, brotli and gzip]`
 
 | Page | Sent |
 | --- | --- |
