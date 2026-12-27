@@ -260,9 +260,19 @@ fn under_clouds(high: f32, heights: [f32], glass: bool, told: bool) -> Vec<(Vec<
     assert rhi.take_error() == ""
     all
 }
+/// Whether one colour of the pixels around this one is the same, more or less.
+fn calm(a: [u8], x: u32, y: u32, c: u32) -> bool {
+    let (lo, hi) = (255i32, 0i32)
+    for j in 0..5u32 { for i in 0..5u32 {
+        let v = a[(((y + j - 2) * SIDE + x + i - 2) * 4 + c).to_u64()].to_i32()
+        lo = std.num.min(lo, v)
+        hi = std.num.max(hi, v)
+    } }
+    hi - lo <= 4
+}
 /// How far any pixel of `b` leaves the range of colours that `a` has within two pixels of it. On an outline that range is wide. And how far the two are apart
-/// at most where the range is one colour, more or less.
-fn strays(a: [u8], b: [u8]) -> (i32, i32) {
+/// at most where the range is one colour, more or less, in `before` as well: the pictures ahead of `a`, of whose outlines `taa` carries some on.
+fn strays(a: [u8], b: [u8], before: [(Vec<u8>, u64)]) -> (i32, i32) {
     let (most, even) = (0i32, 0i32)
     for y in 2..SIDE - 2 { for x in 2..SIDE - 2 { for c in 0..3u32 {
         let (lo, hi) = (255i32, 0i32)
@@ -273,7 +283,7 @@ fn strays(a: [u8], b: [u8]) -> (i32, i32) {
         } }
         let v = b[((y * SIDE + x) * 4 + c).to_u64()].to_i32()
         most = std.num.max(most, std.num.max(lo - v, v - hi))
-        if hi - lo <= 4 { even = std.num.max(even, (v - a[((y * SIDE + x) * 4 + c).to_u64()].to_i32()).abs()) }
+        if hi - lo <= 4 && !before.any({ p => !calm(p.0, x, y, c) }) { even = std.num.max(even, (v - a[((y * SIDE + x) * 4 + c).to_u64()].to_i32()).abs()) }
     } } }
     (most, even)
 }
@@ -285,16 +295,18 @@ test "clouds before the scene are drawn only where one can stand there, and nobo
         let low: Vec<f32> = Vec.filled(6, 470.0)
         let (own, all) = (under_clouds(480.0, low, true, false), under_clouds(480.0, low, true, true))
         for i in 0..low.len() {
-            let (out, even) = strays(own[i].0, all[i].0)
+            let (out, even) = strays(own[i].0, all[i].0, [])
             app.log("beneath: ${own[i].1} words and ${all[i].1}, $even apart on even ground, $out out of range, ${apart(own[i].0, all[i].0, 2)} pixels differ by more than 2")
             assert own[i].1 < all[i].1 && even <= 2 && out <= 12 && apart(own[i].0, all[i].0, 2) * 20 < SIDE * SIDE
         }
-        // The camera rises past the limit, 500 metres, and sinks again, a little later than told.
+        // The camera rises past the limit, 500 metres, and sinks again, a little later than told. Clouds left out where one stands in them are caught by the count of changes and by
+        // the last tower, which wants the same bytes. The even ground does not see them (1 step, tried): it guards the rest of the picture.
         let path: Vec<f32> = [475.0 + if i < 20 { i.to_f32() } else { std.f32.max(39.0 - i.to_f32(), 0.0) } * 3.0 for i in 0..64u32]
         let (rise, whole) = (under_clouds(480.0, path, false, false), under_clouds(480.0, path, false, true))
         let (most, turns) = (0i32, 0u32)
         for i in 0..path.len() {
-            let (out, even) = strays(rise[i].0, whole[i].0)
+            // Where the tower's outline was a moment ago, what is left of it differs a little too (M4: one pixel, 3 steps, in picture 9).
+            let (out, even) = strays(rise[i].0, whole[i].0, rise[std.num.max(i, 2) - 2..i])
             most = std.num.max(most, even)
             if i > 0 && rise[i].1 != rise[i - 1].1 {
                 turns += 1
