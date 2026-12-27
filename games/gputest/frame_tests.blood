@@ -37,6 +37,7 @@ test "a sky that is the same everywhere lights a scene as if it had been capture
     provide { rhi.Host, plat.Plat } {
         assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
         // The second of each two names its direction, so it is captured and filtered like any other.
+        // Only for a real card: SwiftShader loses light at the edges of a cube that a shader wrote, 6 % of it in the first level, so there the captured one is too dark.
         for color in ["0", "0.2, 0.6, 0.1"] {
             let shots: Vec<Vec<u8>> = []
             for more in ["", " + d * 0.0"] {
