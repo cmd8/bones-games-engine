@@ -1,26 +1,9 @@
-# Physics in 0.8: who changes what in `engine/phys`
+# Physics after 0.8: what is left open
 
-Three branches, joined in `v08/physics`. All that changes bits reaches `join/0.8` in one go. The measurements behind it: branch `bench/physics` of versus.git, `physics/README.md`.
+Contacts that are kept, joints in lanes of four, threads that keep their share of a pass, solving on several threads in browsers, and `BodyDesc.steady` are in 0.8. How they work stands in `engine/phys/README.md`; the measurements behind them are on branch `bench/physics` of versus.git, `physics/README.md`.
 
-`solve.blood` was split first, without changing a bit, so that nobody edits another's file:
-
-| File | What is in it | Who |
-| --- | --- | --- |
-| `solve.blood` | one tick: bodies in, contacts in, colours and blocks, results out, `land`, `travel`, `report` | `v08/physics` |
-| `settle.blood` | which islands fall asleep, and what is set aside with them | `v08/physics` |
-| `narrow.blood`, `broad.blood`, `contact.blood`, `snapshot.blood`, `world.blood`, `collide.blood` and the rest | | `v08/physics` |
-| `passes.blood` | `Solver.run`: the list of stages, how many hands, who takes which unit (`work_through`), `PATIENCE` | `v08/physics-threads`, with `engine/par` and `tools/wasm/threads*`. No bit of a result changes here |
-| `solve_joints.blood` | `JointRun`: joints made ready (`World.joints_up`), one unit of a pass (`JointRun.pass`), pushes back (`World.joints_back`) | `v08/physics-joints`, with `joint.blood`, `ragdoll.blood` and their tests |
-
-## The seams
-- **Joints and passes meet in `JointRun`.** The passes read only `start`, `units` and `live.len()`, and call `pass(i, …)` for unit `i`. When a unit becomes four joints, set `units` and `start` in units, not in joints; nothing in `passes.blood` need change. Whoever needs another grain than 4 asks `v08/physics-threads`.
-- **Joints and contacts share** `color` and `Slot` in `solve.blood`, `read_state` and `write_speed` there, `W3` and the `w_*` and `f4*` helpers in `contact.blood`. Use them; if one must change, tell `v08/physics`.
-- **`Joint.j` is state** and stands in the snapshot (`Tape.joint`). What is worked out once a tick must not go there: it belongs into `JointRun`. If the number or meaning of kept pushes changes, `v08/physics` changes the snapshot: say what you need.
-- **Threads**: whatever a thread's own share is, it may depend on the number of units and hands only, never on what was measured.
-
-## What `v08/physics` moves
-1. **Contacts that are kept.** `Manifold` grows by the levers as they were, `Narrow` and `Rest` by how the two bodies stood when their contacts were worked out. `fill_lane` and `contacts_solve` take the levers as they are and turn them no more. The narrow phase asks first whether last tick's contacts still hold. Snapshots hold what is kept; `TAPE_MARK` changes.
-2. **A group that is steadier.** An option of a body: islands with such a body get more small steps and stiffer contacts and joints. This reaches `Solver.run` (a second list of stages for a part of the slots) and `JointRun` (a second `hard`, `h`). It comes last, after the other two are merged, and `v08/physics` does it alone.
-
-## Before merging into `v08/physics`
-`engine/phys` tests pass, and for `v08/physics-threads` the numbers of `phys_bench hash 3000` stay as they are. Commits that change bits say so in their first line.
+- **Two slow ticks got worse with threads that keep their share**, while the medians got better. Native, against the state before: the 99th of a hundred ticks of a heap of 1,000 on ten threads 1.45 -> 1.67 ms, and of many small pyramids (10,780 boxes) on four threads 10.33 -> 11.52 ms. The cause is not known.
+- **A load 1,000 times as heavy** as the light boxes under it is too much. On one box it sinks 33 cm, with `steady` 4 cm; on a stack of four it comes down to the ground with and without. 100 times is held, by such a stack also without `steady`.
+- **A steady group is all that hangs together**, through any number of bodies that can move. One steady body in a big heap makes the whole heap steady, at twice the cost.
+- **Snapshots** grew by a quarter where bodies lie on each other. How the two bodies stood (48 bytes a pair) could be packed tighter.
+- **Not measured**: this solver on a Mac and on Windows.
