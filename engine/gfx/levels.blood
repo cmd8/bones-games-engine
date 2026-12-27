@@ -19,11 +19,21 @@ const LEVELS_WORK: u64 = 16000
 /// A level is shown where what looks different on it is under a pixel, and its outline off by less than this share of one: that is where the eye looks first.
 const LEVELS_OUTLINE: f32 = 0.5
 
-/// A mesh on its way to its levels. `stamp` tells whether the part is still the same.
-struct Thinning { part: u32, stamp: u32, corners: Vec<u8> = [], order: Vec<u8> = [], skin: Vec<u8> = [], read: (u32, u32, u32), waited: u32 = 0, chain: Vec<fewer.Chain> = [], made: Vec<fewer.Level> = [] }
+/// So many different surfaces share the levels of a mesh at most. Others wait for the next round.
+const LEVELS_SHINES: u64 = 16
+
+/// Who gets the levels of a mesh: a part, with its stamp, which tells whether it is still the same, and which of the surfaces it has.
+struct Heir { part: u32, stamp: u32, shine: u64 }
+/// A mesh on its way to its levels, for all parts that have it: models that differ in their material alone. `base`: what its indices count from as they were read.
+struct Thinning { alike: u64, heirs: Vec<Heir> = [], shines: Vec<f32> = [], base: u32, count: u32, radius: f32, pictured: bool, corners: Vec<u8> = [], order: Vec<u8> = [], skin: Vec<u8> = [], read: (u32, u32, u32), waited: u32 = 0, chain: Vec<fewer.Chain> = [], made: Vec<fewer.Level> = [], laid: Vec<Coarse> = [] }
+/// A level as the card keeps it: corners, what they hang on, triangles, and those once more for shadows.
+struct Coarse { corners: Vec<u32>, skin: Vec<u32>, tri: Vec<u32>, seen: Vec<u32>, pos: Vec<f32> = [], first: Vec<u32> = [] }
 
 /// Whether a mesh may ever get levels: solid things. Holes and what grows hair keep every triangle, and so does paint, whose contour would show it.
 fn levels_suit(triangles: u64, vertices: u64, k: geo.Material, look: u32) -> bool { look == 0 && triangles >= LEVELS_LEAST && triangles <= LEVELS_MOST && vertices < 65536 && k.paint is .Off && k.skin == 0.0 && k.strands == 0.0 }
+
+/// What two meshes must have in common to get the same levels: their corners as the card keeps them, what those hang on, their triangles in order, and whether a texture lies on it.
+fn alike_of(v: [u32], idx: [u32], joints: [u32], pictured: bool) -> u64 { mixed(mixed(geo.sum_of([], v), geo.sum_of([], idx)), geo.sum_of([], joints)) ^ (if pictured { 1 } else { 0 }) }
 
 /// How many coarser meshes a model has got by itself so far, all its parts together; see `Batch.thins`.
 pub fn Batch.coarser(b: Batch, model: u32) -> u64 {
@@ -49,10 +59,26 @@ fn Batch.make_levels(mut b: Batch) needs { rhi.Host } {
     if b.thinning.len() < 2 && (busy || b.turns % LEVELS_LOOK == 0) && b.neediest() is .Some(p) {
         let q = b.parts[p.to_u64()]
         let size = if q.short { (q.count + 1) / 2 * 4 } else { q.count * 4 }
-        b.thinning.push(Thinning { part: p, stamp: q.stamp, read: (rhi.read_start(q.vb, q.base.to_u64() * 32, q.words * 4), rhi.read_start(q.ib, q.from.to_u64() * 2, size.to_u64()), if q.skin.id != 0 { rhi.read_start(q.skin, 0, q.held()) } else { 0 }), corners: Vec.filled(q.words * 4, 0u8), skin: Vec.filled(q.held(), 0u8), order: Vec.filled(size.to_u64(), 0u8) })
-        b.parts[p.to_u64()].asked = true
+        b.thinning.push(Thinning { alike: q.alike, base: q.base, count: q.count, radius: q.radius, pictured: q.shelf != 0, read: (rhi.read_start(q.vb, q.base.to_u64() * 32, q.words * 4), rhi.read_start(q.ib, q.from.to_u64() * 2, size.to_u64()), if q.skin.id != 0 { rhi.read_start(q.skin, 0, q.held()) } else { 0 }), corners: Vec.filled(q.words * 4, 0u8), skin: Vec.filled(q.held(), 0u8), order: Vec.filled(size.to_u64(), 0u8) })
+        let last = b.thinning.len() - 1
+        b.find_heirs(last)
     }
 }
+/// Finds all that have the mesh in work and no levels yet, however few copies of them there are: what is made for one costs the others next to nothing.
+fn Batch.find_heirs(mut b: Batch, at: u64) {
+    for p in 0..b.parts.len() {
+        let q = b.parts[p]
+        if q.alike != b.thinning[at].alike || q.asked || q.hidden || q.stamp == 0 { continue }
+        let (stamp, shine, k) = (q.stamp, b.shine_of(q.material), 0u64)
+        while k < b.thinning[at].shines.len() && b.thinning[at].shines[k] != shine { k += 1 }
+        if k == LEVELS_SHINES { continue }
+        if k == b.thinning[at].shines.len() { b.thinning[at].shines.push(shine) }
+        b.thinning[at].heirs.push(Heir { part: p.to_u32(), stamp, shine: k })
+        b.parts[p].asked = true
+    }
+}
+/// Whether anybody still wants the levels of a mesh.
+fn Batch.has_heirs(b: Batch, t: Thinning) -> bool { t.heirs.any({ h => b.parts[h.part.to_u64()].stamp == h.stamp }) }
 /// The part with the most triangles in all its copies, among those that could have levels and have none.
 fn Batch.neediest(b: Batch) -> Option<u32> {
     let load: Vec<u64> = Vec.filled(b.parts.len(), 0u64)
@@ -78,50 +104,66 @@ fn Batch.further(mut b: Batch, mut t: Thinning, work: bool) -> bool needs { rhi.
         if t.read.1 != 0 && rhi.Host.read_poll(t.read.1, 1, mut t.order) == 1 { t.read.1 = 0 }
         if t.read.2 != 0 && rhi.Host.read_poll(t.read.2, 1, mut t.skin) == 1 { t.read.2 = 0 }
         if t.read.0 != 0 || t.read.1 != 0 || t.read.2 != 0 { return t.waited < 600 }
-        if b.parts[t.part.to_u64()].stamp != t.stamp { return false }
+        if !b.has_heirs(t) { return false }
         if !work { return true }
-        let q = b.parts[t.part.to_u64()]
-        t.chain.push(fewer.Chain.of(soup_of(t.corners, t.skin, t.order, q.base, q.count, q.shelf != 0), q.radius, b.shine_of(q.material)))
+        t.chain.push(fewer.Chain.of_all(soup_of(t.corners, t.skin, t.order, t.base, t.count, t.pictured), t.radius, t.shines))
         // What lies in a page has to leave it for its levels.
-        if q.page == NONE {
+        if !t.heirs.any({ h => b.parts[h.part.to_u64()].page != NONE }) {
             t.corners = []
             t.order = []
         }
         t.skin = []
         return true
     }
-    if b.parts[t.part.to_u64()].stamp != t.stamp { return false }
+    if !b.has_heirs(t) { return false }
+    if t.chain[0].over {
+        if t.laid.len() == 0 { t.laid = [laid_out(l.soup) for l in t.made] }
+        // One in each picture. The last comes first, and the order is always the same.
+        while t.heirs.len() > 0 {
+            let h = t.heirs.pop() ?? { break }
+            if b.parts[h.part.to_u64()].stamp != h.stamp { continue }
+            b.join_levels(mut t, h)
+            break
+        }
+        return t.heirs.len() > 0
+    }
     // A step goes at most once over the mesh, so a small one has room for several.
-    let (room, once) = (LEVELS_WORK, std.num.min(b.parts[t.part.to_u64()].count.to_u64() * 3, LEVELS_WORK))
+    let (room, once) = (LEVELS_WORK, std.num.min(t.count.to_u64() * 3, LEVELS_WORK))
     while room >= once && !t.chain[0].over {
         room -= once
         if t.chain[0].step(LEVELS_WORK) is .Some(l) { t.made.push(l) }
     }
-    if t.chain[0].over && t.made.len() > 0 { b.join_levels(t) }
-    !t.chain[0].over
+    !t.chain[0].over || t.made.len() > 0
 }
+fn laid_out(s: fewer.Soup) -> Coarse { Coarse { corners: packed_soup(s), skin: s.skin.clone(), tri: s.tri.clone(), seen: by_place(s) } }
 /// Lays the levels of a mesh behind it, into the same buffers: its corners behind those it has, its triangles behind its own, once as they are and once for shadows.
-fn Batch.join_levels(mut b: Batch, t: Thinning) needs { rhi.Host } {
-    let p = t.part.to_u64()
-    if b.parts[p].page != NONE { b.move_out(p, t.corners, t.order) }
+fn Batch.join_levels(mut b: Batch, mut t: Thinning, h: Heir) needs { rhi.Host } {
+    let p = h.part.to_u64()
+    if b.parts[p].page != NONE { b.move_out(p, t.corners, t.order, t.base) }
     let q = b.parts[p]
     let (corners, held, order, seen): (Vec<u32>, Vec<u32>, Vec<u32>, Vec<u32>) = ([], [], [], [])
     // Indices are copied four bytes at a time, two of them.
     let behind = (q.count + 1) / 2 * 2
     let thin: Vec<Thin> = []
-    for l in t.made {
-        let v = packed_soup(l.soup)
+    for i in 0..t.made.len() {
+        // A shiny surface may be through with fewer.
+        let (error, shape) = (t.made[i].errors[h.shine], t.made[i].shape)
+        if error == fewer.NEVER { break }
         // A closed thing is drawn without its far sides. The coarser mesh is only if it is closed as well.
         let shut = false
         if q.seamless && !q.front {
-            let pos = places_in(v)
-            shut = b.learn(t.part, thin.len() + 1, l.soup.tri, pos, geo.places_of(pos, []))
+            if t.laid[i].pos.len() == 0 {
+                t.laid[i].pos = places_in(t.laid[i].corners)
+                t.laid[i].first = geo.places_of(t.laid[i].pos, [])
+            }
+            shut = b.learn(h.part, thin.len() + 1, t.laid[i].tri, t.laid[i].pos, t.laid[i].first)
         }
-        thin.push(Thin { first: behind + order.len().to_u32(), base: ((q.words + corners.len()) / 8).to_u32(), count: l.soup.tri.len().to_u32(), pixel: std.f32.max(l.error, l.shape / LEVELS_OUTLINE), texel: l.shape, shut })
-        for x in v { corners.push(x) }
-        for x in l.soup.skin { held.push(x) }
-        for x in l.soup.tri { order.push(x) }
-        for x in by_place(l.soup) { seen.push(x) }
+        let l = t.laid[i]
+        thin.push(Thin { first: behind + order.len().to_u32(), base: ((q.words + corners.len()) / 8).to_u32(), count: l.tri.len().to_u32(), pixel: std.f32.max(error, shape / LEVELS_OUTLINE), texel: shape, shut })
+        for x in l.corners { corners.push(x) }
+        for x in l.skin { held.push(x) }
+        for x in l.tri { order.push(x) }
+        for x in l.seen { seen.push(x) }
     }
     let c = rhi.Cmd.new()
     let vb = longer(mut c, q.vb, q.words * 4, corners, rhi.BUF_VERTEX)
