@@ -1,0 +1,8 @@
+### Added
+- `ui`: eight more themes, 14 in all: Timber (carved wood), Brass (enamel and brass), Neon, Chalk, Blocks (toy bricks), Comic, Arcade (pixels) and Plain. Each has its own letters, frame, buttons, lines, counters, way of moving and sound, drawn without pictures. Six faces came for them, `starry`, `timber`, `brass`, `tube`, `chalk` and `toy`, 32 to 53 KB each; a page fetches only the one it wears. The fields are in `ui.Theme`: `letters`, `stuff`, `motion`, `place`, `mark`, `edge`, `sound` and others.
+- `kit`: a game that names no theme gets one that suits its words, camera, art style and light, the same at every start, and one line of the console says which (`kit.theme_of`). `KitDesc.theme` also takes the lines of a theme of your own. Until now it was always Midnight.
+- `ui`: `Theme.named`, `veil` (how deep a dark must be for words to read over white), `Look.Dusk`, `Ui.big_title`, `Ui.closing_screen`, `Ui.felt` (for the sound of a menu).
+
+### Changed
+- `kit`, `ui`: **title, pause and closing screen look otherwise in every game that uses them.** The title stands in the letters and rims of the theme straight on the scene, with a soft dark behind the words only, and `Kit.follow` turns slowly about the hero beside it. At the end the scene stays, darker after a defeat, with the title above and what was reached, by itself the time and the best one, in a panel. Buttons and headings wear the letters of the theme too, and buttons make a small sound. **`KitDesc.theme: "old"`, or `"old Parchment"` and so on, brings the look of Bones 0.7 back**; `ui.Theme.named("old")` does without the kit.
+- `kit`: `KitDesc.letters` left empty now means the letters of the theme, not the built-in ones, and so does `u.wear("")`.

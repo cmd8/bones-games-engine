@@ -766,3 +766,19 @@ test "a game gets the seed that was asked for, 1 under a tool, else another at e
     let (a, b) = (seed_of(.None, false, 812.4), seed_of(.None, false, 812.5))
     assert a != b && a > 0 && a < 0x8000_0000u64 && b > 0 && b < 0x8000_0000u64
 }
+test "a game that names no theme gets one that suits it, always the same" {
+    assert theme_of(KitDesc { title: "Night Race", camera: "chase distance 8" }) == "Redline"
+    assert theme_of(KitDesc { title: "Crypt of the Last King" }) == "Parchment" && theme_of(KitDesc { title: "Star Station", tagline: "Fix the reactor before the aliens come" }) == "Relay"
+    assert theme_of(KitDesc { title: "Sheep on the Hill", tagline: "Bring them home to the farm" }) == "Meadow"
+    assert theme_of(KitDesc { title: "Something", letters: "comic" }) == "Comic" && theme_of(KitDesc { title: "Something", style: "one-bit" }) == "Arcade"
+    // Without a hint chance decides, but not for one theme only.
+    let seen: Vec<str> = []
+    for t in ["Ovo", "Kell", "Marn", "Tussock", "Ibbs", "Quorn", "Salt", "Under", "Vesper", "Wend", "Yarrow", "Zill", "Ember", "Fold", "Hollow"] {
+        let a = theme_of(KitDesc { title: t.clone() })
+        assert a == theme_of(KitDesc { title: t.clone() }) && ui.Theme.named(a).is_some()
+        if !seen.contains(a) { seen.push(a) }
+    }
+    assert seen.len() >= 4
+    for l in WEARS.lines() { if !l.is_empty() { assert ui.Theme.named(l.split(" ")[0]).is_some() } }
+    for l in FITS.lines() { if !l.is_empty() { for w in l.split(" ").slice(1, l.split(" ").len()) { assert ui.Theme.named(w).is_some() } } }
+}

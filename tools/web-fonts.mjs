@@ -1,6 +1,7 @@
 // tools/web-fonts.mjs GAME OUT: puts the font packs a game's texts need into OUT/fonts, with their licence, and their names into OUT/host.js if
 // that is there: `tools/build-web.sh` calls it for a page, `tools/pack.sh` for the folder of a native game.
 // The faces it names, `letters: "comic"`, `wear("comic")` or `face("pixel5")`, go along: engine/ui/faces.blood says which face belongs to which theme and art style.
+// So does the face of the theme a game with the kit wears; one that names no theme gets those of all, for its theme is picked when it starts. The page fetches the one it wears.
 // A game that never calls `speak` gets no packs. BONES_FONTS=all or "arabic thai" adds packs for what players may type; without them
 // letters no text of the game has are drawn with the browser's own fonts. A font of the game's own stays, and its licence, when a pack has the same name.
 import { readdirSync, readFileSync, writeFileSync, mkdirSync, copyFileSync, existsSync, statSync } from 'node:fs'
@@ -19,6 +20,11 @@ const FACES = readFileSync('engine/ui/faces.blood', 'utf8').match(/FACES: str = 
 // Drawn for Bones, under its licence.
 const OWN = ['pixel5', 'pixel8', 'terminal', 'typewriter', 'seven', 'fourteen']
 const worn = new Set(texts.flatMap(t => [...t.matchAll(/(?:\bletters:\s*|\.(?:wear|face)\()"([^"]+)"/g)]).map(m => FACES.find(f => f.includes(m[1]))?.[0]).filter(Boolean))
+const themes = Object.fromEntries(readFileSync('engine/ui/theme.blood', 'utf8').match(/THEMES: str = """\n([^"]*)/)[1].split('\n\n').map(t => [/^theme (.+)$/m.exec(t)?.[1], /^letters (\S+)$/m.exec(t)?.[1]]).filter(t => t[0] && t[1]))
+if (!worn.size && texts.some(t => /\bKit\.open\(|\.wear\(""\)/.test(t))) {
+  const named = texts.flatMap(t => [...t.matchAll(/\btheme:\s*"([^"]+)"/g)]).map(m => m[1])
+  for (const k of named.length ? named.map(n => n.startsWith('old') ? '' : themes[n] ?? /(?:^|\\n)letters (\w+)/.exec(n)?.[1]) : Object.values(themes)) { const f = FACES.find(f => f.includes(k))?.[0]; if (f) worn.add(f) }
+}
 // A file that is no font, or is cut off, is said and left out; the pack of its name takes its place.
 const sound = b => b.length > 12 && [0x00010000, 0x4f54544f, 0x74727565, 0x74746366].includes(b.readUInt32BE(0)) && (b.readUInt32BE(0) === 0x74746366 || Array.from({ length: b.readUInt16BE(4) }, (_, i) => 12 + i * 16).every(r => r + 16 <= b.length && b.readUInt32BE(r + 8) + b.readUInt32BE(r + 12) <= b.length))
 const own = files(`${out}/fonts`).map(f => f.slice(out.length + 7)).filter(f => /\.(ttf|otf)$/.test(f)).filter(f => { if (sound(readFileSync(`${out}/fonts/${f}`))) return true; const k = f.slice(0, -4), pack = f.endsWith('.ttf') && RANGES[k]; console.error(`games/${game}/assets/fonts/${f} is no font, or cut off: ${pack ? "the engine's pack takes its place" : 'it is left out'}`); if (pack) need.add(k); return false })

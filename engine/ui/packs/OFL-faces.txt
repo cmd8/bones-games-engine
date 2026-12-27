@@ -8,6 +8,12 @@ carved.ttf (Bones Carved): Copyright (c) 2011, John Vargas Beltrán (www.johnvar
 racing.ttf (Bones Racing): Copyright (c) 2012, Pablo Impallari (www.impallari.com|impallari@gmail.com),Rodrigo Fuenzalida (www.rfuenzalida.com|hello@rfuenzalida.com), with Reserved Font Name Racing Sans.
 bubble.ttf (Bones Bubble): Copyright 2019 The Cherry Bomb Project Authors (https://github.com/satsuyako/CherryBomb)
 future.ttf (Bones Future): Copyright (c) 2012, Brian J. Bonislawsky DBA Astigmatic (AOETI) (astigma@astigmatic.com), with Reserved Font Names "Audiowide"
+starry.ttf (Bones Starry): Copyright © 2012 Natanael Gama (info@ndiscovered.com), with Reserved Font Name 'Cinzel'
+timber.ttf (Bones Timber): Copyright (c) 2011-2012, Ana Sanfelippo (anasanfe@gmail.com), with Reserved Font Name 'Almendra'
+brass.ttf (Bones Brass): Copyright (c) 2010 by Sorkin Type Co, with Reserved Font Name "Limelight"
+tube.ttf (Bones Tube): Copyright 2019 The Tilt Project Authors (https://github.com/googlefonts/Tilt-Fonts)
+chalk.ttf (Bones Chalk): Copyright (c) 2011, Huerta Tipografica (www.huertatipografica.com.ar), with Reserved Font Name "Gochi" and "Gochi Hand"
+toy.ttf (Bones Toy): Copyright (c) 2011 Rodrigo Fuenzalida (hello@rfuenzalida.com), with Reserved Font Name "Titan One"
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

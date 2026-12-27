@@ -41,9 +41,10 @@ priv struct Worn { word: str = "", ticket: u32 = 0, done: bool = false, face: Op
 /// Ask each frame, with the name as a plain word in quotes, by which the build finds the file: a browser needs a moment to fetch it, and
 /// strong letters stand in. A letter the face lacks comes from the built-in ones.
 /// `u.styled("READY", ui.TextStyle { font: u.canvas.face("seven"), size: 40.0 }, false)`
-pub fn Canvas.face(mut c: Canvas, word: str) -> u32 needs { rhi.Host } { c.fonts.bring(word) ?? BOLD }
+pub fn Canvas.face(mut c: Canvas, word: str) -> u32 needs { rhi.Host } { c.fonts.bring(word, false) ?? BOLD }
 /// The face with this name, none while it is on its way or when there is none.
-fn Fonts.bring(mut f: Fonts, word: str) -> Option<u32> needs { rhi.Host } {
+/// `quiet` for the letters of a theme that the player chose in a game which carries only its own: the built-in ones do.
+fn Fonts.bring(mut f: Fonts, word: str, quiet: bool) -> Option<u32> needs { rhi.Host } {
     let k: u64 = 0
     while k < f.named.len() && f.named[k].word != word { k += 1 }
     if k == f.named.len() { f.named.push(Worn { word: word.clone(), done: word.is_empty() }) }
@@ -62,13 +63,13 @@ fn Fonts.bring(mut f: Fonts, word: str) -> Option<u32> needs { rhi.Host } {
             .Ok(n) => { f.named[k].face = .Some(n) }
             .Err(e) => rhi.Host.say(std.bytes.of_str(e))
         }
-    } else { rhi.Host.say(std.bytes.of_str("mistake: letters `$word`: there is no fonts/$file; the engine has these, with the themes and styles they belong to:\n$FACES")) }
+    } else if !quiet { rhi.Host.say(std.bytes.of_str("mistake: letters `$word`: there is no fonts/$file; the engine has these, with the themes and styles they belong to:\n$FACES")) }
     if t != 0 { rhi.Host.font_close(t) }
     f.named[k].face
 }
 /// Titles and counters in a display face, one of the names of `Canvas.face`. Call it each frame before the interface. With `kit` it is
 /// `KitDesc.letters`; empty takes the face of the theme. A word with a letter the face lacks, as in Greek or Thai, is written whole in the built-in one.
-pub fn Ui.wear(mut u: Ui, word: str) needs { rhi.Host } { u.worn = u.canvas.fonts.bring(if word.is_empty() { u.theme.letters.clone() } else { word.clone() }) }
+pub fn Ui.wear(mut u: Ui, word: str) needs { rhi.Host } { u.worn = if word.is_empty() { u.canvas.fonts.bring(u.theme.letters, true) } else { u.canvas.fonts.bring(word, false) } }
 /// The display face for `t`, or `plain` when none is worn or it lacks a letter.
 fn Ui.sign(u: Ui, t: str, plain: u32) -> u32 {
     let .Some(n) = u.worn else { return plain }

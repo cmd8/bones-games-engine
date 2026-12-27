@@ -179,12 +179,61 @@ test "a game may say what the ready screens say in its own way, and need not rep
 }
 test "themes survive being written and read" {
     let all = themes()
-    assert all.len() == 6
+    assert all.len() == 14
     for t in all {
         let .Ok(b) = Theme.parse(t.text()) else { assert false; return }
         assert b.text() == t.text()
     }
     assert Theme.parse("radius wide").is_err() && Theme.parse("nonsense 3").is_err()
+}
+test "each theme has its own stuff or colours, letters that come with the engine, and a dark that carries its title over white" {
+    let all = themes()
+    let known = faces()
+    for i in 0..all.len() {
+        let t = all[i].clone()
+        assert known.contains(t.letters) && !t.sound.is_empty() && !t.old
+        assert contrast(t.mark, t.edge.alpha(veil(t.mark, t.edge, 3.05)).over(WHITE)) >= 3.0
+        for j in 0..i { assert all[j].accent != t.accent || all[j].stuff != t.stuff }
+    }
+    assert Theme.named("Timber").is_some() && Theme.named("timbre").is_none() && Theme.named("old Timber").is_none()
+}
+test "old is the look of Bones 0.7, alone for its first theme and before the name of the other five" {
+    for w in ["old", "old Midnight", "old Parchment", "old Redline", "old Meadow", "old Relay", "old Lagoon"] {
+        let .Some(t) = Theme.named(w) else { assert false; return }
+        assert t.old && t.letters.is_empty() && t.stuff == .Plain && t.sound.is_empty()
+        let .Ok(b) = Theme.parse(t.text()) else { assert false; return }
+        assert b.old && b.text() == t.text()
+    }
+}
+test "a long title breaks into lines and gets smaller, and never leaves the screen" {
+    for name in ["Ark", "The Unbelievably Long Voyage of the Lantern Keepers", "Donaudampfschifffahrtsgesellschaft"] { for (w, h) in [(1280u32, 720u32), (844, 390), (390, 844), (3840, 2160)] { for t in [0u64, 4, 11] {
+        let (u, i) = (Ui.new(), app.Input.new())
+        u.set_look(themes()[t], Access {})
+        for k in 0..40u32 {
+            u.begin(i, Pad.new(), w, h, 0.02)
+            let _ = u.title_screen(name, "Every lamp must burn by dawn", ["@ui.play", "Play together", "@ui.settings"], "")
+            u.finish()
+        }
+        assert u.check().is_empty()
+    } } }
+}
+test "a menu tells once when the pointer comes to a button, and when it is pressed" {
+    let (u, i) = (Ui.new(), app.Input.new())
+    let heard: Vec<u32> = []
+    for k in 0..40u32 {
+        i.mouse_x = if k < 12 { 5.0 } else { 640.0 }
+        i.mouse_y = if k < 12 { 5.0 } else { 360.0 }
+        i.button_pressed[1] = k == 20
+        i.button[1] = k >= 20 && k < 24
+        u.begin(i, Pad.new(), 1280, 720, 0.02)
+        u.open("middle", Area { anchor: .Center })
+        let _ = u.button("Play")
+        u.close()
+        let f = u.felt()
+        if f > 0 { heard.push(f) }
+        u.finish()
+    }
+    assert heard == [1u32, 2]
 }
 test "settings survive being written and read" {
     let s = Settings {}
