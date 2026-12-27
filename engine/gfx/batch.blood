@@ -485,6 +485,8 @@ pub struct Batch {
     /// Placed lots that are bare since the last upload, and how many tags were given out.
     fresh: Vec<u32> = []
     tags: u32 = 0
+    /// `upload` has run since the last `clear`.
+    uploaded: bool = false
     /// Buffers that small meshes share, see pages.blood.
     pages: Vec<Page> = []
     /// Placed things that are drawn together, and the lots that are drawn by themselves: see sheets.blood.
@@ -1305,6 +1307,7 @@ fn pack_short(idx: [u32]) -> Vec<u32> {
 /// Forgets this frame's instances. Placed ones stay.
 pub fn Batch.clear(mut b: Batch) {
     b.count = 0
+    b.uploaded = false
     b.keys.clear()
     b.sets.clear()
     b.grouped.clear()
@@ -1604,9 +1607,14 @@ fn Batch.lot_of(b: Batch, model: u32, at: [math.Mat4], tint: [math.Vec4]) -> Lot
     if b.traced || n <= SHEET_COPIES.to_u64() || parts.any({ p => b.parts[p.to_u64()].heaped }) { lot.words = words }
     lot
 }
-/// A lot that was placed bare gets its tag, and `upload` will see to it.
-fn Batch.enlist(mut b: Batch, slot: u64) {
+/// A lot that was placed bare gets its tag, and `upload` will see to it. After `upload` the passes of this frame come next: what is placed then gets its list at once,
+/// as ever, and is in them.
+fn Batch.enlist(mut b: Batch, slot: u64) needs { rhi.Host } {
     if !b.lots[slot].bare { return }
+    if b.uploaded {
+        b.own_list(slot)
+        return
+    }
     b.tags += 1
     b.lots[slot].tag = 0x80000000 | b.tags
     b.fresh.push(slot.to_u32())
@@ -1888,6 +1896,7 @@ pub fn Batch.upload(mut b: Batch) needs { rhi.Host } {
     b.gather()
     b.supply_rolls()
     b.make_levels()
+    b.uploaded = true
 }
 /// The words of this frame's instances as the card has them.
 fn Batch.sent(b: Batch) -> view Vec<u32> { if b.direct { b.words } else { b.sorted } }

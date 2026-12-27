@@ -70,7 +70,7 @@ A plain build leaves `agent` out, the package behind `BONES_LINK`; `BONES_AGENT=
 | `dogfight` | [0.8: MB] | [0.8: MB] | [0.8: %] |
 
 ### Light with only what a scene has
-Lamps with shadows, fog, occlusion and the sky's light are parts of the light shader. In a browser of the Chromium family 0.8 leaves out those that a scene has not used, about two seconds after its first picture; Safari and Firefox keep the whole shader. The card's time for the scene alone, not for the whole picture, middle of five rounds, 27 December 2026.
+Lamps with shadows, fog, occlusion and the sky's light are parts of the light shader. In a browser of the Chromium family, with WebGPU and a graphics card, 0.8 leaves out those that a scene has not used, about two seconds after its first picture; Safari and Firefox keep the whole shader. The card's time for the scene alone, not for the whole picture, middle of five rounds, 27 December 2026.
 
 | Scene | RTX 5090, Chromium 148 without a window: before → with (three.js) | Mac mini M4, Chrome 160 |
 | --- | --- | --- |
@@ -330,7 +330,7 @@ RTX 5080, Chrome 159 in a window, a line of 10 Mbit/s with 40 ms before each ans
 
 **Bones showed its first picture of 4,000 different things after 6.3 s, three.js after 3.2.** That was before the last change of 0.8 to many different things, which share their buffers since. Before and after that change by turns, on the same line an hour later: 6.1 → 5.5 s to the first picture, and at the second visit all is there after 3.6 instead of 4.9 s. **So Bones stays behind there.** The card was in its slower state in all these visits ([above](#small-scenes-with-08)); the processor decides a start like this one, not the card.
 
-**More things than that**: with 90,000 different things a start takes more than a minute on that machine (Windows, Direct3D), and 128,000 were not there after two and a half. On Linux with an RTX 5090 90,000 show their first picture after 8 to 12 s. The card holds a third of what it held before the change, 1.9 instead of 5.9 GB with 64,000. A `BatchedMesh` of three.js with 64,000 was refused by the card on the same machine.
+**More things than that**: with 90,000 different things a start takes more than a minute on that machine (Windows, Direct3D), and 128,000 were not there after two and a half. With 64,000 more than nine tenths of that time go into the program itself, not into the browser or the card, and it grows faster than the number of things. On Linux with an RTX 5090 90,000 show their first picture after 8 to 12 s. The card holds a third of what it held before the change, 1.9 instead of 5.9 GB with 64,000. A `BatchedMesh` of three.js with 64,000 was refused by the card on the same machine.
 
 A page of Bones sends about twice as much as a small page of three.js, and on such a line that alone is a third of a second.
 
