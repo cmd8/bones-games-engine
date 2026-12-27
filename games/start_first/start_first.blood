@@ -30,7 +30,7 @@ pub fn init() -> Game needs { rhi.Host, plat.Plat } {
     k.bind("use", "Light", app.KEY_E, kit.PAD_X)
     k.bind("run", "Run", app.KEY_LSHIFT, kit.PAD_L1)
     k.ready()
-    k.sound("light", "fire whoosh")
+    k.sound("light", "fire")
     k.sound("gate", "deep stone rumble")
     k.sound("jump", "jump")
     k.sound("step", "soft footstep on gravel")

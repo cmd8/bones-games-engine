@@ -178,6 +178,8 @@ pub struct Frame {
     slots: Vec<Slot>
     /// By lamp layer: the frame that drew it last, and whether its lamp is new or has moved since.
     lamp_drawn: Vec<u32>
+    /// By shadow view: what its map shows, see `rest_maps`.
+    shown: Vec<Shown>
     lamp_stale: Vec<bool>
     /// Middle of the view from above, and the frame that drew it.
     roof: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
@@ -371,6 +373,7 @@ pub fn Frame.bare() -> Frame needs { rhi.Host } {
         cascades: Vec.filled(CASCADES.to_u64(), Cascade {})
         slots: Vec.filled((SHADOW_POINTS + SHADOW_SPOTS).to_u64(), Slot {})
         lamp_drawn: Vec.filled(LAMP_LAYERS.to_u64(), 0u32)
+        shown: Vec.filled((ROOF_VIEW + 1).to_u64(), Shown {})
         lamp_stale: Vec.filled(LAMP_LAYERS.to_u64(), true)
         cmp
         linear
@@ -428,6 +431,7 @@ pub fn Frame.renew(mut f: Frame) {
     for c in mut f.cascades { c.drawn = 0 }
     for i in 0..f.slots.len() { f.slots[i].drawn = 0 }
     for i in 0..f.lamp_drawn.len() { f.lamp_drawn[i] = 0 }
+    for s in mut f.shown { s = Shown {} }
 }
 /// Captures the sky again at the next `begin`. Call it when something your own sky reads has changed.
 pub fn Frame.refresh_sky(mut f: Frame) { f.sky_turn += 1.0 }
@@ -587,6 +591,12 @@ fn Frame.fit_cascade(mut f: Frame, i: u64, near: f32, end: f32, fwd: math.Vec3, 
         let q = c.sub(old.centre)
         let fits = q.truncate().length() < radius - tight && q.z.abs() < 20.0 && old.size == radius * 2.0 && old.sun.dot(sun) > 0.99995
         if fits && (f.index + i.to_u32()) % every != 0 { return }
+        // What stands still and is wholly inside stays as it was drawn. It is looked through once more in this picture, as something may have come: see `rest_maps`.
+        if fits && f.shown[i].sum != 0 && old.sun == sun && f.shadow.id != f.no_maps.id {
+            f.casts[i] = Cast { eye: f.camera.eye, ..f.casts[i] }
+            f.due.push(i.to_u32())
+            return
+        }
     }
     let texel = radius * 2.0 / f.shadow_size.to_f32()
     let (cx, cy) = ((c.x / texel).floor() * texel, (c.y / texel).floor() * texel)
@@ -1011,7 +1021,7 @@ fn Frame.weighs(f: Frame) -> f32 needs { rhi.Host } {
     if f.mirrors || f.chain.bare || rhi.caps().plain_scene { return 0.0 }
     // What reads the light of the picture finds that which `taa` has made of it, and that is plain. Motion and labels look at the scene itself. `taa` has always weighed its samples:
     // a bright bar thinner than a pixel flickers without.
-    if f.chain.taa.on { if !f.track.lean { return 0.0 } } else if !p.fine_edges || p.lens > 0.0 || p.aperture > 0.0 || p.motion_blur > 0.0 || f.track.on || f.chain.effects.any({ e => e.hdr && e.on }) { return 0.0 }
+    if f.chain.taa.on { if !f.track.lean { return 0.0 } } else if !p.fine_edges || p.lens > 0.0 || p.aperture > 0.0 || p.motion_blur > 0.0 || f.track.on || f.chain.effects.any({ e => e.hdr && e.on && e.raw }) { return 0.0 }
     if p.auto_exposure > 0.0 { if rhi.caps().compute { 1.0 } else { 0.0 } } else { f.env.exposure * (0.0f32).clamp(p.min_ev, p.max_ev).exp2() }
 }
 /// Starts the opaque pass with group 0 bound. The sky is there for whatever lets it through, and is drawn last where nothing does: see `rhi.Cmd.at_last`.
@@ -1076,13 +1086,14 @@ pub fn Frame.skip_late(f: Frame, mut c: rhi.Cmd) {
 }
 /// Whether something may read `scene_depth` once the scene is drawn. That `group(true)` is bound or the texture copied, `drop_deep` sees for itself.
 fn Frame.reads_deep(f: Frame, look: Post) -> bool needs { rhi.Host } {
-    f.fresh_deep || f.keep_depth || f.track.on || f.looks_back || look.ao > 0.0 || look.lens > 0.0 || look.aperture > 0.0 || look.motion_blur > 0.0 || f.chain.effects.any({ e => e.on }) || rhi.caps().reads_depth
+    f.fresh_deep || f.keep_depth || f.track.on || f.looks_back || look.ao > 0.0 || look.lens > 0.0 || look.aperture > 0.0 || look.motion_blur > 0.0 || f.chain.effects.any({ e => e.on && e.deep }) || rhi.caps().reads_depth
 }
 /// Resolves the scene, then runs the post passes set in `post`, up to the screen.
 pub fn Frame.finish(mut f: Frame, mut c: rhi.Cmd) needs { rhi.Host } {
     // Only `taa` wants the scene once more: a late pass in which nothing was drawn goes, and all that was made for it.
     let alone = f.chain.taa.on && f.track.lean && f.drop_late(mut c)
     let moves = f.track.on && f.draw_again(mut c)
+    f.rest_maps(mut c)
     f.keep_right(c)
     let look = f.look()
     let spare = !f.reads_deep(look) && drop_deep(mut c, f.ms_color.view().id, f.scene_depth, f.late.id)
@@ -1098,6 +1109,7 @@ pub fn Frame.finish(mut f: Frame, mut c: rhi.Cmd) needs { rhi.Host } {
     let resolved = !f.track.on && end_on_tile(mut c, f.ms_color.view().id, f.chain.hdr[0].view(), !f.mirrors && (!look.fine_edges || f.weight > 0.0), spare)
     // Its groups hold the depth for whatever step may want it; which of them do, `reads_deep` knows.
     rhi.heed(f.scene_depth, .None)
+    f.chain.join(look, !f.mirrors && f.chain.way(look, f.whole()).tone)
     f.chain.pair(look, f.whole())
     rhi.heed(f.scene_depth, .Depth)
     f.chain.settle(look, f.env.exposure, f.index <= 1)

@@ -10,14 +10,19 @@ const SHEER: str = """
 """
 struct Looked { px: Vec<u8>, draws: u32, computes: u32 }
 /// Twelve pictures of two boxes before a sky, the look taken from `looks` in turn as long as there are any, and the last then stays. `first`: the sky is drawn before everything else.
-/// `echo`: an effect that changes nothing.
-fn looked(looks: [gfx.Post], first: bool, sheer: bool, echo: bool) -> Looked needs { rhi.Host } {
+/// `echo`: effects that change nothing. An `L` works on light, a `d` reads the depth as well, a space is switched off.
+fn looked(looks: [gfx.Post], first: bool, sheer: bool, echo: str) -> Looked needs { rhi.Host } {
     let f = gfx.Frame.new()
     let b = gfx.Batch.new(f)
     let box = b.add_mesh(geo.box(math.Vec3.ONE), geo.Material { rough: 0.5, albedo: math.Vec3.new(0.7, 0.3, 0.1) })
     let s = rhi.shader("${gfx.PRELUDE}$SHEER")
     let veil = rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, layouts: [f.layout], depth_format: gfx.DEPTH, depth_write: false, samples: gfx.SAMPLES, targets: [rhi.Target { format: gfx.HDR, blend: .Premul }] })
-    if echo { let _ = f.add_effect("fn effect(uv: vec2f, color: vec3f) -> vec3f { return color; }", false) }
+    for k in 0..echo.len() {
+        let how = echo.byte(k)
+        // Names like those in the engine's own shaders: they are the maker's to use.
+        let id = f.add_effect("fn curve(x: vec3f) -> vec3f { return x; }\nfn develop(x: vec3f) -> vec3f { return curve(x); }\nfn effect(uv: vec2f, color: vec3f) -> vec3f { return ${if how == 'd' { "select(color, develop(color), depth_at(uv) > 0.0)" } else { "develop(color)" }}; }", how != 'l')
+        if how == ' ' { f.set_effect(id, false, math.Vec4.ZERO) }
+    }
     let out = Looked { px: [], draws: 0, computes: 0 }
     for i in 0..12u64 {
         f.post = looks[std.num.min(i, looks.len() - 1)]
@@ -63,7 +68,7 @@ fn unchanged(a: [u8], b: [u8]) -> bool { a.len() == b.len() && a.len() > 0 && wi
 test "a look that is switched on later is the same as one that was there from the start" {
     provide { rhi.Host, plat.Plat } {
         assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
-        let bare = looked([BARE], false, false, false)
+        let bare = looked([BARE], false, false, "")
         for on in [
             gfx.Post { bloom: 0.3, ..BARE },
             gfx.Post { fxaa: true, ..BARE },
@@ -73,13 +78,13 @@ test "a look that is switched on later is the same as one that was there from th
             gfx.Post { aperture: 0.2, focus: 3.0, ..BARE },
             gfx.Post { fine_edges: false, ..BARE },
         ] {
-            let always = looked([on], false, false, false)
-            assert unchanged(looked([BARE, BARE, BARE, on], false, false, false).px, always.px)
+            let always = looked([on], false, false, "")
+            assert unchanged(looked([BARE, BARE, BARE, on], false, false, "").px, always.px)
             // And it can go again.
-            assert unchanged(looked([on, on, on, BARE], false, false, false).px, bare.px)
+            assert unchanged(looked([on, on, on, BARE], false, false, "").px, bare.px)
         }
         // The whole of it at once, which is what a new frame has: the meter then has a way to go, so only that it comes counts.
-        let whole = looked([BARE, BARE, gfx.Post {}], false, false, false)
+        let whole = looked([BARE, BARE, gfx.Post {}], false, false, "")
         assert widest(whole.px, bare.px) > 8 && whole.draws > bare.draws && whole.computes > 0
     }
 }
@@ -87,24 +92,41 @@ test "steps that nobody sees are left out, and the picture stays the same" {
     provide { rhi.Host, plat.Plat } {
         assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
         // The scene, and its development straight into the window: nobody reads its depth.
-        let bare = looked([BARE], false, false, false)
+        let bare = looked([BARE], false, false, "")
         assert bare.draws == 2 && bare.computes == 0
-        // An effect may read the depth, and needs a finished picture to read: the depth, development, the effect, and the last step again.
-        let echo = looked([BARE], false, false, true)
-        assert echo.draws == 5 && unchanged(echo.px, bare.px)
+        // An effect needs a finished picture to read: development, the effect, and the last step again.
+        let echo = looked([BARE], false, false, "l")
+        assert echo.draws == 4 && unchanged(echo.px, bare.px)
         let smooth = gfx.Post { fxaa: true, ..BARE }
-        let (one, two) = (looked([smooth], false, false, false), looked([smooth], false, false, true))
-        assert one.draws == 3 && two.draws == 6 && unchanged(one.px, two.px)
+        let (one, two) = (looked([smooth], false, false, ""), looked([smooth], false, false, "l"))
+        assert one.draws == 3 && two.draws == 5 && unchanged(one.px, two.px)
+    }
+}
+test "the last effect on light develops the picture in its own pass" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let bare = looked([BARE], false, false, "")
+        // What it reads and how many there are: a pass for each but the last, and one for the depth where somebody asks for it.
+        for (echo, draws) in [("L", 2u32), ("d", 3), (" ", 2), ("L ", 2), ("LL", 3), ("dL", 4), ("Ll", 5)] {
+            let o = looked([BARE], false, false, echo)
+            assert o.draws == draws && o.computes == 0 && widest(o.px, bare.px) <= 1
+        }
+        // What comes between the light and its development takes them apart: here the glow, and later no more.
+        let glow = gfx.Post { bloom: 0.3, ..BARE }
+        let (lone, with) = (looked([glow], false, false, ""), looked([glow], false, false, "L"))
+        assert with.draws == lone.draws + 1 && widest(lone.px, with.px) <= 1 && widest(with.px, bare.px) > 8
+        let after = looked([glow, glow, glow, BARE], false, false, "L")
+        assert after.draws == 2 && widest(after.px, bare.px) <= 1
     }
 }
 test "the plain sky drawn last is the sky drawn first, also behind something sheer" {
     provide { rhi.Host, plat.Plat } {
         assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
         for post in [BARE, gfx.Post { fine_edges: false, ..BARE }, gfx.Post { bloom: 0.2, ..BARE }] {
-            let clear = looked([post], false, false, false)
-            assert unchanged(clear.px, looked([post], true, false, false).px)
-            let veiled = looked([post], false, true, false)
-            assert unchanged(veiled.px, looked([post], true, true, false).px) && widest(veiled.px, clear.px) > 20
+            let clear = looked([post], false, false, "")
+            assert unchanged(clear.px, looked([post], true, false, "").px)
+            let veiled = looked([post], false, true, "")
+            assert unchanged(veiled.px, looked([post], true, true, "").px) && widest(veiled.px, clear.px) > 20
         }
     }
 }

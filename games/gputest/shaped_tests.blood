@@ -145,7 +145,7 @@ test "an inner cone and a profile shape the beam" {
         assert pixel(down, side + 6, SIDE / 2).g + 60 < pixel(bulb, side + 6, SIDE / 2).g
     }
 }
-test "a spot with a rim of its own looks the same among the plain lamps as among those with a shape" {
+test "a spot, with the usual rim or one of its own, looks the same among the plain lamps as among those with a shape" {
     provide { rhi.Host, plat.Plat } {
         assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
         let f = plain()
@@ -156,7 +156,7 @@ test "a spot with a rim of its own looks the same among the plain lamps as among
         b.push(wall, math.Mat4.from_translation(math.Vec3.new(0.0, 0.0, -1.0)))
         b.push(ball, math.Mat4.from_translation(math.Vec3.new(-0.5, 0.0, -0.5)))
         b.push(coat, math.Mat4.from_translation(math.Vec3.new(0.5, 0.0, -0.5)))
-        for inner in [0.001f32, 0.2, 0.45, 0.599, 2.0] {
+        for inner in [0.0f32, 0.001, 0.2, 0.45, 0.599, 2.0] {
             let l = gfx.Light { pos: math.Vec3.new(0.3, 0.2, 1.5), range: 12.0, color: math.Vec3.splat(4.0), spot: true, dir: math.Vec3.NEG_Z, angle: 0.6, inner, shadow: false }
             let own = shoot(mut f, mut b, dim(), [l])
             // A group that everything belongs to puts it into the second list.

@@ -66,7 +66,7 @@ fn part(k: u32, mut f: gfx.Frame) needs { rhi.Host, plat.Plat, std.tasks.Tasks }
             b.push(b.add_maps(geo.sphere(0.5, 8), geo.Material { emissive: v3(1.0, 1.0, 1.0) }, gfx.Maps { size: 64, albedo: skin, normal: skin, orm: skin, glow: skin }), math.Mat4.IDENTITY)
             f.decals.push(gfx.Decal { picture: f.decals.picture([map.clone(), map.clone(), map.clone()], 64), at: v3(0.0, 0.0, 0.5) })
             for paint in [geo.Paint.Plain, geo.Paint.Written] { b.push(b.add_mesh(geo.sphere(0.5, 8), geo.Material { paint, contour: 2.0 }), math.Mat4.IDENTITY) }
-            for light in [true, false] { let _ = f.add_effect("fn effect(uv: vec2f, color: vec3f) -> vec3f { return color; }", light) }
+            let effects = [f.add_effect("fn effect(uv: vec2f, color: vec3f) -> vec3f { return color; }", light) for light in [true, false]]
             draw(mut f, mut b)
             let e = gfx.Eye.new(256, 256)
             for light in [false, true] {
@@ -83,6 +83,11 @@ fn part(k: u32, mut f: gfx.Frame) needs { rhi.Host, plat.Plat, std.tasks.Tasks }
                 f.post = p
                 draw(mut f, mut b)
             }
+            // Nothing follows the effect on light: it develops the picture itself.
+            f.post = gfx.Post { bloom: 0.0, fxaa: false, sharpen: 0.0, ..gfx.Post.STILL }
+            f.set_effect(effects[1], false, math.Vec4.ZERO)
+            draw(mut f, mut b)
+            f.set_effect(effects[1], true, math.Vec4.ZERO)
             // The picture is smaller than the window, and only stretched.
             f.post = gfx.Post { scale: 0.5, sharpen: 0.0, ..gfx.Post.STILL }
             draw(mut f, mut b)

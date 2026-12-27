@@ -20,6 +20,12 @@ test "ready shaders and effects pass, with their parameters" {
     assert t[0].name == "color" && t[0].color && t[1].lo == 2.0 && t[1].hi == 6.0 && t[1].value[0] == 3.0 && t[1].doc == "steps from shadow to light"
     assert check(.Surface, surface_source("hologram")).blend && check(.Surface, surface_source("flag")).moves && check(.Surface, surface_source("dissolve")).cuts
 }
+test "only a surface that may have holes can drop a pixel" {
+    let hole = "if (s.alpha < 0.5) { discard; }"
+    let plain = "fn surface(in: SurfaceIn) -> Look { return look(in.tint, in.normal, 0.5, 0.0); }"
+    assert !check(.Surface, plain).wrap(.Draw).text.contains(hole)
+    for with in [STANDARD.clone(), "fn surface(in: SurfaceIn) -> Look { var s = look(in.tint, in.normal, 0.5, 0.0); s.alpha = in.uv.x; return s; }"] { assert check(.Surface, with).wrap(.Draw).text.contains(hole) }
+}
 test "mistakes are found before the GPU, by line, with a hint" {
     assert body("let a = lerp(0.0, 1.0, 0.5);").contains("line 2: `lerp` is not WGSL; use `mix(a, b, t)`")
     assert body("\nlet a = smothstep(0.0, 1.0, 0.5);").contains("line 3: nothing is called `smothstep`. Did you mean `smoothstep`?")

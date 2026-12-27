@@ -150,7 +150,7 @@ pub fn init() -> Game needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
         grass: foliage.Grass.new(f, turf, foliage.GrassDesc {}), turf, people
         m_crate: made(mut b, CRATE), m_post: made(mut b, BRAZIER)
         fire: fx.define(vfx.Effect.describe("fire with sparks").effect)
-        whoosh: mix.add_recipe(mixer.Sfx.describe("soft fire whoosh"))
+        whoosh: mix.add_recipe(mixer.Sfx.describe("soft whoosh"))
         app: a, batch: b, fx, mix, land, world: w, hero, crates
     }
 }
