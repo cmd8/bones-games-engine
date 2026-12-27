@@ -18,6 +18,10 @@ const ask = async (topic, page) => (await guide.run({}, { topic, page })).text +
 const api = (names, options) => apiOp.run({}, { names, ...options }).text + '\n'
 const first = read('AGENTS.md'), skill = read('skills/bones/SKILL.md')
 assert.ok(letters(first) <= 5801 && letters(skill) <= 5995, 'keep the first page short')
+const demo = first.match(/^### Try it[^]*?(?=\n\n)/m)[0]
+assert.ok(demo.split('\n').length <= 15 && skill.includes(demo))
+for (const command of ['--quick --keys', 'playtest --folder', 'playtest my_game --web']) assert.ok(demo.includes(command))
+for (const paper of [first, skill]) assert.ok(paper.includes('tools/bones look at my_game'))
 const kit = api('kit')
 assert.ok(kit.length < 4000 && kit.length < api('kit', { more: true }).length)
 assert.match(api('kit.KitDesc.camera'), /camera: str = "orbit"/)
@@ -79,9 +83,11 @@ try {
     totals.push(kind + ' ' + total)
     // Compile the line from the first page in its real scope as well.
     if (kind === 'third') {
-      const line = first.match(/```blood\n(if g\.k\.actions\.pressed[^\n]+)/)[1]
-      assert.ok(skill.includes(line))
-      game[name + '.blood'] = game[name + '.blood'].replace('let feet = g.hero.body.pos', line + '\n    let feet = g.hero.body.pos')
+      const line = demo.match(/```blood\n(if g\.k\.actions\.pressed[^\n]+)/)[1]
+      const camera = demo.match(/camera: "orbit [^"]+"/)[0]
+      game[name + '.blood'] = game[name + '.blood']
+        .replace('let feet = g.hero.body.pos', line + '\n    let feet = g.hero.body.pos')
+        .replace(/camera: "orbit [^"]+"/, camera)
     }
     put(name, game)
   }

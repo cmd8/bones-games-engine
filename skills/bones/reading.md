@@ -49,8 +49,8 @@ No trial opened engine code. The missing steps above required reading the genera
 | How do I bind an action? | `api kit.Kit.bind` | 281 | 293 |
 | How do I play a bell? | `api kit.Kit.hear` | 95 | 242 |
 | How do I show the countdown? | `api kit.Kit.caption` | 300 | 281 |
-| How do I script a picture? | `help screenshot` | 1529 | 1529 |
-| How do I play the game automatically? | `help playtest` | 1980 | 1980 |
+| How do I script a picture? | `help screenshot` | 1529 | 1615 |
+| How do I play the game automatically? | `help playtest` | 1980 | 2317 |
 | What can I put in a scene? | `scene blocks` | 15425 | 15425 |
 | How do I log a press? | `api app.App.log` | 304 | 273 |
 
@@ -74,17 +74,17 @@ The old `guide blocks` led to texture compression. The block starter also let a 
 
 Run `node skills/bones/answers.test.mjs` or `tools/test.sh docs`. The count includes the longer of the two first papers, the entire Blood and frame references, the guide index, the game page, the game files, the kit map, a call, a search, the browser guide and the follow-up lookups on each page.
 
-The first count includes one reading of every generated file. The next column reads those files once more. Replies include the creation message and measured stdout and stderr from check, test, native and browser screenshots and browser playtest. The test games had names like `paper_third`. A different name, clock time or machine changes a few letters. Pictures, time spent playing, failed experiments during development and further questions are outside this path.
+The first count includes one reading of every generated file. The next column reads those files once more. Replies include the creation message and measured stdout and stderr from check, test, native and browser screenshots and browser playtest. The replies column also charges every game the same 3,501 letters from trying all the optional first-page commands on an empty third-person game. This includes the two builds, real input on preview and delivery pages, the folder test, three console logs, the extra check and both picture reviews. The test games had names like `paper_third`. A different name, clock time or machine changes a few letters. Pictures, time spent playing, failed experiments during development and further questions are outside this path.
 
 | Game | Papers, answers and files | Files again | Replies | Total |
 | --- | ---: | ---: | ---: | ---: |
-| third | 50555 | 7952 | 2331 | 60838 |
-| first | 50420 | 7906 | 2181 | 60507 |
-| side | 50768 | 8238 | 2136 | 61142 |
-| top | 50559 | 7950 | 2162 | 60671 |
-| race | 51664 | 9046 | 2222 | 62932 |
-| tiles | 53879 | 11330 | 1479 | 66688 |
-| blocks | 56885 | 10087 | 2110 | 69082 |
-| board | 46181 | 3801 | 1218 | 51200 |
+| third | 50586 | 7952 | 5769 | 64307 |
+| first | 50451 | 7906 | 5619 | 63976 |
+| side | 50799 | 8238 | 5637 | 64674 |
+| top | 50590 | 7950 | 5665 | 64205 |
+| race | 51695 | 9046 | 5660 | 66401 |
+| tiles | 53910 | 11330 | 4980 | 70220 |
+| blocks | 56916 | 10087 | 5548 | 72551 |
+| board | 46212 | 3801 | 4655 | 54668 |
 
 The test measures the papers, lookups and generated files afresh. It uses the measured replies above so it can run without a browser. The first count must stay below 60,000 letters and the total below 150,000. The test also checks the 4,000-letter page limit, checks API examples in their calling scopes and compiles the eight games.
