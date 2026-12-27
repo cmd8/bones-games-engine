@@ -56,24 +56,52 @@ fn Tape.n(mut t: Tape, n: u64) -> u64 {
     }
     u.to_u64()
 }
-fn Tape.manifold(mut t: Tape, mut m: Manifold) {
-    // Friction and gaps are worked out afresh every tick; only what is carried over goes on the tape.
+/// `e`: how its pair stood when it was worked out. With that the levers in each body's own space follow from those in the world's directions, to the last bit.
+fn Tape.manifold(mut t: Tape, mut m: Manifold, key: u64, e: Stand) {
+    // Friction, bounce and gaps are worked out in every tick; only what is carried over goes on the tape.
     let head = m.count | (m.a << 3)
     t.u(mut head)
-    m.count = head & 7
-    if m.count > 4 {
-        t.bad = true
-        m.count = 0
-    }
-    m.a = head >> 3
+    t.u(mut m.ground)
     t.v(mut m.n)
     t.v(mut m.jt)
     t.f(mut m.jw)
-    for k in 0..m.count.to_u64() {
-        t.v(mut m.la[k])
-        t.v(mut m.lb[k])
-        t.f(mut m.jn[k])
+    if t.reading {
+        m.count = head & 7
+        m.a = head >> 3
+        if m.count > 4 || !is_end(key, m.a) {
+            t.bad = true
+            m.count = 0
+            return
+        }
+        m.b = other_end(key, m.a)
+        m.off = if m.a.to_u64() == key >> 32 { e.d.neg() } else { e.d }
     }
+    let (ma, mb) = if m.a.to_u64() == key >> 32 { (mat(e.qa), mat(e.qb)) } else { (mat(e.qb), mat(e.qa)) }
+    for k in 0..m.count.to_u64() {
+        t.v(mut m.at[k])
+        t.f(mut m.s0[k])
+        t.f(mut m.jn[k])
+        if t.reading {
+            m.la[k] = tmv(ma, m.at[k])
+            m.lb[k] = tmv(mb, m.at[k].add(m.off))
+        }
+    }
+}
+/// What stands before the contacts of a pair: how many there are, whether it touches, and how it stood.
+fn Tape.pair(mut t: Tape, mut count: u32, mut touch: u8, mut e: Stand) {
+    let head = (count << 1) | touch.to_u32()
+    t.u(mut head)
+    touch = (head & 1).to_u8()
+    count = head >> 1
+    if count == 0 {
+        if t.reading { e = NOSTAND }
+        return
+    }
+    t.v(mut e.d)
+    t.q(mut e.qa)
+    t.q(mut e.qb)
+    t.f(mut e.room)
+    if t.reading { e = stand(e.d, e.qa, e.qb, e.room) }
 }
 fn Tape.drive(mut t: Tape, mut d: Drive) {
     let k: u32 = match d.mode { .Off => 0, .Speed => 1, .Spring => 2 }
@@ -113,7 +141,7 @@ fn Tape.joint(mut t: Tape, mut j: Joint) {
     t.f(mut j.force)
     t.f(mut j.torque)
 }
-const TAPE_MARK: u32 = 0x504e4f42
+const TAPE_MARK: u32 = 0x514e4f42
 
 fn World.walk(mut w: World, mut t: Tape) {
     // Numbers of dropped shapes are used again: then a snapshot fits only until the next one is dropped or replaced.
@@ -159,7 +187,6 @@ fn World.walk(mut w: World, mut t: Tape) {
     let p = t.n(w.pairs.len())
     fit(mut w.pairs, p, 0u64)
     fit(mut w.touch, p, 0u8)
-    let blank = Manifold { a: 0, b: 0, n: V0, count: 0, friction: 0.0, bounce: 0.0, la: [V0; 4], lb: [V0; 4], s: [0.0; 4], jn: [0.0; 4], jt: V0, jw: 0.0, hit: 0.0 }
     if t.reading {
         w.now.clear()
         for _i in 0..(p + CHUNK - 1) / CHUNK { w.now.push(Narrow {}) }
@@ -168,47 +195,32 @@ fn World.walk(mut w: World, mut t: Tape) {
         t.l(mut w.pairs[i])
         let (c, q) = (i / CHUNK, i % CHUNK)
         let count: u32 = if t.reading { 0 } else { w.now[c].first[q + 1] - w.now[c].first[q] }
-        let head = (count << 1) | w.touch[i].to_u32()
-        t.u(mut head)
-        w.touch[i] = (head & 1).to_u8()
-        if t.reading { w.now[c].first.push(w.now[c].m.len().to_u32()) }
-        for z in 0..(head >> 1).to_u64() {
+        let e = if t.reading { NOSTAND } else { w.now[c].stand[q] }
+        t.pair(mut count, mut w.touch[i], mut e)
+        if t.reading {
+            w.now[c].first.push(w.now[c].m.len().to_u32())
+            w.now[c].stand.push(e)
+        }
+        for z in 0..count.to_u64() {
             if t.bad { break }
-            if t.reading {
-                let m = blank
-                t.manifold(mut m)
-                if !is_end(w.pairs[i], m.a) { t.bad = true }
-                m.b = other_end(w.pairs[i], m.a)
-                w.now[c].m.push(m)
-            } else {
-                let m = w.now[c].m[w.now[c].first[q].to_u64() + z]
-                t.manifold(mut m)
-            }
+            let m = if t.reading { NOTHING } else { w.now[c].m[w.now[c].first[q].to_u64() + z] }
+            t.manifold(mut m, w.pairs[i], e)
+            if t.reading { w.now[c].m.push(m) }
         }
     }
     if t.reading { for c in mut w.now { c.first.push(c.m.len().to_u32()) } }
     let r = t.n(w.rest.len())
-    fit(mut w.rest, r, Rest { key: 0, touch: 0, first: 0, count: 0 })
+    fit(mut w.rest, r, Rest { key: 0, touch: 0, first: 0, count: 0, stand: NOSTAND })
     if t.reading { w.rest_m.clear() }
     for i in 0..r {
         t.l(mut w.rest[i].key)
-        let head = (w.rest[i].count << 1) | w.rest[i].touch.to_u32()
-        t.u(mut head)
-        w.rest[i].touch = (head & 1).to_u8()
-        w.rest[i].count = head >> 1
+        t.pair(mut w.rest[i].count, mut w.rest[i].touch, mut w.rest[i].stand)
         if t.reading { w.rest[i].first = w.rest_m.len().to_u32() }
         for z in 0..w.rest[i].count.to_u64() {
             if t.bad { break }
-            if t.reading {
-                let m = blank
-                t.manifold(mut m)
-                if !is_end(w.rest[i].key, m.a) { t.bad = true }
-                m.b = other_end(w.rest[i].key, m.a)
-                w.rest_m.push(m)
-            } else {
-                let m = w.rest_m[w.rest[i].first.to_u64() + z]
-                t.manifold(mut m)
-            }
+            let m = if t.reading { NOTHING } else { w.rest_m[w.rest[i].first.to_u64() + z] }
+            t.manifold(mut m, w.rest[i].key, w.rest[i].stand)
+            if t.reading { w.rest_m.push(m) }
         }
     }
     for k in w.pairs { if (k >> 32) >= n || (k & 0xffffffff) >= n { t.bad = true } }
@@ -371,6 +383,7 @@ pub fn World.restore(mut w: World, bytes: [u8]) -> str {
     }
     w.events.clear()
     w.broken.clear()
+    w.stale = true
     w.statics_dirty = true
     w.movers_dirty = true
     // Casts and characters that come before the next step must not see the bodies where they were.

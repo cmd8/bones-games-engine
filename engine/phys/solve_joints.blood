@@ -94,9 +94,9 @@ fn World.joints_up(w: World, mut s: Solver, moves: [bool], h: f32) -> JointRun n
     run
 }
 /// A joint may end at a body without a slot: the world, or something asleep.
-@inline(always) fn World.stand(w: World, slots: [Slot], slot: u32, body: u32) -> Stand {
+@inline(always) fn World.stand(w: World, slots: [Slot], slot: u32, body: u32) -> JointEnd {
     let (s, b) = (slot.to_u64(), body.to_u64())
-    if s == 0 { Stand { im: 0.0, ii: Sym {}, x: w.pos[b], q: w.rot[b] } } else { Stand { im: slots[s].im, ii: slots[s].ii, x: slots[s].x, q: slots[s].q } }
+    if s == 0 { JointEnd { im: 0.0, ii: Sym {}, x: w.pos[b], q: w.rot[b] } } else { JointEnd { im: slots[s].im, ii: slots[s].ii, x: slots[s].x, q: slots[s].q } }
 }
 /// One pass over one unit.
 fn JointRun.pass(r: JointRun, i: u64, op: Op, _joints: [Joint], st: [Atomic<u64>], h: f32) {

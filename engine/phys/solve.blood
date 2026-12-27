@@ -238,7 +238,7 @@ fn World.solve(mut w: World, awake: [u32]) needs { std.tasks.Tasks } {
                     }
                     let m = w.manifold(refs[q.at[l].to_u64()])
                     let (a, b) = (slots[q.a[l].to_u64()], slots[q.b[l].to_u64()])
-                    fill_lane(mut out[k * BLOCK..(k + 1) * BLOCK], l, m, a, b, w.m[m.a.to_u64()], w.m[m.b.to_u64()], if a.im == 0.0 || b.im == 0.0 { firm } else { gentle })
+                    fill_lane(mut out[k * BLOCK..(k + 1) * BLOCK], l, m, a, b, if a.im == 0.0 || b.im == 0.0 { firm } else { gentle })
                     let t = perp(m.n)
                     for z in 0..4u64 { push[z][l] = m.jn[z] }
                     push[4][l] = m.jt.dot(t)

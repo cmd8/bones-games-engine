@@ -70,9 +70,9 @@ fn joint_rows(d: JointDesc) -> u32 {
 }
 
 /// A body as a joint's table needs it.
-@derive(Copy) struct Stand { im: f32, ii: Sym, x: math.Vec3, q: math.Quat }
+@derive(Copy) struct JointEnd { im: f32, ii: Sym, x: math.Vec3, q: math.Quat }
 /// Writes joint `j` between `a` and `b`, which has the rows `r`, into lane `l` of block data `d`.
-fn fill_joint(mut d: [f32], l: u64, j: Joint, r: u32, a: Stand, b: Stand, h: f32) {
+fn fill_joint(mut d: [f32], l: u64, j: Joint, r: u32, a: JointEnd, b: JointEnd, h: f32) {
     assert d.len() == G_BLOCK && l < 4
     d[G_IMA * 4 + l] = a.im
     d[G_IMB * 4 + l] = b.im
