@@ -99,7 +99,7 @@ So:
 - **Passes that follow each other on one picture**, without clearing it and without depth, go on as one (`follows` in `host.js`): the interface after the last pass of the scene, for one. Not while passes are measured (`BONES_PROFILE`), and not where one keeps to a part of the picture or writes into a buffer.
 - **The page's side of a game in a worker** is told of the canvas's size and of gamepads by the browser and does nothing in a quiet picture: 0.02 instead of 0.22 ms on its own thread and none instead of 0.13 on the browser's for it (`show_sprites`, 640x360, Linux, five runs). While there is a gamepad it is read in every picture. The browser goes on looking for new ones, 0.13 ms on a thread of its own.
 - **Sound** is counted by the worklet in shared memory, or told every four blocks where the page has none. Worker and sound thread together take 0.35 ms a picture so, 0.43 with a message every four blocks and 0.48 with one for each.
-- **Frames on their way** to a graphics card that cannot keep up: two, and a third where Chrome is late with its word that one is finished; of short ones as many as the card draws in 16 ms (`crowded`). The page never waits for the card. A frame that is held back begins when a picture is finished (`retake`), not at the next beat of the screen, so pictures come at even steps: every 27 ms where a picture takes 27, not after 17 and 33 by turns. Whoever plays with others keeps up 20 frames a second all the same.
+- **Frames on their way** to a graphics card that cannot keep up: three once the oldest is 40 ms old (`crowded`). Dear ones, which take the card 8 ms and more, are two, and a third where word that one is finished comes late. The page never waits for the card. A dear frame that is held back begins when a picture is finished (`retake`), not at the next beat of the screen, so pictures come at even steps: every 27 ms where a picture takes 27, not after 17 and 33 by turns. Whoever plays with others keeps up 20 frames a second all the same.
 
 Before and after 0.5, at 1080p in the film of each demo, a frame: commands are pipelines, bind groups, vertex and index buffers and draws. The milliseconds are what Chrome's GPU process takes to read them
 (`HandleDawnCommands`), the frames a second those of a browser that waits for no screen. Best of three to six rounds, old and new in turn, on a machine that others used too: differences under a tenth mean nothing.
@@ -130,6 +130,16 @@ An engine that does not hold back is still called 60 times a second, but fewer o
 42 without, one in twenty more than 0.06 s after its submit with it and 0.25 s without. The same game in three.js, which has none: 27, and 0.9 s, at 60 calls a second. Count what `onSubmittedWorkDone` finishes, not the calls of `requestAnimationFrame`.
 
 It holds in the worker and on the page alike. With a pass that takes the graphics card 60 ms (`tools/test/profile-web.mjs`), a picture was done 7 to 10.8 s after its frame began, and is now after 0.21 s, at the same 16.5 frames a second.
+
+Three on their way, begun at the beat of the screen, came unevenly. Panes of glass on a Mac mini M4 at 1920x1080 and 60 Hz, ten seconds each, the game on the page; in the worker it is the same but for 2 ms. Milliseconds from one picture to the next, the middle one and the longest, and from its submit until it is done:
+
+| panes | before | now | three.js 0.188 | done, before / now / three.js |
+| --- | --- | --- | --- | --- |
+| 800 | 33, 68 | 27, 34 | 23, 27 | 71 / 53 / 115 |
+| 1600 | 50, 124 | 55, 65 | 48, 54 | 154 / 109 / 238 |
+| 3200 | 117, 250 | 121, 138 | 106, 109 | 349 / 241 / 532 |
+
+As many pictures as before: the card was never idle, and is not now. What three.js has more of them is the price of the glass, not of the pace. About once a second word that a picture is finished comes a whole picture late: that is when `readTimers` reads the card's clock, for without timers none is late, and the longest gap with 800 panes is 29 ms. Without `cost` each of these made a gap of two pictures. Never to hold back is no way either: in the worker two came at once and then none for two.
 
 Large writes are not joined either: [that costs more than it saves](../../docs/PERFORMANCE.md#several-large-writes-in-a-frame) as long as frames are held back.
 
