@@ -150,7 +150,7 @@ fn Batch.tell(b: Batch, mut c: rhi.Cmd) {
         i += std.num.max(b.models[m.to_u64()].len(), 1)
     }
     let lots: Vec<u32> = []
-    for l in b.lots { for x in [if l.live { l.buf.id } else { 0 }, l.model, l.copies, (l.seal & 0xffffffff).to_u32(), (l.seal >> 32).to_u32()] { lots.push(x) } }
+    for l in b.lots { for x in [if !l.live { 0 } else if l.tag != 0 { l.tag } else { l.buf.id }, l.model, l.copies, (l.seal & 0xffffffff).to_u32(), (l.seal >> 32).to_u32()] { lots.push(x) } }
     let names: Vec<str> = []
     for m in 0..b.models.len() {
         let given = m * 2 + 1 < b.names.len()

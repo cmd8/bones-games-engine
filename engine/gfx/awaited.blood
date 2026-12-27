@@ -28,9 +28,10 @@ pub fn Batch.fill(mut b: Batch, model: u32, m: geo.Model, last: bool) needs { rh
         let lot = b.lot_of(model, l.1, l.2)
         b.unsheet(at)
         lot.listed = b.lots[at].listed
-        rhi.destroy_buffer(b.lots[at].buf)
+        if !b.lots[at].bare { rhi.destroy_buffer(b.lots[at].buf) }
         b.lots[at].unbind()
         b.lots[at] = lot
+        b.enlist(at)
     }
     b.untidy = true
     b.sync()

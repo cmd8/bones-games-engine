@@ -11,6 +11,8 @@ const SHEET_COPIES: u32 = 32
 /// Uploads without a change before things are gathered; and where changes never end, as in a world that streams in, uploads from one time to the next.
 const SHEET_CALM: u32 = 8
 const SHEET_WAIT: u32 = 120
+/// So many single things placed between two uploads go into sheets at once, and have no lists of their own. Fewer are too few to be worth a sheet before they rest.
+const SHEET_AT_ONCE: u64 = 256
 /// The word of an item that stands for many: see `item_of` in batch.blood.
 const MANY: u32 = 0xffffffff
 
@@ -61,7 +63,7 @@ fn Batch.fits_sheet(b: Batch, l: Lot) -> bool {
         let size = b.sheets[last].lot.words.len() / 16
         if size + n <= SHEET_MOST {
             for l in b.sheets[last].members { if b.lots[l.to_u64()].sheet == last.to_u32() { list.push(l) } }
-            b.dissolve(last)
+            b.undo_sheet(last)
         }
     }
     if list.len() < 2 { return }
@@ -80,7 +82,8 @@ fn Batch.fits_sheet(b: Batch, l: Lot) -> bool {
     let all = [found[k & 0xffffffff] for k in keys]
     let (words, spots, singles): (Vec<u32>, Vec<Ball>, Vec<u64>) = (Vec.with_capacity((all.len() + 16) * 16), Vec.with_capacity(all.len()), [])
     let lot = Lot { copies: all.len().to_u32() }
-    for l in list { b.lots[l.to_u64()].seats = [] }
+    // A bare lot is drawn from here by passes that want every lot alone: its seats are in the order of its things.
+    for l in list { b.lots[l.to_u64()].seats = if b.lots[l.to_u64()].bare { Vec.filled(b.lots[l.to_u64()].words.len() / 16, 0u32) } else { [] } }
     // What is as wide as a quarter of them all, a ground or a sky, is seen from everywhere. It keeps a call of its own, which can come after what stands before it.
     let whole: Vec<Ball> = []
     for l in list { for c in b.lots[l.to_u64()].chunks { whole.push(c) } }
@@ -176,16 +179,64 @@ fn Lot.chunks_hold(l: Lot, wide: f32) -> bool { l.chunks.all({ c => c.radius < w
     let l = who.1.to_u64()
     let o = who.2.to_u64() * 16
     let q = b.parts[who.0.to_u64()]
-    b.lots[l].seats.push(spots.len().to_u32())
+    if b.lots[l].bare { b.lots[l].seats[who.2.to_u64()] = spots.len().to_u32() } else { b.lots[l].seats.push(spots.len().to_u32()) }
     add_words(mut words, b.lots[l].words[o..o + 16])
     let ball = Shape { home: true, local: math.Mat4.IDENTITY, material: 0, centre: q.centre, radius: q.radius }.ball(words, words.len() - 16)
     spots.push(Ball { at: ball.at, radius: ball.radius.abs() })
 }
 @cold fn Batch.bind_sheet(mut b: Batch, s: u64) needs { rhi.Host } {
     b.sheets[s].lot.unbind()
-    b.sheets[s].lot.group = b.bound(b.sheets[s].lot.buf, b.sheets[s].owners)
+    let group = b.bound(b.sheets[s].lot.buf, b.sheets[s].owners)
+    b.sheets[s].lot.group = group
+    // Those without a list of their own borrow it.
+    for l in b.sheets[s].members.clone() { if b.lots[l.to_u64()].sheet == s.to_u32() && b.lots[l.to_u64()].bare {
+        b.lots[l.to_u64()].group = group
+        b.lots[l.to_u64()].lent = true
+    } }
 }
+/// A list of its own for a lot that had none: it is drawn by itself from now on.
+@cold fn Batch.own_list(mut b: Batch, l: u64) needs { rhi.Host } {
+    if !b.lots[l].live || !b.lots[l].bare || b.lots[l].sheet != NONE { return }
+    b.lots[l].bare = false
+    b.lots[l].buf = rhi.buffer_u32(b.lots[l].words, rhi.BUF_STORAGE)
+    b.sync_lot(l)
+}
+fn Batch.waits(b: Batch, l: u32) -> bool { b.lots[l.to_u64()].live && b.lots[l.to_u64()].bare && b.lots[l.to_u64()].sheet == NONE }
+/// Sees to the single things placed since the last upload. Many go into sheets at once, as many sheets as they need; a few get lists of their own, and are gathered when
+/// they rest, like all others.
+@cold fn Batch.settle_fresh(mut b: Batch) needs { rhi.Host } {
+    let fresh = std.mem.take(mut b.fresh)
+    // A handle that was freed and used again in between is here twice.
+    fresh.sort()
+    let n: u64 = 0
+    for l in fresh { if b.waits(l) && b.fits_sheet(b.lots[l.to_u64()]) { n += 1 } }
+    if n < SHEET_AT_ONCE || b.traced {
+        for l in fresh { b.own_list(l.to_u64()) }
+        return
+    }
+    let (list, size): (Vec<u32>, u64) = ([], 0)
+    for i in 0..fresh.len() {
+        let l = fresh[i]
+        if !b.waits(l) || (i > 0 && fresh[i - 1] == l) { continue }
+        if !b.fits_sheet(b.lots[l.to_u64()]) {
+            b.own_list(l.to_u64())
+            continue
+        }
+        let more = b.lots[l.to_u64()].words.len() / 16
+        if size + more > SHEET_MOST {
+            b.sheet_or_own(list)
+            list.clear()
+            size = 0
+        }
+        size += more
+        list.push(l)
+    }
+    b.sheet_or_own(list)
+}
+/// One thing alone is no sheet.
+@cold fn Batch.sheet_or_own(mut b: Batch, list: [u32]) needs { rhi.Host } { if list.len() >= 2 { b.make_sheet(list) } else { for l in list { b.own_list(l.to_u64()) } } }
 /// Takes the things of a lot out of its sheet. Until the sheet is made anew they are there without a size.
+/// A lot that stays after this and has no list of its own needs one: `own_list`.
 @cold fn Batch.unsheet(mut b: Batch, l: u64) needs { rhi.Host } {
     let s = b.lots[l].sheet.to_u64()
     if s == NONE.to_u64() { return }
@@ -193,6 +244,7 @@ fn Lot.chunks_hold(l: Lot, wide: f32) -> bool { l.chunks.all({ c => c.radius < w
     for i in b.lots[l].seats { rhi.write_u32(b.sheets[s].lot.buf, i.to_u64() * 64, none) }
     b.lots[l].seats = []
     b.lots[l].sheet = NONE
+    if b.lots[l].lent { b.lots[l].unbind() }
     b.sheets[s].gone += 1
     b.untidy = true
     if b.sheets[s].gone * 2 > b.sheets[s].members.len() { b.dissolve(s) } else if !b.lots[l].listed {
@@ -202,9 +254,16 @@ fn Lot.chunks_hold(l: Lot, wide: f32) -> bool { l.chunks.all({ c => c.radius < w
 }
 /// Undoes a sheet. Its things are drawn by themselves until they are gathered again.
 @cold fn Batch.dissolve(mut b: Batch, s: u64) needs { rhi.Host } {
+    let bare = [l for l in b.sheets[s].members if b.lots[l.to_u64()].sheet == s.to_u32() && b.lots[l.to_u64()].bare]
+    b.undo_sheet(s)
+    for l in bare { b.own_list(l.to_u64()) }
+}
+/// The same for a sheet whose things go into another at once: those without lists of their own need none.
+@cold fn Batch.undo_sheet(mut b: Batch, s: u64) needs { rhi.Host } {
     for l in 1..b.lots.len() { if b.lots[l].sheet == s.to_u32() {
         b.lots[l].sheet = NONE
         b.lots[l].seats = []
+        if b.lots[l].lent { b.lots[l].unbind() }
     } }
     b.sheets[s].free()
     // The last one takes its number.
@@ -285,5 +344,11 @@ test "one open thing keeps the far sides of itself, and not of all beside it" {
 pub fn Batch.gathered(b: Batch) -> u64 {
     let n: u64 = 0
     for l in b.lots { if l.live && l.sheet != NONE { n += l.seats.len() } }
+    n
+}
+/// How many placed lots have a list of their own on the card. A single thing that came among hundreds has none: its sheet has it.
+pub fn Batch.own_lists(b: Batch) -> u64 {
+    let n: u64 = 0
+    for l in 1..b.lots.len() { if b.lots[l].live && !b.lots[l].bare { n += 1 } }
     n
 }

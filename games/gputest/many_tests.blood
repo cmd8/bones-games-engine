@@ -312,3 +312,65 @@ test "a long row of one model may be broken off anywhere" {
     }
 }
 fn shade_of(i: u64) -> math.Vec4 { math.Vec4.new((i % 7).to_f32() / 7.0, 0.5, (i % 3).to_f32() * 0.4, 1.0) }
+
+const CROWD: u32 = 300
+
+/// Three hundred things, each a mesh and a material of its own and placed alone. `pause` uploads after so many, as a world does that comes in bit by bit.
+fn crowd(mut b: gfx.Batch, pause: u32) -> Vec<u32> needs { rhi.Host } {
+    let lots: Vec<u32> = []
+    for i in 0..CROWD {
+        let size = 0.05 + (i % 7).to_f32() * 0.008
+        let m = if i % 3 == 0 { geo.box(math.Vec3.new(size, size * 2.0, size * 1.5)) } else { geo.sphere(size, 5 + i % 6) }
+        let hue = (i.to_f32() * 0.7).sin() * 0.5 + 0.5
+        let id = b.add_mesh(m, geo.Material { albedo: math.Vec3.new(hue, 1.0 - hue, (i % 5).to_f32() * 0.2), rough: 0.3 + hue * 0.6, casts: i % 5 != 2 })
+        lots.push(b.place(id, [math.Mat4.from_translation(math.Vec3.new((i % 20).to_f32() * 0.17 - 1.6, (i / 20).to_f32() * 0.2 - 1.4, 0.0 - (i % 4).to_f32() * 0.2)).mul(math.Mat4.from_rotation_y(i.to_f32()))], []))
+        if pause > 0 && i % pause == pause - 1 { b.upload() }
+    }
+    lots
+}
+test "hundreds of single things placed at once have no lists of their own, and are drawn, labelled and taken away like those that have" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let (f, g) = (plain(), plain())
+        // All at once: sheets from the first upload, and no list for any of them. By the hundred: a list each, as ever.
+        let b = gfx.Batch.new(f)
+        let mine = crowd(mut b, 0)
+        b.upload()
+        assert b.gathered() == CROWD.to_u64() && b.own_lists() == 0
+        let r = gfx.Batch.new(g)
+        let theirs = crowd(mut r, 100)
+        assert r.gathered() == 0 && r.own_lists() == CROWD.to_u64()
+        look_through(mut b)
+        look_through(mut r)
+        assert shoot(mut f, mut b, day(), []) == shoot(mut g, mut r, day(), [])
+        assert r.gathered() == 0 && b.own_lists() == 0
+        // Labels want every lot by itself: each still has its number, its depth and its edge.
+        let cam = gfx.Camera { eye: math.Vec3.new(0.0, 0.0, 4.0) }
+        let (s, t) = (labelled(mut f, mut b, cam, SIDE, SIDE, 0.1), labelled(mut g, mut r, cam, SIDE, SIDE, 0.1))
+        assert s.ids.len() == (SIDE * SIDE).to_u64() && s.ids == t.ids && s.depth == t.depth && s.rgb == t.rgb && s.classes == t.classes
+        let seen: Vec<u32> = []
+        for x in s.ids { if x >= 256 && !seen.contains(x) { seen.push(x) } }
+        assert seen.len() > 150
+        assert b.own_lists() == 0
+        // One goes: the others stay as they are. Most go: the rest is drawn by itself again, with lists made then, and gathered once more when all is still.
+        b.unplace(mine[7])
+        r.unplace(theirs[7])
+        assert shoot(mut f, mut b, day(), []) == shoot(mut g, mut r, day(), [])
+        assert b.own_lists() == 0 && b.gathered() == CROWD.to_u64() - 1
+        for i in 0..CROWD.to_u64() { if i % 3 != 1 {
+            b.unplace(mine[i])
+            r.unplace(theirs[i])
+        } }
+        let left = CROWD.to_u64() / 3 - 1
+        assert shoot(mut f, mut b, day(), []) == shoot(mut g, mut r, day(), [])
+        assert b.gathered() == 0 && b.own_lists() == left && r.own_lists() == left
+        settle(mut b)
+        settle(mut r)
+        assert b.gathered() == left && r.gathered() == left
+        assert shoot(mut f, mut b, day(), []) == shoot(mut g, mut r, day(), [])
+        gfx.Batch.free(move b)
+        gfx.Batch.free(move r)
+        assert rhi.take_error() == ""
+    }
+}
+
