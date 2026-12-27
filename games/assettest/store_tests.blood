@@ -201,3 +201,113 @@ test "a failed file read triggers a change notification" {
         assert changed && !s.tick()
     }
 }
+/// The swatches with four pictures of noise, each more than a millisecond's work to decode.
+fn heavy(seed: u64) -> geo.Model {
+    let m = gltf.swatches()
+    let x = seed
+    for i in 0..m.textures.len() {
+        let px: Vec<u8> = Vec.filled(512 * 512 * 4, 255u8)
+        for k in 0..px.len() {
+            x = (x * 1103515245 + 12345) % 2147483648
+            px[k] = (x / 65536 % 256).to_u8()
+        }
+        m.textures[i].w = 512
+        m.textures[i].h = 512
+        m.textures[i].pixels = move px
+    }
+    m
+}
+fn same(a: geo.Model, b: geo.Model) -> bool {
+    if a.textures.len() != b.textures.len() || a.meshes.len() != b.meshes.len() || a.materials.len() != b.materials.len() { return false }
+    for i in 0..a.textures.len() { if a.textures[i].w != b.textures[i].w || a.textures[i].pixels != b.textures[i].pixels { return false } }
+    for i in 0..a.meshes.len() { if a.meshes[i].pos != b.meshes[i].pos || a.meshes[i].idx != b.meshes[i].idx { return false } }
+    true
+}
+/// The same file with the data of one picture wiped out; its head, which says the size, stays.
+fn wiped(file: [u8], picture: [u8]) -> Vec<u8> {
+    let out = file.to_vec()
+    for at in 0..file.len() - picture.len() + 1 { if file[at..at + picture.len()] == picture {
+        for i in at + 41..at + picture.len() - 12 { out[i] = 0 }
+        break
+    } }
+    out
+}
+test "a model's pictures are decoded over several ticks, and it is the model that one go gives" {
+    provide { plat.Plat, std.sys.Host } {
+        let d = folder("aside")
+        let file = gltf.write(heavy(1))?
+        std.sys.Fs.write("$d/a.glb", file)?
+        let plain = gltf.read_any("a.glb", file, gltf.Options {})?
+        let s = asset.Store.new(asset.StoreDesc { pack: "", slice_ms: 1.0 })
+        let h = s.load("$d/a.glb")
+        let ticks: u32 = 0
+        while s.progress() < 1.0 && ticks < 100000 {
+            // Never a model with some of its pictures.
+            assert s.model(h) is .None && s.state(h) == asset.State.Loading
+            let _ = s.tick()
+            ticks += 1
+        }
+        // Natively a tick of one millisecond decodes one of them.
+        assert ticks >= 4
+        assert s.model(h) is .Some(m) && same(m, plain.model)
+        assert s.warnings(h).len() == 0
+    }
+}
+test "a load given up at any moment ends, leaves when room is wanted and comes again whole" {
+    provide { plat.Plat, std.sys.Host } {
+        let d = folder("given-up")
+        let file = gltf.write(heavy(2))?
+        std.sys.Fs.write("$d/a.glb", file)?
+        let plain = gltf.read_any("a.glb", file, gltf.Options {})?
+        for after in 0..10u32 {
+            let s = asset.Store.new(asset.StoreDesc { pack: "", slice_ms: 1.0 })
+            let h = s.load("$d/a.glb")
+            for _i in 0..after { let _ = s.tick() }
+            s.release(h)
+            settle(mut s)
+            let room = s.desc.budget
+            s.desc.budget = 1
+            let _ = s.tick()
+            assert s.used == 0 && s.model(h) is .None
+            s.desc.budget = room
+            let again = s.load("$d/a.glb")
+            settle(mut s)
+            assert s.model(again) is .Some(m) && same(m, plain.model)
+        }
+    }
+}
+test "two models and a picture asked for at once each get their own" {
+    provide { plat.Plat, std.sys.Host } {
+        let d = folder("at-once")
+        let (one, two) = (gltf.write(heavy(3))?, gltf.write(heavy(4))?)
+        let alone = image.png_encode(image.Image { w: 512, h: 512, pixels: heavy(5).textures[0].pixels.clone() }) ?? []
+        std.sys.Fs.write("$d/one.glb", one)?
+        std.sys.Fs.write("$d/two.glb", two)?
+        std.sys.Fs.write("$d/alone.png", alone)?
+        let s = asset.Store.new(asset.StoreDesc { pack: "", slice_ms: 1.0 })
+        let (a, b, c) = (s.load("$d/one.glb"), s.load("$d/two.glb"), s.load("$d/alone.png"))
+        settle(mut s)
+        assert s.model(a) is .Some(m) && same(m, gltf.read_any("one.glb", one, gltf.Options {})?.model)
+        assert s.model(b) is .Some(m) && same(m, gltf.read_any("two.glb", two, gltf.Options {})?.model)
+        assert s.model(a) is .Some(m) && s.model(b) is .Some(n) && !same(m, n)
+        assert s.image(c) is .Some(q) && q.w == 512 && q.pixels.view_of() == heavy(5).textures[0].pixels.view_of()
+    }
+}
+test "a broken picture in a model is left out with the same words, and one alone fails" {
+    provide { plat.Plat, std.sys.Host } {
+        let d = folder("broken")
+        let whole = gltf.write(heavy(6))?
+        let broken = wiped(whole, gltf.coded(whole, gltf.Options {})[1].bytes)
+        let alone = image.png_encode(image.Image { w: 512, h: 512, pixels: heavy(7).textures[0].pixels.clone() }) ?? []
+        std.sys.Fs.write("$d/broken.glb", broken)?
+        std.sys.Fs.write("$d/broken.png", wiped(alone, alone))?
+        let plain = gltf.read_any("broken.glb", broken, gltf.Options {})?
+        assert plain.warnings.len() == 1 && plain.warnings[0].contains("image 1 is damaged and was left out")
+        let s = asset.Store.new(asset.StoreDesc { pack: "", slice_ms: 1.0 })
+        let (h, p) = (s.load("$d/broken.glb"), s.load("$d/broken.png"))
+        settle(mut s)
+        assert s.model(h) is .Some(m) && same(m, plain.model)
+        assert s.warnings(h) == plain.warnings
+        assert s.state(p) == asset.State.Failed && s.error(p).contains("that can be read")
+    }
+}

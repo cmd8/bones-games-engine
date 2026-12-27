@@ -10,6 +10,8 @@ print(gltf.report(gltf.check(glb, [])))                        // "" when it fol
 let hills = gltf.read_heights(png, 2.0, 0.0, 300.0)?           // cell size, height of black, height of white
 ```
 
+**Pictures beforehand**: `gltf.coded(bytes, options)` gives the pictures that a read of a `.glb` or `.gltf` would decode, `Coded.decode()` decodes one, on any thread and at any time, and `gltf.read_any_with(name, bytes, options, decoded)` builds from them the model that `read_any` builds, to the byte and with every warning. What is not among them is decoded as ever. `asset.Store` does that a few pictures a frame, a level of `kit` on all threads of the game.
+
 **A note of your own** goes into the file as `asset.extras.NAME`, for tools and shaders that ask for it: `gltf.noted(glb, "style", json)`.
 
 **Names**: nodes and meshes keep theirs, materials those in `geo.Model.material_names`. A node whose mesh has several materials comes in as a node and children `NAME part 2`, …, and goes out as one mesh again.

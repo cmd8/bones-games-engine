@@ -9,7 +9,8 @@ pub struct StoreDesc {
     pub pack: str = "game.pack"
     /// Bytes kept in memory. Assets nobody holds stay cached until this is passed, then the least recently used go.
     pub budget: u64 = 536_870_912
-    /// Milliseconds a `tick` may spend decoding. One asset is never split, so a large one can take longer. 1..16.
+    /// Milliseconds a `tick` may spend decoding. A model's pictures and a picture of its own are decoded one by one, so the largest of them is
+    /// the longest a tick takes; what else an asset is made of is never split. 1..16.
     pub slice_ms: f64 = 4.0
     /// Files read at once. 1..64.
     pub in_flight: u32 = 16
@@ -18,7 +19,7 @@ pub struct StoreDesc {
     /// Allow names outside the assets folder. For tools that open whatever they are pointed at, not for games.
     pub anywhere: bool = false
 }
-@derive(Copy, Eq) priv enum Phase { Wait, Read, Parts, Done }
+@derive(Copy, Eq) priv enum Phase { Wait, Read, Parts, Pictures, Done }
 /// Another asset this one is made from, under the name its file uses.
 priv struct Part { name: str, handle: Handle }
 priv struct Watch { path: str, time: f64 }
@@ -48,6 +49,28 @@ struct Slot {
     version: u32 = 0
     error: str = ""
     warnings: Vec<str> = []
+    /// Pictures of this asset that are still to be decoded, and those that are.
+    open: u32 = 0
+    ready: Vec<gltf.Decoded> = []
+}
+/// A picture that waits to be decoded, for the asset in `slot` as long as that is in the same turn.
+struct Job { slot: u64, turn: u32, coded: gltf.Coded, out: gltf.Decoded, done: bool = false }
+/// The file's bytes stay until the job goes, for the thread that made them to free.
+fn Job.decode(mut j: Job) {
+    j.out = j.coded.decode()
+    j.done = true
+}
+/// One turn at a row of pictures: decodes the next one and says 0 when none was left, 1 for the last, 2 when more are left. It has the shape of
+/// `par.team`, and in a browser build with threads `tools/wasm/threads.mjs` finds it by its name as it finds that one: then the first turn hands
+/// the whole row to the helpers and comes back when all are done. Natively, and on one thread, it is a plain turn. Not `par.chunks` itself: a
+/// package that names `par` needs the capability for threads, and so would every game that names `asset`.
+@inline(never)
+fn team(next: std.sync.Atomic<u64>, count: u64, mut items: [Job], chunk_len: u64, f: |u64, mut [Job]| -> () from {}) -> u32 {
+    let i = next.fetch_add(1, .AcqRel)
+    if i >= count { return 0 }
+    let end = std.num.min((i + 1) * chunk_len, items.len())
+    f(i, mut items[i * chunk_len..end])
+    std.num.min(count - i, 2).to_u32()
 }
 /// Loads assets by name in the background and shares them between everyone who asks.
 ///
@@ -69,6 +92,8 @@ pub struct Store {
     pack_known: bool = false
     frame: u64 = 0
     reading: u32 = 0
+    /// Pictures that wait to be decoded, the oldest first.
+    jobs: Vec<Job> = []
     next_watch: u64 = 0
     /// Bytes of every asset in memory.
     pub used: u64 = 0
@@ -176,9 +201,8 @@ pub fn Store.tick(mut s: Store) -> bool needs { plat.Plat } {
         if !s.slots[i].name.is_empty() && s.slots[i].phase != Phase.Done {
             if s.slots[i].phase == Phase.Wait && s.reading < s.desc.in_flight { s.fetch(i) }
             if s.slots[i].phase == Phase.Read { s.receive(i) }
-            if s.slots[i].phase == Phase.Parts && plat.Plat.now_ms() - start < s.desc.slice_ms && s.gather(i) {
-                s.finish(i)
-            }
+            if s.slots[i].phase == Phase.Parts && plat.Plat.now_ms() - start < s.desc.slice_ms && s.gather(i) && !s.aside(i) { s.finish(i) }
+            if s.slots[i].phase == Phase.Pictures && s.slots[i].open == 0 && plat.Plat.now_ms() - start < s.desc.slice_ms { s.finish(i) }
             // Pack and file reads can fail before the decode phase.
             if s.slots[i].phase == Phase.Done {
                 changed = true
@@ -187,6 +211,7 @@ pub fn Store.tick(mut s: Store) -> bool needs { plat.Plat } {
         }
         i += 1
     }
+    if s.jobs.len() > 0 && s.work(start) { changed = true }
     if s.desc.hot_reload && s.pack.len() == 0 { s.look_for_changes() }
     s.make_room()
     changed
@@ -325,16 +350,74 @@ fn Store.ask(mut s: Store, i: u64, want: [str]) needs { plat.Plat } {
 /// Whether this build holds `gltf`. Motion capture is a model without a mesh.
 priv fn reads_models() -> bool { held.models() || held.takes() }
 priv struct Value { model: Vec<geo.Model> = [], picture: Vec<geo.Image> = [], bytes: Vec<Vec<u8>> = [], warnings: Vec<str> = [], size: u64 = 0 }
-fn Store.decode(s: Store, i: u64) -> Value fails { Error } {
+/// How model `i` is read: with the files it names, within the budget.
+fn Store.options(s: Store, i: u64) -> gltf.Options { gltf.Options { files: [gltf.File { name: p.name.clone(), bytes: b.to_vec() } for p in s.slots[i].parts if s.bytes(p.handle) is .Some(b)], max_bytes: s.desc.budget } }
+/// The pictures of asset `i` that can be decoded before it is finished: those of a glb or gltf, and a picture that is an asset of its own.
+fn Store.pictures(s: Store, i: u64) -> Vec<gltf.Coded> {
+    let x = s.slots[i]
+    if x.kind == Kind.Model && !x.packed && reads_models() { return gltf.coded(x.raw, s.options(i)) }
+    if x.kind == Kind.Image && !(x.packed && held.packs() && image.probe(x.raw, image.Caps {}) is .None) { return [gltf.Coded { image: 0, bytes: x.raw.clone() }] }
+    []
+}
+/// Puts the pictures of asset `i` into the row of those to decode, and says whether it has any: then it is finished when they are there.
+fn Store.aside(mut s: Store, i: u64) -> bool {
+    let coded = s.pictures(i)
+    if coded.is_empty() { return false }
+    let turn = s.slots[i].turn
+    s.slots[i].open = coded.len().to_u32()
+    s.slots[i].phase = .Pictures
+    for c in move coded { s.jobs.push(Job { slot: i, turn, out: gltf.Decoded { image: c.image }, coded: move c }) }
+    true
+}
+/// Whether the asset a picture was asked for still waits for it: not when its slot went to another.
+fn Store.wanted(s: Store, j: Job) -> bool { s.slots[j.slot].turn == j.turn && s.slots[j.slot].phase == Phase.Pictures }
+/// Decodes pictures that wait, the oldest first. Alone, one after the other with a look at the clock between them: at least one, and no more once the tick's time is
+/// over; an asset whose pictures are all there is finished if time is left, else in the next tick. With the helpers of a browser build four are decoded side by side
+/// in the time of the largest, and the clock does not stop the first asset: all its pictures are done in this tick and it is finished at once. That is the one stop an
+/// asset was before, without the time of three pictures in four. True when an asset was finished.
+fn Store.work(mut s: Store, start: f64) -> bool needs { plat.Plat } {
+    let until = start + s.desc.slice_ms
+    let (first, shared) = (s.jobs[0].slot, false)
+    loop {
+        let row: Vec<Job> = []
+        while row.len() < 4 { match s.jobs.try_remove(0) {
+            .Some(j) => if s.wanted(j) { row.push(move j) },
+            .None => break,
+        } }
+        if row.is_empty() { break }
+        let (next, n) = (std.sync.Atomic.new(0u64), row.len())
+        loop {
+            let more = team(next, n, mut row, 1, { _at, mut one => one[0].decode() })
+            // Only the helpers leave nothing for a second turn.
+            if more == 0 { shared = true }
+            if more <= 1 || plat.Plat.now_ms() >= until { break }
+        }
+        // What the clock stopped goes back to the front, in its order.
+        let rest = std.mem.take(mut s.jobs)
+        for j in move row {
+            if !j.done { s.jobs.push(move j) } else if s.wanted(j) {
+                s.slots[j.slot].ready.push(move j.out)
+                s.slots[j.slot].open -= 1
+            }
+        }
+        for j in move rest { s.jobs.push(move j) }
+        if plat.Plat.now_ms() >= until && !(shared && s.slots[first].open > 0) { break }
+    }
+    let done = false
+    for i in 0..s.slots.len() { if s.slots[i].phase == Phase.Pictures && s.slots[i].open == 0 && !s.slots[i].name.is_empty() && (plat.Plat.now_ms() < until || shared && i == first) {
+        s.finish(i)
+        done = true
+    } }
+    done
+}
+fn Store.decode(s: Store, i: u64, move ready: Vec<gltf.Decoded>) -> Value fails { Error } {
     let x = s.slots[i]
     let v = Value {}
     match x.kind {
         .Model => {
             if x.packed && held.packs() { v.model.push(decode_model(x.raw, s.desc.budget)?) } else {
                 if !reads_models() { fail Error { message: "\"${x.name}\": ${held.missing("models of other programs")}" } }
-                let files: Vec<gltf.File> = []
-                for p in x.parts { if s.bytes(p.handle) is .Some(b) { files.push(gltf.File { name: p.name.clone(), bytes: b.to_vec() }) } }
-                let r = gltf.read_any(x.name, x.raw, gltf.Options { files: move files, max_bytes: s.desc.budget }) catch { e => fail Error { message: e.message } }
+                let r = gltf.read_any_with(x.name, x.raw, s.options(i), move ready) catch { e => fail Error { message: e.message } }
                 v.warnings = r.warnings.clone()
                 v.model.push(r.model.clone())
             }
@@ -343,8 +426,10 @@ fn Store.decode(s: Store, i: u64) -> Value fails { Error } {
         .Image => {
             // Packs keep a picture as it was when that is smaller.
             if x.packed && held.packs() && image.probe(x.raw, image.Caps {}) is .None { v.picture.push(decode_image(x.raw, s.desc.budget)?) } else {
-                let p = held.picture(x.raw, image.Caps {}) catch { _ => fail Error { message: if held.unread(x.raw) != "" { "\"${x.name}\": ${held.unread(x.raw)}" } else { "\"${x.name}\" is not a PNG, JPEG, WebP, BMP or QOI that can be read" } } }
-                v.picture.push(geo.Image { w: p.w, h: p.h, pixels: move p.pixels })
+                // Decoded beforehand, by `work`.
+                let p = ready.pop() ?? gltf.Decoded { image: 0 }
+                if !p.sound { fail Error { message: if held.unread(x.raw) != "" { "\"${x.name}\": ${held.unread(x.raw)}" } else { "\"${x.name}\" is not a PNG, JPEG, WebP, BMP or QOI that can be read" } } }
+                v.picture.push(geo.Image { w: p.picture.w, h: p.picture.h, pixels: move p.picture.pixels })
             }
             v.size = v.picture[0].pixels.len()
         }
@@ -356,7 +441,8 @@ fn Store.decode(s: Store, i: u64) -> Value fails { Error } {
     v
 }
 fn Store.finish(mut s: Store, i: u64) needs { plat.Plat } {
-    let v = s.decode(i) catch { e => {
+    let ready = std.mem.take(mut s.slots[i].ready)
+    let v = s.decode(i, move ready) catch { e => {
         // A bad edit keeps the last good version on screen.
         s.let_go(i)
         s.fail_slot(i, e.message)

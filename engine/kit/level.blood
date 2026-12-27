@@ -724,7 +724,12 @@ fn Level.load_prop(mut l: Level, mut k: Kit, b: scene.Block, mut woven: model.We
         return
     }
     if !held.models() { return app.mistake("level: $file: ${held.missing("models of other programs")}") }
-    let r = gltf.read_any(file, bytes, gltf.Options { files: l.sides(file, bytes) }) catch { e => {
+    // Its pictures first, side by side where the game has threads: the same bytes as one after the other.
+    let o = gltf.Options { files: l.sides(file, bytes) }
+    let coded = gltf.coded(bytes, o)
+    let ready = [gltf.Decoded { image: c.image } for c in coded]
+    par.chunks(mut ready, 1) { i, mut one => one[0] = coded[i].decode() }
+    let r = gltf.read_any_with(file, bytes, o, move ready) catch { e => {
         app.mistake("level: $file cannot be read: ${e.message}")
         return
     } }
