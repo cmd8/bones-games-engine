@@ -256,3 +256,10 @@ test "the page to begin with is enough for a picture" {
     let d = drawn(std.text.join([l[std.num.min(l.len(), 2)..l.len()].clone() for l in begin.lines()], "\n"), "")
     assert d.name == "badge" && d.notes.is_empty() && d.pictures[0].w == 256 && covered(d.pictures[0]) > 0.5
 }
+test "a frame's name may have hyphens, and elsewhere a hyphen in a name is named" {
+    let p = "picture s view=(10,10)\n"
+    let d = drawn("${p}frame walk-1\n  a: circle 4 red\nframe arm-tree-2\n  a: circle 4 red\nlet n = 5\nframe n-1\n  a: circle 4 red\nframe at-n n-2\n  a: circle 4 red", "")
+    assert d.pictures[0].name == "walk-1" && d.pictures[1].name == "arm-tree-2" && d.pictures[2].name == "4" && d.pictures[3].name == "at-5-3"
+    let sum = refused("${p}a: circle arm-tree red")
+    assert sum.contains("arm minus tree") && sum.contains("`arm_tree`")
+}

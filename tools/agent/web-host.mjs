@@ -6,7 +6,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { readFileSync, realpathSync } from 'node:fs'
 import { join, extname, sep } from 'node:path'
 import { launch, shoot, ISOLATED } from '../browser.mjs'
-import { dom, visit, started, reached, PATIENCE } from './web-start.mjs'
+import { dom, visit, started, reached, unheard, PATIENCE } from './web-start.mjs'
 
 const token = Buffer.from(process.env.BONES_LINK_TOKEN)
 async function serve(dir, script, prefix = '/') {
@@ -53,7 +53,9 @@ async function hold() {
   page.on('console', m => { if (/^Failed to load resource\b.*\b404\b/.test(m.text())) return; if (m.type() === 'error') errors++; console.log(m.text()) }); page.on('pageerror', e => { errors++; console.log('page error: ' + e.message) })
   // A picture waits until the shaders and pipelines that are on their way are made, for else it shows what stands in for them. Not for ever: a game may ask for new ones all the time.
   const made = () => page.waitForFunction(() => !window.bones.busy(), null, { timeout: 60000 }).catch(() => console.log('page error: after 60 s shaders are still being made: this picture may show what stands in for them'))
-  await page.exposeFunction('bonesReply', async line => { const m = /^\{"id":(\d+),/.exec(line); if (!m) return; const file = asked.get(+m[1])?.file; if (file && line.includes('"ok":true')) { await made(); await shoot(page, file) } answer(+m[1], line.slice(m[0].length)) })
+  // A game that draws and never answers has not opened its link: whoever asks is told so, for else a request waits ten minutes.
+  let heard = false, deaf = '', listening; const checkLink = () => unheard(() => page.evaluate(() => window.bones.frames), () => heard).then(why => { deaf = why; if (why) for (const n of [...asked.keys()]) say(n, { ok: false, error: why }) }, () => {})
+  await page.exposeFunction('bonesReply', async line => { heard = true; const m = /^\{"id":(\d+),/.exec(line); if (!m) return; const file = asked.get(+m[1])?.file; if (file && line.includes('"ok":true')) { await made(); await shoot(page, file) } answer(+m[1], line.slice(m[0].length)) })
   const query = new URLSearchParams(set); query.delete('BONES_SIZE'); if (old) query.set('gpu', 'webgl2'); if (script) query.set('BONES_SCRIPT', 'bones-script')
   await page.goto(`http://127.0.0.1:${srv.address().port}/?${query}`, { waitUntil: 'commit', timeout: PATIENCE })
   const failed = await started(page); if (failed) { console.log('page error: ' + failed); await Promise.race([browser.close().catch(() => {}), new Promise(r => setTimeout(r, 3000))]); process.exit(1) }
@@ -73,7 +75,8 @@ async function hold() {
     const [, id, verb, arg] = /^(\d+) (\S+) ?(.*)$/.exec(line) || []; if (!id) return; const n = ++serial, no = e => say(n, { ok: false, error: e.message }); asked.set(n, { c, id, file: verb === 'shot' ? arg : '' })
     if (verb === 'frames' || verb === 'picture' || (verb === 'key' && linked)) own(verb, arg).then(o => say(n, o), no)
     else if (!linked) no({ message: 'this game has no link' })
-    else { if (verb === 'shot') await made(); await page.evaluate(l => { const k = window.bones.link; k.in.push(l); k.hold = false; if (/^\d+ step \d+ none/.test(l)) k.fast = true }, `${n} ${verb} ${arg}`).catch(no) }
+    else if (deaf) no({ message: deaf })
+    else { if (!heard) listening ??= checkLink(); if (verb === 'shot') await made(); await page.evaluate(l => { const k = window.bones.link; k.in.push(l); k.hold = false; if (/^\d+ step \d+ none/.test(l)) k.fast = true }, `${n} ${verb} ${arg}`).catch(no) }
   }
   listen(request)
 }

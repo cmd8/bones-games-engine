@@ -263,6 +263,15 @@ fn Reader.name(mut r: Reader, what: str) -> str fails { Bad } {
     let t = r.peek()
     if !(t.kind is .Word) { fail fault(r.no, "expected ${what}") }
     r.at += 1
+    // `arm-tree` reads as arm minus tree, and what is said then names neither the hyphen nor the name.
+    let full = r.word(t)
+    while r.at + 1 < r.toks.len() && r.is("-") && !r.toks[r.at].gap && !r.toks[r.at + 1].gap && (r.toks[r.at + 1].kind is .Word || r.toks[r.at + 1].kind is .Num) {
+        full.push("_${r.word(r.toks[r.at + 1])}")
+        r.at += 2
+    }
+    if full.len() > r.word(t).len() {
+        fail fault(r.no, "a name has no hyphen, for `-` means minus: write `${brief(full)}`, there and wherever it is named")
+    }
     r.word(t)
 }
 
