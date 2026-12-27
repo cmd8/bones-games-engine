@@ -21,7 +21,9 @@ export function recipe(title) {
 // The table of commands imports this file, so it is asked for only when a plan is made.
 async function planned(idea, p) { const { OPS } = await import('./ops.mjs'); return { text: brief(idea) ?? answer(idea, { ops: OPS, feel: p.hits, skip: p.omit, kind: p.kind }).text } }
 export const games = ['third', 'first', 'side', 'top', 'race', 'tiles', 'blocks', 'board']
-const kinds = 'A runnable game and ten changes: bones guide third. Choose from ' + games.join(', ') + '.'
+/// Those whose page is one whole game, never cut into pages: it is read once and written from.
+export const wholes = ['third', 'first', 'side']
+const kinds = 'A whole running game on one page, all you need to begin: bones guide third (or first, side). A game and ten changes: ' + games.filter(g => !wholes.includes(g)).join(', ') + '.'
 
 const browser = `tools/bones playtest GAME --quick --keys "Enter, hold W 2s, Space, move 320 180, click, shot finish"
 Real browser input, pictures and console lines with times. In Game.step, g.k.app.log("jump") logs in the same frame. Omit --quick for the build to give away.
@@ -49,9 +51,9 @@ function page(text, a) {
   return { text: parts[n - 1] + (n < parts.length ? `\n\nNext (${n + 1}/${parts.length}): ${next}${a.short ? ' --short' : ''} --page ${n + 1}` : '') }
 }
 export const guide = {
-  about: 'How to make things, offline: a game kind gives a runnable game and ten changes. A topic gives commands and the next page. A game idea in your own words gives a plan: the starter, the calls for each need, what is missing, the order of work. Without a topic: the list. Package names and titles of recipes work too.',
+  about: 'How to make things, offline: third, first or side gives one page with a whole running game that uses what small 3D games need; another game kind a runnable game and ten changes. A topic gives commands and the next page. A game idea in your own words gives a plan: the starter, the calls for each need, what is missing, the order of work. Without a topic: the list. Package names and titles of recipes work too.',
   args: { topic: { type: 'string', pos: 0, rest: true, about: 'such as gameplay, lighting, scenes, models, effects, sounds, films, playing, speed, or a package; or a game idea, such as "two pirates look for gold on an island"' }, idea: ideaArg, page: { type: 'number', about: 'which page of a long guide, from 1' }, short: { type: 'boolean', about: 'only the loop or matching names' } },
-  run: async (ctx, a) => page((await lookup(a)).text, a)
+  run: async (ctx, a) => { const r = await lookup(a); return r.whole ? { text: r.text } : page(r.text, a) }
 }
 async function lookup(a) {
   if (a.idea !== undefined) {
@@ -62,7 +64,7 @@ async function lookup(a) {
   const all = topics(), names = packages().filter(p => /^(engine|organs)\//.test(p)).map(p => p.replace(/^\w+\//, '')); if (!a.topic) return { text: kinds + '\ntopics\n' + Object.entries(all).map(([k, t]) => `  ${k}: ${t.about}`).join('\n') + '\npackages\n' + names.join(', ') + '\nor a game idea in your own words, for a plan: bones guide "two pirates look for gold on an island"' }
   const q = a.topic.trim().toLowerCase(), key = Object.hasOwn(all, q) ? q : SAME[q], t = all[key]
   const game = SAME[q] ?? q
-  if (games.includes(game)) return { text: readFileSync(join(ROOT, 'skills/bones/references', game + '.md'), 'utf8').trim() }
+  if (games.includes(game)) return { text: readFileSync(join(ROOT, 'skills/bones/references', game + '.md'), 'utf8').trim(), whole: wholes.includes(game) }
   if (q === 'package blocks') return { text: readme('blocks') }
   if (key === 'gameplay') return { text: t.text + '\n\n' + advice({ hits: techniques(), omit: [] }, a.short) }
   if (t) {

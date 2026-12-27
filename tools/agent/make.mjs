@@ -45,6 +45,41 @@ const pngs = l => l.filter(f => f.endsWith('.png') && existsSync(f))
 /// So long may an answer be. Every kind of block with all its fields is 17,000 letters.
 const LONG = 24000
 /// The answer of a tool: its words, then the files.
+/// One line of a scene for each block: what a maker copies. The program prints every field with its sentence; that is `scene blocks --name light`.
+const BLOCK_LINES = {
+  mesh: 'mesh box size=2,1,2 color=#c9835a glow=0', model: 'model file=barrel.txt', light: 'light power=20 range=8 kelvin=1900 offset=0,1.4,0', sun: 'sun azimuth=40 height=45', sky: 'sky look=golden_hour',
+  body: 'body kind=dynamic mass=10', trigger: 'trigger event=gate size=2,2,2', spawn: 'spawn who=player', goal: 'goal name=exit', sound: 'sound say="crackling camp fire" range=20', effect: 'effect name=fire',
+  vehicle: 'vehicle name="city car" color=#c23a2a', water: 'water size=100,100 waves=0.05', terrain: 'terrain size=130 relief=6 scale=30 flat=30 seed=11 color=#4f7049 second=#76734d', camera: 'camera target=0,1,0 fov=50',
+  path: 'path points=1,30;0,9;-2,-1 width=1.6 of=stones', script: 'script lift to=6,0,0 period=5', material: 'material say="old mossy brick, wet"', cover: 'cover meadow', plants: 'plants kinds="oak 2, birch 2, bush 5" spacing=6 clear=26',
+  style: 'style art=pencil line=3', vary: 'vary', decal: 'decal file=poster.mat lies=front size=0.8', building: 'building kind=inn style=timber', npc: 'npc who=baker-1 does=wander say="Good morning"',
+  standee: 'standee coat=#b03030 hat=#303030', pickup: 'pickup what=coin worth=1'
+}
+/// What the fields alone do not tell, and a maker would otherwise ask for.
+const BLOCK_NOTES = {
+  mesh: 'It stands on the middle of its base and is solid. wedge rises towards -z, roof has its ridge along x, arch opens along z.',
+  light: 'power: candle 1, hand lantern 8, torch 20, lamp on a post 120, street lamp 300. A mesh with glow in the same entity shows the lamp itself.',
+  sky: 'look is hour and weather in one word. black=1 for a dark that is meant: then only lamps light.',
+  sound: 'With loop=no and name= the game plays it: k.hear(name).', effect: 'With play=no the game plays it: k.burst(name, pos).',
+  vehicle: 'name: city car, sports car, rally car, truck, off-road, bus, motorcycle.',
+  plants: 'kinds: oak birch pine spruce palm willow cherry dead_tree bush fern reeds flowers maple acacia baobab cypress kapok banana bamboo cactus agave tussock heather mushroom, each with how often it comes.',
+  decal: 'file: a .png of the game, or a ready one: bones assets use poster GAME. lies=front is upright, as a poster; floor lies flat.',
+  building: 'kind: house inn smithy chapel tower castle. style: timber stone alpine mediterranean temple adobe sky nordic colonial brick. People walk in.',
+  npc: 'who: ranger explorer knight witch robot fox giant keeper · wayfarer wanderer rambler · baker-1 smith-7 child-3 folk-20 (any number).',
+  script: 'The game moves a slide: level.slide(NAME, 0..1).'
+}
+/// The blocks of a scene as a table: name, what it is, a line to copy, then every field as name=default with its choices, range and unit. `names` gives those blocks in full instead.
+export function blocksTable(text, names) {
+  const parts = text.trimEnd().split(/\n(?=\S)/), want = (names ?? '').split(/[\s,]+/).filter(Boolean)
+  if (want.length) { const hit = parts.filter(p => want.includes(p.split(':')[0])); if (!hit.length) throw new Refusal(`no block is called ${want.join(', ')}`, 'take one of: ' + parts.map(p => p.split(':')[0]).join(' ')); return hit.join('\n') + '\n' }
+  const out = ['entity NAME at=x,y,z yaw=DEG tags=a,b     then its blocks below it, indented, one a line; several of one kind may stand there', 'prefab NAME … end, then `entity crate_2 of=NAME at=…` for every copy. // starts a comment. Metres, degrees, #rrggbb', '']
+  for (const p of parts) {
+    const [head, ...rows] = p.split('\n'), name = head.split(':')[0], about = head.slice(name.length + 1).trim().split(/(?<=[^.\s]{2}\.) /)[0].replace(/\.$/, '')
+    const fields = rows.map(r => { const m = /^\s+(\S+) (\S+)(?: \[(\w+(?:\/\w+)?)\])?(?: (-?[\d.]+\.\.-?[\d.]+))?(?: (required))?(?: = (\S+))?/.exec(r); if (!m) return r.trim(); const [, f, type, unit, range, must, def] = m, choice = type.includes('|'); return `${f}=${def ?? (choice ? '' : must ? type.toUpperCase() : type)}${choice ? `(${type})` : ''}${range ? ` ${range}` : ''}${unit ? ` ${unit}` : ''}` })
+    out.push(`${name}: ${about}${BLOCK_LINES[name] ? `   e.g. ${BLOCK_LINES[name]}` : ''}`); let l = ''; for (const f of fields) { if (l && l.length + f.length > 150) { out.push('  ' + l); l = f } else l += (l ? ' · ' : '') + f } if (l) out.push('  ' + l); if (BLOCK_NOTES[name]) out.push('  ' + BLOCK_NOTES[name])
+  }
+  out.push('', 'This is every block and field; name=default, choices in brackets. What one block\'s fields mean, in sentences: bones scene blocks --name light,decal')
+  return out.join('\n') + '\n'
+}
 function answer(r, images = [], saved) {
   if (r.sig) throw new Refusal(`the tool crashed (${r.sig})`, `it said:\n${r.text.slice(-2000)}`)
   const pics = pngs(images); return { ok: r.code === 0, text: [r.text.length > LONG ? `${r.text.slice(0, LONG)}\n… cut here: ${r.text.length - LONG} more letters. Ask for less at once` : r.text, saved && existsSync(saved) && `saved ${rel(saved)}`, ...pics.map(rel)].filter(Boolean).join('\n'), images: pics.slice(0, 4) }
@@ -327,7 +362,7 @@ export const MAKE = {
     args: { do: act(['check', 'map', 'outline', 'near', 'view', 'bake', 'export', 'edit', 'fix', 'undo', 'redo', 'blocks', 'guide'], 'what to do'), what: what('.scene file, or a game: then its first scene'), say: { type: 'string', about: 'for edit: one command a line or separated by ;' }, name: { type: 'string', about: 'the entity for near' }, radius: { type: 'number', about: 'metres for near, default 3' }, camera: { type: 'string', about: 'for view: eyeX,eyeY,eyeZ,targetX,targetY,targetZ' }, out: OUT,
       save: SAVE, light: { type: 'boolean', about: 'for export: a third fewer bytes a corner, for games; programs must know KHR_mesh_quantization' }, center: { type: 'string', about: 'for bake, x,y,z in metres, default scene centre' }, spacing: { type: 'number', about: 'for bake, finest probe spacing in metres, 0.25 to 4, default 0.75' }, cascades: { type: 'number', about: 'for bake, 1 to 4 boxes of 6 MiB each, default 2' } },
     run: async (ctx, a) => {
-      if (a.do === 'blocks' || a.do === 'guide') return answer(await program(ctx, 'studio', ['scene', a.do], a.what ? await blocksOf(ctx, sceneOf(a.what)) : {}))
+      if (a.do === 'blocks' || a.do === 'guide') { const r = await program(ctx, 'studio', ['scene', a.do], a.what ? await blocksOf(ctx, sceneOf(a.what)) : {}); if (a.do === 'blocks' && !r.code) r.text = blocksTable(r.text, a.name); return answer(r) }
       const f = sceneOf(need(a, 'what', 'a .scene file or a game')), out = shot(ctx, 'scene', a.out), env = await blocksOf(ctx, f)
       if (a.do === 'undo' || a.do === 'redo') { const note = History.step(ctx.session, f, a.do === 'undo'); return { text: `${a.do === 'undo' ? 'took back' : 'did again'}: ${note}` } }
       if (a.do === 'view') { const r = await filmed(ctx, 'scene_view', { ...env, ...staged(f), ...(a.camera ? { VIEW: vec(a.camera, 6).join(',') } : {}) }, out, 90); return answer(r, [out]) }

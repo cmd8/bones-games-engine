@@ -284,6 +284,11 @@ test('a new character is a game that compiles', async () => {
 test('scenes may hold the blocks of the organs a game uses', async () => {
   const r = await tool('scene', { do: 'check', what: 'games/lakeside/assets/lake.scene' }); assert.ok(!r.bad, r.text); assert.doesNotMatch(r.text, /not a block/); assert.match(r.text, /0 errors/)
   assert.match((await tool('scene', { do: 'blocks', what: 'lakeside' })).text, /fishing_spot/); assert.doesNotMatch((await tool('scene', { do: 'blocks' })).text, /fishing_spot/)
+  // The blocks are a table that fits one reading: every block with a line to copy and every field with its default; one block in sentences by its name.
+  const table = (await tool('scene', { do: 'blocks' })).text; assert.ok(table.length < 9000, `${table.length} letters`)
+  for (const w of ['mesh: A simple solid   e.g. mesh box size=2,1,2', 'kind=box(box|sphere|cylinder', 'power=20 0..100000 cd', 'candle 1, hand lantern 8, torch 20', 'lies=floor(floor|front)', 'pickup: ', 'what=coin', 'This is every block and field']) assert.ok(table.includes(w), w)
+  const one = (await tool('scene', { do: 'blocks', name: 'light,pickup' })).text; assert.match(one, /^light: A lamp\./); assert.match(one, /power number \[cd\] 0\.\.100000 = 20  A candle is 1/); assert.match(one, /pickup: /); assert.doesNotMatch(one, /^mesh:/m)
+  assert.ok((await tool('scene', { do: 'blocks', name: 'lamp' })).bad)
 })
 test('organs are listed with what they may touch, and refusals say what to do', async () => {
   assert.match((await tool('organ', { do: 'list' })).text, /weather[\s\S]*used by[\s\S]*may touch/); const r = await tool('organ', { do: 'remove', what: 'nothing_like_it' }); assert.ok(r.bad); assert.match(r.text, /Do: bones organ list/)
