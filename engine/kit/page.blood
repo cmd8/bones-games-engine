@@ -22,6 +22,7 @@ pub fn Kit.unlearn(mut k: Kit) {
 pub fn Kit.loading(mut k: Kit) {
     k.agent.loading(mut k.app)
     k.app.veiled = !k.agent.on && !k.app.headless
+    k.hid = k.app.veiled
 }
 /// Draws the page; true when the player leaves it.
 fn Kit.page_screen(mut k: Kit) -> bool {

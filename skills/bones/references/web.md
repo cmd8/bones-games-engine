@@ -74,6 +74,12 @@ What a kind of game costs, in pictures a second (seconds to the first picture), 
 - `app.log(line)`, or `g.k.app.log(line)`, is a line of the page's console. One each ten pictures for a state is no load; a long one in every picture is. A tester of your own reads the game's state from there, where a game in a worker writes too. It should not decode pictures on the game's own page while it waits for the next line.
 - Yours: `tools/build-web.sh NAME`, then `node tools/web-paths.mjs NAME --table`. The first two columns above: `--paths=webgpu,webgl2 --free --query=BONES_QUALITY=2`.
 
+## What comes late, and keys that come early
+
+A browser compiles each shader (a pipeline) when it is first needed, up to a third of a second for a large one, and keeps it for the next visit. `kit` and `stage` see to their own: the loading picture stays until the first picture can be drawn whole, the rest is made beside the game, on a Mac one at a time, and quality changes only when what it needs is there. **For late things of your own, a boss's shader or a portal**: make the pipeline in `init`, not when the boss comes, and draw with it from the frame in which `rhi.ready(p)` is true; asking puts it before the others. If the player may not miss it, or a whole new world comes, show `g.k.loading()` instead of the frame while it is false, or let the world be drawn unseen with `App.rehearse` and wait until `App.making` is 0. In a frame of your own `App.veiled = true` hides a picture that is not whole yet. A game with its own `app.Quality` says `quality.ready = false` before `tick` while something for another tier is missing (`gfx.Frame.tiers_ready`). `app.cost.built` is true in frames in which pipelines were made or a file brought something new.
+
+What a player presses, clicks or touches while the page loads is not lost: a `kit` game hears it once, in order, with its first picture, and a key that was let go of meanwhile does not stick. So a test may press Enter as soon as the game has written that its title is there.
+
 ## The next visit
 
 `kit` and `stage` keep in the browser what took long to make, and find it at the player's next visit: people, land from `kit.land_from`, models from recipes, ground materials. Nothing to do. For work of your own `app.recall` and `app.keep` ([kept](../../../engine/kept/README.md#the-next-visit)). `BONES_KEPT=0` in the address switches it off, for instance to measure a start that makes everything. A new build finds nothing of an old one.
