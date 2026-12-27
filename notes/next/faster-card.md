@@ -1,67 +1,87 @@
-**Which goals can be reached:** on the Mac mini M4, 1.2 times three.js in `glass` is within reach with the same picture (proposals 1 and 2; estimated 1.2 to 1.3, it stands at 1.12); `show_players` can be brought level and a little ahead by fewer and cheaper passes, but **1.2 there is not reachable by the card's work alone** (it needs 1.2 ms less of 4.73); `sparks`, `shadowmap_csm` and `postprocessing_ao` with TAA can come to level or just over, not to 1.2, with the same picture; `skinning_instancing` and `meshlets_city` need a cheaper lit pixel and fewer values from corner to pixel, and the city a renderer of clusters, before 1.2 is in sight; pictures that stand are not the card's to win. STATE: fifth push, 27 December 2026, 01:35; the M4's lab rows are in, the rounds of five on the RTX 5090 and the M4's rows on the real pages are still to come, and every gain not yet measured says "estimated".
+**Which goals can be reached** (Mac mini M4, the same picture): `glass` at 1.2 times three.js over the whole circle is within reach by proposal 1 alone (measured -13 % at its worst view, estimated 1.25 to 1.3 over the circle; it stands at 1.12), though at the sun's side it stays behind (0.95). `show_players` at 1.2 needs about 0.65 to 1.2 ms less of 4.5 to 4.7: proposals 1 to 4 together are estimated to give 0.5 to 0.9, so it is at the edge and **not proven**. `sparks` at 1.2 is **not reachable** with the same picture (its scene pass is 1.69 ms against 1.03 and three.js's spark is one value and one line); level is. `shadowmap_csm` and `postprocessing_ao` with TAA can come to level or a little over. `skinning_instancing` and `meshlets_city` hang on what a value from corner to pixel costs there (proposal 2), and the city on clusters (9). Pictures that stand are not the card's to win. STATE: 27 December 2026, 02:00; the M4's rows are in but for one asked last (proposal 2), the rounds of five on the RTX 5090 still wait for their turn; what is not measured says "estimated".
 
 # What the graphics card has to do for a picture, and how to ask less of it
 
-Research only, no change to the engine. Branch `v08/research-card` (never to be merged); tools and raw rows on `v08/research-card` of the versus repository, folder `card/`; the M4's rows on versus `bench/judge-m4-card`.
-Bones 19871e51 (`join/0.8`), three.js r188 `WebGPURenderer`. Here: RTX 5090, Linux, Chromium of Playwright 1223, headless, 1920x1080, shared with seven other agents. The M4: Mac mini, Chrome 160 in a window, 1920x1080, run by the agent judge-m4 from my scripts.
+Research only, no change to the engine. Branch `v08/research-card` (never to be merged); tools and raw rows on `v08/research-card` of the versus repository, folder `card/`; the M4's rows on versus `bench/judge-m4-card` (5366e42), folders `card/rows` and `card-m4`.
+Bones 19871e51 (`join/0.8`), three.js r188 `WebGPURenderer`. Here: RTX 5090, Linux, Chromium of Playwright 1223, headless, 1920x1080, shared with seven other agents. The M4: Mac mini (Mac16,10), macOS 26.2, Chrome 160 in a window, 1920x1080, five rounds by turns, run by the agent judge-m4 from my scripts.
+
+**The scene pass is where Bones loses, all three times** (M4, each pass left out in turn, ms a picture, Bones / three.js): `glass` 12.66 / 10.65, `sparks` 1.69 / 1.03, `show_players` 2.24 / 1.78. Not the passes round it, not memory, not shadow maps.
 
 ## The proposals, ranked by gain for players against work and risk
 
-**1. Find the sun's shadow map once, not four times a pixel.** *Small.*
-- What: Bones multiplies all four cascade matrices at every pixel of a blended thing (`bones_shadow_veiled`) and up to four at a solid one (`bones_cascade`). three.js r188 picks the cascade by the depth from the eye, two comparisons each, and multiplies one matrix (`examples/jsm/csm/CSMShadowNode.js`). The four places are straight-line in the place in the world, so they can be worked out at the corners and handed over (large triangles), or found from one matrix and four scale-and-shifts, since the four maps look along the same sun (small triangles).
-- Why it works: the M4's own rows (`bench/judge-m4`, `blended/README.md`): at the sun's side of `glass` the shadow is 4.22 of 14.35 ms, and finding the cascade and the place in it 2.71 of them.
-- Gain: on the M4 estimated up to 2.7 of 14.4 ms at the worst view of `glass`, about 1.3 ms over the whole circle (10.5 to about 9.2, that is 1.28 times three.js). On the RTX 5090: MEASURING. The throwaway `card/seat-variants.mjs` does it by swapping shader text; its picture is **the same to the pixel** (0 of 57,600, software driver, glass and still).
-- Scenes: glass, csm, skinning, players, every lit scene in the sun. Above all Apple.
-- Could break: three more values from corner to pixel, which are dear where triangles are tiny (see 4): for those the form with one matrix. Edges between cascades must stay where they are.
-- Test: `node stress/lab.mjs glass --variants card/seat-variants.mjs --pictures DIR`, then the engine's picture tests of shadows.
+**1. Put the lit shader together from what the scene has.** *Middling.* **Proven on the M4.**
+- What: lamps, cloud shadow, occlusion, haze, the search for soft shadows and contact shadows are in every lit shader and are skipped by a number at run time. Bones's solid shader is 57,000 letters, three.js's 21,000. Leave out what a scene does not have, by a few kinds of shader.
+- Why it works: on Apple's card a larger shader holds more registers and so runs fewer pixels at once (Apple [A2]); a branch not taken is not free there.
+- Gain, **measured on the M4** (`card/spared-variants.mjs`, shader text swapped in the page, scene pass by the card's clock): `glass` at the sun's side **11.82 against 13.57 ms, -13.3 %** (three.js 11.21). Alone: haze -5.2 %, occlusion -3.2 %, lamps -1.5 %, cloud shadow -1.3 %, soft-shadow search and contact shadows nothing. `still` (solid things): -2.3 %, with one of the seven texts not fitting. The picture is the same to the pixel (0 of 57,600, software driver; not compared again on the M4). On the RTX 5090: MEASURING.
+- Scenes: every lit one; most where blended or lit pixels fill the picture (glass, players, skinning, csm).
+- Could break: more kinds of shader to compile at the start; so few kinds, chosen by what the scene holds, not by thing.
+- Test: `node stress/lab.mjs glass --variants card/spared-variants.mjs --pictures DIR`, then the engine's picture tests.
 
-**2. Put the lit shader together from what the scene has.** *Middling.*
-- What: lamps, cloud shadow, occlusion, haze, the search for soft shadows and contact shadows are in every lit shader, and run or are skipped by a number at run time. Bones's solid shader is 57,000 letters, three.js's 21,000. Leave out what a scene does not use, by kinds of shader.
-- Why: on Apple's card a larger shader holds more registers and runs fewer pixels at once (Apple [A2]); the M4's rows gave 4 to 7 % for each part switched off in `glass` (`nolamps`, `nosky`, `noturn`).
-- Gain: on the M4 estimated 5 to 10 % of the lit pass. On the RTX 5090: MEASURING (`card/spared-variants.mjs`; the picture is the same to the pixel).
-- Scenes: all lit ones. Could break: more shader kinds to compile at the start, so only a few kinds (with or without lamps, with or without haze).
-- Test: `node stress/lab.mjs glass --variants card/spared-variants.mjs`.
+**2. Hand fewer values from corner to pixel.** *Middling.* **Shown from the dear side on the M4; the gain itself is asked for.**
+- What: Bones hands nine values (29 numbers) for a solid thing and eleven for a blended one, three.js five (15 numbers). Three of the nine (`mid`, `lay`, `spot`) say again what `w`, `n`, `uv`, `local` say, measured at the pixel's middle for steady slopes at edges. A spark of Bones hands five values, one of three.js one (`uv`).
+- Why: a card that paints in tiles keeps every corner's values in memory until the tile is painted.
+- **Measured on the M4**: three values more for solid things make the scene pass of `still` **3.12 against 2.05 ms, +52 %** (the variant `solid` below, whose pixel does less, not more). In the lab 980,000 triangles of two pixels take 1.43 ms with one value, 2.83 with two, 4.54 with three, 6.56 with four, but 3.95 with six, unexplained. And the M4's earlier rows for sparks: less handed over brings their pass from 2.66 to 2.16 to 2.24 ms (three.js 2.14).
+- Gain: if three values fewer give back what three more cost, a third of the scene pass in scenes of many small triangles: **estimated**, the run that would show it (`card/values-variants.mjs`, `once`) is asked of the M4. On the RTX 5090: MEASURING; one round of the lab gave 0.17 / 0.24 / 0.37 ms for one, four and ten values, so there it is small.
+- Scenes: still, crowd, copies, skinning, meshlets_city, sparks, players. Only Apple.
+- Could break: the doubles are there for steady slopes of textures at the edges of triangles; without them edge pixels differ (2,186 of 57,600 by at most 21 of 255 in `still`, software driver). So: slopes from the pixel's own place, or the doubles only where a texture needs them.
+- Test: `node stress/lab.mjs still --variants card/values-variants.mjs --only base,once,more3 --pictures DIR`.
 
 **3. Half precision in the lit pixel, where the card offers it.** *Middling.*
 - What: colours, normals and the lamp sums in `f16` (`enable f16`), places and shadow depths stay whole.
 - Why: Apple [A2]: "use half and short for arithmetic wherever you can". **Measured on the M4** in the lab: 32 lamps on every pixel take 1.956 ms against 2.575, **24 % less**, and the picture is off by 0.09 of 255 in the mean, 7 at most.
-- Gain in Bones: estimated 10 to 20 % of the lit pass on Apple; nothing on NVIDIA, whose driver here does not even offer `shader-f16`.
-- Scenes: skinning (lit pixels are 1.07 ms of its 2.45), csm, glass, players. Could break: bands in dark slopes and wrong places if a place is halved; two texts of the shader.
+- Gain in Bones: estimated 10 to 20 % of the scene pass on Apple; nothing on NVIDIA, whose driver here does not offer `shader-f16`.
+- Scenes: skinning (lit pixels are 1.07 ms of its 2.45), csm, glass, players. Could break: bands in dark slopes, and wrong places if a place is halved; two texts of the shader to keep.
 - Test: lab test E, then the picture tests with the feature on and off.
 
-**4. Hand fewer values from corner to pixel.** *Middling.*
-- What: Bones hands nine values (29 numbers) for a solid thing and eleven for a blended one, three.js five (15 numbers). Three of the nine (`mid`, `lay`, `spot`) say again what `w`, `n`, `uv`, `local` say, measured at the pixel's middle for steady slopes. A spark of Bones hands five values, one of three.js one.
-- Why: a card that paints in tiles keeps every corner's values until the tile is painted. **Measured on the M4** in the lab: 980,000 triangles of two pixels take 1.43 ms with one value, 2.83 with two, 4.54 with three. But six are cheaper than four (3.95 against 6.56), unexplained, so the lab gives no rule; and the M4's earlier rows for sparks: less handed over and simpler corners bring the lit pass from 2.66 to 2.16 to 2.24 ms, level with three.js's 2.14.
-- Gain: on the real pages MEASURING (`card/values-variants.mjs`: each value once; an upper bound, since pixels at edges differ).
-- Scenes: meshlets_city, skinning, crowd, sparks, players. Could break: slopes at the edges of triangles (shimmer of textures at four samples), which is why the doubles are there.
+**4. Fewer and cheaper passes round the scene in `show_players`.** *Middling.*
+- What, from the budget below: the depth copied to one sample in a pass of its own (0.22 ms; three.js has no such pass) can be read where the occlusion is made; tone, edges, the finish and the second pass into the window are four whole-picture passes (0.70 ms together; three.js about 0.2 for the same steps) and can be two; what is counted and summed by compute (0.2 ms) costs three.js 0.03.
+- Why: Apple [A1]: every pass loads and keeps. **Measured on the M4** in the lab: a whole-picture pass more costs 0.11 ms in `rgba16float`, 0.05 in `rgba8unorm`, 0.29 as a compute pass (RTX 5090: about 0.011, one round).
+- Gain: estimated 0.3 to 0.5 ms of 4.5 in `show_players`, 0.3 of 2.66 in `postprocessing_ao` (its small passes round TAA are 0.45 against 0.15).
+- Could break: nothing in the picture if the steps stay the same; the order of passes is touched.
+- Test: `card/leave-out.mjs` before and after.
 
-**5. Fewer and cheaper passes round the scene.** *Middling.*
-- What: draw glow and exposure by draw passes, not compute passes, on Apple; join the small steps after the scene (tone, edges, sharpening) into one; give steps that need no wide range `rgba8unorm`.
-- Why: Apple [A1]: every pass loads and keeps. **Measured on the M4**: a whole-picture pass more costs 0.11 ms in `rgba16float`, 0.05 in `rgba8unorm`, and 0.29 as a compute pass; on the RTX 5090 about 0.011 (one round). `show_players` of Bones has about 15 draw passes and 9 compute passes a picture with 44 dispatches, three.js 20 draw passes and one compute pass (census, RTX 5090, to be counted again).
-- Gain: estimated 0.3 to 0.6 ms of 4.73 in `show_players` on the M4, 0.3 of 2.66 in `postprocessing_ao`, 0.2 of 2.92 in `sparks`. The budget by pass waits for `card/leave-out.mjs` on the M4.
-- Could break: nothing in the picture if the steps are the same; work in the order of passes.
+**5. One sample in the room when TAA is on.** *Small.* three.js's example draws one sample with TAA, Bones four. Rows of another machine (GB10, `notes/next/room-light.md`): one sample 0.292 against 0.725 ms for the room's light pass; the M4's lab: one sample halves a cheap solid pixel (0.131 against 0.250 ms). With 4 this brings `postprocessing_ao` with TAA from 0.85 to about level or 1.1 (estimated). It is what the other side draws, so no loss.
 
-**6. One sample in the room when TAA is on.** *Small.* three.js's example draws one sample with TAA, Bones four. The M4's rows (`notes/next/room-light.md`): one sample 0.292 against 0.725 ms for the room. With 5 this brings `postprocessing_ao` with TAA from 0.85 to about level or 1.1 (estimated). It is what the other side draws, so no loss.
+**6. Sparks: one value, a cheap pixel, moved 60 times a second.** *Small.* M4: scene pass 1.69 against 1.03 ms, and Bones's compute passes that count and pack the sparks 0.25. Cheaper pixels and less handed over end close to three.js in the earlier rows. three.js moves them 60 times a second, Bones in every picture. Together about level. **Not** by compute, by half size or after the samples are joined: all slower on the M4 (2.66, 1.64, 1.88 against 1.30 ms).
 
-**7. Sparks: one value, a cheap pixel, and moved 60 times a second.** *Small.* The M4's rows: the sparks themselves 2.00 against 1.71 ms; cheaper pixels and less handed over end at 2.16 to 2.24 for the pass, three.js 2.14. three.js moves them 60 times a second, Bones in every picture. All together about level (estimated 2.2 to 2.3 against 2.28). **Not** by compute, by half size or after the samples are joined: all three are slower on the M4 (2.66, 1.64, 1.88 against 1.30).
+**7. Large blended things after the samples are joined.** *Middling, and another picture.* Lab: 64 panes take 1.65 against 2.26 ms on the M4 (0.73), 0.70 on the RTX 5090 (one round). But edges of panes are then not smoothed and a pane cuts a solid edge by the pixel: a gain by drawing less, so only if that is said and wanted. Wrong for sparks (1.45 times as long on the M4).
 
-**8. Large blended things after the samples are joined.** *Middling, and another picture.* Measured in the lab: 64 panes take 1.65 against 2.26 ms on the M4 (0.73) and 0.70 on the RTX 5090 (one round). But edges of panes are then not smoothed and a pane cuts a solid edge by the pixel: a gain by drawing less, so only if that is said and wanted. Wrong for sparks (1.45 times as long on the M4).
+**8. What in finding the cascade is dear: not known yet.** The M4's earlier rows put 2.71 of the 4.22 ms of a pane's shadow on finding the cascade and the place in it. My guess, the four matrices a pixel, was wrong (see "tried"). three.js picks the cascade by the depth from the eye and multiplies once (`examples/jsm/csm/CSMShadowNode.js`); that way is still untried here, and it moves the edge between two cascades, so it is another picture unless both tests are kept.
 
-**9. Clusters with levels of detail and a visibility buffer for very many small triangles.** *Large.* Burns and Hunt [P1], Karis [P2]; three.js r188 has both as an experiment (`examples/jsm/pipelines/`), and it is what `meshlets_city` loses to (14.5 against 9.75 ms). On Apple the card already removes hidden surfaces, so the gain is in triangles left out and values not handed over, not in overdraw.
+**9. Clusters with levels of detail and a visibility buffer for very many small triangles.** *Large.* Burns and Hunt [P1], Karis [P2]; three.js r188 has both as an experiment (`examples/jsm/pipelines/`), and it is what `meshlets_city` loses to (14.5 against 9.75 ms). On Apple the card already removes hidden surfaces, so the gain is in triangles left out and in values not handed over (proposal 2), not in overdraw.
 
 ## A budget by pass for the M4
-PENDING: `card/leave-out.mjs` leaves one pass at a time out of a running page and so prices each pass where the card's own clock is of no use; its rows from the M4 are promised. Until then, from the lab and the earlier rows:
+`card/leave-out.mjs` leaves one pass at a time out of the running page (the pass is begun on a target of one pixel and its calls are dropped) and so prices each pass where the card's own clock is of no use. M4, five rounds, at most two pictures on their way on both sides (judge-m4's gate), ms a picture; the costs do not add up to the picture, since passes overlap. Rows: `card/rows/leave-out-players-gate-m4.txt`, `leave-out-stress-m4.txt`.
 
-| `show_players` in motion, M4 | now | to be 1.2 ahead |
-| --- | --- | --- |
-| the whole picture | 4.73 ms (three.js 4.23) | 3.53 |
-| what moving costs (standing it is 4.17) | 0.56 | – |
-| passes round the scene: about 9 compute passes and 14 draw passes; at the lab's prices up to 0.29 and 0.11 ms each at full size | not yet split | – |
+| `show_players` in play | Bones | three.js | to be 1.2 ahead (estimated) |
+| --- | --- | --- | --- |
+| the whole picture | 4.47 | 4.59 | 3.83 |
+| the scene, four samples | 2.24 | 1.78 | 1.85: proposals 1 to 3 |
+| occlusion at half size, and softening it | 0.26 + 0.04 | 0.45 | as it is |
+| depth copied to one sample | 0.22 | – | 0.05: read where the occlusion is made |
+| tone / edges / finish / second pass into the window | 0.28 / 0.10 / 0.14 / 0.19 | 0.16 / 0 / 0.05 / – | 0.45 in two passes |
+| glow | 0.2 (compute) | 0.5 (eleven draw passes) | as it is |
+| counting, summing, exposure by compute | 0.2 | 0.03 | 0.1 |
+| shadow maps | under 0.1 | 0.15 | as it is |
+| sum of the passes | 3.22 | 2.86 | 2.6 |
 
-| `glass`, whole circle, M4 | now | to be 1.2 ahead |
+In the judged run (free, in motion) it stood at 4.73 against 4.23, where 1.2 means 3.53: the same steps would have to give 1.2 ms, more than is estimated here. So `show_players` at 1.2 is at the edge.
+
+| `glass` | Bones | three.js | to be 1.2 ahead |
+| --- | --- | --- | --- |
+| the scene pass at the sun's side (T=3) | 13.63 | 11.21 | 9.34; with proposal 1 it is 11.82 (measured) |
+| the scene pass across the sun (T=19) | 9.15 | 12.43 | reached: 1.36 |
+| the whole circle, judged run | 10.51 | 11.79 | 9.82; with proposal 1 estimated 9.1 to 9.3 |
+| all other passes | 0.05 | 0.2 | – |
+
+In `glass` everything is the lit pixel of a pane: of the 13.6 ms the sun's shadow is 4.2 (the M4's earlier rows), haze 0.7, occlusion 0.4, lamps and cloud shadow 0.2 each though the scene has none of the four.
+
+| `sparks` | Bones | three.js |
 | --- | --- | --- |
-| the whole picture | 10.51 ms (three.js 11.79) | 9.82 |
-| of the scene pass at the sun's side (14.35): the sun's shadow 4.22, of it finding the cascade 2.71; lamps, sky, turn 0.5 to 1.0 each | | finding the cascade at the corners: estimated 1.3 less over the circle |
+| the whole picture | 2.96 | 1.93 |
+| the scene pass | 1.69 | 1.03 |
+| compute: counting and packing the sparks | 0.25 | – |
+| tone | 0.08 | 0.10 |
 
 ## The lab on the Mac mini M4 (measured, not by me: agent judge-m4)
 `card/card-lab.mjs`, no engine, only WebGPU. Mac mini M4, Chrome 160 in a window, 1920x1080, five rounds by turns, the middle; time is what the card needs to finish pictures sent one after the other (its own clock is of no use there). Rows: versus `bench/judge-m4-card` 17adada, `card/rows/card-lab-m4.txt`, `values-m4.txt`. "Off by" is the mean distance of the picture from the first way, of 255.
@@ -94,6 +114,7 @@ All on the Mac mini M4, 1920x1080, Chrome in a window; versus `bench/judge-m4`.
 Two causes run through all of them: **what one lit pixel costs on Apple's card** (skinning, csm, glass, players) and **how many passes a picture has** (players, sparks, ao).
 
 ## Tried, and it brought nothing
+- **The place in the sun's four shadow maps worked out at the corners and handed over** (`card/seat-variants.mjs`; picture the same but for one pixel by 1 of 255): **slower on the M4**: `glass` +2.3 % for blended things, +3.8 % and +2.0 % with solid ones too (sun's side and across), `still` +52 %. The four matrices a pixel are not what is dear, and three values more from corner to pixel are (proposal 2). On the RTX 5090: MEASURING.
 - **Sparks by compute into a buffer**: 2.05 times as long as triangles on the M4, 2.3 times on the RTX 5090 (one round).
 - **Small sparks at half size**: 1.26 times as long on the M4, and the picture is off by 3.
 - **Sparks after the samples are joined**: 1.45 times as long on the M4 (a pass more costs more than the samples save).
