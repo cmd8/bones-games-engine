@@ -621,6 +621,7 @@ fn Builder.edit(mut b: Builder, l: Line) needs { std.tasks.Tasks } fails { Bad }
         s.transform(b.to_logic[i])
         let smooth = b.kit.parts[i].smooth
         if a.has("remesh") && b.print_slots(s).len() > 0 { fail fault(l.no, "remesh melts the surface away under the print; print after it") }
+        if a.is_zero("bevel") || a.is_zero("round") { b.slip(.Late, l.no, i, 0.0, 0.0) }
         b.change(mut a, mut s, mut smooth)?
         b.refit(s)
         if a.has("mat") || a.has("color") {

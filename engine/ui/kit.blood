@@ -6,9 +6,9 @@ namespace ui
 @derive(Copy, Eq) pub enum Side { Start, Center, End, Stretch, Between }
 /// `Flow` places a box after its siblings. Any other value floats it over the parent's inside instead.
 @derive(Copy, Eq) pub enum Anchor { Flow, TopLeft, Top, TopRight, Left, Center, Right, BottomLeft, Bottom, BottomRight, Fill }
-/// `Shade` washes the left half of a wide screen, or all of a tall one, so words read over the game picture. `Veil` is a soft dark behind this box alone,
-/// just as deep as words in the theme's `mark` need over the brightest scene.
-@derive(Copy, Eq) pub enum Look { None, Panel, Card, Well, Scrim, Shade, Backdrop, Veil }
+/// `Shade` washes the left half of a wide screen, or all of a tall one, so words read over the game picture. `Dusk` is a soft dark behind this box alone,
+/// just as deep as words in the theme's `mark` need over the brightest scene. `Veil` takes a little light from the whole picture.
+@derive(Copy, Eq) pub enum Look { None, Panel, Card, Well, Scrim, Veil, Shade, Backdrop, Dusk }
 
 /// How a container lays out its children. Units are 1/720 of the screen height on a wide screen.
 @derive(Copy) pub struct Area {
@@ -626,12 +626,14 @@ pub fn Ui.panel(mut u: Ui, name: str, a: Area) {
     u.open(name, Area { pad: if a.pad > 0.0 { a.pad } else { 24.0 }, gap: if a.gap > 0.0 { a.gap } else { 12.0 }, look: if a.look is .None { Look.Panel } else { a.look }, ..a })
 }
 /// A panel over everything else, centred, with the rest dimmed and out of reach until you stop calling it. End with `close`.
-pub fn Ui.dialog(mut u: Ui, name: str, a: Area) {
+pub fn Ui.dialog(mut u: Ui, name: str, a: Area) { u.dialog_over(name, a, .Scrim) }
+/// The same with something else than a dimmed, blurred picture behind it.
+fn Ui.dialog_over(mut u: Ui, name: str, a: Area, behind: Look) {
     u.modal = std.num.max(u.modal, u.layer) + 10
     let was = u.layer
     u.layer = u.modal
-    let _ = u.add(Node { id: 0, kind: .Group, name: "${name} scrim", area: Area { anchor: .Fill, look: .Scrim, appear: true } }, 0)
-    let i = u.add(Node { id: 0, kind: .Group, name: name.clone(), area: Area { anchor: .Center, pad: if a.pad > 0.0 { a.pad } else { 28.0 }, gap: if a.gap > 0.0 { a.gap } else { 16.0 }, look: .Panel, appear: true, ..a } }, 0)
+    let _ = u.add(Node { id: 0, kind: .Group, name: "${name} scrim", area: Area { anchor: .Fill, look: behind, appear: true } }, 0)
+    let i = u.add(Node { id: 0, kind: .Group, name: name.clone(), area: Area { anchor: if a.anchor is .Flow { Anchor.Center } else { a.anchor }, pad: if a.pad > 0.0 { a.pad } else { 28.0 }, gap: if a.gap > 0.0 { a.gap } else { 16.0 }, look: .Panel, appear: true, ..a } }, 0)
     u.layer = was
     u.stack.push(i.to_u32())
 }

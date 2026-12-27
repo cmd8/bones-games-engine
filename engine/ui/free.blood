@@ -218,8 +218,11 @@ fn Canvas.flow(mut c: Canvas, l: Layout, x0: f32, y0: f32, f: Free, way: Way, fr
 /// One letter as it goes to the shader: the middle of a capital of its width, pixels to an em, how far the edge is moved outwards and how
 /// soft it is, the colours at top and foot.
 @derive(Copy) priv struct Stamp { x: f32, y: f32, px: f32, turn: f32 = 0.0, wide: f32 = 0.0, soft: f32 = 0.0, a: u32, b: u32, gloss: f32 = 0.0, unlit: f32 = 0.0 }
-/// How far beyond a letter its usual picture in the atlas reaches, in ems.
-fn reach_of(px: f32) -> f32 { if px <= 44.0 { 0.163 } else if px <= 130.0 { 0.105 } else { 0.078 } }
+/// How far beyond a letter shown at `px` pixels its usual picture in the atlas can move the edge, in pixels: to the end of its distances, less the half
+/// pixel over which an edge fades. One step further the whole picture is inside, and a box stands there instead of a rim.
+fn reach_of(px: f32) -> f32 { px * (if px <= 44.0 { 6.0 / 36.0 } else if px <= 130.0 { 9.0 / 84.0 } else { 16.0 / 200.0 }) - 0.5 }
+/// `wide`, or as much of it as a picture has room for that knows distances up to `spread` pixels.
+fn kept_within(wide: f32, soft: f32, spread: f32) -> f32 { std.f32.max(std.f32.min(wide, spread - std.f32.max(soft, 0.5)), 0.0) }
 fn Canvas.stamp(mut c: Canvas, g: Glyph, q: Stamp, main: u32) {
     let i = (g.face & 0xffff).to_u64()
     let (points, bars, wide) = (c.fonts.faces[i].grid > 0, c.fonts.faces[i].bars, c.fonts.advance_of(g))
@@ -228,18 +231,18 @@ fn Canvas.stamp(mut c: Canvas, g: Glyph, q: Stamp, main: u32) {
         let dark = faded(q.a, q.unlit)
         c.stamp(Glyph { glyph: bars, ..g }, Stamp { a: dark, b: dark, unlit: 0.0, gloss: 0.0, ..q }, main)
     }
-    let far = !points && q.wide + q.soft > reach_of(q.px) * q.px
+    let bold: f32 = if g.face & THICK != 0 && !points { q.px * 0.028 } else { 0.0 }
+    let far = !points && q.wide + bold + q.soft > reach_of(q.px)
     let slot = c.fonts.slot(i.to_u32(), g.glyph, if far { FAR } else { q.px }).to_u64()
     if slot < 2 { return }
     c.fonts.slots[slot].seen = c.fonts.frame
     let t = c.fonts.slots[slot]
     let cap = c.fonts.cap(main) * 0.5 * q.px
     let (r, dy) = q.place(t, wide, cap)
-    let bold: f32 = if g.face & THICK != 0 && !points { q.px * 0.028 } else { 0.0 }
     // A square of points stands on whole pixels while nothing turns it.
     if points && q.turn == 0.0 { r = Rect { x: (r.x + 0.5).floor(), y: (r.y + 0.5).floor(), ..r } }
     let kind = if points { K_FREE | 1 << 12 } else if far { K_FREE | 2 << 12 } else { K_FREE }
-    c.put(Item { r, p: math.Vec4.new(-cap - dy, cap - dy, q.gloss, 0.0), uv: math.Vec4.new(t.u, t.v, t.w, t.h), border: q.wide + bold, soft: q.soft, turn: q.turn, a: q.a, b: q.b, flags: kind, g: math.Vec4.new(t.spread * q.px / t.em, 0.0, 0.0, 0.0) }, (r.w + r.h) * 0.25)
+    c.put(Item { r, p: math.Vec4.new(-cap - dy, cap - dy, q.gloss, 0.0), uv: math.Vec4.new(t.u, t.v, t.w, t.h), border: kept_within(q.wide + bold, q.soft, t.spread * q.px / t.em), soft: q.soft, turn: q.turn, a: q.a, b: q.b, flags: kind, g: math.Vec4.new(t.spread * q.px / t.em, 0.0, 0.0, 0.0) }, (r.w + r.h) * 0.25)
 }
 /// Where the picture `t` of a letter lies, and how far its middle is below that of the letter, which is `wide` ems wide.
 fn Stamp.place(q: Stamp, t: Slot, wide: f32, cap: f32) -> (Rect, f32) {
@@ -275,7 +278,7 @@ fn Canvas.picture(mut c: Canvas, g: Glyph, q: Stamp, main: u32) {
         let white = q.a | 0xffffff
         if q.wide == 0.0 && q.soft == 0.0 { c.put(Item { r, uv: math.Vec4.new(m.u, m.v, m.w, m.h), turn: q.turn, a: white, b: white, flags: K_IMAGE | m.slot << 16 }, (r.w + r.h) * 0.25) }
     } else if t.w > 0.0 {
-        c.put(Item { r, p: math.Vec4.new(-cap - dy, cap - dy, q.gloss, 0.0), uv: math.Vec4.new(t.u, t.v, t.w, t.h), border: q.wide, soft: q.soft, turn: q.turn, a: q.a, b: q.b, flags: K_FREE, g: math.Vec4.new(t.spread * q.px / t.em, 0.0, 0.0, 0.0) }, (r.w + r.h) * 0.25)
+        c.put(Item { r, p: math.Vec4.new(-cap - dy, cap - dy, q.gloss, 0.0), uv: math.Vec4.new(t.u, t.v, t.w, t.h), border: kept_within(q.wide, q.soft, t.spread * q.px / t.em), soft: q.soft, turn: q.turn, a: q.a, b: q.b, flags: K_FREE, g: math.Vec4.new(t.spread * q.px / t.em, 0.0, 0.0, 0.0) }, (r.w + r.h) * 0.25)
     }
 }
 /// Says that face `n`, a font of yours, is drawn in squares, `points` of them to an em: it then stays on whole pixels and sharp at every size.

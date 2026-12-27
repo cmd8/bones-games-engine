@@ -72,7 +72,7 @@ pub fn theme_of(d: KitDesc) -> str {
     for p in d.assets.split("/") { if p != "games" && p != "assets" { text.push("${p.replace("_", " ")} ") } }
     let seed: u64 = 7
     for c in text.chars() {
-        let low = if c >= 65 && c <= 90 { c + 32 } else { c }
+        let low: u32 = if c >= 65 && c <= 90 { c + 32 } else { c + 0 }
         seed = (seed * 31 + low.to_u64()) % 1000003
         if low >= 97 && low <= 122 { now.push("abcdefghijklmnopqrstuvwxyz"[(low - 97).to_u64()..(low - 96).to_u64()]) } else if !now.is_empty() {
             words.push(now)
