@@ -259,7 +259,7 @@ fn Kit.slipped(k: Kit, mut r: Report) {
         let mine: Vec<u64> = if s.what is .Cut || s.what is .Late { [s.part.to_u64()] } else { [i for i in 0..k.parts.len() if k.parts[i].origin.line == s.line && k.parts[i].origin.file == s.file] }
         let who = if mine.is_empty() || k.parts[mine[0]].origin.name.is_empty() { at.clone() } else { "`${k.parts[mine[0]].origin.name}` ($at)" }
         match s.what {
-            .Wide => r.fault("its edges leave no flat side: $who, ${fine(s.asked)} m wide where at most ${fine(s.got)} m fit, half of the thinnest side; write bevel=${fine(s.got * 0.2)}, or round=${fine(s.got * 0.99)} for a side that is all round")
+            .Wide => if s.got <= 0.0 { r.fault("one of its sides is 0 m, so there is no room for an edge: $who; give every side a size, 0.002 for a thin sheet, or write bevel=0 to leave it flat") } else { r.fault("its edges leave no flat side: $who, ${fine(s.asked)} m wide where at most ${fine(s.got)} m fit, half of the thinnest side; write bevel=${fine(s.got * 0.2)}, or round=${fine(s.got * 0.99)} for a side that is all round") }
             .Short => r.fault("no height given, so it is ${digits(s.got)} m high: $who; write the height after the radius, or h=${digits(s.got)} when that is meant")
             .Late => r.fault("an edge that is made stays: $who has its bevel from the line that makes it, so 0 does nothing on `edit`; write bevel=0 there")
             .Cut => {

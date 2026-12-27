@@ -328,3 +328,6 @@ test('stills are packed as stills, and one model recipe gives a sheet or files o
   for (const a of [{ do: 'view', save: 'build/make-test/none.png' }, { do: 'export', save: 'build/make-test/none' }]) { const r = await model(a); assert.ok(r.bad); assert.match(r.text, /crates\.txt, line 2, variant few: .*did you mean planks/) }
   assert.ok(!readdirSync(dir).some(f => f.startsWith('none'))); assert.match((await model({ do: 'look' })).text, /takes no --variants/); assert.match((await model({ do: 'export', save: 'engine/art' })).text, /not a place/)
 })
+test('sound render says where the file to write belongs', async () => {
+  for (const w of ['door.wav', 'build/door.wav', 'steps.ogg']) await assert.rejects(async () => OPS.sound.run({}, { do: 'render', what: w }), e => e.refusal && /--save build\/door\.wav/.test(e.message) && /in words/.test(e.message))
+})

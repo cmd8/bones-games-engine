@@ -309,6 +309,14 @@ fn Builder.known(b: Builder, name: str, file: u32) -> Option<u64> {
     }
     far
 }
+/// What to say when `-` stands between two words: it was meant as a part of a name.
+pub fn hyphen(a: Option<str>, b: Option<str>) -> Option<str> {
+    let .Some(p) = a else { return .None }
+    let .Some(q) = b else { return .None }
+    if p == "0" { .Some("cannot calculate with the word `${brief(q)}` behind a minus; define it first with `let` or `param`, and in a name write `_`, never `-`") } else if !(std.num.parse_f64(p) ?? std.f64.NAN).is_nan() { .None } else {
+        .Some("`${brief(p)}-${brief(q)}` reads as ${brief(p)} minus ${brief(q)}; a name has no hyphen: write `${brief(p)}_${brief(q)}`, or define both with `let` or `param`")
+    }
+}
 fn math2(x: Value, y: Value, op: str, no: u32) -> Value fails { Bad } {
     if x is .Num { v: a } { if y is .Num { v: c } {
         let t = if op == "+" { a + c } else if op == "-" { a - c } else if op == "*" { a * c } else if op == "/" {
@@ -344,6 +352,7 @@ fn math2(x: Value, y: Value, op: str, no: u32) -> Value fails { Bad } {
         return .Text { v: "$p$q" }
     } } }
     let bad = if x is .Num { .. } { describe(y) } else { describe(x) }
+    if op == "-" { if hyphen(written(x), written(y)) is .Some(t) { fail fault(no, "$t") } }
     fail fault(no, "cannot calculate with ${bad}; define it first with `let` or `param`")
 }
 fn Builder.random(mut b: Builder) -> f32 {

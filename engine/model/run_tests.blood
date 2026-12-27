@@ -188,3 +188,15 @@ test "uv=cylinder winds a pattern straight round, also round a thin ring, a cone
         assert skewed("a: cylinder 0.5 0.6 top=0.4 bevel=0 mat=brick uv=cylinder") < 1.5
     }
 }
+
+test "what is refused names its cause: a side of nothing, a hyphen in a name" {
+    provide { std.tasks.PoolTasks } {
+        let zero = faults_of("a: box (1,0,1) bevel=0.02")
+        assert zero.contains("one of its sides is 0 m") && !zero.contains("at most 0 m fit")
+        assert faults_of("a: box (1,0.01,1) bevel=0.02").contains("no flat side")
+        for (text, word) in [("model m\ngroup arm-tree\n  a: box 1", "`arm_tree`"), ("model m\narm-tree: box 1", "`arm_tree`"), ("model m\nleg-1: box 1", "`leg_1`")] {
+            let said = try { build_text_with(text, "", [], art_shelf(""))?.name } catch { Bad { text: why } => why }
+            assert said.contains("no hyphen") && said.contains(word)
+        }
+    }
+}
