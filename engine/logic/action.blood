@@ -31,6 +31,8 @@ pub struct Action {
     /// What the devices say now, and whether a button went down since the last tick.
     live: f32 = 0.0
     tapped: bool = false
+    /// Which way that press goes, 1 or -1: for a tick in which it is already over.
+    way: f32 = 1.0
     /// Since the last tick nothing held it for a moment, and after that something pressed it.
     open: bool = false
     again: bool = false
@@ -216,7 +218,10 @@ pub fn Actions.read(mut a: Actions, i: app.Input, p: Pad, w: u32, h: u32) {
                 .PadButton => p.press(c) > 0.5 && !a.before[c]
                 _ => false
             }
-            new = new || hit
+            if hit {
+                new = true
+                x.way = if b.from == .Wheel && i.wheel < 0.0 { -b.sign } else { b.sign }
+            }
             let on = b.sign * match b.from {
                 .Key => if i.held(b.code) { 1.0f32 } else { 0.0 }
                 .Mouse => if i.button[c] { 1.0f32 } else { 0.0 }
@@ -328,13 +333,21 @@ pub fn Actions.release(mut a: Actions, name: str) {
     }
 }
 /// Presses an action for the coming tick only, as a button on the screen does. The devices keep working.
-pub fn Actions.tap(mut a: Actions, name: str) { for x in mut a.list { if x.name == name { x.tapped = true } } }
+pub fn Actions.tap(mut a: Actions, name: str) { 
+    for x in mut a.list {
+        if x.name == name {
+            x.tapped = true
+            x.way = 1.0
+        }
+    }
+}
 /// Holds an action down for this frame, as a button on the screen does while a finger is on it. Call it after `read`.
 pub fn Actions.hold(mut a: Actions, name: str) {
     for x in mut a.list {
         if x.name == name {
             x.live = 1.0
             x.tapped = true
+            x.way = 1.0
             x.again = x.again || x.open
             x.pushed = true
             x.due = false
@@ -360,7 +373,7 @@ pub fn Actions.step(mut a: Actions) { a.advance(a.sample()) }
 fn Actions.sample(mut a: Actions) -> Given {
     let g = Given {}
     for x in mut a.list {
-        let v = ((if x.tapped && x.live == 0.0 { 1.0 } else { x.live }) * 1024.0).round().to_i32()
+        let v = ((if x.tapped && x.live == 0.0 { x.way } else { x.live }) * 1024.0).round().to_i32()
         // After a tick in which it was not held the value itself tells of the press.
         if x.again && v.abs() > 512 && x.now.abs() > 512 { g.again.push(g.values.len()) }
         g.values.push(v)
