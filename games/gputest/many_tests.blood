@@ -368,9 +368,13 @@ test "hundreds of single things placed at once have no lists of their own, and a
         settle(mut r)
         assert b.gathered() == left && r.gathered() == left
         assert shoot(mut f, mut b, day(), []) == shoot(mut g, mut r, day(), [])
+        // What comes after `upload`, before the next `clear`, has its list at once: the passes of that frame are next, and it is in them.
+        let late = b.add_mesh(geo.box(math.Vec3.splat(0.1)), geo.Material {})
+        let own = b.own_lists()
+        let _ = b.place(late, [math.Mat4.IDENTITY], [])
+        assert b.own_lists() == own + 1 && b.gathered() == left
         gfx.Batch.free(move b)
         gfx.Batch.free(move r)
         assert rhi.take_error() == ""
     }
 }
-
