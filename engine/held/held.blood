@@ -16,6 +16,18 @@ namespace held
 @inline(never) pub fn painted() -> bool { true.black_box() }
 /// Models of other programs, by `gltf`.
 @inline(never) pub fn models() -> bool { true.black_box() }
+/// OBJ models, by `gltf`.
+@inline(never) pub fn obj() -> bool { true.black_box() }
+/// PLY models and scans, by `gltf`.
+@inline(never) pub fn ply() -> bool { true.black_box() }
+/// Packs, `game.pack` of a release, by `asset`.
+@inline(never) pub fn packs() -> bool { true.black_box() }
+/// What a pack has squeezed to `bytes`, `size` bytes when it is whole.
+pub fn unpacked(bytes: [u8], size: u64) -> Option<Vec<u8>> {
+    if !packs() { return .None }
+    let out = std.compress.zstd.decompress(bytes, size) catch { _ => return .None }
+    if out.len() == size { .Some(out) } else { .None }
+}
 /// Motion capture, .bvh files, by `gltf` and `kit`.
 @inline(never) pub fn takes() -> bool { true.black_box() }
 /// Pictures from files: PNG, JPEG, WebP.
@@ -49,4 +61,4 @@ namespace held
 /// What to say when a file names something that this build left out.
 pub fn missing(what: str) -> str { "this build holds no $what, for no file of the game named any when it was built; build it again (docs/PERFORMANCE.md, Size)" }
 
-test "a native build holds everything" { assert houses() && castles() && ruined() && wrecks() && wheels() && people() && painted() && models() && takes() && images() && stuffs() && sounds() && greens() && woods() && pictures() && serif() && heavy() && styles() && drawn() && scenes() && making() && dressing() }
+test "a native build holds everything" { assert obj() && ply() && packs() && houses() && castles() && ruined() && wrecks() && wheels() && people() && painted() && models() && takes() && images() && stuffs() && sounds() && greens() && woods() && pictures() && serif() && heavy() && styles() && drawn() && scenes() && making() && dressing() }

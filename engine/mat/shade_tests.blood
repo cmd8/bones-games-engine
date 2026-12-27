@@ -92,3 +92,30 @@ test "palette effects pass the checker and keep each byte of a colour" {
     let w = check(.Screen, effect_source("underwater")).wrap_flat()
     assert !w.text.contains("bones_scene_depth") && w.text.contains("fn depth_at") && w.text.contains("fn grey")
 }
+fn surface_of(s: str) -> Checked { check(.Surface, "fn surface(in: SurfaceIn) -> Look { ${s} }") }
+test "a surface that is unlit for certain brings no light, and one that may not be brings it" {
+    let start = "var s = look(vec3f(0), in.normal, 1.0, 0.0);"
+    for t in ["$start s.unlit = 1.0; s.emissive = in.tint; return s;", "$start s.unlit = 1; return s;", "$start s = look(vec3f(1), in.normal, 1.0, 0.0); s.unlit = 2.0; if (in.front) { s.alpha = 0.0; return s; } return s;", "return written(in.tint);", "if (in.front) { return written(vec3f(1)); } return written(in.tint * (1.0 + in.uv.x));"] {
+        let c = surface_of(t)
+        assert "$t ${c.report()} ${c.dark}" == "$t  true"
+        let w = c.wrap(.Draw).text
+        assert !w.contains("bones_light(b, in.world") && w.contains("fn mat_shade(")
+    }
+    for t in [
+        "$start return s;", "$start s.unlit = 0.5; return s;", "$start s.unlit = in.uv.x; return s;", "$start s.unlit = 1.0 * in.uv.x; return s;", "$start s.unlit = -1.0; return s;", "$start s.unlit += 1.0; return s;"
+        // Not on every way, or not of what is answered.
+        "$start if (in.front) { s.unlit = 1.0; } return s;", "$start if (in.front) { return s; } s.unlit = 1.0; return s;", "$start s.unlit = 1.0; return look(vec3f(1), in.normal, 1.0, 0.0);", "$start var t = s; t.unlit = 1.0; return s;", "if (in.front) { return look(vec3f(1), in.normal, 1.0, 0.0); } return written(in.tint);"
+        // Changed afterwards: as a whole, by its other name, through a pointer, or by a field that is said twice.
+        "$start s.unlit = 1.0; s = look(vec3f(1), in.normal, 1.0, 0.0); return s;", "$start s.unlit = 1.0; { var s = look(vec3f(1), in.normal, 1.0, 0.0); return s; }", "$start let p = &s; s.unlit = 1.0; *p = look(vec3f(1), in.normal, 1.0, 0.0); return s;", "$start let p = &(s); s.unlit = 1.0; return s;", "$start s.unlit = 1.0; s.unlit = 0.0; return s;"
+    ] { assert "$t ${surface_of(t).dark}" == "$t false" && surface_of(t).wrap(.Draw).text.contains("bones_light(b, in.world") }
+    // One that every function can reach.
+    assert !check(.Surface, "var<private> s: Look;\nfn other() { s = look(vec3f(1), vec3f(0, 1, 0), 1.0, 0.0); }\nfn surface(in: SurfaceIn) -> Look { s.unlit = 1.0; other(); return s; }").dark
+    // Said in a comment, or by a parameter of that name.
+    assert !surface_of("$start // s.unlit = 1.0;\n return s;").dark && !check(.Surface, "param unlit: f32 = 0.0;\nfn surface(in: SurfaceIn) -> Look { $start s.unlit = 1.0; return s; }").dark
+}
+test "coats, cloth and baked textures come only to surfaces that can ask for them" {
+    let start = "var s = look(in.tint, in.normal, 0.5, 0.0);"
+    for t in ["$start s.ao = base_height(parallax(in, in.uv, 0.01)); s.alpha = 0.5; s.ior = 1.4; return s;", "// base(uv), s.sheen and Look(\n $start return s;"] { assert "$t ${surface_of(t).report()} ${surface_of(t).rich}" == "$t  false" }
+    for t in ["$start s.clearcoat = 1.0; return s;", "$start s . sheen = 1.0; return s;", "return base (in.uv);", "return standard(in);", "$start return weather(s, in);", "$start s.transmission = 1.0; return s;", "return Look(vec3f(0), 1.0, in.normal, 0.0, vec3f(0), 1.0, 1.0, 0.0, 0.0, 1.5, 1.0, 0.0, 0.0, 0.0, 0.5, 0.5);"] { assert "$t ${surface_of(t).report()} ${surface_of(t).rich}" == "$t  true" }
+    assert surface_of("return standard(in);").wrap(.Draw).text.contains("const MAT_RICH") && !surface_of("$start return s;").wrap(.Draw).text.contains("const MAT_RICH")
+}

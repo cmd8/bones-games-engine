@@ -27,6 +27,17 @@ test "a plain scene's shader has nothing of what no plain scene shows, and each 
         assert one.contains("fn bones_contact(") && one.contains("fn bones_mirror(")
     }
 }
+test "the light of a surface stands without the sun and without the shadows of lamps" {
+    // Each is there from the start natively and in most games; `Frame.begin` leaves it out where the first picture does without.
+    let bare = with_part("")
+    let sun = with_part("sunlit")
+    let lamp = with_part("lampshade")
+    let (shines, shades) = ("let shade = bones_shadow(world, flat_n);", "var shade = bones_lamp_shadow(")
+    assert !bare.contains(shines) && !bare.contains(shades)
+    assert sun.contains(shines) && !sun.contains(shades) && lamp.contains(shades) && !lamp.contains(shines)
+    // What is left out is whole blocks.
+    for t in [bare, sun, lamp] { assert t.split("{").len() == t.split("}").len() }
+}
 test "bones_world_from_depth is the last function of the prelude" {
     // Who builds on the prelude writes behind it, and `rhi.names` looks for what is theirs from the last `rhi.PRELUDE_END` on. A function of the prelude behind that
     // one would count as theirs, and a part of it left out until asked for would end what they add.

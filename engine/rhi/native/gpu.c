@@ -289,6 +289,8 @@ static char *dressed(const char *t, size_t n, size_t *out) { char *c = malloc(n 
 void bones_gpu_part(const uint8_t *p, size_t n) { asked |= part_bit((const char *)p, (const char *)p + n); }
 // Natively nothing is compiled beside the pictures, so what joins gently in a browser joins like any other part here.
 void bones_gpu_part_gently(const uint8_t *p, size_t n) { bones_gpu_part(p, n); }
+// And here pipelines are made as soon as a game asks for them, so what a first picture could do without is known too late.
+void bones_gpu_part_likely(const uint8_t *p, size_t n, uint32_t yes) { if (yes) bones_gpu_part(p, n); }
 void bones_gpu_more(void) { bones_gpu_part((const uint8_t *)"more", 4); }
 // The next mark in a text, alone on its line: `*k` letters behind //#. Any other comment that begins so is none.
 static const char *next_mark(const char *t, const char *p, const char *end, size_t *k) {

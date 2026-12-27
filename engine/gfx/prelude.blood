@@ -371,11 +371,14 @@ fn bones_lamp(i: u32, s: BonesSurface, m: BonesLit, world: vec3f) -> vec3f {
     let vl = dot(m.v, l); let half = inverseSqrt(max(2.0 + 2.0 * vl, 1e-4)); let nh = saturate((nl + m.nv) * half); let b = 1.0 - saturate((1.0 + vl) * half); let b2 = b * b; let F = m.f0 + (1.0 - m.f0) * (b2 * b2 * b);
     let a2 = m.a * m.a; let e = (nh * a2 - nh) * nh + 1.0; c = (m.diffuse * (1.0 - F) + F * (a2 / (6.2831853 * e * e * mix(2.0 * nl * m.nv, nl + m.nv, m.a) + 1e-5))) * nl;
   }
+//#lampshade
   if (i < bones.counts.z) { let n = select(s.normal, bones_flat_normal, dot(bones_flat_normal, bones_flat_normal) > 0.5); var shade = bones_lamp_shadow(i, world, select(-n, n, dot(n, l) > 0.0), d);
 //#if bones_skin
     if (bones_skin > 0.0) { shade = max(shade, saturate(0.6 - 4.0 * dot(n, l))); }
 //#end if
-    c *= shade; } return c * bones_lights[i].color * k;
+    c *= shade; }
+//#end
+  return c * bones_lights[i].color * k;
 }
 /// A number 0..1 that belongs to a light. Cells with too many lights keep those with low ones, see lights.blood.
 fn bones_lamp_turn(i: u32) -> f32 { return f32(((i * 2654435761u) ^ ((i * 40503u) << 7u)) >> 8u) / 16777216.0; }
@@ -465,6 +468,7 @@ fn bones_light(surface: BonesSurface, world: vec3f, pixel: vec2f) -> vec3f {
 //#if bones_far_light(
   if (bones_far) { return c + bones_far_light(s, v, world); }
 //#end if
+//#sunlit
   if (bones.sun_dir.w > 0.0) {
     var d = bones_brdf_front(s, v, sun); if (max(d.x, max(d.y, d.z)) > 0.0) {
       let shade = bones_shadow(world, flat_n);
@@ -472,15 +476,14 @@ fn bones_light(surface: BonesSurface, world: vec3f, pixel: vec2f) -> vec3f {
       if (bones_skin > 0.0 && shade < 0.99) { let thin = bones_sun_near(world, select(300.0, 90.0, bones_skin > 0.5), 0.003); d *= max(vec3f(shade), vec3f(0.85, 0.80, 0.80) * pow(vec3f(thin), vec3f(1.0, 1.7, 2.1))); } else
 //#end if
       { d *= shade; }
-//#contact
       if (bones.slices.z > 0.0) { d *= bones_contact(world, flat_n, sun, bones.slices.z); }
-//#end
     }
 //#if .translucency BonesSurface( <BonesSurface
     if (s.translucency > 0.0 && dot(s.normal, sun) < 0.0) { d += bones_brdf_through(s, v, sun) * bones_sun_through(world, 12.0 / s.translucency); }
 //#end if
     c += d * bones.sun_color.rgb * bones.sun_dir.w * bones_cloud_shadow(world);
   }
+//#end
 //#shaped
   if (bones.counts.w > 0u) { c += bones_shaped(s, v, flat_n, world); }
 //#end

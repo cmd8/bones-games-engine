@@ -1,8 +1,8 @@
 // node tools/test/size.mjs [GAME…]: builds games for browsers and fails when one is a tenth larger than it was, so that no engine change makes every
 // download longer unseen. Larger on purpose? Say so in the change log and write the new number here; smaller by a tenth asks for that too.
 // Then what keeps parts of the engine out of a game (tools/wasm/held.mjs) against small games of its own, and what takes the comments out of shaders (tools/wasm/lean.mjs).
-import { readdirSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, statSync, rmSync } from 'node:fs'; import { spawn, spawnSync } from 'node:child_process'; import { tmpdir } from 'node:os'; import { join, dirname } from 'node:path'
-import { PARTS, named } from '../wasm/held.mjs'; import { shader, lean, seeks, page, SCRIPTS } from '../wasm/lean.mjs'; import * as art from '../web-styles.mjs'
+import { readdirSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, statSync, rmSync } from 'node:fs'; import { execFileSync, spawn, spawnSync } from 'node:child_process'; import { tmpdir } from 'node:os'; import { join, dirname } from 'node:path'
+import { PARTS, named } from '../wasm/held.mjs'; import { shader, lean, seeks, page, SCRIPTS } from '../wasm/lean.mjs'; import * as art from '../web-styles.mjs'; import { packed } from '../web-version.mjs'
 /** Thousands of bytes of game.wasm in 0.6.0, as it was released; start_rogue and start_platform as they came with 0.8. */
 const WAS = { start_race: 3691, start_third: 7622, start_first: 6802, start_side: 6777, start_top: 10765, start_party: 8417, starter: 5331, show_players: 7106, start_tiles: 1949, start_boat: 3614, start_rogue: 2505, start_platform: 2419 }
 const bad = [], fail = s => { bad.push(s); console.error(`size: ${s}`) }
@@ -35,13 +35,18 @@ try {
   // What a picture is, its first bytes say; what a model holds, its contents. Written as latin1, for these are bytes.
   { const raw = (g, f, s) => { const p = join(home, 'games', g, 'assets', f); mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, s, 'latin1') }
     for (const [i, [files, code, parts]] of [[{ 'a.jpg': '\xff\xd8\xff\xe0' }, '', 'images jpeg'], [{ 'a.png': '\x89PNG\r\n' }, 'let a = "a.png"', 'images png'], [{ 'a.png': '\xff\xd8\xff\xe0' }, '', 'images png jpeg'], [{ 'photo.dat': 'RIFF\n\n\n\nWEBPVP8 ' }, '', 'webp'],
-      [{ 'a.glb': 'glTF{"meshes":[]}' }, 'let a = "a.glb"', 'models'], [{ 'a.glb': 'glTF{"mimeType":"image/webp"}' }, '', 'models webp'], [{ 'a.glb': 'glTF{"images":[{"bufferView":0}]}BIN\0\x89PNG\r\n' }, 'let a = "$n.glb"', 'models png'], [{ 'a.fbx': '' }, '', 'models png jpeg webp fbx'], [{ 'a.obj': 'mtllib a.mtl' }, '', 'models'],
-      [{}, 'let a = "a.obj"', 'models png jpeg webp'], [{ 'game.pack': '' }, '', 'png jpeg webp'], [{ 'pack.rules': 'jpeg 85 *\n' }, '', 'jpeg'], [{}, 'let q = art.read(n, b, o)?', 'png jpeg webp fbx'], [{}, 'let m = image.decode(b, c)?', 'png jpeg webp fbx'], [{}, 'g.image.put()\nlet n = art.reader', '']].entries()) {
+      [{ 'a.glb': 'glTF{"meshes":[]}' }, 'let a = "a.glb"', 'models'], [{ 'a.glb': 'glTF{"mimeType":"image/webp"}' }, '', 'models webp'], [{ 'a.glb': 'glTF{"images":[{"bufferView":0}]}BIN\0\x89PNG\r\n' }, 'let a = "$n.glb"', 'models png'], [{ 'a.fbx': '' }, '', 'models png jpeg webp fbx'], [{ 'a.obj': 'mtllib a.mtl' }, '', 'models obj'], [{ 'scan.PLY': 'ply' }, '', 'models ply'],
+      [{}, 'let a = "a.obj"', 'models png jpeg webp obj'], [{ 'game.pack': '' }, '', 'png jpeg webp packs'], [{}, 'let s = asset.Store.new(asset.StoreDesc { pack: name })', 'packs'], [{}, 'let s = asset.Store.new(asset.StoreDesc {})', ''], [{ 'pack.rules': 'jpeg 85 *\n' }, '', 'jpeg'], [{}, 'let q = art.read(n, b, o)?', 'png jpeg webp fbx obj ply'], [{}, 'let m = image.decode(b, c)?', 'png jpeg webp fbx obj ply'], [{}, 'g.image.put()\nlet n = art.reader', '']].entries()) {
       game(`pictures${i}`, { 'main.blood': code }); for (const [f, s] of Object.entries(files)) raw(`pictures${i}`, f, s); expect(`pictures${i}`, parts) } }
+  // What a release adds to a game no file of it tells.
+  { const parts = env => execFileSync(process.execPath, ['tools/wasm/held.mjs', 'start_tiles'], { env: { ...process.env, ...env }, encoding: 'utf8' }).trim().split(' '), page = parts({ BONES_PACKED: '' }), pack = parts({ BONES_PACKED: '1' }); if (!page.includes('packs') || pack.join() !== page.filter(p => p !== 'packs').join()) fail(`held.mjs without a pack: ${page}, with one: ${pack}`) }
   game('staged', { 'main.blood': 'let m = s.build(R, "")' }, 'Dep { name: "stage" }'); expect('staged', 'making')
   game('theme', { 'main.blood': '', 'assets/own.txt': 'theme Mine\nstrong 3\ndisplay 1\n' }); expect('theme', 'serif')
   game('folk', { 'main.blood': 'k.model(t, "")', 'assets/folk/smith.txt': 'body height=1.8\nlook painted\n' }); expect('folk', 'painted making')
 } finally { rmSync(home, { recursive: true }) }
+
+// host.js has a line that says whether there is a pack.
+{ const host = readFileSync('engine/rhi/web/host.js', 'utf8'); if (!packed(host, false).includes('\nconst PACKED = false\n') || !packed(host, true).includes('\nconst PACKED = true\n')) fail('web-version.mjs does not say in host.js whether there is a pack') }
 
 // Comments: what goes, what stays, and nothing moves.
 { const same = (what, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) fail(`lean.mjs: ${what}: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`) }, b = n => ' '.repeat(n)
@@ -88,7 +93,7 @@ await Promise.all([1, 2, 3].map(next))
 // A scene that names its first house changes no code, only the list of parts. The game must be linked again for it. The same shows whether a part is asked for in a way that
 // the linker can answer: Blood keeps a function that only one of its objects calls inside that object, where held/PART.o never comes in its place.
 if (!asked.length) { const env = { ...process.env, BONES_THREADS: '0', BONES_STORE: 'size-1' }, out = 'build/test/size/parts'
-  for (const [g, parts, what] of [['start_side', 'houses castles', 'houses'], ['start_side', 'takes', 'takes'], ['start_side', 'woods', 'plants'], ['start_tiles', 'scenes', 'scenes'], ['start_boat', 'making dressing', 'making'], ['start_boat', 'dressing', 'dressing']]) { const sizes = []
+  for (const [g, parts, what] of [['start_side', 'houses castles', 'houses'], ['start_side', 'takes', 'takes'], ['start_side', 'woods', 'plants'], ['start_tiles', 'scenes', 'scenes'], ['start_boat', 'making dressing', 'making'], ['start_boat', 'dressing', 'dressing'], ['gltf_demo', 'packs', 'packs'], ['gltf_demo', 'obj ply', 'obj']]) { const sizes = []
     for (const without of [parts, '']) { const [code, said] = await build(g, out, { ...env, BONES_WITHOUT: without }); if (code) fail(`${g} does not build:\n${said}`); else sizes.push(statSync(`${out}/game.wasm`).size) }
     if (!(sizes[1] > sizes[0])) fail(`${g} with ${what} has ${sizes[1]} bytes, without them ${sizes[0]}: an old file came back, or only one object asks for held.${parts.split(' ')[0]}`) } }
 console.log(bad.length ? `size: ${bad.length} wrong` : 'size: ok'); process.exit(bad.length ? 1 : 0)

@@ -33,9 +33,15 @@ fn Shader.load_as(name: str, mut book: Book, source: str, ours: bool, flat: bool
     }
     let d = if flat { c.wrap_flat() } else { c.wrap(.Draw) }
     let k = if kind == Kind.Surface { c.wrap(.Cast) } else { none }
-    let dm = if ours { rhi.shader(d.text) } else { rhi.try_shader(d.text) }
-    let km = if kind == Kind.Surface { if ours { rhi.shader(k.text) } else { rhi.try_shader(k.text) } } else { rhi.Shader {} }
+    // Surfaces of the engine wait for the first thing that is drawn with them (`Shader.modules`): a painter brings three, and many a game shows none of these.
+    let dm = if !ours { rhi.try_shader(d.text) } else if kind == Kind.Surface { rhi.Shader {} } else { rhi.shader(d.text) }
+    let km = if kind == Kind.Surface && !ours { rhi.try_shader(k.text) } else { rhi.Shader {} }
     Shader { name: name.clone(), source: source.clone(), checked: c, draw_text: d, cast_text: k, draw_mod: dm, cast_mod: km }
+}
+fn Shader.modules(mut s: Shader) needs { rhi.Host } {
+    if s.draw_mod.id != 0 { return }
+    s.draw_mod = rhi.shader(s.draw_text.text)
+    s.cast_mod = rhi.shader(s.cast_text.text)
 }
 /// True once the compiler has answered.
 fn Shader.settle(mut s: Shader) -> bool needs { rhi.Host } {
@@ -135,6 +141,8 @@ pub struct Painter {
     plain: Baked
     book: Book
     frame: u64 = 0
+    /// Pipelines were asked for before anything was there to draw, see `early`.
+    asked: bool = false
 }
 const S_SAFE: u64 = 0
 const S_STANDARD: u64 = 1
@@ -168,6 +176,7 @@ fn mesh_vertices() -> Vec<rhi.VertexBuffer> { [rhi.VertexBuffer { stride: 40, at
 fn Painter.build(mut p: Painter, i: u64, late: bool, front: bool) needs { rhi.Host } {
     // Asked for every run in every picture, so what is there already must cost nothing.
     if (if late { p.shaders[i].clear } else if front { p.shaders[i].front } else { p.shaders[i].solid }).id != 0 { return }
+    p.shaders[i].modules()
     let s = p.shaders[i].draw_mod
     let k = p.shaders[i].cast_mod
     let cuts = p.shaders[i].checked.cuts
@@ -557,6 +566,7 @@ pub fn Painter.upload(mut p: Painter) needs { rhi.Host } {
         rhi.write_f32(p.skins[i].buf, 0, u)
     }
     p.send_items()
+    p.early()
     p.runs.clear()
     for o in p.order {
         let (mesh, skin, count) = (p.heaps[o].mesh, p.heaps[o].skin, p.heaps[o].count())
@@ -567,6 +577,18 @@ pub fn Painter.upload(mut p: Painter) needs { rhi.Host } {
         p.build(p.shown_by(p.skins[skin.to_u64()].shader), late, front)
     }
 }
+/// While the first models are on their way a browser can already compile what will draw them, and it does so beside the game. Asked once, in the first picture that has materials and no
+/// things yet, and only for the first few materials: a game that has made many of them up front may never show most.
+fn Painter.early(mut p: Painter) needs { rhi.Host } {
+    if p.asked || p.skins.len() == 0 { return }
+    p.asked = true
+    if p.order.len() > 0 || !(std.os.target() is .Wasm) { return }
+    for i in 0..std.num.min(p.skins.len(), EARLY) {
+        let late = p.late(i.to_u32())
+        p.build(p.shown_by(p.skins[i].shader), late, !late && p.skins[i].sides is .Front)
+    }
+}
+const EARLY: u64 = 3
 /// Whether one of these things is a mirror image. One is remembered, so they are looked through only when it has gone.
 fn Painter.mirrors(mut p: Painter, o: u64) -> bool {
     let (known, count, place) = (p.heaps[o].mirror, p.heaps[o].count(), p.heaps[o].place)

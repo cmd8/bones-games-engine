@@ -46,6 +46,10 @@ pub struct Checked {
     pub blend: bool
     pub moves: bool
     pub cuts: bool
+    /// Shows its own light and nothing else, whatever it is given: the light of the scene is left out.
+    dark: bool = false
+    /// May be coated, brushed, clear, of cloth or like a leaf.
+    rich: bool = true
     code: str
     decls: Vec<Decl>
 }
@@ -177,7 +181,7 @@ fn Book.new(kind: Kind) -> Book {
     for w in DERIVED.split(" ") { let _ = b.derived.insert(w.clone()) }
     for w in KEYWORDS.split(" ") { let _ = b.keywords.insert(w.clone()) }
     for d in decls_of(Reader.new("${NOISE}${COMMON}")) { let _ = b.shadow.insert(d.name.clone()) }
-    let r = Reader.new(if kind == Kind.Surface { "${gfx.PRELUDE}${NOISE}${COMMON}${SHADING}" } else { "${gfx.PRELUDE}${NOISE}${SCREEN_LIB}" })
+    let r = Reader.new(if kind == Kind.Surface { "${gfx.PRELUDE}${NOISE}${COMMON}${SHADING}${LIT}" } else { "${gfx.PRELUDE}${NOISE}${SCREEN_LIB}" })
     let none: Vec<Bad> = []
     for d in decls_of(r) {
         let _ = b.names.insert(d.name.clone())
@@ -540,7 +544,56 @@ fn Book.judge(mut book: Book, source: str) -> Checked {
             }
         }
     }
-    Checked { kind, params, cost, problems: bad, blend: source.contains("// @blend"), moves, cuts, code, decls }
+    Checked { kind, params, cost, problems: bad, blend: source.contains("// @blend"), moves, cuts, dark: kind == Kind.Surface && is_dark(c, decls), rich: is_rich(c), code, decls }
+}
+/// Words of a surface that can be more than rough, metal and glowing: fields of `Look`, `Look(...)` with all of them, and the functions that read a baked material.
+const RICH: str = "clearcoat sheen translucency aniso transmission Look base base_box standard weather"
+fn is_rich(c: Reader) -> bool {
+    for k in 0..c.toks.len() {
+        // `-> Look {` and `var s: Look` name only the type.
+        if c.toks[k].t == T.Word && has_word(RICH, c.text(k)) && (c.text(k) != "Look" || c.is(k + 1, '(')) { return true }
+    }
+    false
+}
+/// Whether `surface` answers with `unlit` at 1 or more on every way through it. Told from the words alone and only where they leave no doubt: either all its answers are
+/// `return written(...);`, or there is one line `s.unlit = 1.0;` outside of all blocks, before the first `return`, and from there on `s` is only changed field by field and
+/// answered. Whoever writes it otherwise gets the whole light, which looks the same and takes longer to compile.
+fn is_dark(c: Reader, decls: [Decl]) -> bool {
+    let (from, end): (u64, u64) = (0, 0)
+    for d in decls {
+        if d.name != "surface" || !d.func { continue }
+        from = d.a
+        end = d.b
+        while from < end && !c.is(from, '{') { from += 1 }
+    }
+    if from >= end { return false }
+    let said: Vec<u64> = [k for k in 0..c.toks.len() if c.text(k) == "unlit"]
+    let back: Vec<u64> = [k for k in from..end if c.text(k) == "return"]
+    if back.len() == 0 || said.len() > 1 { return false }
+    if said.len() == 0 {
+        for k in back { if c.text(k + 1) != "written" || !c.is(k + 2, '(') || !c.is(c.close(k + 2) + 1, ';') { return false } }
+        return true
+    }
+    let at = said[0]
+    if at < from + 3 || at + 3 > end || back[0] < at { return false }
+    let n = c.text(at + 2)
+    if !c.is(at - 1, '.') || !(c.is(at - 3, ';') || c.is(at - 3, '{') || c.is(at - 3, '}')) || !c.is(at + 1, '=') || !(n == "1" || n == "1.0" || n == "1." || n == "2.0") || !c.is(at + 3, ';') { return false }
+    let depth: u64 = 0
+    for k in from..at {
+        if c.is(k, '{') { depth += 1 }
+        if c.is(k, '}') { depth -= 1 }
+    }
+    if depth != 1 { return false }
+    let s = c.text(at - 2)
+    let own = false
+    for k in from..end {
+        if c.toks[k].t != T.Word || c.text(k) != s || c.is(k - 1, '.') { continue }
+        if k < at && c.text(k - 1) == "var" { own = true }
+        // `s.field`, `return s;`, and before that line `var s = ...`, `var s: Look` and `s = ...`. All else could change it unseen, as a pointer does.
+        if !(c.is(k + 1, '.') || (c.text(k - 1) == "return" && c.is(k + 1, ';')) || (k < at && (c.is(k + 1, '=') || c.is(k + 1, ':')))) { return false }
+    }
+    for k in back { if c.text(k + 1) != s || !c.is(k + 2, ';') { return false } }
+    own
 }
 fn refused(kind: Kind, move problems: Vec<Bad>) -> Checked { Checked { kind, params: [], cost: Cost {}, problems, blend: false, moves: false, cuts: false, code: "", decls: [] } }
 /// The comment on a line, or alone on the line above.
@@ -605,7 +658,7 @@ fn Checked.wrap(c: Checked, stage: Stage) -> Wrapped {
         return Wrapped { first: head.lines().len(), text: "${head}${c.code}${SCREEN_ENTRY.replace("MAT_INIT", setters(c.params, "", "mat_e"))}" }
     }
     if stage == Stage.Draw {
-        let head = "${gfx.PRELUDE}${NOISE}${COMMON}${SHADING}\n"
+        let head = "${gfx.PRELUDE}${NOISE}${COMMON}${SHADING}${if c.dark { DARK } else { LIT }}${if c.rich { "const MAT_RICH = true;" } else { "" }}\n"
         let init = setters(c.params, "", "mat_u")
         let tail = "${VERTEX}${LATE}".replace("MAT_DISPLACE", if c.moves { MOVE.replace("MAT_TIME", "bones.eye.w").replace("MAT_WIND", "vec3f(bones.wind.x, 0.0, bones.wind.z)") } else { "" }).replace("MAT_INIT", init).replace("MAT_HOLE", if c.holed() { "if (s.alpha < 0.5) { discard; }" } else { "" })
         return Wrapped { first: head.lines().len(), text: "${head}${c.code}${tail}" }

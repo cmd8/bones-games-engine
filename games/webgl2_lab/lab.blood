@@ -93,6 +93,9 @@ fn part(k: u32, mut f: gfx.Frame) needs { rhi.Host, plat.Plat, std.tasks.Tasks }
             draw(mut f, mut b)
             let twice = rhi.shader("@vertex fn vs() -> @builtin(position) vec4f { return vec4f(0); }\n@fragment fn fs() -> @location(0) vec4f { return vec4f(0); }")
             let _ = gfx.DepthFirst.new(rhi.PipelineDesc { vs: twice, fs: twice, layouts: [f.layout], targets: [rhi.Target { format: gfx.HDR }] })
+            // A sky that is the same everywhere has a shader of its own where there is something to compute with.
+            f.set_sky(gfx.Sky { wgsl: "fn sky(d: vec3f) -> vec3f { return vec3f(0.2, 0.4, 0.6); }" })
+            draw(mut f, mut b)
         }
         1 => { let _ = sky.Sky.new(mut f, sky.SkyDesc {}) }
         2 => {
