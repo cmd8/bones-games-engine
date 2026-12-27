@@ -25,6 +25,8 @@ export const PARTS = {
   scenes: /\.show\s*\(|\bopen_(scene|view)\b|\bgfx\b|(?<!\bapp)\.frame\b/ }
 /** These come as files when they are drawn all the same, so what is added later brings none of them. */
 const LETTERS = ['serif', 'heavy']
+/** What only the code of the game itself can ask for: no scene and no other file that players bring leads there. */
+const OWN = ['takes']
 /** What picture readers an asset needs by what is in it, for names lie: a `.png` may be a JPEG, and most models hold no picture at all. */
 const PICTURES = ['png', 'jpeg', 'webp'], heads = [[/^\x89PNG/, 'png'], [/^\xff\xd8/, 'jpeg'], [/^(RIFF....WEBP|GIF|BM|qoif|P[36]\s)/s, 'webp']]
 const inside = [[/image\/png|\x89PNG/, 'png'], [/image\/jpe?g|\xff\xd8\xff/, 'jpeg'], [/image\/(webp|gif|bmp)|RIFF....WEBP/s, 'webp']]
@@ -57,7 +59,7 @@ export function named(game, base = root) {
   const staged = all.some(f => /package\.blood$/.test(f) && /"stage"/.test(readFileSync(f, 'utf8')))
   for (const f of all) {
     const text = /\.(blood|scene|add)$/.test(f) && !/[/_]tests?\.blood$/.test(f) ? readFileSync(f, 'utf8').replace(/(^|\s)\/\/.*$/gm, '') : '', name = f.slice(base.length + 1)
-    // What players add later may name anything.
+    // What players add later may name anything that a file can name.
     const open = /\/assets\/grafts\//.test(f) || /\bgraft\.|\brealm\./.test(text)
     const all_of = parts => { for (const p of parts) why[p] ??= name }
     if (/\/assets\//.test(f)) all_of(pictures(f)); else if (READS.test(text)) all_of([...PICTURES, 'fbx', 'obj', 'ply'])
@@ -69,7 +71,7 @@ export function named(game, base = root) {
     // A theme and a recipe may lie in a text file, and a recipe may say `look painted` where no scene and no code does.
     const theme = /\/assets\/.*\.(txt|theme|json)$/.test(f) && statSync(f).size < 1e6 ? readFileSync(f, 'utf8') : ''
     if (theme) for (const p of ['styles', 'painted', ...LETTERS]) if (!why[p] && PARTS[p].test(theme)) why[p] = name
-    for (const [part, words] of Object.entries(PARTS)) if (!why[part] && (open && !LETTERS.includes(part) || words.test(LETTERS.includes(part) ? plain : part === 'making' && !staged ? text.replace(/\.build\s*\(/g, '(') : text) || /\/assets\//.test(f) && words.test(name))) why[part] = name
+    for (const [part, words] of Object.entries(PARTS)) if (!why[part] && (open && !LETTERS.includes(part) && !OWN.includes(part) || words.test(LETTERS.includes(part) ? plain : part === 'making' && !staged ? text.replace(/\.build\s*\(/g, '(') : text) || /\/assets\//.test(f) && words.test(name))) why[part] = name
   }
   return why
 }

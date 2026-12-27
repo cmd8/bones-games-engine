@@ -1,8 +1,8 @@
 // node tools/test/size.mjs [GAME…]: builds games for browsers and fails when one is a tenth larger than it was, so that no engine change makes every
 // download longer unseen. Larger on purpose? Say so in the change log and write the new number here; smaller by a tenth asks for that too.
 // Then what keeps parts of the engine out of a game (tools/wasm/held.mjs) against small games of its own, and what takes the comments out of shaders (tools/wasm/lean.mjs).
-import { readdirSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, statSync, rmSync } from 'node:fs'; import { execFileSync, spawn } from 'node:child_process'; import { tmpdir } from 'node:os'; import { join, dirname } from 'node:path'
-import { PARTS, named } from '../wasm/held.mjs'; import { shader, lean, seeks } from '../wasm/lean.mjs'; import * as art from '../web-styles.mjs'; import { bare, packed } from '../web-version.mjs'
+import { readdirSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, statSync, rmSync } from 'node:fs'; import { execFileSync, spawn, spawnSync } from 'node:child_process'; import { tmpdir } from 'node:os'; import { join, dirname } from 'node:path'
+import { PARTS, named } from '../wasm/held.mjs'; import { shader, lean, seeks, page, SCRIPTS } from '../wasm/lean.mjs'; import * as art from '../web-styles.mjs'; import { packed } from '../web-version.mjs'
 /** Thousands of bytes of game.wasm in 0.6.0, as it was released; start_rogue and start_platform as they came with 0.8. */
 const WAS = { start_race: 3691, start_third: 7622, start_first: 6802, start_side: 6777, start_top: 10765, start_party: 8417, starter: 5331, show_players: 7106, start_tiles: 1949, start_boat: 3614, start_rogue: 2505, start_platform: 2419 }
 const bad = [], fail = s => { bad.push(s); console.error(`size: ${s}`) }
@@ -25,7 +25,8 @@ try {
   for (const [i, way] of ['k.show()', 'kit.Kit.show(mut k)', 'let c = k.open_view(v)', 'let c = k.open_scene()', 'land.show(mut k)', 'let f = k.frame', 'gfx.Frame.new()'].entries()) { game(`scene${i}`, { 'main.blood': way }); expect(`scene${i}`, 'scenes') }
   for (const [g, has] of [['start_tiles', false], ['show_sprites', false], ['start_side', true], ['start_top', true], ['show_worlds', true]]) if (!!named(g).scenes !== has) fail(`held.mjs ${has ? 'takes' : 'does not take'} ${g} for a 2D game: ${named(g).scenes}`)
   expect('elsewhere', Object.keys(PARTS).join(' '))
-  game('mods', { 'assets/grafts/list.txt': '' }); expect('mods', Object.keys(PARTS).filter(p => p !== 'serif' && p !== 'heavy').join(' '))
+  game('mods', { 'assets/grafts/list.txt': '' }); expect('mods', Object.keys(PARTS).filter(p => p !== 'serif' && p !== 'heavy' && p !== 'takes').join(' '))
+  game('mods2', { 'assets/grafts/list.txt': '', 'main.blood': 'h.learn_file(mut k, "dance", f, kit.Take {})' }); expect('mods2', Object.keys(PARTS).filter(p => p !== 'serif' && p !== 'heavy').join(' '))
   // Letters come as files when they are drawn after all; these are the ways to have them in the game from the start.
   for (const [i, [code, parts]] of [['font: ui.BOLD, size: 3.0', ''], ['font: 1', ''], ['font: ui.SERIF', 'serif'], ['let d = draw.pictures(text, "")?', 'serif heavy'], ['draw.paint_in(r, s, c)', 'serif heavy'], ['g.draw.paint(1)', ''], ['theme: "Parchment"', 'serif'], ['theme: "Redline"', 'heavy'], ['letters: "Parchment"', ''], ['font: 2', 'heavy'], ['font: pick(k)', 'serif heavy'], ['ui.themes()', 'serif heavy'],
     ['let s = "a\\n  plants kinds=oak spacing=7"', 'woods'], ['t.push("  plants say=\\"birch forest\\"")', 'woods'], ['t.push("  plants $args")', 'woods'], ['let l = scene.Line { word: "plants" }', 'woods'], ['let r = worlds.Rules { plants: [worlds.Plant {}] }\nlet plants = grow()\nfor p in s.plants { n += plants.len() }\nput(plants, 3)\nlet g = root.of("plants", 1)', ''],
@@ -44,9 +45,8 @@ try {
   game('folk', { 'main.blood': 'k.model(t, "")', 'assets/folk/smith.txt': 'body height=1.8\nlook painted\n' }); expect('folk', 'painted making')
 } finally { rmSync(home, { recursive: true }) }
 
-// host.js goes out without its comments, and a text over several lines keeps what only looks like one.
-{ const got = bare('// a\nconst a = 1 // b\n  // c `\nconst t = `x\n// d\n` + `//e`\n// f\nlet u = "http://g"'), want = 'const a = 1 // b\nconst t = `x\n// d\n` + `//e`\nlet u = "http://g"'; if (got !== want) fail(`web-version.mjs leaves ${JSON.stringify(got)}`)
-  const host = readFileSync('engine/rhi/web/host.js', 'utf8'), out = packed(host, false); if (!out.includes('\nconst PACKED = false\n') || bare(host).length > host.length * 0.85) fail('web-version.mjs takes too little out of host.js, or no longer finds the line for the pack') }
+// host.js has a line that says whether there is a pack.
+{ const host = readFileSync('engine/rhi/web/host.js', 'utf8'); if (!packed(host, false).includes('\nconst PACKED = false\n') || !packed(host, true).includes('\nconst PACKED = true\n')) fail('web-version.mjs does not say in host.js whether there is a pack') }
 
 // Comments: what goes, what stays, and nothing moves.
 { const same = (what, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) fail(`lean.mjs: ${what}: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`) }, b = n => ' '.repeat(n)
@@ -59,6 +59,12 @@ try {
   same('a comment that code looks for', lean('x // glow here\ny // other\n', ['// glow here']), `x // glow here\ny ${b(8)}\n`)
   same('what is looked for', seeks('let a = wgsl.replace("// my\\n", "x")\nlet b = "${t.split("  // cut").len()}"\nconst AT: str = "PUT_HERE"\nt.replace(AT, "y")\nt.find("hand")\n// t.replace("// no")\nlet u = "https://x.org"\n"""\n// nor this\n"""').sort(), ['  // cut', '// my', 'PUT_HERE'])
   for (const [t, is] of [['@fragment fn f() {}', true], ['fn half(x: f32) -> f32 { return x * 0.5; } // half', true], ['fn half(x: f32) -> f32 { x * 0.5 } // Blood, on a page about Blood', false], ['see https://bones.example // or not', false], ['entity a // a scene\n  at 1 2 3;', false]]) same(`a shader? ${t}`, shader(t), is) }
+// The page's scripts lose whole lines only, none of them inside a text in backticks, and what is left is still a script.
+for (const f of SCRIPTS) { const was = readFileSync(`engine/rhi/web/${f}`, 'utf8').split('\n'), now = page(was.join('\n')).split('\n'); let text = false
+  if (now.length !== was.length) fail(`lean.mjs moves the lines of ${f}`)
+  was.forEach((l, i) => { if (now[i] === l) { if ((l.match(/`/g) ?? []).length % 2) text = !text } else if (text || now[i] || !/^\s*\/\/\/? /.test(l)) fail(`lean.mjs changes more than a comment in ${f}, line ${i + 1}`) })
+  if (text) fail(`${f}: a text in backticks seems to have no end, so its comments cannot be judged`)
+  const r = spawnSync(process.execPath, ['--check', '--input-type=module'], { input: now.join('\n'), encoding: 'utf8' }); if (r.status) fail(`${f} without its comments: ${r.stderr}`) }
 // The drawn looks that come with a game (tools/web-styles.mjs), and the marks in their files, which the kit reads: those stay where such a text lies in the code itself.
 { const same = (what, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) fail(`web-styles.mjs: ${what}: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`) }, all = ['cel', 'oil', 'clay']
   same('what a game names', [art.named(['scene x\n  style art=cel line=2\n'], all), art.named(['let d = KitDesc { style: "oil steps=3" }'], all), art.named(['k.draw_as(if on { "clay" } else { "" })', 'let s = "cel"'], all), art.named(['let s = "cel oil"'], all), art.named(['style: "cel line=2 + clay"', 'k.draw_as("+ oil")'], all)], [['cel'], ['oil'], ['cel', 'clay'], [], ['cel', 'clay', 'oil']])

@@ -13,7 +13,7 @@ BONES_IMPORTS="$PWD/build/web/imports.txt"; export BONES_IMPORTS
 grep -ohE '"bones_(gpu|plat)_[a-z0-9_]+"' engine/rhi/host.blood engine/plat/plat.blood | tr -d '"' | sort -u > "$BONES_IMPORTS.$$" && mv "$BONES_IMPORTS.$$" "$BONES_IMPORTS"
 # What no file of the game names stays out; BONES_WITHOUT= (nothing after it) keeps everything.
 : "${BONES_WITHOUT=$(node tools/wasm/held.mjs "$g")}"; export BONES_WITHOUT
-# Comments leave the shaders, but for those that code looks for (tools/wasm/lean.mjs). BONES_COMMENTS=1 keeps them all.
+# Comments leave the shaders, but for those that code looks for, and the page's scripts (tools/wasm/lean.mjs). BONES_COMMENTS=1 keeps them all.
 node tools/wasm/lean.mjs --sought "$g" > "$BONES_SOUGHT"
 # Blood keeps what it linked and links again only for another linker, not for what that one reads. So each list of parts, and each state of our
 # linking, has a linker file of its own.
@@ -38,6 +38,7 @@ tools/bake.sh "games/$g/assets" "$o"
 rm -f "$o"/fonts/*.ttf; [ -d "games/$g/assets/fonts" ] && cp -R "games/$g/assets/fonts" "$o/" || true
 node tools/web-fonts.mjs "$g" "$o"
 node tools/web-styles.mjs "$g" "$o"
+[ -n "${BONES_COMMENTS:-}" ] || node tools/wasm/lean.mjs --page "$o"
 node tools/web-version.mjs "$o" # last, for it counts what the lines above wrote
 chmod -R u+rwX,go+rX "$o" # programs in Blood write files for their own user only; a web server is often another
 echo "$o ($(wc -c < "$o/game.wasm" | tr -d ' ') bytes of wasm$([ ! -f "$t" ] || echo ", and with threads"))"
