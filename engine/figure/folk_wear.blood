@@ -105,14 +105,16 @@ fn Body.hangs(b: Body, f: Form, a: f32, y: f32, ease: f32, flare: f32, aside: f3
     if y >= WAIST { p } else { v3(anim.lerp(f.at(a, WAIST, ease).x, p.x, aside), p.y, p.z) }
 }
 fn Body.falls_bones(b: Body, f: Form, p: math.Vec3, y: f32) -> Bones { if y >= WAIST { f.bones(p, y) } else { b.hem_bones(p) } }
+/// How far the folds of a skirt stand out below the hips, metres: no two beside each other are alike.
+const PLEATS: [f32; 5] = [0.044, 0.014, 0.034, 0.008, 0.038]
 /// The point `u` of the way round a skirt with `n` columns, at the height `y`.
 fn Skirt.pt(k: Skirt, b: Body, f: Form, n: u32, u: f32, y: f32, v: f32, rim: bool) -> Pt {
     let odd = f.level == 0 && (u * n.to_f32() + 0.5).to_u32() % 2 == 1
     let a = if k.gap <= 0.0 { u * std.f32.TAU - std.f32.PI } else { k.gap + u * (std.f32.TAU - 2.0 * k.gap) }
-    let p = b.falls(f, a, y, k.ease + (if odd { 0.020 * anim.smooth(0.0, 0.35, WAIST - y) } else { 0.0 }), k.flare)
+    let p = b.falls(f, a, y, k.ease + (if odd { (if b.old { 0.020 } else { PLEATS[((u * n.to_f32() + 0.5).to_u32() / 2 % 5).to_u64()] }) * anim.smooth(0.0, 0.35, WAIST - y) } else { 0.0 }), k.flare)
     // Room for the calves behind, where a stride lifts them into the cloth.
     if k.gap <= 0.0 { p.z += 0.026 * anim.smooth(0.0, 0.08, p.z) * anim.smooth(0.25, 0.50, WAIST - y) }
-    Pt { p, c: if rim { k.trim } else { k.color.scale(anim.lerp(1.0, 0.74, v) * (if odd { 1.06 } else { 0.90 })) }, b: b.falls_bones(f, p, y) }
+    Pt { p, c: if rim { k.trim } else { k.color.scale(anim.lerp(1.0, 0.74, v) * (if odd { 1.06 } else if b.old { 0.90 } else { anim.lerp(0.92, 0.74, anim.smooth(0.0, 0.35, WAIST - y)) })) }, b: b.falls_bones(f, p, y) }
 }
 /// A skirt from the waist to `low` (heights before `legs`). With a `gap`, half an angle, it is open in front: the tails of a coat.
 @derive(Copy) struct Skirt { color: math.Vec3, trim: math.Vec3, low: f32, flare: f32, ease: f32, gap: f32, folds: u32, hem: f32 }

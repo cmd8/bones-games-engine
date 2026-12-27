@@ -59,6 +59,8 @@ namespace anim
     pub carry: [f32; 2] = [0.0; 2]
     /// Degrees each arm hangs further out than a slim body needs, left and right, so that hands pass beside wide hips, coats and kilts.
     pub clear: [f32; 2] = [0.0; 2]
+    /// Holds the arms as far off a turning or broad body as Bones 0.7 did.
+    pub wide: bool = false
     /// How much each arm hangs free after `tick`: 0 for one that rests on the body. `Shell.part` asks for it.
     pub loose: [f32; 2] = [1.0; 2]
     /// Where the turn leads, radians: the head goes there first.
@@ -134,7 +136,7 @@ pub fn Walker.follow(mut w: Walker, r: Rig, to: math.Vec3, yaw: f32, style: Styl
     w.reel = std.f32.max(w.reel - dt / 1.1, 0.0)
     let went = to.sub(w.at)
     if went.length() > 1.5 {
-        w = Walker { at: to, yaw, go: Move { forward: 0.0, style }, grip: w.grip, twist: w.twist, phase: w.phase, time: w.time, who: w.who, own: w.own, free: w.free, girth: w.girth, hips: w.hips, carry: w.carry, clear: w.clear, floor: to.y }
+        w = Walker { at: to, yaw, go: Move { forward: 0.0, style }, grip: w.grip, twist: w.twist, phase: w.phase, time: w.time, who: w.who, own: w.own, free: w.free, girth: w.girth, hips: w.hips, carry: w.carry, clear: w.clear, wide: w.wide, floor: to.y }
         went = math.Vec3.ZERO
     }
     let turned = yaw - w.yaw
@@ -323,7 +325,7 @@ fn Walker.react(mut w: Walker, go: Move, moving: f32, dt: f32, mut c: Controls) 
     // Hips and shoulders turn against each other: arms give way.
     for s in 0..2u64 {
         // Standing, no further than still looks at ease.
-        let give = std.f32.min(w.clear[s], lerp(15.0, 32.0, moving)) + std.f32.max(11.0 * smooth(0.6, 2.5, go.turn.abs()), 6.0 * smooth(0.3, 1.2, go.right.abs()) * (1.0 + smooth(0.30, 0.42, w.hips[s])))
+        let give = std.f32.min(w.clear[s], if w.wide { lerp(15.0, 32.0, moving) } else { lerp(9.0, 16.0, moving) }) + std.f32.max((if w.wide { 11.0 } else { 2.5 }) * smooth(0.6, 2.5, go.turn.abs()), 6.0 * smooth(0.3, 1.2, go.right.abs()) * (1.0 + smooth(0.30, 0.42, w.hips[s])))
         let q = 1.0 - c.c[arm(s, HAND_IK)]
         w.loose[s] = q
         // Something bulky hangs at that side, a quiver or a pouch: whoever stands lets the hand hang before it, not around it,

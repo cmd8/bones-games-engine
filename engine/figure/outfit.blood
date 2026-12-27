@@ -234,6 +234,8 @@ fn Sculpt.cut_gauntlets(mut s: Sculpt, b: Fit, d: Dye, trim: Dye, long: f32, fla
         b.on_arm(i, UPPER + LOWER + 0.012 - (long + 0.018 * std.f32.max(a.sin(), 0.0)) * v, a, 0.007 + flare * v * v).tint(d.c.scale(anim.lerp(0.80, 1.12, v)))
     } }
 }
+/// How deep the folds of a cloak are, from one edge to the other: a few carry its shape, the cloth between them lies nearly flat.
+const FOLDS: [f32; 6] = [0.55, 1.15, 0.30, 0.45, 1.25, 0.50]
 /// A cloak in broad folds on the grid of its joints. Every second column is the ridge of a fold.
 fn Sculpt.cut_cloak(mut s: Sculpt, b: Fit, k: Cloak, first: u32) {
     let end = b.body.hip_y() * k.low - b.body.up
@@ -245,7 +247,7 @@ fn Sculpt.cut_cloak(mut s: Sculpt, b: Fit, k: Cloak, first: u32) {
         let grow = anim.smooth(0.02, 0.60, 1.36 - y)
         let ridge = c % 2 == 1
         // Folds are not alike: some are deep, some almost flat, and the hem steps up and down with them.
-        let deep = 0.65 + 0.7 * hash(c.to_i32(), 7, 3)
+        let deep = if b.body.old { 0.65 + 0.7 * hash(c.to_i32(), 7, 3) } else { FOLDS[(c / 2 % 6).to_u64()] }
         let off = (if ridge { 0.75 } else { -0.25 }) * k.depth * 1.5 * deep * (0.12 + 0.88 * grow)
         // Its corners are cut round.
         let corner = 0.16 * (u * 2.0 - 1.0).abs().pow(5.0)
@@ -263,7 +265,8 @@ fn Sculpt.cut_hood(mut s: Sculpt, b: Fit, mat: u32, d: Dye, metal: math.Vec3, si
         let a = b.col(c)
         let (f, r) = (std.f32.max(a.cos(), 0.0), behind(a))
         // Folds run from the clasp round the neck: every second column stands out.
-        let fold: f32 = if c % 2 == 0 { 1.0 } else { -1.0 }
+        let fold: f32 = (if c % 2 == 0 { 1.0 } else { -1.0 }) * (if b.body.old { 1.0 } else { 0.45 })
+        let size = if b.body.old { size } else { 0.66 * size }
         let bag = back * r.pow(1.5)
         let vee = f.pow(5.0)
         let (y, e, sh) = [

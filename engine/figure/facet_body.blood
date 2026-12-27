@@ -388,6 +388,8 @@ fn Form.inside(f: Form, g: Garment, a: f32, y: f32) -> math.Vec3 {
     if k >= n.to_f32() { return f.skirt(g, a, y, off, fold) }
     f.skirt(g, g.open + k * step, y, off, fold).mix(f.skirt(g, g.open + (k + 1.0) * step, y, off, fold), round / step - k)
 }
+/// How far each ridge of a skirt stands out, half the depth of a fold at most.
+const RIDGES: [f32; 7] = [0.50, 0.02, 0.40, -0.12, 0.50, 0.20, -0.05]
 /// Shirts, tunics, vests, coats and robes: the trunk, and below the waist a skirt that hangs on the joints of the ring and
 /// stays inside those `over` it.
 fn Sculpt.facet_robe(mut s: Sculpt, b: Body, g: Garment, over: [Garment], level: u64) {
@@ -437,13 +439,15 @@ fn Sculpt.facet_robe(mut s: Sculpt, b: Body, g: Garment, over: [Garment], level:
         let odd = (u * n.to_f32() + 0.5).to_u32() % 2 == 1
         let rag = g.torn * anim.smooth(0.7, 1.0, v) * (anim.chance(11, (u * n.to_f32() + 0.5).to_u32() % n) - 0.3)
         // Few corners cut deep: from afar it stands off more, clear of the legs.
-        let p = f.skirt(g, a, y, if folds { 0.002f32 } else { [0.002f32, 0.012, 0.024][level] }, if !folds { 0.0 } else if odd { 0.5 } else { -0.5 }).add(v3(0.0, rag, 0.0))
+        // Folds are not alike: some carry the shape, the cloth between them lies nearly flat.
+        let ridge = if b.old { 0.5 } else { RIDGES[((u * n.to_f32() + 0.5).to_u32() / 2 % 7).to_u64()] }
+        let p = f.skirt(g, a, y, if folds { 0.002f32 } else { [0.002f32, 0.012, 0.024][level] }, if !folds { 0.0 } else if odd { ridge } else { -0.5 }).add(v3(0.0, rag, 0.0))
         for i in 0..over.len() {
             let most = f.inside(over[i], a, y)
             let k = (v3(most.x, 0.0, most.z).length() - [0.012f32, 0.024, 0.028][level] * (i + 1).to_f32()) / std.f32.max(v3(p.x, 0.0, p.z).length(), 0.001)
             if k < 1.0 { p = v3(p.x * k, p.y, p.z * k) }
         }
-        let c = if rim && j + 1 >= nv { g.trim } else { g.color.mix(dark, 0.8 * v).scale(if odd { 1.0 } else { 0.80 }) }
+        let c = if rim && j + 1 >= nv { g.trim } else { g.color.mix(dark, 0.8 * v).scale(if odd { 1.0 } else if b.old { 0.80 } else { anim.lerp(0.84, 0.66, v) }) }
         Pt { p, c, b: if y > WAIST { f.bones(p, y).mix(b.ring_bones(a, y), if still < WAIST { 0.0 } else { 0.5 }) } else if y > still { f.bones(p, y) } else { b.ring_bones(a, y) } }
     }
 }
