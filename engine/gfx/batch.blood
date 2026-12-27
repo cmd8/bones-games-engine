@@ -253,7 +253,11 @@ fn shade(i: O, front: bool) -> Shade {
 /// Cut-outs come twice: first only their shape, as depth and coverage; then `fs` lights what is still in front, once a pixel.
 @fragment fn fs_shape(i: O) -> @location(0) vec4f {
   let m = materials[i.k.x]; let uv = vec2f(i.mid.w, i.lay.w); let dx = dpdx(uv) * bones.ground.w; let dy = dpdy(uv) * bones.ground.w; var a = i.spot.w * m.a.a; if (layers_of(m).x >= 0) { a *= textureSampleGrad(colours, wrap, uv, layers_of(m).x, dx, dy).a; }
-  let edge = (a - m.f.y) / max(fwidth(a), 1e-3) + 0.5; if (edge <= 0.0) { discard; } return vec4f(0, 0, 0, saturate(edge));
+  let edge = (a - m.f.y) / max(fwidth(a), 1e-3) + 0.5; if (edge <= 0.0) { discard; }
+//#single
+  if (edge <= bones_noise(i.p.xy)) { discard; }
+//#end
+  return vec4f(0, 0, 0, saturate(edge));
 }
 /// Blended over what is already there, premultiplied.
 @fragment fn fs_blend(i: O, @builtin(front_facing) front: bool) -> @location(0) vec4f {
