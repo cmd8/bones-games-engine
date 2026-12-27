@@ -6,11 +6,11 @@ license: MIT
 
 # Bones
 
-Bones is a game engine in Blood, a compiled language. No editor: you write code and short texts, run commands, look at pictures. One source gives a native and a browser game.
+Write Blood, run commands and judge the pictures. One game runs natively and in browsers.
 
 | You want | Use |
 | --- | --- |
-| a game | `tools/bones guide "your idea in your own words"` gives a plan. Then `tools/bones new my_game --kind third --empty`: it runs, with player, camera and screens, and nothing of another game. Without `--empty` a small finished game to change |
+| a game | `tools/bones guide third` gives a runnable game and ten edits. Also `first side top race tiles blocks board`. For a plan, `tools/bones guide "your idea"`. For a blank start, `tools/bones new my_game --kind third --empty` |
 | a model, also for other programs | `tools/bones assets search "garden chair"` first. Your own: `tools/bones model guide` is one page, all you need; write `build/chair.txt`, then `tools/bones model look build/chair.txt` and `model export build/chair.txt --save build/chair.glb` |
 | a picture, card or icon | `tools/bones sprite guide` is one page, all you need; then `tools/bones sprite draw build/icon.draw --save build/icon.png` |
 | a sound | `tools/bones sound render "heavy wooden door slams" --save build/door.wav` |
@@ -22,28 +22,37 @@ Bones is a game engine in Blood, a compiled language. No editor: you write code 
 | to play together, few or many | [rooms and servers](references/shared-worlds.md) |
 | mods · training data · all other uses | [mods](references/mods.md) · [data](references/world-data.md) · [every use](references/start.md#which-use-is-this) |
 
-`--kind` is one of `first third side top boat flight race tiles rogue platform blocks click split coop party world`. `tools/bones guide` lists short guides by topic, `tools/bones help COMMAND` every option.
+Other starters (boat, flight, rogue, platform, click, split, coop, party, world) in `tools/bones help new`.
 
-**Light, water, effects and shaders** are in the engine, a line each: a moonlit night (`sun height=-15`), a sea (`water size=600,130`), glow (`glow=12`), mist (`fog: 0.02`), a shader of your own (`add_effect`): [the lines](references/pictures.md). An empty game sends 1.7 MB to the browser, a small finished one 2.4. Without WebGPU the graphics card draws, too, by WebGL2: [sizes and speeds](references/web.md).
+### Try it in the game you will deliver
+In the empty third-person game change these lines.
+```text
+assets/world.scene   sun azimuth=232 height=18           (low sun)
+                     material say="dry grass"            (under terrain)
+my_game.blood        camera: "orbit distance 6 pitch -14" (KitDesc)
+```
+In `Game.step`, log to the browser console in the same frame as the key.
+```blood
+if g.k.actions.pressed("jump") { g.k.app.log("jump") }
+```
+`tools/bones playtest my_game --quick --keys "Enter, hold W 2s, Space, move 320 180, click, shot finish"` tries real input and records pictures and console times. Omit `--quick` for the release build.
+`tools/bones playtest --folder DIR --keys "shot title, Enter"` tests the delivered folder alone. Page or GPU errors, missing files and outside requests fail it.
+`tools/build-web.sh my_game` builds for delivery. Add `--quick` for a trial in `build/try/my_game`. Compare states with `tools/bones playtest my_game --web`.
 
-**What can I call?** `tools/bones api kit` lists what a package offers, `tools/bones api kit.KitDesc Ui.title_screen` some names in full, `tools/bones api --find "shake the camera"` finds one by what it does. Never search the engine's source for a signature. Most games need only `kit`; [which package for what](references/packages.md). **In which order?** [One whole small game](references/drive.md).
+`tools/bones api kit` maps the package. `tools/bones api kit.Hero.step` gives one call, `--more` the fields and methods, `--all` the full list. Find a name with `tools/bones api --find "shake the camera"`. [Drawing order](references/drive.md) · [light and shaders](references/pictures.md) · [browser](references/web.md).
 
 ## Where
 Everything runs in a checkout, the folder with `tools/bones` and `engine/`: the current folder or a parent, or the one that this skill lies in (follow links; a copied skill names it in `.installed-by-bones`). None? [Get one](references/start.md#find-or-get-the-engine).
 Games are in `games/NAME`. Its `AGENTS.md` says the same as this page.
 
 ## The way
-1. **One sentence**: who is the player, what do they want, what is in the way, how do they win. For strangers a server decides from the first day: [playing together](references/shared-worlds.md).
-2. **Rules with plain boxes.** `tick` or `step` runs 60 times a second and decides everything: no clocks, only seeded chance. `frame` draws and decides nothing.
-3. **The look**: light and ground, then models, then effects. [How to judge it](references/looking.md).
-4. **Feel**: camera, sound, menus.
+Run rules in `step` or `tick` at 60 Hz with seeded chance. Draw in `frame`. Try the rules with plain boxes, then [judge the picture](references/looking.md), tune sound and finish the menus.
 ```sh
 tools/bones check my_game                # after every edit: file, line, reason, fix; recipes too
 tools/bones screenshot my_game --play "hold W 1s"    # open the picture and judge it
 tools/bones test my_game                 # your own tests, for the rules
 tools/bones playtest my_game             # plays to your goals; faults come with a picture
 tools/bones screenshot my_game --web     # in a browser, as players have it
-tools/bones playtest my_game --web       # plays the browser build
 ```
 **Before your first line of Blood** read the first screen of [blood.md](references/blood.md): what differs from Rust, Swift and TypeScript. Use `tools/blood`, never `blood`.
 

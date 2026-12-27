@@ -179,7 +179,7 @@ export function answer(idea, { ops = {}, feel = [], skip = [], kind: asked } = {
     o.push(...order((u.needs.find(n => DEEDS.split(' ').includes(n.id)) ?? (wheels ? { name: 'driving' } : null))?.name)); if (deps.length) o.push(`New in package.blood: ${deps.join(', ')}`)
     const reads = [...new Set(shown.map(n => moreOf(n, kind)).filter(Boolean))].slice(0, 3)
     if ((empty ? ['cells'] : ['open', 'cells']).includes(face) && /in the scene|`l\./.test(shown.map(line).join())) o.push('This starter has no scene: what says `l` or "in the scene" needs `kit.Level.open(k, "place")` on assets/place.scene')
-    o.push(`k is the \`kit.Kit\`${face ? '' : ', l the `kit.Level`, h the `kit.Hero`'}, u \`k.ui\`. Read on: ${[...reads.map(command), 'bones docs kit.Kit'].join(', ')}`)
+    o.push(`k is the \`kit.Kit\`${face ? '' : ', l the `kit.Level`, h the `kit.Hero`'}, u \`k.ui\`. Read on: ${[...(['third', 'first', 'side', 'top', 'race', 'tiles', 'blocks'].includes(kind) ? ['bones guide ' + kind] : []), ...reads.map(command), 'bones api kit'].join(', ')}`)
     return o.join('\n')
   }
   // As much as fits: first fewer needs in full, down to three, then fewer techniques, then the rest.
@@ -197,7 +197,7 @@ export function brief(idea) {
   const u = understand(idea); if (!u.needs.length || !ASKS.test(idea.trim()) && (u.kinds.length || u.said.all.flat().length > 1)) return null
   const kind = u.kind ?? 'third', needs = u.needs.slice(0, 4), reads = [...new Set(needs.map(n => moreOf(n, kind)).filter(Boolean))].slice(0, 3), lacks = needs.filter(n => n.lacks).map(n => n.lacks)
   return [...needs.filter(n => textOf(n, kind)).map(n => `${n.name}: ${textOf(n, kind)}`), ...(lacks.length ? ['Nothing ready for', ...lacks.map(l => '- ' + l)] : []),
-    `k is the \`kit.Kit\`, l the \`kit.Level\`, h the \`kit.Hero\`, u \`k.ui\` of a starter. Read on: ${[...reads.map(command), 'bones docs kit.Kit'].join(', ')}`, 'For the plan of a whole game say who the player is and what the player does'].join('\n')
+    `k is the \`kit.Kit\`, l the \`kit.Level\`, h the \`kit.Hero\`, u \`k.ui\` of a starter. Read on: ${[...reads.map(command), 'bones api kit'].join(', ')}`, 'For the plan of a whole game say who the player is and what the player does'].join('\n')
 }
 /// Whether an idea says enough for a plan.
 export const speaks = idea => { const u = understand(idea); return u.kinds.length > 0 || u.needs.length > 0 || Object.values(DOINGS).some(words => heard(words, u.said.yes).length) }

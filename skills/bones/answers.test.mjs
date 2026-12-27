@@ -1,0 +1,146 @@
+// node skills/bones/answers.test.mjs or tools/test.sh docs
+// Read the same pages as a game maker, then compile every printed example
+// in one compiler invocation. Only the games we create here are removed.
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { ROOT } from '../../tools/agent/core.mjs'
+import { all, apiOp, sample, readField } from '../../tools/agent/api.mjs'
+import { guide, games, topics } from '../../tools/agent/guide.mjs'
+import { scratch } from '../../tools/agent/test/scratch.mjs'
+import { libs } from '../../tools/libs.mjs'
+import { files } from './game.mjs'
+
+const start = performance.now(), read = file => readFileSync(join(ROOT, file), 'utf8')
+const letters = text => [...text].length
+const ask = async (topic, page) => (await guide.run({}, { topic, page })).text + '\n'
+const api = (names, options) => apiOp.run({}, { names, ...options }).text + '\n'
+const first = read('AGENTS.md'), skill = read('skills/bones/SKILL.md')
+assert.ok(letters(first) <= 5801 && letters(skill) <= 5995, 'keep the first page short')
+const kit = api('kit')
+assert.ok(kit.length < 4000 && kit.length < api('kit', { more: true }).length)
+assert.match(api('kit.KitDesc.camera'), /camera: str = "orbit"/)
+assert.match(api('kit.KitDesc', { more: true }), /mouse_look: bool/)
+assert.match(api('kit.Hero.step'), /Example: h.step\(mut w,.*\nNear: .*Hero/)
+assert.throws(() => api('kit.Kit.opne'), e => e.refusal && e.message.split('\n  ').length === 4 && /Kit.open/.test(e.message))
+assert.throws(() => api('kit.KitDesc.camra'), e => e.refusal && /kit.KitDesc.camera/.test(e.message))
+assert.match(api('kit.KitDesc.camera'), /Example: let _ = value.camera/)
+assert.match(api('ui.Tone.Accent'), /Example: ui.Tone.Accent/)
+for (const [wish, want] of [['shake the camera', 'seq.Shake.add'], ['enemy follows player', 'kit.Chaser.step'], ['change time of day', 'kit.KitDesc'], ['aim with mouse', 'kit.Kit.pointer'], ['print to browser console', 'app.App.log']]) {
+  assert.ok(api('', { find: wish }).includes(want), wish)
+}
+for (const topic of [undefined, ...Object.keys(topics()), 'nav', 'package blocks']) {
+  let page = 1
+  for (;;) {
+    const answer = await ask(topic, page)
+    assert.ok(letters(answer) <= 4000, topic + ' page ' + page)
+    if (!answer.includes('\nNext (')) break
+    assert.ok(++page < 100 && answer.endsWith('--page ' + page + '\n'))
+  }
+}
+
+// Count the entire Blood reference, all of the player's own files and the
+// common lookups, even if the maker takes only the first screen or one call.
+const common = [
+  letters(first) > letters(skill) ? first : skill,
+  read('skills/bones/references/drive.md'), read('skills/bones/references/blood.md'),
+  await ask(), kit, api('kit.Hero.step'), api('', { find: 'shake the camera' }), await ask('web')
+]
+// Use the measured command replies, so this check works without a GPU.
+// The docs suite runs in a copy without assets. Reread all the game files.
+const replies = new Map([...read('skills/bones/reading.md').matchAll(/^\| (\w+) \| \d+ \| \d+ \| (\d+) \| \d+ \|$/gm)].map(m => [m[1], Number(m[2])]))
+const made = [], paths = [], totals = [], checked = new Set()
+function put(name, game) {
+  const path = 'games/' + name
+  mkdirSync(join(ROOT, path))
+  made.push(path)
+  for (const [f, t] of Object.entries(game)) {
+    if (f.startsWith('assets/')) mkdirSync(join(ROOT, path, 'assets'), { recursive: true })
+    writeFileSync(join(ROOT, path, f), t)
+  }
+}
+try {
+  for (const kind of games) {
+    const text = await ask(kind), name = scratch(kind), game = files(kind, name)
+    assert.ok(letters(text) <= 4000 && !text.includes('--page '), kind)
+    for (const k of ['Hero', 'Place', 'Light', 'Camera', 'Goal', 'Foes', 'Words', 'End', 'Sound', 'Keys']) assert.ok(text.includes('**' + k + '**'), kind + ' ' + k)
+    assert.match(text, new RegExp('node skills/bones/game.mjs ' + kind + ' '))
+    const printed = text.match(/node skills\/bones\/game.mjs \w+ (\w+)/)[1]
+    const own = Object.values(files(kind, printed))
+    const path = [...common, text, ...own]
+    for (const [, name] of text.matchAll(/tools\/bones api ([\w.]+)`/g)) path.push(api(name))
+    for (const [, topic] of text.matchAll(/tools\/bones guide ([a-z ]+)`/g)) path.push(await ask(topic))
+    const n = path.reduce((sum, s) => sum + letters(s), 0)
+    assert.ok(n < 60000, kind + ' needs ' + n + ' letters (limit 60000)')
+    paths.push(kind + ' ' + n)
+    const total = n + own.reduce((sum, s) => sum + letters(s), 0) + replies.get(kind)
+    assert.ok(total < 150000, kind + ' needs ' + total + ' letters with the reread and replies')
+    totals.push(kind + ' ' + total)
+    // Compile the line from the first page in its real scope as well.
+    if (kind === 'third') {
+      const line = first.match(/```blood\n(if g\.k\.actions\.pressed[^\n]+)/)[1]
+      assert.ok(skill.includes(line))
+      game[name + '.blood'] = game[name + '.blood'].replace('let feet = g.hero.body.pos', line + '\n    let feet = g.hero.body.pos')
+    }
+    put(name, game)
+  }
+  console.log('ok   letters including the new game, no engine source: ' + paths.join(', '))
+
+  console.log('ok   with a second reading and measured command replies: ' + totals.join(', '))
+
+  // The parameters on the signature supply the variables in the call. Test
+  // in a game, so private fields and missing package qualifiers fail here.
+  const name = scratch('answers'), packages = Object.values(all().by), code = {}, deps = new Map(), testDeps = []
+  let count = 0, fields = 0, entries = 0, choices = 0
+  for (const p of packages) {
+    assert.ok(letters(api(p.name)) <= 4000, 'map of ' + p.name)
+    for (const folder of p.folders) {
+      const n = folder.split(/[ /]/).at(-1)
+      const text = p.lib ? readFileSync(join(libs(ROOT).find(l => l.name === n).dir, 'package.blood'), 'utf8') : read(folder + '/package.blood')
+      const caps = /^\s*caps: (\[.*?\])/m.exec(text)?.[1]
+      const dep = `Dep { name: "${n}", allow_ffi: true${p.lib ? ', source: .Blood' : ''}${caps ? ', caps: ' + caps : ''} }`
+      if (n === 'tls') testDeps.push(dep)
+      else deps.set(n, dep)
+    }
+    const types = new Set(p.items.filter(x => x.kind !== 'fn').map(x => x.name)), lines = ['namespace ' + name]
+    for (const x of p.items) {
+      const { code: example, scope, caller, entry } = sample(x)
+      if (entry) { checked.add(entry); entries++; continue }
+      const id = 'example_' + ++count
+      if (caller) {
+        assert.ok(read(caller).includes(example), caller + ' no longer uses ' + example)
+        checked.add(caller)
+        continue
+      }
+      const qualify = text => text.replace(/(?<![\w.])([A-Z]\w*)/g, word => {
+        const type = (x.sub ?? '') + word
+        return types.has(type) ? p.name + '.' + type : word
+      })
+      const wrapper = scope ? 'fn ' + id + qualify(scope.replace(/ requires .*/, '')) + ' { ' + example + ' }' : example.replace('use_it', id).replace('Services', 'Services' + count)
+      lines.push(wrapper + ' // ' + p.name + '.' + x.name)
+      if (x.kind === 'enum') {
+        for (const f of x.fields.filter(f => f.text === f.name)) {
+          const choice = sample(x, f)
+          if (choice.code !== example) lines.push('fn choice_' + ++choices + choice.scope + ' { ' + choice.code + ' }')
+        }
+      }
+      if (x.kind === 'struct') {
+        const reads = x.fields.filter(f => f.pub).map(readField)
+        if (!reads.length) continue
+        const head = example.startsWith('fn use_it<') ? example.slice(0, -2) : 'fn use_it(value: ' + p.name + '.' + x.name + ') '
+        lines.push(head.replace('use_it', 'fields_' + count) + '{\n' + reads.join('\n') + '\n}')
+        fields += reads.length
+      }
+    }
+    code[p.name + '_tests.blood'] = lines.join('\n') + '\n'
+  }
+  code['package.blood'] = `Package { name: "${name}", caps: [.Net, .Clock, .Env, .Stdio, .Random, .Fs, .Process, .Scheduler], ffi: Ffi { symbols: [] },
+    deps: [${[...deps.values()].join(',\n')}], test_deps: [${testDeps.join(', ')}] }\n`
+  put(name, code)
+  const result = spawnSync('tools/blood', ['check', ...made, ...checked], { cwd: ROOT, encoding: 'utf8' })
+  assert.equal(result.status, 0, result.error?.message || result.stdout + result.stderr)
+  console.log(`ok   ${count} API examples, ${fields} fields, ${choices} further enum choices, ${entries} program entry points, ${games.length} games (${((performance.now() - start) / 1000).toFixed(1)} s)`)
+} finally {
+  for (const path of made) rmSync(join(ROOT, path), { recursive: true, force: true })
+}
