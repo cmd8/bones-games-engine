@@ -430,7 +430,9 @@ struct Morphs { first: u32, vertices: u32, reach: Vec<f32>, rest: Vec<f32> }
 /// Instances on the GPU, sorted by part, with a bounding ball for every CHUNK of a run.
 /// `sizes` has the radius of the smallest and of the largest copy of each chunk. `quarters`, for what stays where it was placed, has a ball for every quarter of a chunk, and the radius of its largest copy.
 /// `sheet` draws its things if not NONE, and `seats` says where they are in it; `listed`: `Batch.loose` names it. `roll` binds the lists of rolls.blood.
-struct Lot { buf: rhi.Buffer = rhi.Buffer {}, room: u64 = 0, group: rhi.Group = rhi.Group {}, runs: Vec<Run> = [], chunks: Vec<Ball> = [], sizes: Vec<(f32, f32)> = [], quarters: Vec<(Ball, f32)> = [], glass: Vec<Pane> = [], herds: Vec<Herd> = [], balls: Vec<Ball> = [], held: u64 = 0, live: bool = true, words: Vec<u32> = [], model: u32 = 0, copies: u32 = 0, seal: u64 = 0, top: f32 = -1.0e9, sheet: u32 = NONE, seats: Vec<u32> = [], listed: bool = false, roll: rhi.Group = rhi.Group {}, stands: Vec<Stand> = [] }
+/// `bare`: it has no list of its own on the card yet, see `Batch.settle_fresh`; `lent`: its sheet's list stands in, for passes that draw every lot by itself. `tag` names a
+/// lot that began bare, for as long as it lives.
+struct Lot { buf: rhi.Buffer = rhi.Buffer {}, room: u64 = 0, group: rhi.Group = rhi.Group {}, runs: Vec<Run> = [], chunks: Vec<Ball> = [], sizes: Vec<(f32, f32)> = [], quarters: Vec<(Ball, f32)> = [], glass: Vec<Pane> = [], herds: Vec<Herd> = [], balls: Vec<Ball> = [], held: u64 = 0, live: bool = true, words: Vec<u32> = [], model: u32 = 0, copies: u32 = 0, seal: u64 = 0, top: f32 = -1.0e9, sheet: u32 = NONE, seats: Vec<u32> = [], listed: bool = false, roll: rhi.Group = rhi.Group {}, stands: Vec<Stand> = [], bare: bool = false, lent: bool = false, tag: u32 = 0 }
 /// A see-through part. When its model has levels: herd, instance and step, to be drawn only where that step is chosen.
 @derive(Copy) struct Pane { part: u32, slot: u32, ball: Ball, herd: u32 = NONE, who: u32 = 0, step: u8 = 0 }
 
@@ -480,6 +482,9 @@ pub struct Batch {
     lots: Vec<Lot>
     /// Numbers that `unplace` left.
     spare_lots: Vec<u32> = []
+    /// Placed lots that are bare since the last upload, and how many tags were given out.
+    fresh: Vec<u32> = []
+    tags: u32 = 0
     /// Buffers that small meshes share, see pages.blood.
     pages: Vec<Page> = []
     /// Placed things that are drawn together, and the lots that are drawn by themselves: see sheets.blood.
@@ -604,7 +609,7 @@ pub fn Batch.free(move b: Batch) needs { rhi.Host } {
     for s in b.sheets { s.free() }
     for l in b.lots {
         if l.buf.id != 0 { rhi.destroy_buffer(l.buf) }
-        for g in [l.group, l.roll] { if g.id != 0 { rhi.destroy_group(g) } }
+        for g in [l.group, l.roll] { if g.id != 0 && !l.lent { rhi.destroy_group(g) } }
     }
     for x in [b.roll_buf, b.pal_buf, b.mat_buf, b.shift_buf] { if x.id != 0 { rhi.destroy_buffer(x) } }
     for p in b.pipes { if p.id != 0 { rhi.destroy_pipeline(p) } }
@@ -1558,7 +1563,9 @@ pub fn Batch.place(mut b: Batch, model: u32, at: [math.Mat4], tint: [math.Vec4])
     if !b.lots[slot].listed { b.loose.push(slot.to_u32()) }
     b.lots[slot].listed = true
     b.untidy = true
-    b.sync_lot(slot)
+    b.enlist(slot)
+    // A bare lot binds nothing yet: its material goes along with the others at `upload`.
+    if !b.lots[slot].bare { b.sync_lot(slot) }
     b.await_lot(model, slot.to_u32(), at, tint)
     slot.to_u32()
 }
@@ -1590,17 +1597,26 @@ fn Batch.lot_of(b: Batch, model: u32, at: [math.Mat4], tint: [math.Vec4]) -> Lot
     }
     b.stand(mut lot, words)
     if ladder == NONE { lot.quarter(balls) }
-    lot.buf = rhi.buffer_u32(words, rhi.BUF_STORAGE)
+    // One thing alone waits for `upload`: where hundreds come at once they go straight into sheets, and none needs a list of its own.
+    lot.bare = n == 1 && ladder == NONE && !b.traced && lot.runs.len() > 0 && lot.glass.len() == 0 && parts.all({ p => b.parts[p.to_u64()].kind == RIGID && !b.parts[p.to_u64()].heaped })
+    if !lot.bare { lot.buf = rhi.buffer_u32(words, rhi.BUF_STORAGE) }
     // Where a copy stands tells where its heaps are, and a few may move into a sheet.
     if b.traced || n <= SHEET_COPIES.to_u64() || parts.any({ p => b.parts[p.to_u64()].heaped }) { lot.words = words }
     lot
+}
+/// A lot that was placed bare gets its tag, and `upload` will see to it.
+fn Batch.enlist(mut b: Batch, slot: u64) {
+    if !b.lots[slot].bare { return }
+    b.tags += 1
+    b.lots[slot].tag = 0x80000000 | b.tags
+    b.fresh.push(slot.to_u32())
 }
 /// Removes what `place` put down.
 pub fn Batch.unplace(mut b: Batch, handle: u32) needs { rhi.Host } {
     let i = handle.to_u64()
     if i == 0 || i >= b.lots.len() || !b.lots[i].live { return }
     b.unsheet(i)
-    rhi.destroy_buffer(b.lots[i].buf)
+    if !b.lots[i].bare { rhi.destroy_buffer(b.lots[i].buf) }
     b.lots[i].unbind()
     b.lots[i] = Lot { live: false, listed: b.lots[i].listed }
     b.spare_lots.push(handle)
@@ -1868,6 +1884,7 @@ pub fn Batch.upload(mut b: Batch) needs { rhi.Host } {
     // Poses that stand are sent once.
     if b.filled > b.stay.sent { rhi.write_f32(b.pal_buf, b.stay.sent * 4, b.palette[b.stay.sent..b.filled]) }
     b.stay.sent = b.stay.floats
+    if b.fresh.len() > 0 { b.settle_fresh() }
     b.gather()
     b.supply_rolls()
     b.make_levels()
@@ -1909,7 +1926,9 @@ fn Batch.supply(mut b: Batch) -> bool needs { rhi.Host } {
 }
 /// What a lot is drawn with goes. It is bound again before it is drawn.
 @cold fn Lot.unbind(mut l: Lot) needs { rhi.Host } {
-    if l.group.id != 0 { rhi.destroy_group(l.group) }
+    // A list that the sheet lent is the sheet's to end.
+    if l.group.id != 0 && !l.lent { rhi.destroy_group(l.group) }
+    l.lent = false
     l.group = rhi.Group {}
     l.unroll()
 }
@@ -1922,7 +1941,7 @@ fn Batch.supply(mut b: Batch) -> bool needs { rhi.Host } {
 fn Batch.bind_lots(mut b: Batch, stale: bool, from: u64, to: u64) needs { rhi.Host } {
     if stale { for s in 0..b.sheets.len() { b.bind_sheet(s) } }
     for i in from..to {
-        if !b.lots[i].live || b.lots[i].buf.id == 0 || (!stale && b.lots[i].group.id != 0) { continue }
+        if !b.lots[i].live || b.lots[i].bare || b.lots[i].buf.id == 0 || (!stale && b.lots[i].group.id != 0) { continue }
         b.lots[i].unbind()
         b.lots[i].group = b.bound(b.lots[i].buf, b.shift_buf)
     }
@@ -2115,8 +2134,10 @@ fn Batch.record_run(b: Batch, mut c: rhi.Cmd, mut pen: Pen, l: u64, r: u64, look
     if !b.wanted(part, look, pipe, view) || (part.hidden && pipe != 2 && pipe != 3) { return }
     let plain = b.pipe_for(part, pipe)
     let with = plain
+    // What its sheet holds for it, where a pass draws every lot by itself: one thing, so one item of each run.
+    let first = if lot.lent { lot.seats[run.first.to_u64()] } else { run.first }
     let .Some(v) = view else {
-        b.span(mut c, mut pen, l, run.part, with, run.first, run.count, false)
+        b.span(mut c, mut pen, l, run.part, with, first, run.count, false)
         b.flush(mut c, mut pen, l, run.part, with)
         return
     }
@@ -2156,7 +2177,7 @@ fn Batch.record_run(b: Batch, mut c: rhi.Cmd, mut pen: Pen, l: u64, r: u64, look
                 step = part.step(v, q.0.at, q.0.radius, q.1, b.detail)
             }
             if singly && run.ball is .Some(ball) { for o in i..end {
-                let (one, slot) = (lot.balls[ball + o], run.first + o.to_u32())
+                let (one, slot) = (lot.balls[ball + o], first + o.to_u32())
                 let held = v.within(cuts, one.at, one.radius)
                 if held is .Out { continue }
                 let s = if each { part.step(v, one.at, one.radius, one.radius, b.detail) } else { step }
@@ -2166,9 +2187,9 @@ fn Batch.record_run(b: Batch, mut c: rhi.Cmd, mut pen: Pen, l: u64, r: u64, look
                 }
                 b.turn_to(mut c, mut pen, l, run.part, mut with, away, plain, s, 1)
                 if held is .Partly && part.heaped && pen.step == 0 { b.pick(mut c, mut pen, l, run.part, with, slot, v) } else { b.span(mut c, mut pen, l, run.part, with, slot, 1, true) }
-            } } else if pen.lists { pen.note(run.first + i.to_u32(), (end - i).to_u32(), step, away) } else {
+            } } else if pen.lists { pen.note(first + i.to_u32(), (end - i).to_u32(), step, away) } else {
                 b.turn_to(mut c, mut pen, l, run.part, mut with, away, plain, step, (end - i).to_u32())
-                b.span(mut c, mut pen, l, run.part, with, run.first + i.to_u32(), (end - i).to_u32(), true)
+                b.span(mut c, mut pen, l, run.part, with, first + i.to_u32(), (end - i).to_u32(), true)
             }
             i = end
         }
