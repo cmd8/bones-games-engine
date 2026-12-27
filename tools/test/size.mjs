@@ -86,7 +86,10 @@ const next = async lane => { const env = { ...process.env, BONES_THREADS: '0', B
   const out = `build/test/size/${g}`, [code, said] = await build(g, out, env)
   if (code) { fail(`${g} does not build:\n${said}`); continue }
   const shaders = readFileSync(`${out}/game.wasm`, 'latin1').split('\0').filter(shader)
-  if (['start_tiles', 'start_platform', 'start_rogue'].includes(g) && shaders.join('').length > 35000) fail(`${g} carries shaders for a 3D scene`)
+  // `bones_lit` is in every 3D scene's shader and in none of the interface's; the length finds what has another name.
+  if (['start_tiles', 'start_platform', 'start_rogue'].includes(g)) { const long = shaders.join('').length
+    if (shaders.some(t => t.includes('fn bones_lit('))) fail(`${g} carries shaders for a 3D scene`)
+    else if (long > 40000) fail(`${g} has ${long} letters of shaders, and a flat game needs at most 40000 (the interface alone is 13000)`) }
   const talk = shaders.filter(t => /\/\/(?!#)[^\n]*\n/.test(t)); if (talk.length) fail(`${g} has ${talk.length} shaders with comments, one with ${/\/\/(?!#).*/.exec(talk[0])[0].slice(0, 80)}`)
   const now = Math.round(statSync(`${out}/game.wasm`).size / 1000), by = now / WAS[g] - 1, sum = `${g} has ${now} kB of wasm, ${Math.abs(by * 100).toFixed(1)} % ${by < 0 ? 'less' : 'more'} than the ${WAS[g]} kB in tools/test/size.mjs`
   if (by > 0.1) fail(`${sum}. If Blood is a new one, "node tools/wasm/held.mjs --make" comes first; else see docs/PERFORMANCE.md, Size`)
