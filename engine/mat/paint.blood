@@ -78,7 +78,7 @@ fn assign(params: [Param], mut block: [f32], name: str, value: [f32]) -> str {
 
 /// New code for shader `id`, waiting for the compiler.
 struct Edit { id: u64, shader: Shader }
-struct Skin { shader: u64, traits: Traits, layers: Layers, box: bool, tiles: f32, holes: bool, user: Vec<f32>, buf: rhi.Buffer, group: rhi.Group, dirty: bool, baked: Baked, sides: geo.Sides = geo.Sides.Any }
+struct Skin { shader: u64, traits: Traits, layers: Layers, box: bool, tiles: f32, holes: bool, user: Vec<f32>, group: rhi.Group, dirty: bool, baked: Baked, sides: geo.Sides = geo.Sides.Any }
 @derive(Copy) struct Shape { vb: rhi.Buffer, ib: rhi.Buffer, count: u32 }
 /// Numbers of an item, as `MatItem` in the shader has them.
 const ITEM_WORDS: u64 = 20
@@ -111,11 +111,30 @@ const JOIN: u64 = 32
 /// Pieces a picture at most: in a browser 4,000 take longer than 8 MB in one. With more to send, more of what stands still goes along.
 const PIECES: u64 = 2048
 @derive(Copy) struct Run { mesh: u32, skin: u32, first: u32, count: u32, front: bool = false }
+/// Bytes that the numbers of a material have on the card, a multiple of every `caps().uniform_align`.
+const SKIN_BYTES: u64 = 512
+/// Materials lie together in few buffers, for each buffer that a picture reads costs a browser time, 4,000 of them more than their draws. The first buffer holds `FIRST` materials, the
+/// second as many, each next one twice as many as the one before, until `MOST` are held: from there on each holds `MOST`. `FOLD` is the last that is smaller.
+const FIRST: u64 = 4
+const MOST: u64 = 256
+const FOLD: u64 = 6
+/// Where the numbers of material `i` lie: which buffer of `Painter.pools`, and from which byte on.
+fn spot(i: u64) -> (u64, u64) {
+    if i >= MOST { return (i / MOST + FOLD, i % MOST * SKIN_BYTES) }
+    let pool: u64 = 0
+    while i >= FIRST << pool { pool += 1 }
+    (pool, (if pool == 0 { i } else { i - (FIRST << (pool - 1)) }) * SKIN_BYTES)
+}
+/// How many materials buffer `pool` holds.
+fn pool_room(pool: u64) -> u64 { if pool == 0 { FIRST } else if pool <= FOLD { FIRST << (pool - 1) } else { MOST } }
 
 /// Draws meshes with baked materials and with your own surface shaders. See the README for a frame.
 pub struct Painter {
     shaders: Vec<Shader> = []
     skins: Vec<Skin> = []
+    /// The numbers of all materials, see `spot`.
+    pools: Vec<rhi.Buffer> = []
+    sent_skins: u64 = 0
     edits: Vec<Edit> = []
     shapes: Vec<Shape> = []
     heaps: Vec<Heap> = []
@@ -281,9 +300,10 @@ fn starting(c: Checked) -> Vec<f32> {
     u
 }
 fn Painter.skin(mut p: Painter, shader: u64, b: Baked, holes: bool) -> u32 needs { rhi.Host } {
-    let buf = rhi.buffer(512, rhi.BUF_UNIFORM | rhi.BUF_COPY_DST)
-    let group = rhi.group(p.skin_layout, [rhi.Bind.buffer(0, buf), rhi.Bind.texture(1, b.albedo), rhi.Bind.texture(2, b.normal), rhi.Bind.texture(3, b.orm), rhi.Bind.texture(4, b.relief), rhi.Bind.sampler(5, p.sampler)])
-    p.skins.push(Skin { shader, traits: b.traits, layers: Layers {}, box: false, tiles: 1.0, holes, user: starting(p.shaders[shader].checked), buf, group, dirty: true, baked: b })
+    let (pool, at) = spot(p.skins.len())
+    if pool == p.pools.len() { p.pools.push(rhi.buffer(pool_room(pool) * SKIN_BYTES, rhi.BUF_UNIFORM | rhi.BUF_COPY_DST)) }
+    let group = rhi.group(p.skin_layout, [rhi.Bind.range(0, p.pools[pool], at, SKIN_BYTES), rhi.Bind.texture(1, b.albedo), rhi.Bind.texture(2, b.normal), rhi.Bind.texture(3, b.orm), rhi.Bind.texture(4, b.relief), rhi.Bind.sampler(5, p.sampler)])
+    p.skins.push(Skin { shader, traits: b.traits, layers: Layers {}, box: false, tiles: 1.0, holes, user: starting(p.shaders[shader].checked), group, dirty: true, baked: b })
     (p.skins.len() - 1).to_u32()
 }
 /// A material from baked textures. Texture coordinates count tiles; see `map_box` for meshes without them.
@@ -537,6 +557,23 @@ fn Painter.send_items(mut p: Painter) needs { rhi.Host } {
 }
 /// Bytes of things that the last `upload` sent to the card. What stands where it stood in the picture before is not among them.
 pub fn Painter.sent_bytes(p: Painter) -> u64 { p.sent }
+/// Bytes of materials that the last `upload` sent to the card: a material that is new or was changed sends its own numbers, the others send nothing.
+pub fn Painter.sent_material_bytes(p: Painter) -> u64 { p.sent_skins }
+/// Gives back all GPU memory of a painter: its meshes, shaders, things and the numbers of its materials. The textures of a material are the caller's: `Baked.destroy`.
+pub fn Painter.free(move p: Painter) needs { rhi.Host } {
+    for s in p.skins { rhi.destroy_group(s.group) }
+    for b in p.pools { rhi.destroy_buffer(b) }
+    for m in p.shapes { for b in [m.vb, m.ib] { rhi.destroy_buffer(b) } }
+    if p.item_buf.id != 0 {
+        rhi.destroy_group(p.item_group)
+        rhi.destroy_buffer(p.item_buf)
+    }
+    for s in p.shaders { s.free() }
+    for e in p.edits { e.shader.free() }
+    p.plain.destroy()
+    rhi.destroy_sampler(p.sampler)
+    for l in [p.skin_layout, p.item_layout] { rhi.destroy_layout(l) }
+}
 /// The same rows with those made one that have at most `gap` between them.
 fn joined(all: [(u64, u64)], gap: u64) -> Vec<(u64, u64)> {
     let out: Vec<(u64, u64)> = []
@@ -556,6 +593,7 @@ pub fn Painter.upload(mut p: Painter) needs { rhi.Host } {
     p.frame += 1
     p.settle_edits()
     for s in mut p.shaders { let _ = s.settle() }
+    p.sent_skins = 0
     for i in 0..p.skins.len() {
         if !p.skins[i].dirty { continue }
         p.skins[i].dirty = false
@@ -563,7 +601,10 @@ pub fn Painter.upload(mut p: Painter) needs { rhi.Host } {
         let u: Vec<f32> = [1.0 / t.size, t.depth, t.clearcoat, t.sheen, t.translucency, t.transmission, t.ior, t.emission, t.aniso, if p.skins[i].box { 1.0 } else { 0.0 }, t.size, 0.0, l.wet, l.dirt, l.snow, l.moss, l.wear, l.wear_metal, l.wear_rough, 0.0]
         for c in [l.dirt_color, l.wear_color, l.moss_color] { for f in [c.x, c.y, c.z, 0.0] { u.push(f) } }
         for f in p.skins[i].user { u.push(f) }
-        rhi.write_f32(p.skins[i].buf, 0, u)
+        // Its own numbers and no other's: the next material begins `SKIN_BYTES` further on.
+        let (pool, at) = spot(i)
+        rhi.write_f32(p.pools[pool], at, u)
+        p.sent_skins += u.len() * 4
     }
     p.send_items()
     p.early()
@@ -639,6 +680,25 @@ pub fn Painter.draw(p: Painter, mut c: rhi.Cmd) { p.run(mut c, .Solid) }
 /// Inside `begin_late`: materials with `transmission` and shaders marked `// @blend`.
 pub fn Painter.draw_late(p: Painter, mut c: rhi.Cmd) { p.run(mut c, .Clear) }
 
+test "materials lie one after the other in buffers that begin small, and none on another" {
+    assert spot(0) == (0, 0) && spot(3) == (0, 3 * SKIN_BYTES) && spot(4) == (1, 0) && spot(8) == (2, 0)
+    assert spot(MOST - 1) == (FOLD, (MOST / 2 - 1) * SKIN_BYTES) && spot(MOST) == (FOLD + 1, 0) && spot(4000) == (4000 / MOST + FOLD, 4000 % MOST * SKIN_BYTES)
+    let (pool, at): (u64, u64) = (0, 0)
+    for i in 0..5000u64 {
+        // The next free place of the same buffer, or the first of the next one when that is full.
+        if at == pool_room(pool) * SKIN_BYTES {
+            pool += 1
+            at = 0
+        }
+        assert spot(i) == (pool, at)
+        at += SKIN_BYTES
+    }
+    // Three materials have 2 KB, 4,000 have 22 buffers.
+    assert pool_room(0) * SKIN_BYTES == 2048 && spot(3999).0 == 21
+    let held: u64 = 0
+    for k in 0..=FOLD { held += pool_room(k) }
+    assert held == MOST && pool_room(FOLD + 1) == MOST
+}
 test "pieces with little between them are sent as one" {
     assert joined([(0, 2), (10, 11), (80, 90)], 8) == [(0, 11), (80, 90)]
     assert joined([(0, 2), (10, 11), (80, 90)], 69) == [(0, 90)]

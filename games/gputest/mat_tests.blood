@@ -237,3 +237,85 @@ test "a surface that needs less of the light than another looks the same without
         assert surfaced("fn surface(in: SurfaceIn) -> Look { return written(in.uv.xyx); }") == surfaced("fn surface(in: SurfaceIn) -> Look { var s = written(in.uv.xyx); return s; }")
     }
 }
+
+const TONED: str = "param tone: f32 = 0.5; // @range 0 1 how light\nfn surface(in: SurfaceIn) -> Look { return look(vec3f(tone, 1.0 - tone, tone * 0.5), in.normal, 0.6, 0.0); }"
+/// A painter with a card and one material for each of `tones`, all of one shader.
+fn toned(f: gfx.Frame, tones: [f32]) -> (mat.Painter, u32, u32) needs { rhi.Host } {
+    let p = mat.Painter.new(f)
+    let s = p.shader("toned", TONED)
+    assert p.problem(s) == ""
+    for t in tones { assert p.set(p.custom(s, .None), "tone", [t]) == "" }
+    let m = p.mesh(facing_card(0.2))
+    (p, m, s)
+}
+/// Three pictures of cards with the materials `shown`, four in a row: the last one, and the bytes of materials that went to the card meanwhile.
+fn swatches(mut f: gfx.Frame, mut p: mat.Painter, mesh: u32, shown: [u32]) -> (Vec<u8>, u64) needs { rhi.Host } {
+    let sent: u64 = 0
+    for i in 0..3u32 {
+        p.clear()
+        for k in 0..shown.len() { p.push(mesh, shown[k], math.Mat4.from_translation(math.Vec3.new((k % 4).to_f32() * 0.5 - 0.75, (k / 4).to_f32() * 0.5 - 0.75, 0.0))) }
+        p.upload()
+        sent += p.sent_material_bytes()
+        f.begin(SIDE, SIDE, i.to_f64() / 60.0, gfx.Camera { eye: math.Vec3.new(0.0, 0.0, 4.0) }, day(), [])
+        let c = rhi.Cmd.new()
+        f.begin_opaque(mut c)
+        p.draw(mut c)
+        c.end()
+        f.begin_late(mut c)
+        p.draw_late(mut c)
+        c.end()
+        f.finish(mut c)
+        assert c.submit()
+    }
+    assert rhi.take_error() == ""
+    (rhi.read_pixels(rhi.SCREEN, SIDE, SIDE, true), sent)
+}
+/// The same cards from a painter that has had these tones from the beginning.
+fn swatches_anew(mut f: gfx.Frame, tones: [f32], shown: [u32]) -> Vec<u8> needs { rhi.Host } {
+    let (p, m, _) = toned(f, tones)
+    let (picture, _) = swatches(mut f, mut p, m, shown)
+    mat.Painter.free(move p)
+    picture
+}
+test "a material that is changed, comes late or rests sends its own numbers and leaves the others theirs" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let f = plain()
+        // 300 materials lie in eight buffers; shown are the first and the last of each.
+        let tones: Vec<f32> = [((i * 37) % 101).to_f32() / 100.0 for i in 0..300u64]
+        let shown: Vec<u32> = [0, 3, 4, 7, 8, 15, 16, 31, 32, 127, 128, 255, 256, 257, 298, 299]
+        let (p, m, s) = toned(f, tones)
+        let (first, all) = swatches(mut f, mut p, m, shown)
+        let one = all / 300
+        assert one > 0 && one <= 512 && all == one * 300
+        assert first == swatches_anew(mut f, tones, shown)
+        // Changed in play: the last of a buffer, the first of the next, one in the middle.
+        let before = first.clone()
+        for k in [255u32, 256u32, 8u32, 0u32] {
+            tones[k.to_u64()] = 1.0 - tones[k.to_u64()]
+            assert p.set(k, "tone", [tones[k.to_u64()]]) == ""
+            let (now, sent) = swatches(mut f, mut p, m, shown)
+            assert sent == one
+            assert now != before && now == swatches_anew(mut f, tones, shown)
+            before = now
+        }
+        // Added later, into a buffer that others have long been drawn from.
+        tones.push(0.05)
+        let late = p.custom(s, .None)
+        assert late == 300 && p.set(late, "tone", [0.05]) == ""
+        shown[15] = late
+        let (with_late, sent) = swatches(mut f, mut p, m, shown)
+        assert sent == one
+        assert with_late != before && with_late == swatches_anew(mut f, tones, shown)
+        // Not drawn for a while, and then again: nothing is sent, and it is what it was.
+        let fewer: Vec<u32> = [k for k in shown if k != 16 && k != late]
+        let (without, none) = swatches(mut f, mut p, m, fewer)
+        assert none == 0 && without != with_late && without == swatches_anew(mut f, tones, fewer)
+        let (again, still_none) = swatches(mut f, mut p, m, shown)
+        assert still_none == 0 && again == with_late
+        mat.Painter.free(move p)
+        // Painters that come and go leave nothing behind that the card complains of.
+        for _n in 0..20u32 { let _ = swatches_anew(mut f, tones, shown) }
+        assert rhi.take_error() == ""
+    }
+}
