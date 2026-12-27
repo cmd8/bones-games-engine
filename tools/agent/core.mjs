@@ -1,5 +1,5 @@
 // Shared ground: the workspace, refusals, sessions, locks, child processes.
-import { spawn, execFileSync } from 'node:child_process'
+import { spawn, spawnSync, execFileSync } from 'node:child_process'
 import { mkdirSync, lstatSync, readdirSync, readFileSync, existsSync, realpathSync, writeFileSync, openSync, closeSync, rmSync, statSync, renameSync, linkSync } from 'node:fs'
 import { join, resolve, dirname, relative, isAbsolute, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -109,7 +109,10 @@ export function gpuBusy() {
   try { const n = process.platform === 'darwin' ? Number(/"Device Utilization %"=(\d+)/.exec(ask('ioreg', ['-r', '-d1', '-c', 'IOAccelerator']))?.[1]) : Math.max(...ask('nvidia-smi', ['--query-gpu=utilization.gpu', '--format=csv,noheader,nounits']).trim().split('\n').map(Number)); return n > 40 ? `other programs already use ${n}% of the GPU: GPU times are too high and were not compared` : '' } catch { return '' }
 }
 export const alive = pid => { try { process.kill(pid, 0); return true } catch (e) { return e.code === 'EPERM' } }
-export function killGroup(pid, sig = 'SIGTERM') { try { process.kill(-pid, sig) } catch { try { process.kill(pid, sig) } catch {} } }
+export function killGroup(pid, sig = 'SIGTERM') {
+  // Windows has no groups and no signals: the program ends with all that it started.
+  if (process.platform === 'win32') { spawnSync('taskkill', ['/T', '/F', '/PID', String(pid)], { stdio: 'ignore' }); return }
+  try { process.kill(-pid, sig) } catch { try { process.kill(pid, sig) } catch {} } }
 
 /// Runs a program without a shell. Resolves with its exit code and at most `limit` characters of output (the end is kept).
 export function exec(cmd, args, { env = {}, timeout = 600000, limit = 400000, signal, cwd = ROOT } = {}) {

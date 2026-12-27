@@ -26,6 +26,7 @@ if (process.platform === 'win32') {
       // As tools/blood does: a store of its own.
       if (by === 'blood' && its.BONES_STORE && !its.BLOOD_DB && /^(check|lint|test|build|run|show|map|bench|profile|load|rewrite)$/.test(args[0])) before.push('--slot', its.BONES_STORE)
       // A detached program has no console at all, so the first one that it starts itself opens one, in front of everything. test.mjs ends a job with all it started, detached or not.
-      return own(by, [...before, ...args], { windowsHide: true, ...how, detached: false }, ...rest) } }
+      // `outlives: true` is for the one program that goes on when its starter has ended, the host of a page: all others end with it here. It starts only through this file, so nothing of it opens a console.
+      const { outlives = false, ...set } = how; return own(by, [...before, ...args], { windowsHide: true, ...set, detached: outlives }, ...rest) } }
   syncBuiltinESMExports()
 }

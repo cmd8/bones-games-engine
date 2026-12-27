@@ -12,13 +12,17 @@ import { chunks } from './script.mjs'
 
 // On Linux `ps` counts the start back from the clock on the wall, and says another second when that clock is set. The kernel's own count since the start of the machine stays.
 const ticks = pid => { const s = readFileSync(`/proc/${pid}/stat`, 'utf8'); return `${readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim()} ${s.slice(s.lastIndexOf(')') + 2).split(' ')[19]}` }
-const born = pid => { try { return process.platform === 'linux' ? ticks(pid) : execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8' }).trim() } catch { return '' } }
+const WIN = process.platform === 'win32', began = pid => execFileSync('powershell', ['-NoProfile', '-Command', `(Get-Process -Id ${+pid}).StartTime.ToFileTimeUtc()`], { encoding: 'utf8' }).trim()
+const born = pid => { try { return process.platform === 'linux' ? ticks(pid) : WIN ? began(pid) : execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8' }).trim() } catch { return '' } }
 /// The whole of a log, from the first line: what goes wrong first is the cause. Of one that is too long, the first 6 MB and the last lines.
 export const wholeLog = r => { try { const b = readFileSync(r.log), n = 6 << 20; return b.length <= n ? b.toString('utf8') : `${b.toString('utf8', 0, n)}\n${b.toString('utf8', b.length - 200000)}` } catch { return '' } }
 export const readLog = (r, n = 12) => { try { return readFileSync(r.log, 'utf8').trimEnd().split('\n').slice(-n).join('\n') } catch { return '' } }
 
 /// The lines of a log that explain why a game ended, else its last ones.
 export const reason = r => { const l = wholeLog(r).trimEnd().split('\n'), hit = l.filter(x => /^\[bones|^bones: |^blood (trap|failure)|page error|no Chromium/.test(x)); return (hit.length ? [...new Set(hit)].slice(0, 5) : l.slice(-8)).join('\n') || '(it is empty)' }
+
+/// Where a run listens. Node has no Unix sockets on Windows: there it is a named pipe, called like the folder of the run. Native games open no link on Windows.
+const sockOf = dir => WIN ? `\\\\.\\pipe\\${basename(dir)}` : join(dir, 's')
 
 // Games of this process that nobody asked to keep: they end with it.
 const mine = new Set(); process.on('exit', () => { for (const r of mine) forget(r) })
@@ -28,7 +32,7 @@ const mine = new Set(); process.on('exit', () => { for (const r of mine) forget(
 /// Where a native run leaves its shaders when it is started with `shaders`.
 export const shaderFile = r => join(r.dir, 'shaders')
 export function start(session, game, o) {
-  const id = `${game}-${randomBytes(3).toString('hex')}`, dir = mkdtempSync(join(tmpdir(), 'bones-')), token = randomBytes(24).toString('hex'), sock = join(dir, 's'), log = session.path('logs', id + '.log'), save = session.path('save', id, 'x').slice(0, -2)
+  const id = `${game}-${randomBytes(3).toString('hex')}`, dir = mkdtempSync(join(tmpdir(), 'bones-')), token = randomBytes(24).toString('hex'), sock = sockOf(dir), log = session.path('logs', id + '.log'), save = session.path('save', id, 'x').slice(0, -2)
   mkdirSync(save, { recursive: true }); const assets = o.assets ?? join(ROOT, 'games', game, 'assets')
   const set = { ...o.env, ...(o.size ? { BONES_SIZE: o.size } : {}), ...(o.headless !== false ? { BONES_HEADLESS: '1' } : {}), ...(o.paused ? { BONES_PAUSED: '1' } : {}), ...(o.lazy ? { BONES_LAZY: '1' } : {}), ...(o.blind ? { BONES_DRAW: '0' } : {}), ...(o.frames ? { BONES_FRAMES: String(o.frames) } : {}) }
   const env = { ...process.env }; for (const k of Object.keys(env)) if (/^(BONES|REALM)_/.test(k)) delete env[k]
@@ -36,7 +40,7 @@ export function start(session, game, o) {
   let cmd = o.exe, args = o.args ?? []
   if (o.web) { cmd = process.execPath; args = [join(ROOT, 'tools/agent/web-host.mjs')]; env.BONES_WEB = JSON.stringify({ dir: o.web, set: { ...set, ...(hasAgent(game) ? { BONES_LINK: '1', BONES_LINK_IDLE: '0' } : {}) }, size: o.size || '1280x720', script: o.script }) }
   else { Object.assign(env, set, { BONES_SAVE: save, BONES_LINK_IDLE: String(o.idle ?? 900) }); if (existsSync(assets)) env.BONES_ASSETS = assets; if (o.shaders) env.BONES_SHADERS = shaderFile({ dir }); if (o.script) env.BONES_SCRIPT = o.script; if (o.shot) env.BONES_SHOT = o.shot }
-  const fd = openSync(log, 'w', 0o600), p = spawn(cmd, args, { cwd: ROOT, env, stdio: ['ignore', fd, fd], detached: true }); closeSync(fd)
+  const fd = openSync(log, 'w', 0o600), p = spawn(cmd, args, { cwd: ROOT, env, stdio: ['ignore', fd, fd], detached: true, outlives: !!o.web || o.part === 'browser' }); closeSync(fd)
   const r = { id, game, pid: p.pid, sock, token, log, dir, save, web: !!o.web, blind: !!o.blind && !o.web, window: o.headless === false && !o.web, part: o.part, linked: !o.part && (!!o.web || hasAgent(game)), started: Date.now(), env: o.env || {} }
   const state = { r, code: undefined, sig: null, exited: null }; mine.add(r)
   state.exited = new Promise(ok => { p.on('error', e => { state.code = 127; state.sig = e.message; ok(state) }); p.on('exit', (code, sig) => { state.code = code; state.sig = sig; ok(state) }) })
@@ -55,7 +59,7 @@ function owns(s, r, file) {
   if (!Number.isSafeInteger(r.pid) || r.pid <= 1 || !/^[a-zA-Z0-9_-]+-[0-9a-f]{6}$/.test(r.id) ||
       file !== r.id + '.json' || !/^[0-9a-f]{48}$/.test(r.token)) return false
   if (r.save !== join(s.dir, 'save', r.id) || r.log !== join(s.dir, 'logs', r.id + '.log') ||
-      r.sock !== join(r.dir, 's') || !/^bones-[a-zA-Z0-9]{6}$/.test(basename(r.dir))) return false
+      r.sock !== sockOf(r.dir) || !/^bones-[a-zA-Z0-9]{6}$/.test(basename(r.dir))) return false
   const marker = join(r.dir, '.owner')
   return realpathSync(dirname(r.dir)) === realpathSync(tmpdir()) && lstatSync(r.dir).isDirectory() &&
     lstatSync(marker).isFile() && readFileSync(marker, 'utf8') === owner(s, r) &&
@@ -123,7 +127,7 @@ export class Link {
     if (!r.linked) { const m = mute(r.game); throw new Refusal(`${r.game} has no link, so it can only be started, filmed and stopped${m ? `: ${m[0]}` : ''}`, m?.[1]) }
     for (let t0 = Date.now(), told = t0; ;) {
       if (dead?.() || !alive(r.pid)) throw new Refusal(`${r.game} stopped before it could be reached`, `read its log:\n${reason(r)}`)
-      const s = await new Promise(ok => { if (!existsSync(r.sock)) return ok(null); const c = dial(r.sock); c.once('connect', () => ok(c)); c.once('error', () => ok(null)) })
+      const s = await new Promise(ok => { if (!WIN && !existsSync(r.sock)) return ok(null); const c = dial(r.sock); c.once('connect', () => ok(c)); c.once('error', () => ok(null)) })
       if (s) { const l = new Link(r, s, say); s.write(r.token + '\n'); return l }
       const now = Date.now(), at = progress(r)
       if (at.drawn && at.age > 10000) throw new Refusal(`${r.game} draws frames but did not open its link`, `check that it calls Agent.open and agent.begin. Log:\n${readLog(r)}`)
