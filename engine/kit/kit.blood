@@ -308,6 +308,33 @@ pub struct Kit {
 }
 
 //# Setting up
+// Keep each choice in a small function. The web linker can fold held.scenes there and leave the other arm out.
+fn open_sky(mut f: gfx.Frame) -> sky.Sky needs { rhi.Host } {
+    // Where compute shaders are missing the volume of air costs more: a coarser one does.
+    let few = !rhi.caps().compute
+    sky.Sky.new(mut f, if few { sky.SkyDesc { steps: 48, air_w: 80, air_h: 45, air_d: 48 } } else { sky.SkyDesc { steps: 64 } })
+}
+
+@inline(never) fn first_sky(mut f: gfx.Frame, sky_on: bool) -> Vec<sky.Sky> needs { rhi.Host } {
+    if !held.scenes() { return [] }
+    let air: Vec<sky.Sky> = if sky_on { [open_sky(mut f)] } else { [] }
+    f.equip()
+    air
+}
+@inline(never) fn first_fx(f: gfx.Frame) -> vfx.Vfx needs { rhi.Host } {
+    if held.scenes() { vfx.Vfx.new(f, vfx.VfxDesc {}) } else { vfx.Vfx.bare(f, vfx.VfxDesc {}) }
+}
+
+@inline(never) fn first_batch(f: gfx.Frame) -> gfx.Batch needs { rhi.Host } {
+    let b = gfx.Batch.new(f)
+    if held.scenes() { b.expect() }
+    b
+}
+
+@inline(never) fn first_pools(f: gfx.Frame) -> Pools needs { rhi.Host } {
+    if held.scenes() { Pools.new(f) } else { Pools.bare(f) }
+}
+
 pub fn Kit.open(move d: KitDesc) -> Kit needs { rhi.Host, plat.Plat } {
     let a = app.App.open(d.title, 1280, 720)
     // First, so that a tool can connect while the shaders are being compiled.
@@ -317,12 +344,9 @@ pub fn Kit.open(move d: KitDesc) -> Kit needs { rhi.Host, plat.Plat } {
     let s = ui.Settings { quality: ui.AUTOMATIC }
     let themes = ui.themes()
     for i in 0..themes.len() { if themes[i].name == d.theme { s.theme = i } }
-    // Where compute shaders are missing the volume of air costs more: a coarser one does.
-    let few = !rhi.caps().compute
-    let air: Vec<sky.Sky> = if d.sky { [sky.Sky.new(mut f, if few { sky.SkyDesc { steps: 48, air_w: 80, air_h: 45, air_d: 48 } } else { sky.SkyDesc { steps: 64 } })] } else { [] }
     // A 2D game that opens no scene anywhere. For any other all is made now: a scene that opens in the middle of play must not wait for it.
     let bare = !held.scenes()
-    if !bare { f.equip() }
+    let air = first_sky(mut f, d.sky)
     let rig = match seq.RigDesc.parse(d.camera) {
         .Ok(r) => seq.Rig.new(r)
         .Err(why) => {
@@ -333,11 +357,10 @@ pub fn Kit.open(move d: KitDesc) -> Kit needs { rhi.Host, plat.Plat } {
     let q = app.Quality.start()
     // Tools see the same picture on every machine.
     if bot.on { q.fix(2) }
-    let batch = gfx.Batch.new(f)
-    if !bare { batch.expect() }
+    let batch = first_batch(f)
     let k = Kit {
         quality: q
-        batch, fx: if bare { vfx.Vfx.bare(f, vfx.VfxDesc {}) } else { vfx.Vfx.new(f, vfx.VfxDesc {}) }, mix: mixer.Mixer.new(), ui: u, settings: s, actions: logic.Actions.new(), pools: if bare { Pools.bare(f) } else { Pools.new(f) }, paint: ui.Painter.new(), pad: ui.Pad.new(), pads: app.Pads.new(), shaker: app.Shaker.new(), gyro: app.Gyro.new(), agent: bot
+        batch, fx: first_fx(f), mix: mixer.Mixer.new(), ui: u, settings: s, actions: logic.Actions.new(), pools: first_pools(f), paint: ui.Painter.new(), pad: ui.Pad.new(), pads: app.Pads.new(), shaker: app.Shaker.new(), gyro: app.Gyro.new(), agent: bot
         rig, air, app: a, frame: f, desc: d, unequipped: bare
     }
     if held.drawn() {
@@ -437,6 +460,7 @@ fn Kit.lay(mut k: Kit, p: ui.Pad) {
 fn Kit.equip(mut k: Kit) needs { rhi.Host } {
     if !k.unequipped { return }
     k.unequipped = false
+    if k.desc.sky && k.air.is_empty() { k.air.push(open_sky(mut k.frame)) }
     k.frame.equip()
     k.fx.equip()
     k.pools.equip()

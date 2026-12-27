@@ -20,6 +20,8 @@ There are two ways, and one question decides: **do the players know each other, 
 
 **You need** a working checkout: [README, Quick start](../../README.md#quick-start), steps 1 and 2. Run everything from its folder.
 
+If you drive a browser game yourself over `BONES_LINK`, build the page with `BONES_AGENT=1 tools/build-web.sh GAME`. The [tool link](../../engine/agent/README.md#the-link) comes with the copy that `tools/bones` builds for itself.
+
 ## Two players
 
 **1. Make the game**, and play it against itself: two copies on this machine, over a line that is as bad as you say.

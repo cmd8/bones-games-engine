@@ -595,6 +595,12 @@ fn Chain.reader(mut p: Chain, src: rhi.View, depth: rhi.Texture, bloom: rhi.Text
     p.groups.push(g)
     g
 }
+fn Chain.make_ao(mut p: Chain, depth: rhi.Texture) needs { rhi.Host } {
+    let (w, h) = (p.ao_size[0], p.ao_size[1])
+    if p.ao.id == 0 { p.ao = rhi.texture(rhi.TextureDesc { w, h, format: RG16F, usage: rhi.TEX_RENDER | rhi.TEX_BIND }) }
+    p.ao_raw = p.target(w, h, 1, RG16F)
+    p.ao_read = p.reader(p.ao_raw.view(), depth, p.blank, p.grid_blank)
+}
 fn Chain.drop_old_ao(mut p: Chain) needs { rhi.Host } {
     for t in [p.ao_was, p.seen_was] { if t.id != 0 { rhi.destroy_texture(t) } }
     p.ao_was = rhi.Texture {}
@@ -651,12 +657,14 @@ fn Chain.resize(mut p: Chain, s: Post, whole: bool, mirrors: bool, ao_step: u32,
     p.drop_old_ao()
     p.seen_was = seen
     let part: [u32; 2] = [std.num.max(sw / ao_step, 1), std.num.max(sh / ao_step, 1)]
-    if p.ao.id == 0 || p.ao_size != part {
+    // Depth for a later frame may be asked for even with occlusion off. Until the first such pass neither target is needed.
+    if p.ao.id != 0 && p.ao_size != part {
         p.ao_was = p.ao
-        p.ao_size = part
-        p.ao = rhi.texture(rhi.TextureDesc { w: part[0], h: part[1], format: RG16F, usage: rhi.TEX_RENDER | rhi.TEX_BIND })
+        p.ao = rhi.Texture {}
     }
-    p.ao_raw = p.target(sw / ao_step, sh / ao_step, 1, RG16F)
+    p.ao_size = part
+    p.ao_raw = rhi.Texture {}
+    if s.ao > 0.0 || p.ao.id != 0 || p.ao_was.id != 0 { p.make_ao(depth) }
     p.ao_step = ao_step
     let levels: u32 = if p.lit { 1 } else { 0 }
     while p.lit && levels < BLOOM_MIPS.to_u32() && (std.num.min(w, h) / 2) >> levels >= 2 { levels += 1 }
@@ -706,8 +714,6 @@ fn Chain.resize(mut p: Chain, s: Post, whole: bool, mirrors: bool, ao_step: u32,
     p.read_all()
     p.w = w
     p.h = h
-    let raw = p.ao_raw.view()
-    p.ao_read = p.reader(raw, depth, none, flat)
     p.ao_first = p.reader(none.view(), depth, none, flat)
     p.mean_read = p.reader(p.mean.view(), depth, none, flat)
     p.resolve_group = rhi.group(p.resolve_io, [rhi.Bind.texture(0, ms), rhi.Bind.buffer(1, p.meter), rhi.Bind.texture(2, ms_depth)])

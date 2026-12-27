@@ -159,24 +159,24 @@ test "a sky that never looks at its direction is even, and a black one is known 
 
 /// The captured sky: `raw` holds the capture and its mips, `cube` the levels that `bones_reflection` reads.
 struct SkyMap {
-    raw: rhi.Texture
-    cube: rhi.Texture
-    sh: rhi.Buffer
+    raw: rhi.Texture = rhi.Texture {}
+    cube: rhi.Texture = rhi.Texture {}
+    sh: rhi.Buffer = rhi.Buffer {}
     filter: rhi.Layout
     out: rhi.Layout
     empty: rhi.Layout
     empty_group: rhi.Group
-    lin: rhi.Sampler
+    lin: rhi.Sampler = rhi.Sampler {}
     shrink: rhi.Pipeline = rhi.Pipeline {}
     blur: rhi.Pipeline = rhi.Pipeline {}
     harmonics: rhi.Pipeline = rhi.Pipeline {}
     /// Capture target, then one group per mip of `raw`, then one per level of `cube`, then the harmonics.
-    face: rhi.Group
-    down: Vec<rhi.Group>
-    level: Vec<rhi.Group>
+    face: rhi.Group = rhi.Group {}
+    down: Vec<rhi.Group> = []
+    level: Vec<rhi.Group> = []
     /// The first mip of `raw` for `even`; the others are in `down`.
-    top: rhi.Group
-    total: rhi.Group
+    top: rhi.Group = rhi.Group {}
+    total: rhi.Group = rhi.Group {}
     /// Instead of `harmonics` where there are no compute shaders.
     twin: Option<HarmonicsTwin> = Option.None
     draw: rhi.Pipeline = rhi.Pipeline {}
@@ -196,40 +196,36 @@ struct SkyMap {
     owes: bool = false
 }
 
-/// Without its pipelines, see `equip`.
+/// A sky can be set on a bare frame. Its pipelines need the layouts, but only the first capture needs the cubes.
 fn SkyMap.new() -> SkyMap needs { rhi.Host } {
+    let filter = rhi.layout([rhi.Slot.texture(0, rhi.COMPUTE, .Cube), rhi.Slot.sampler(1, rhi.COMPUTE), rhi.Slot.image_write(2, rhi.COMPUTE, .D2Array, HDR), rhi.Slot.storage(3, rhi.COMPUTE)])
+    let out = rhi.layout([rhi.Slot.image_write(0, rhi.COMPUTE, .D2Array, HDR), rhi.Slot.texture(1, rhi.COMPUTE, .Cube)])
+    let empty = rhi.layout([])
+    SkyMap { filter, out, empty, empty_group: rhi.group(empty, []) }
+}
+/// Makes the pipelines, and those of the plain sky if no other has come by now.
+fn SkyMap.equip(mut m: SkyMap, frame: rhi.Layout) needs { rhi.Host } {
     let usage = rhi.TEX_BIND | rhi.TEX_STORAGE
     let raw = rhi.texture(rhi.TextureDesc { w: ENV_SIZE, h: ENV_SIZE, layers: 6, mips: RAW_MIPS, format: HDR, usage: usage | rhi.TEX_COPY_SRC })
     let cube = rhi.texture(rhi.TextureDesc { w: ENV_SIZE, h: ENV_SIZE, layers: 6, mips: ENV_MIPS, format: HDR, usage: usage | rhi.TEX_COPY_DST })
     let scrap = rhi.texture(rhi.TextureDesc { w: 1, h: 1, layers: 6, format: HDR, usage })
     let sh = rhi.buffer(144, rhi.BUF_STORAGE | rhi.BUF_COPY_SRC | rhi.BUF_COPY_DST)
     let lin = rhi.sampler(rhi.SamplerDesc {})
-    let filter = rhi.layout([rhi.Slot.texture(0, rhi.COMPUTE, .Cube), rhi.Slot.sampler(1, rhi.COMPUTE), rhi.Slot.image_write(2, rhi.COMPUTE, .D2Array, HDR), rhi.Slot.storage(3, rhi.COMPUTE)])
-    let out = rhi.layout([rhi.Slot.image_write(0, rhi.COMPUTE, .D2Array, HDR), rhi.Slot.texture(1, rhi.COMPUTE, .Cube)])
-    let empty = rhi.layout([])
+    let (filter, out) = (m.filter, m.out)
     let down: Vec<rhi.Group> = []
     for i in 1..RAW_MIPS { down.push(sky_group(filter, rhi.view(raw, rhi.ViewDesc { dim: .Cube, mip: i - 1, mips: 1 }), lin, rhi.view(raw, rhi.ViewDesc { dim: .D2Array, mip: i, mips: 1 }), sh)) }
     let all = rhi.view(raw, rhi.ViewDesc { dim: .Cube })
     let level: Vec<rhi.Group> = []
     for i in 0..ENV_MIPS { level.push(sky_group(filter, all, lin, rhi.view(cube, rhi.ViewDesc { dim: .D2Array, mip: i, mips: 1 }), sh)) }
-    SkyMap {
-        raw
-        cube
-        sh
-        filter
-        out
-        empty
-        empty_group: rhi.group(empty, [])
-        face: rhi.group(out, [rhi.Bind.view(0, rhi.view(raw, rhi.ViewDesc { dim: .D2Array, mip: 0, mips: 1 })), rhi.Bind.view(1, rhi.view(cube, rhi.ViewDesc { dim: .Cube, mips: 1 }))])
-        down
-        level
-        top: sky_group(filter, rhi.view(raw, rhi.ViewDesc { dim: .Cube, mip: 1, mips: 1 }), lin, rhi.view(raw, rhi.ViewDesc { dim: .D2Array, mip: 0, mips: 1 }), sh)
-        lin
-        total: sky_group(filter, all, lin, rhi.view(scrap, rhi.ViewDesc { dim: .D2Array }), sh)
-    }
-}
-/// Makes the pipelines, and those of the plain sky if no other has come by now.
-fn SkyMap.equip(mut m: SkyMap, frame: rhi.Layout) needs { rhi.Host } {
+    m.raw = raw
+    m.cube = cube
+    m.sh = sh
+    m.face = rhi.group(out, [rhi.Bind.view(0, rhi.view(raw, rhi.ViewDesc { dim: .D2Array, mip: 0, mips: 1 })), rhi.Bind.view(1, rhi.view(cube, rhi.ViewDesc { dim: .Cube, mips: 1 }))])
+    m.down = down
+    m.level = level
+    m.top = sky_group(filter, rhi.view(raw, rhi.ViewDesc { dim: .Cube, mip: 1, mips: 1 }), lin, rhi.view(raw, rhi.ViewDesc { dim: .D2Array, mip: 0, mips: 1 }), sh)
+    m.lin = lin
+    m.total = sky_group(filter, all, lin, rhi.view(scrap, rhi.ViewDesc { dim: .D2Array }), sh)
     let s = rhi.shader("${CUBE_DIR}${SKY_FILTER}")
     m.shrink = rhi.compute(s, "shrink", [m.filter])
     m.blur = rhi.compute(s, "blur", [m.filter])

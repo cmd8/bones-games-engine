@@ -38,6 +38,7 @@ const FONTS = []
 // Whether a game.pack lies beside the page, which tools/web-version.mjs fills in; null: nobody has looked. One that is not there is not asked for: every file of a game waits for that answer.
 const PACKED = null
 const THREADS = true
+const NO_LINK = ''
 // How many helper threads to use: none when the page may not share memory. BONES_THREADS=n in the address asks for n threads in all.
 let solo = false // `steady` found that helpers are of no use here
 export const helpers = (ask = new URLSearchParams(location.search)) => { if (!THREADS || solo || !globalThis.crossOriginIsolated || typeof Worker === 'undefined') return 0; const n = +(ask.get('BONES_THREADS') || NaN)
@@ -96,6 +97,7 @@ const gather = (l, e) => { const m = l.length, p = l[m - 2]; if (p?.[0] === 3 &&
 const CARD = /^1 ([\w+/-]{4,256}) ([\w+/-]{22,256}) ([0-9a-f]{64})$/ // the first line of what one side of a direct line tells the other
 const face = canvas => {
   const params = new URLSearchParams(location.search), on = {}, events = []; let W = 1, H = 1, widest = 8192, started = false
+  if (NO_LINK && params.has('BONES_LINK')) { console.warn(NO_LINK); params.delete('BONES_LINK') }
   // A relay that gives out the game says so in the page (`relay --serve`), and what friends open to get here. Behind such an address `#CODE` is a room:
   // whoever comes first opens it, everybody else joins. The number of this tab keeps their place when the page is loaded anew.
   const said = n => document.querySelector(`meta[name=bones-${n}]`)?.content, relay = said('relay'), code = relay && /^#([A-Za-z0-9-]{4,24})$/.exec(location.hash)?.[1], home = { BONES_PAGE: said('page') || location.origin + location.pathname }
@@ -225,7 +227,7 @@ const face = canvas => {
 // Before the first picture stood nobody loses anything: then a page whose GPU went away loads itself anew, once for each tab and address, and never where a tool counts frames.
 const anew = () => { const k = 'bones~anew ' + location.pathname, q = new URLSearchParams(location.search); try { if (['BONES_HEADLESS', 'BONES_FRAMES', 'BONES_LINK', 'BONES_SCRIPT'].some(k => q.has(k)) || sessionStorage[k]) return false; sessionStorage[k] = 1; if (!sessionStorage[k]) return false } catch { return false }
   console.warn('[bones] the GPU went away before the first picture: the page loads itself once more'); location.reload(); return true }
-export async function boot(wasmUrl, canvas, told = m => console.error(m)) { const stopped = (m, blank) => { if (!blank || !anew()) told(m) }, page = face(canvas); page.compile(helpers(page.params) ? many(wasmUrl) : wasmUrl); return await hire(wasmUrl, canvas, stopped, page) ?? play(wasmUrl, canvas, stopped, page) }
+export async function boot(wasmUrl, canvas, told = m => console.error(m)) { const stopped = (m, blank) => { if (!blank || !anew()) told(m) }, page = face(canvas); page.compile(helpers(page.params) ? many(wasmUrl) : wasmUrl); const state = await hire(wasmUrl, canvas, stopped, page) ?? await play(wasmUrl, canvas, stopped, page); if (NO_LINK) state.noLink = NO_LINK; return state }
 // The worker way. The page's thread keeps `face`; the game, its memory and the graphics card go to a worker of their own, which draws to the canvas through an
 // OffscreenCanvas. What holds up the page then holds up no picture, and a heavy frame does not hold up the page. All between the two are messages, [name, …];
 // what a game asks for and must have at once is sent before it asks. A canvas can be given away only once, so that comes last, when the worker has its graphics
@@ -249,7 +251,7 @@ const hire = async (wasmUrl, canvas, stopped, page) => {
     does.fetch = (id, url, how) => reply(id, async () => { const r = await page.fetch(url, how); return { ok: r.ok, bytes: r.ok ? await r.arrayBuffer() : null } }); does.cap = n => { page.cap(n); post(['room', size = page.room()]) }; does.compile = (id, url) => reply(id, async () => page.compile(url, { signal: (stops[url] ??= new AbortController()).signal })); does.stop = url => { stops[url]?.abort(); delete stops[url] }
     const kept = []; try { const p = page.own(''); for (const k of Object.keys(localStorage)) if (k.startsWith(p)) kept.push([k.slice(p.length), localStorage.getItem(k)]) } catch { }
     on.hidden = () => post(['hidden', page.hidden()]) // from now on: a worker gets no frames while nobody sees the page
-    post(['work', { size, url: wasmUrl, search: location.search, home: page.home, base: page.base, kept, hidden: page.hidden(), last, solo, began: performance.timeOrigin, perf: import.meta.resolve?.('./perf.js' + BUILD) }] /* a page's import map does not hold in a worker */); page.limit(await ready)
+    post(['work', { size, url: wasmUrl, search: NO_LINK ? params.toString() : location.search, home: page.home, base: page.base, kept, hidden: page.hidden(), last, solo, began: performance.timeOrigin, perf: import.meta.resolve?.('./perf.js' + BUILD) }] /* a page's import map does not hold in a worker */); page.limit(await ready)
   } catch (e) { clearTimeout(bell); w?.terminate(); for (const [what, , k, t] of heard) if (what === 'keep' && k === '~early') try { page.keep(k, t) } catch { } /* the page begins in the plain way */ console.info("[bones] on the page's own thread: " + (e?.message || e)); return } finally { URL.revokeObjectURL(src) }
   const state = { frames: 0, count: 0, stood: false, stands: () => state.stood, said: '', waits: false, crew: 1, talks: false, worker: true, link: null, errors: () => state.count, text: () => state.said, busy: () => state.waits, threads: () => state.crew, picture: () => new Promise(r => { asked.push(r); post(['picture']) }) }
   // What the game measures (perf.js) comes four times a second and is put together here. Only the page knows its files and its screen. The panel asks the worker for what it shows.
@@ -448,7 +450,23 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   const events = page.events
   const spread = () => { canvas.width = W; canvas.height = H; target() }, fit = () => { const [w, h] = page.room(); if (w !== W || h !== H) { W = w; H = h; if (D) spread(); events.push([8, 0, W, H, 0, 0]) } }
   fit(); if (!D) card(spread)
-  const view = id => { id >>>= 0; if (!id) return undefined; if (id & 0x80000000) { const x = get(TEX, id & 0x7fffffff); return x.v ??= x.t.createView() } return get(VIEW, id) }
+  // A scene's colour and its mip views are named by groups long before a pass may use them. A rejoined pass uses none.
+  // Keep the objects, never their handles (which may be reused). Copies and writes also go through .t.
+  const whenBound = make => { let value; return () => value ??= make() }, materialized = x => typeof x === 'function' ? x() : x
+  const unmadeTexture = d => ({ pending: true, get t() {
+    if (this.gone) throw Error('scene texture used after destruction')
+    this.pending = false
+    return this.made ??= D.createTexture({ ...d, label: 'scene colour ' + d.size.join('x') })
+  } })
+  const image = (o, d) => { const make = () => { const t = o.t, v = t.createView(d); seenIn.set(v, t); return v }; return o.pending ? whenBound(make) : make() }
+  const namedView = id => { id >>>= 0; if (!id) return undefined; if (id & 0x80000000) { const x = get(TEX, id & 0x7fffffff); return x.v ??= image(x) } return get(VIEW, id) }
+  const view = id => materialized(namedView(id))
+  const tied = (d, screen) => {
+    const make = () => d.soft.length ? waiting(d) : D.createBindGroup(d)
+    if (!d.entries.some(e => typeof e.resource === 'function')) return make()
+    const fill = () => { for (const e of d.entries) e.resource = materialized(e.resource); return make() }
+    return screen ? fill() : whenBound(fill)
+  }
   // Every submit costs the browser's GPU process work of its own, so what is ready to go waits for the rest of the frame. It is sent before anything that must
   // come after it: a write, the end of a buffer or texture, a wait for the graphics card. `sent` runs once after the next time.
   const sheaf = [], post = E => { sheaf.push(E.finish()) }, send = () => { if (sheaf.length) Q.submit(sheaf.splice(0)); const f = sent; sent = null; f?.() }; let sent = null
@@ -638,7 +656,7 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   let trying = 0; const reads = [], files = [], ready = new Map(), over = new Map(), drops = [], tried = new WeakMap(), link = params.has('BONES_LINK') ? { in: [], send: () => {}, fast: false, hold: false } : null
   // What work that is still to be sent apart uses (`encode`) is given back after it.
   const kept = []; let asides = 0
-  const drop = (k, id) => { const v = get(k, id); if (asides) { kept.push(() => drop(k, id)); return } unpack(); if (k === BUF || k === TEX) send(); if (k === BUF) v.destroy(); if (k === TEX) v.t.destroy(); if (k === GRP) { seers.delete(id); writers.delete(id) } if (k === SHAD) unhold(v); if (k === PIPE && !--v.holds) { twins.delete(v.key); v.from.forEach(unhold); forget(v) } const s = id & SLOT; T[k][s] = null; gen[k][s] = (gen[k][s] + 1) & 0x7ff; free[k].push(s) }
+  const drop = (k, id) => { const v = get(k, id); if (asides) { kept.push(() => drop(k, id)); return } unpack(); if (k === BUF || k === TEX) send(); if (k === BUF) v.destroy(); if (k === TEX) { if (v.pending) v.gone = true; else v.t.destroy() } if (k === GRP) { seers.delete(id); writers.delete(id) } if (k === SHAD) unhold(v); if (k === PIPE && !--v.holds) { twins.delete(v.key); v.from.forEach(unhold); forget(v) } const s = id & SLOT; T[k][s] = null; gen[k][s] = (gen[k][s] + 1) & 0x7ff; free[k].push(s) }
   // Most passes are the same word for word as in the frame before: shadows, still scenery. One that keeps coming is recorded into a render bundle, and from then
   // on one call takes the place of all of them: the browser has checked them already. Making a bundle costs Chrome as much as 350 calls, so it is made when the
   // calls of a pass that came before add up to WORTH. `packs` finds a pass by a hash of its words. A bundle knows only handles, so what is written into buffers
@@ -648,7 +666,7 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   // The end of the pass whose first command stands at `i`, or 0 for one that no bundle can hold or that is too short to gain. Leaves its hash in `mark`.
   let mark = 0, calls = 0; const body = (w, i) => { let h = 7, n = 0; while (i < w.length && w[i] !== 12) { const op = w[i], e = i + 1 + (op === 3 ? 3 + w[i + 3] : sizes[op]); if (op < 2 || op > 11 || op === 6 || op === 7 || op === 3 && seers.has(w[i + 2])) return 0; for (; i < e; i++) h = Math.imul(h ^ w[i], 0x9e3779b1) + (h >>> 15) | 0; n++ } mark = h; calls = n; return n < PACK ? 0 : i }
   // The formats of a pass, as a bundle wants them. `from` is where its colours stand in the words.
-  const seenIn = new WeakMap(), kindOf = id => id & 0x80000000 ? get(TEX, id & 0x7fffffff).t : seenIn.get(get(VIEW, id))
+  const seenIn = new WeakMap(), kindOf = id => id & 0x80000000 ? get(TEX, id & 0x7fffffff).t : seenIn.get(view(id))
   const shape = (w, from, n) => { const z = from + n * 8, c = Array.from({ length: n }, (_, k) => kindOf(w[from + k * 8])), d = w[z] ? kindOf(w[z]) : undefined; return { colorFormats: c.map(t => t.format), depthStencilFormat: d?.format, sampleCount: (c[0] ?? d).sampleCount, depthReadOnly: !!w[z + 4] } }
   // Whether all pipelines these words name are made.
   const complete = w => { for (let i = 0; i < w.length;) { const op = w[i], q = op === 2 ? get(PIPE, w[i + 1]) : null; if (q && (!q.p || q.again && q.asks !== asks)) return false; i += 1 + (op === 1 ? 7 + 8 * w[i + 1] : op === 3 ? 3 + w[i + 3] : sizes[op]) } return true }
@@ -687,7 +705,7 @@ const play = async (wasmUrl, canvas, stopped, page) => {
           const e = packing && D.createRenderBundleEncoder && !look ? body(w, i) : 0; if (e) { const n = w[from], to = [ro]; for (let k = 0; k <= n; k++) to.push(w[from + 1 + k * 8]); for (const v of to) mark = Math.imul(mark ^ v, 0x9e3779b1) + n | 0
             const was = packs.get(mark); if (!was) packs.set(mark, { at: clock, calls, b: null }); else if (was.b) { if (was.w.length === e - i && equal(w, i, was.w) && was.to.length === to.length && equal(to, 0, was.to)) { was.at = clock; P.executeBundles(was.b); i = e } } else if (was.at = clock, (was.calls += calls) > WORTH) { pack = { w: w.slice(i, e), to, b: null, at: clock, calls: 0, mark }; whole = P; P = D.createRenderBundleEncoder(shape(w, from + 1, n)) } } break }
         case 2: { let q = get(PIPE, x()); if (skip = q.bad) break; if (q.again && q.asks !== asks) q.again(); if (!q.p && q.until) { lacks = true; if (fox() && !starting) want(q, 2); q = q.until; if (q.again && q.asks !== asks) q.again() } skip = !q.used && bare() && !!q.last?.some(o => !o.p); if (skip) { made = short = lacks = true; for (const o of q.last) if (!o.p) apart.push(o); break } if (!q.used) q.used = fresh = true; if (q.p) P.setPipeline(q.p); else wait.push(want(q)); break }
-        case 3: { const s = x(), id = x(), own = !look && seers.has(id); if (own) touch(false); const g = own ? seer(id) : TILED ? bound(get(GRP, id)) : get(GRP, id), n = x(); if (n) P.setBindGroup(s, g, Array.from({ length: n }, x)); else P.setBindGroup(s, g); break }
+        case 3: { const s = x(), id = x(), own = !look && seers.has(id); if (own) touch(false); const item = own ? seer(id) : materialized(get(GRP, id)), g = TILED ? bound(item) : item, n = x(); if (n) P.setBindGroup(s, g, Array.from({ length: n }, x)); else P.setBindGroup(s, g); break }
         case 4: { const s = x(), b = get(BUF, x()), o = x(), n = x(); P.setVertexBuffer(s, b, o, n || undefined); break }
         case 5: { const b = get(BUF, x()), f = x(); P.setIndexBuffer(b, f ? 'uint32' : 'uint16', x()); break }
         case 6: bounds = true; P.setViewport(F(x()), F(x()), F(x()), F(x()), F(x()), F(x())); break
@@ -720,9 +738,9 @@ const play = async (wasmUrl, canvas, stopped, page) => {
     error: (p, n) => { const k = out(errs, p, n); errs = ''; return k }, error_count: () => errCount, note: (p, n) => { const s = str(p, n); if (/^(without WebGPU |shader refused:)/.test(s) && !noted.has(s)) { noted.add(s); console.info('[bones] ' + s) } return 0 }, heed: (t, what) => { if (!t) reads_ |= what; else get(TEX, t).heeded = what },
     buffer: (size, usage) => (made = true, rush(), put(BUF, born(D.createBuffer({ size: ((size >>> 0) + 3) & ~3, usage })))),
     write_buffer: (b, o, p, n) => writeBuf(b, o, u8(p, n)), write_buffer_f32: (b, o, p, n) => writeBuf(b, o, u8(p, n * 4)), write_buffer_u32: (b, o, p, n) => writeBuf(b, o, u8(p, n * 4)),
-    texture: (p, n) => { made = true; rush(); stir(); const d = u32(p, n), plain = { dimension: d[0] === 3 ? '3d' : d[0] === 1 ? '1d' : '2d', size: [d[1], d[2], d[3]], mipLevelCount: d[4], sampleCount: d[5], format: form[d[6]], usage: d[7] }, soft = TILED && d[5] > 1 && d[7] & 0x10 && !(d[7] & ~0x14) && !/depth/.test(plain.format); return put(TEX, born({ ...(soft ? { plain, soft: true, calm: 240, asked: 0 } : {}), t: D.createTexture(soft ? { ...plain, usage: 0x10 | TILED } : plain), turned: turned && (d[6] === 5 || d[6] === 6) })) },
+    texture: (p, n) => { made = true; rush(); stir(); const d = u32(p, n), plain = { dimension: d[0] === 3 ? '3d' : d[0] === 1 ? '1d' : '2d', size: [d[1], d[2], d[3]], mipLevelCount: d[4], sampleCount: d[5], format: form[d[6]], usage: d[7] }, soft = TILED && d[5] > 1 && d[7] & 0x10 && !(d[7] & ~0x14) && !/depth/.test(plain.format); if (!D.webgl && d[4] > 1 && d[7] === 0x17 && plain.format === 'rgba16float') return put(TEX, born(unmadeTexture(plain))); return put(TEX, born({ ...(soft ? { plain, soft: true, calm: 240, asked: 0 } : {}), t: D.createTexture(soft ? { ...plain, usage: 0x10 | TILED } : plain), turned: turned && (d[6] === 5 || d[6] === 6) })) },
     write_texture: (t, r, rn, p, n) => writeTex(t, [...u32(r, rn)], u8(p, n)), write_texture_f32: (t, r, rn, p, n) => writeTex(t, [...u32(r, rn)], u8(p, n * 4)),
-    view: (p, n) => { const d = u32(p, n), r = get(TEX, d[0]); if (r.plain) { firm(r); r.plain = null } const t = r.t; heed(r); if (d[0] === 1) stays = true; const v = t.createView({ dimension: VD[d[1]], baseMipLevel: d[2], mipLevelCount: d[3] || undefined, baseArrayLayer: d[4], arrayLayerCount: d[5] || undefined, aspect: ['all', 'stencil-only', 'depth-only'][d[6]], format: form[d[7]] }); seenIn.set(v, t); return put(VIEW, v) },
+    view: (p, n) => { const d = u32(p, n), r = get(TEX, d[0]); if (r.plain) { firm(r); r.plain = null } heed(r); if (d[0] === 1) stays = true; const v = image(r, { dimension: VD[d[1]], baseMipLevel: d[2], mipLevelCount: d[3] || undefined, baseArrayLayer: d[4], arrayLayerCount: d[5] || undefined, aspect: ['all', 'stencil-only', 'depth-only'][d[6]], format: form[d[7]] }); return put(VIEW, v) },
     sampler: (p, n) => { const d = u32(p, n); return put(SAMP, D.createSampler({ addressModeU: WRAP[d[0]], addressModeV: WRAP[d[1]], addressModeW: WRAP[d[2]], magFilter: LN[d[3]], minFilter: LN[d[4]], mipmapFilter: LN[d[5]], compare: CMP[d[6]], maxAnisotropy: d[7] || 1, lodMinClamp: F(d[8]), lodMaxClamp: F(d[9]) })) },
     shader: (p, n) => (fresh = true, put(SHAD, shader(str(p, n)))), more: () => part('more'), part: (p, n) => part(str(p, n)), part_gently: (p, n) => gently(str(p, n)), part_likely: (p, n, yes) => likely(str(p, n), yes), part_there: (p, n) => +there(str(p, n)), ready: id => +made_now(get(PIPE, id)), dress: (p, n) => dress(str(p, n)),
     try_shader: (p, n) => { const m = shader(str(p, n)), s = { t: null }; watched(m); tried.set(m, s); trying++
@@ -731,7 +749,7 @@ const play = async (wasmUrl, canvas, stopped, page) => {
     layout: (p, n) => { const e = u32(p, n), entries = [], key = e.join(), known = layouts.get(key); if (known) return put(LAY, known); let drawn = false; for (let i = 0; i < e.length; i += 6) { const [binding, visibility, k, a, b, c] = e.subarray(i, i + 6), x = { binding, visibility }
       if ((k === 1 || k === 5) && visibility & 3) drawn = true; if (k < 3) x.buffer = { type: ['uniform', 'storage', 'read-only-storage'][k], hasDynamicOffset: !!a }; else if (k === 3) x.texture = { sampleType: ['float', 'unfilterable-float', 'depth', 'uint', 'sint'][a], viewDimension: VD[b], multisampled: !!c }; else if (k === 4) x.sampler = { type: ['filtering', 'non-filtering', 'comparison'][a] }; else x.storageTexture = { access: ['write-only', 'read-only', 'read-write'][a], viewDimension: VD[b], format: form[c] }; entries.push(x) } const l = D.createBindGroupLayout({ entries }); layouts.set(key, l); if (drawn) writes.add(l); return put(LAY, l) },
     pipeline_layout: (p, i) => put(LAY, get(PIPE, p).now().getBindGroupLayout(i)),
-    group: (l, p, n) => { const e = u32(p, n), entries = [], own = [], soft = []; for (let i = 0; i < e.length; i += 5) { const [binding, k, id, offset, size] = e.subarray(i, i + 5), o = k > 1 && id & 0x80000000 ? get(TEX, id & 0x7fffffff) : null; if (k > 1 && id === SEEN) own.push(entries.length); if (o) heed(o); if (o?.plain) { const entry = { binding, resource: null }; soft.push({ o, entry }); entries.push(entry); continue } entries.push({ binding, resource: k === 0 ? { buffer: get(BUF, id), offset, size: size || undefined } : k === 1 ? get(SAMP, id) : view(id) }) } const d = { layout: get(LAY, l), entries, soft }, g = put(GRP, soft.length ? waiting(d) : D.createBindGroup(d)); if (own.length) seers.set(g, { ...d, own: own.map(i => entries[i]), v: T[TEX][1].v }); if (writes.has(d.layout)) writers.add(g); return g },
+    group: (l, p, n) => { const e = u32(p, n), entries = [], own = [], soft = []; for (let i = 0; i < e.length; i += 5) { const [binding, k, id, offset, size] = e.subarray(i, i + 5), o = k > 1 && id & 0x80000000 ? get(TEX, id & 0x7fffffff) : null; if (k > 1 && id === SEEN) own.push(entries.length); if (o) heed(o); if (o?.plain) { const entry = { binding, resource: null }; soft.push({ o, entry }); entries.push(entry); continue } entries.push({ binding, resource: k === 0 ? { buffer: get(BUF, id), offset, size: size || undefined } : k === 1 ? get(SAMP, id) : namedView(id) }) } const d = { layout: get(LAY, l), entries, soft }, g = put(GRP, tied(d, own.length)); if (own.length) seers.set(g, { ...d, own: own.map(i => entries[i]), v: T[TEX][1].v }); if (writes.has(d.layout)) writers.add(g); return g },
     render_pipeline: (p, n, sp, sn) => { const d = u32(p, n); let i = 0; const x = () => d[i++], vs = x(), fs = x(), ls = Array.from({ length: x() }, x), topo = x(), cull = x(), front = x(), df = x(), dw = x(), dc = x(), bias = x() | 0, slope = F(x()), count = x(), a2c = x()
       const from = i, [ve, fe] = str(sp, sn).split(' '), key = [named(get(SHAD, vs)), fs && named(get(SHAD, fs)), ls.map(l => named(get(LAY, l))), topo, cull, front, df, dw, dc, bias, slope, count, a2c, d.slice(from), ve, fe].join(';')
       const targets = Array.from({ length: x() }, () => ({ format: form[x()], blend: BLEND[x()], writeMask: masked(x()) })), buffers = Array.from({ length: x() }, () => ({ arrayStride: x(), stepMode: x() ? 'instance' : 'vertex', attributes: Array.from({ length: x() }, () => ({ format: VF[x()], offset: x(), shaderLocation: x() })) })), until = i < d.length ? get(PIPE, x()) : null

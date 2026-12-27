@@ -62,7 +62,7 @@ async function quick() {
   }
   if (threads) {
     // The thread pass needs release bitcode. Ask for it explicitly, never by an inherited setting.
-    await run('tools/build-web.sh', [g, dir], { BONES_BAKE: '0', BONES_THREADS: '1', BONES_COMMENTS: '1' })
+    await run('tools/build-web.sh', [g, dir], { BONES_BAKE: '0', BONES_THREADS: '1', BONES_COMMENTS: '1', BONES_AGENT: '1' })
   } else {
     if (copy) {
       const put = (from, to) => { mkdirSync(dirname(to), { recursive: true }); copyFileSync(from, to) }

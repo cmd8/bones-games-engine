@@ -61,7 +61,7 @@ async function hold() {
   const failed = await started(page); if (failed) { console.log('page error: ' + failed); await Promise.race([browser.close().catch(() => {}), new Promise(r => setTimeout(r, 3000))]); process.exit(1) }
   if (old && !await page.evaluate(() => !!window.bones.device.webgl)) { console.log('page error: GPU=webgl2 was asked for, but the page draws with WebGPU'); await browser.close(); process.exit(1) }
   if (old) console.log('drawn with WebGL2')
-  const linked = await page.evaluate(() => { const l = window.bones.link; if (!l) return false; l.send = t => { l.fast = false; window.bonesReply(t) }; return true })
+  const noLink = await page.evaluate(() => { const l = window.bones.link; if (!l) return window.bones.noLink || 'this game has no link'; l.send = t => { l.fast = false; window.bonesReply(t) }; return '' }), linked = !noLink
 
   // Requests the page itself does not know: `frames N` waits for that picture or the last one of a game that ends by itself, `picture FILE` films a game without a link, `key down|up CODE`
   // presses a key on the page's real keyboard. The game stands still from there to its next request, so that the key falls into that step.
@@ -74,7 +74,7 @@ async function hold() {
   async function request(c, line) {
     const [, id, verb, arg] = /^(\d+) (\S+) ?(.*)$/.exec(line) || []; if (!id) return; const n = ++serial, no = e => say(n, { ok: false, error: e.message }); asked.set(n, { c, id, file: verb === 'shot' ? arg : '' })
     if (verb === 'frames' || verb === 'picture' || (verb === 'key' && linked)) own(verb, arg).then(o => say(n, o), no)
-    else if (!linked) no({ message: 'this game has no link' })
+    else if (!linked) no({ message: noLink })
     else if (deaf) no({ message: deaf })
     else { if (!heard) listening ??= checkLink(); if (verb === 'shot') await made(); await page.evaluate(l => { const k = window.bones.link; k.in.push(l); k.hold = false; if (/^\d+ step \d+ none/.test(l)) k.fast = true }, `${n} ${verb} ${arg}`).catch(no) }
   }

@@ -22,11 +22,13 @@ export const PARTS = {
   // Letters by their name, by a theme that has them, or by a number: a `font:` that is worked out may be either.
   // A drawing of `draw` is painted once, with words like `font=serif` in its recipe, so letters that come later would come too late.
   serif: /\b(SERIF|Parchment)\b|(?<![.\w])draw\.(pictures|paint|paint_in)\s*\(|\bthemes\s*\(|\b(body|strong|display|font)\b\s*[:=]?\s*3\b|\bfont:(?!\s*(\d|(ui\.)?(SANS|BOLD|HEAVY)\b))/, heavy: /\b(HEAVY|Redline)\b|(?<![.\w])draw\.(pictures|paint|paint_in)\s*\(|\bthemes\s*\(|\b(body|strong|display|font)\b\s*[:=]?\s*2\b|\bfont:(?!\s*(\d|(ui\.)?(SANS|BOLD|SERIF)\b))/,
-  scenes: /\.show\s*\(|\bopen_(scene|view)\b|\bgfx\b|(?<!\bapp)\.frame\b/ }
+  // A game that uses the raw link itself, or a build whose caller asks for it below. Grafts cannot open it.
+  link: /\blink_(recv|send)\s*\(/,
+  scenes: /\.air\b|\.show\s*\(|\bopen_(scene|view)\b|\bgfx\b|(?<!\bapp)\.frame\b/ }
 /** These come as files when they are drawn all the same, so what is added later brings none of them. */
 const LETTERS = ['serif', 'heavy']
 /** What only the code of the game itself can ask for: no scene and no other file that players bring leads there. */
-const OWN = ['takes']
+const OWN = ['takes', 'link']
 /** What picture readers an asset needs by what is in it, for names lie: a `.png` may be a JPEG, and most models hold no picture at all. */
 const PICTURES = ['png', 'jpeg', 'webp'], heads = [[/^\x89PNG/, 'png'], [/^\xff\xd8/, 'jpeg'], [/^(RIFF....WEBP|GIF|BM|qoif|P[36]\s)/s, 'webp']]
 const inside = [[/image\/png|\x89PNG/, 'png'], [/image\/jpe?g|\xff\xd8\xff/, 'jpeg'], [/image\/(webp|gif|bmp)|RIFF....WEBP/s, 'webp']]
@@ -95,5 +97,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const old = Object.keys(PARTS).filter(p => { const f = join(here, 'held', p + '.o'); return !existsSync(f) || statSync(f).mtimeMs < from - 2000 })
     if (old.length) { console.error(`held: nothing calls ${old.map(p => 'held.' + p).join(', ')}, or the build was kept from before (then delete build/web/ld)`); process.exit(1) }
   } else if (what === '--why') { const why = named(rest[0]); for (const p in PARTS) console.log(`${p.padEnd(8)} ${why[p] ?? '-'}`) }
-  else { const why = named(what); console.log(Object.keys(PARTS).filter(p => !why[p] && !(p === 'packs' && process.env.BONES_PACKED === '1')).join(' ')) }
+  else { const why = named(what); if (process.env.BONES_AGENT === '1') why.link = 'BONES_AGENT'; console.log(Object.keys(PARTS).filter(p => !why[p] && !(p === 'packs' && process.env.BONES_PACKED === '1')).join(' ')) }
 }

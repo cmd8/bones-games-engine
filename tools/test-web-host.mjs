@@ -169,6 +169,34 @@ const cases = {
   'a picture is taken in a tab that nobody sees': async (g, p) => {
     await g.evaluate(async () => { let k = 0; window.frame = () => { new Float32Array(M.buffer, 100, 1)[0] = ++k > 1e9 ? 1 : 0.4; H.bones_gpu_submit(...words(4000, [1, 1, 0x80000001, 0, 1, 1, new Uint32Array(M.buffer, 100, 1)[0], 0, 0, 0, 0, 0, 0, 0, 0, 0, 12])); H.bones_plat_present() }; const n = bones.frames; await until(() => bones.frames > n + 8 && !bones.busy()) })
     await hide(p, true); await wait(200); const red = await g.evaluate(async () => (await bones.picture()).rgba[0]); await hide(p, false); await p.evaluate(() => { delete document.hidden }); return await g.evaluate(() => { window.frame = null; return errors() }) === 0 && red === 102 || red },
+  'the first pane reads the scene in that picture, an unused scene takes no texture': g => g.evaluate(async () => {
+    const device = GPUDevice.prototype, create = device.createTexture, made = [], gone = [], drop = GPUTexture.prototype.destroy
+    device.createTexture = function (d) { const t = create.call(this, d); if (d.format === 'rgba16float' && d.mipLevelCount > 1) made.push(t); return t }
+    GPUTexture.prototype.destroy = function () { if (made.includes(this)) gone.push(this); return drop.call(this) }
+    try {
+      const layout = H.bones_gpu_layout(...words(400, [0, 2, 3, 0, 0, 0])), scene = w => {
+        const t = H.bones_gpu_texture(...words(400, [2, w, w, 1, 2, 1, 9, 0x17])), v = H.bones_gpu_view(...words(400, [t, 2, 1, 1, 0, 1, 0, 0]))
+        const group = H.bones_gpu_group(layout, ...words(400, [0, 2, v, 0, 0]))
+        return { v, group, free() { H.bones_gpu_destroy(7, group); H.bones_gpu_destroy(3, v); H.bones_gpu_destroy(2, t) } }
+      }
+      const s = H.bones_gpu_shader(...text(4000, '@group(0) @binding(0) var scene: texture_2d<f32>; @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0, 0, 1); } @fragment fn fs() -> @location(0) vec4f { return textureLoad(scene, vec2i(0), 0); }'))
+      const pipe = H.bones_gpu_render_pipeline(...words(400, [s, s, 1, layout, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 5, 0, 15, 0]), ...text(600, 'vs fs'))
+      const pass = (v, red, ...body) => [1, 1, v, 0, 1, 1, red, 0, 0, 0x3f800000, 0, 0, 0, 0, 0, 0, ...body, 12]
+      scene(32).free()
+      const a = scene(64)
+      await until(() => !bones.busy())
+      await tick(3000)
+      if (made.length) return 'allocated a scene before use'
+      const show = async x => {
+        H.bones_gpu_submit(...words(4000, [...pass(x.v, 0x3f800000), ...pass(0x80000001, 0, 2, pipe, 3, 0, x.group, 0, 8, 3, 1, 0, 0)]))
+        H.bones_plat_present()
+        return (await bones.picture()).rgba[0]
+      }
+      const first = await show(a), next = await show(a); a.free()
+      const b = scene(128), resized = await show(b); b.free()
+      return first === 255 && next === 255 && resized === 255 && made.length === 2 && gone.length === 2 && !bones.errors() || [first, next, resized, made.length, gone.length, bones.text()].join(' ')
+    } finally { device.createTexture = create; GPUTexture.prototype.destroy = drop }
+  }),
   'a marked picture is noticed when a group, a view or a copy reads it, not while it is only drawn into': g => g.evaluate(() => {
     const cap = () => { H.bones_gpu_caps(0, 19); return new Uint32Array(M.buffer, 0, 19)[18] }, tex = () => H.bones_gpu_texture(...words(400, [2, 4, 4, 1, 1, 1, 5, 0x17])), t = tex(), o = tex(), up = x => (0x80000000 | x) >>> 0, L = H.bones_gpu_layout(...words(400, [0, 2, 3, 0, 0, 0])), group = x => H.bones_gpu_group(L, ...words(400, [0, 2, up(x), 0, 0]))
     H.bones_gpu_heed(t, 1); group(o); H.bones_gpu_submit(...words(400, [1, 1, up(t), 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12])); const drawn = cap(); H.bones_gpu_heed(t, 0); group(t); const free = cap(); H.bones_gpu_heed(t, 1); group(t); const seen = cap(); H.bones_gpu_heed(o, 2); group(o); const both = cap()
@@ -698,6 +726,12 @@ const keeps = async (name, run) => { for (const way of ways) await tell(as(name,
     return { p, g, get, put, lies, began, errors: () => g.evaluate(() => bones.errors()), close: () => p.close() } }
   try { return await run(site, visit) } finally { await c.close(); s.close() } }) }
 const same = (...l) => { for (let i = 0; i < l.length; i += 2) if (String(l[i]) !== String(l[i + 1])) return `number ${i / 2 + 1} is ${l[i]} and not ${l[i + 1]}`; return true }
+await keeps('a player build explains an absent tool link once and keeps drawing', async (site, visit) => {
+  const build = 'BONES_AGENT=1 tools/build-web.sh tiles'
+  site.twist = t => `if (typeof window !== 'undefined') { window.advice = []; const warn = console.warn; console.warn = (...a) => { if (a[0] === '${build}') advice.push(a[0]); warn(...a) } }\n` + t.replace("const NO_LINK = ''", `const NO_LINK = '${build}'`)
+  const v = await visit('mine', 'BONES_LINK=1'), facts = await v.p.evaluate(() => [advice.length, bones.noLink, !!bones.link])
+  return same(facts[0], 1, facts[1], build, facts[2], false, await v.g.evaluate(() => !!bones.link), false, await v.errors(), 0)
+})
 await keeps('results are there on the next visit, each given out once', async (site, visit) => { let v = await visit(); const none = await v.get('land'); await v.put('land', 200000, 7); await v.put('rock', 50, 9); const twice = await v.get('land'), lies = await v.lies('land,rock'), clean = await v.errors(); await v.close(); v = await visit(); return same(none, -1, twice, -2, lies, true, clean, 0, await v.get('land'), '200000,7,7', await v.get('land'), -2, await v.get('rock'), '50,9,9', await v.get('tree'), -1, await v.errors(), 0) })
 await keeps('a new build finds nothing of the old one, and takes its place', async (site, visit) => { let v = await visit(); await v.put('land', 50, 7); const lies = await v.lies('land'); await v.close(); site.build = 'two'; v = await visit(); const none = await v.get('land'); await v.put('land', 50, 8); let names; for (let i = 0; i < 100 && names !== 'bones /mine/ ?v=two'; i++) { await wait(100); names = await v.p.evaluate(async () => (await caches.keys()).join()) } return same(lies, true, none, -1, names, 'bones /mine/ ?v=two') })
 await keeps('a page without the mark of a build keeps nothing, nor does a test', async (site, visit) => { let v = await visit('mine', 'BONES_HEADLESS=1'); const test = await v.get('land'); await v.close(); v = await visit('mine', 'BONES_KEPT=0'); const off = await v.get('land'); await v.close(); site.twist = t => t.replace('const BUILD = new URL(import.meta.url).search', "const BUILD = ''"); v = await visit(); const bare = await v.get('land'); await v.put('land', 50, 1); await wait(1500); return same(test, -2, off, -2, bare, -2, await v.p.evaluate(async () => (await caches.keys()).length), 0) })
