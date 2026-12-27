@@ -33,7 +33,10 @@ fn sounds(a: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
         say(r.text())
         return 0
     }
-    if mixer.Sfx.preset(a[2], 1).is_none() && !a[2].ends_with(".sfx") { say(mixer.Sfx.explain(a[2])) }
+    if mixer.Sfx.preset(a[2], 1).is_none() && !a[2].ends_with(".sfx") {
+        say(mixer.Sfx.explain(a[2]))
+        if !mixer.Sfx.doubt(a[2]).is_empty() { say("note: ${mixer.Sfx.doubt(a[2])}") }
+    }
     let c = r.render()
     say(mixer.analyse(c).text())
     // `thumb`, or the pixels across of a small picture.

@@ -156,6 +156,8 @@ fn walk(seconds: u32) needs { rhi.Host, plat.Plat, std.tasks.Tasks, std.sys.Fs }
     let spare = par.Share.whole()
     let (settled, size, longest): (f32, u64, f64) = (0.0, 0, 0.0)
     let back: u64 = 0
+    // How often the hero had to be helped on the way home.
+    let helped: u32 = 0
     for f in 0..n * 2 {
         let out = f < n
         if g.k.app.quit { break }
@@ -180,13 +182,24 @@ fn walk(seconds: u32) needs { rhi.Host, plat.Plat, std.tasks.Tasks, std.sys.Fs }
         foot.push(t2 - t1)
         let went = v3(g.hero.pos.x - was.x, 0.0, g.hero.pos.z - was.z).length()
         stuck = if went < pace / 60.0 * 0.3 { stuck + 1 } else if stuck > 0 { stuck - 1 } else { 0 }
+        // Out it may have slid down where nobody climbs: home it is set at the next mark after two seconds.
+        if !out && stuck > 120 && back > 0 {
+            back -= 1
+            helped += 1
+            stuck = 0
+            g.hero.teleport(mut g.body, trail[back].add(v3(0.0, 0.3, 0.0)))
+        }
         if out && stuck > 30 { turn = if (f / 600) % 2 == 0 { 1.1 } else { -1.1 } } else if stuck == 0 { turn *= 0.99 }
         if out && g.hero.pos.distance(trail[trail.len() - 1]) > 3.0 { trail.push(g.hero.pos) }
         if g.hero.pos.y < g.w.height(g.hero.pos.x, g.hero.pos.z) - 0.6 { fell += 1 }
         if g.foe == nav.NOWHERE || !g.crowd.spot(g.foe).found() { lost += 1 }
         if g.foe != nav.NOWHERE && g.crowd.pos(g.foe).distance(g.hero.pos) < 25.0 { near += 1 }
-        // Left too far behind: it begins again beside the hero, as a game would do it.
-        if g.foe != nav.NOWHERE && g.crowd.pos(g.foe).distance(g.hero.pos) > 70.0 { let _ = g.crowd.place(g.ways.mesh, g.foe, g.hero.pos) }
+        // Left too far behind: it begins again near the hero, as a game would do it. A body keeps its feet up to 48.7 degrees and `nav` walks up to 45.8, so on a mountainside
+        // there may be nothing for it right beside the hero.
+        if g.foe != nav.NOWHERE && g.crowd.pos(g.foe).distance(g.hero.pos) > 70.0 {
+            let by = g.ways.mesh.nearest(g.hero.pos, 25.0)
+            if by.found() { let _ = g.crowd.place(g.ways.mesh, g.foe, by.pos) }
+        }
         far = far.max((g.hero.pos.x - trail[0].x).abs())
         if out && f % 1800 == 900 {
             let t = now()
@@ -235,7 +248,7 @@ fn walk(seconds: u32) needs { rhi.Host, plat.Plat, std.tasks.Tasks, std.sys.Fs }
     row("all of it but drawing", whole)
     row("felling and digging, the call", digs)
     app.log("longest step of the land ${g.w.worst} ms; $late frames with coarse land in place of fine, ground made in haste ${g.foot.late} times, $fell ticks below the ground, foe without ground $lost ticks, near the hero ${near * 100 / (n * 2)} %")
-    app.log("$far m out, ${g.hero.pos.distance(trail[0])} m from the start at the end; again ${g.w.again}, other than before ${g.w.other}; $cuts trees felled, ${g.w.log.digs.len()} holes and heaps, ${g.w.log.text().len()} bytes to save; ${g.w.made} made in all")
+    app.log("$far m out, ${g.hero.pos.distance(trail[0])} m from the start at the end, helped on $helped times; again ${g.w.again}, other than before ${g.w.other}; $cuts trees felled, ${g.w.log.digs.len()} holes and heaps, ${g.w.log.text().len()} bytes to save; ${g.w.made} made in all")
 }
 pub fn main() -> u8 {
     provide { rhi.Host, plat.Plat, std.sys.SystemFs, std.tasks.PoolTasks } {
