@@ -1,8 +1,8 @@
 # Without a graphics card: what is left
 
-Found on 26 December 2026 while small things were mended for 0.8. Nothing here is begun.
+Found on 26 December 2026 while small things were mended for 0.8. What was mended since is said where it belongs.
 
-## The first picture waits for shaders that the processor makes into machine code
+## In a browser the first picture waits for shaders that the processor makes into machine code
 
 `start_third`, WebGL2 on SwiftShader, 10 cores of a busy arm64 machine, traced with every pass timed by itself (`readPixels` after each). The first picture stands after 30 to 36 s. Most of that is not drawing: a pass takes this long the first time and nearly nothing the second time.
 
@@ -21,13 +21,30 @@ What might help, none of it small:
 
 Mended already: after the first picture `app.Quality` counted a picture that took a second as a quarter of one, and showed about eleven that were too large before it drew fewer pixels.
 
-## `BONES_DRAW=0` stops games that take models away
+## A native game without a card: what is left of the first picture
 
-`BONES_HEADLESS=1 BONES_DRAW=0` plays the rules and draws nothing: every buffer then has the id 0. `show_endless` stops within 5 s.
-1. `integer_overflow in gfx.Page.empty` (`engine/gfx/pages.blood`): a page that is free is told by `vb.id == 0`, so without a card every page is free. Asking for `room == 0` instead, in both places that look for one, gets past it (tried, not kept).
-2. Then `integer_overflow in gfx.soup_of` (`engine/gfx/levels.blood`): `move_out` reads the indices of a page back, gets zeros, and takes the page's `base` from them. A page would have to keep its indices in memory, or not move anything without a card.
+Mended for 0.8: the clouds' noise (16.9 s on five slow cores, now 0.4), the puffs of `vfx` (6 s, now 0.8), pipelines that the first picture does not need (34 of 84, about 4 s: the simulation, sorting and splatting of `vfx` and the like), and compute pipelines made by threads. Seconds until the picture is on the disk, 589 x 331, which is what a window draws:
 
-Until then a game that takes models away cannot be played blind.
+| | SwiftShader before | after | lavapipe after |
+| --- | --- | --- | --- |
+| `start_third`, 10 fast cores | 21.2 | 9.3 | 8.2 |
+| `start_top`, 10 fast cores | 13.4 | 8.2 | 6.1 |
+| `start_third`, 10 slow cores | 35.7 | 16.3 | not measured |
+| `start_top`, 10 slow cores | 24.3 | 15.8 | not measured |
+
+- **The lit shader** is most of what is left: the driver translates it when it is first drawn with. Leaner texts of it are the way, as in the browser above.
+- **A run without a window draws in full size**, for `app.Quality` works only in a window. `bones screenshot` at 1280 x 720 took 11.7 s for `start_third` on the fast cores.
+- Threads make compute pipelines on Linux only. Windows (WARP) makes them when they are used; not measured there.
+
+## A browser that refuses the card once and would give it later
+
+`rhi` asks ten times, 2.3 seconds in all, but believes the first refusal where WebGL2 names a renderer on the processor. Such a page stays on WebGL2 for good. Asking once more after some 20 seconds costs nothing, but nothing can be done with a yes in the running page: its canvas belongs to WebGL2, every texture and buffer lives there, and `caps()` has been read by all packages. So it would take:
+1. one `requestAdapter` after the first pictures, only where the first refusal was believed, and never with `?gpu=`;
+2. a sentence for the player with a button that loads the page again, which `kit` or the page has to show and which must not cover a running game;
+3. a word in the address or `sessionStorage`, so that a page that is refused again does not ask forever;
+4. a test with a browser whose first `requestAdapter` gives null and whose second gives a card.
+
+About half a day. Not begun, for a loss of the game's state by a reload is worse than a plain picture.
 
 ## Smaller things
 - A recipe with `style art=` that a running game makes through `Kit.model` or `Stage.build` gets no style: `Making` passes on an empty `style.Choice`. `bones check` accepts such a recipe, for the command line makes it with its style.

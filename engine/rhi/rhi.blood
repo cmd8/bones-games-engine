@@ -467,8 +467,8 @@ pub fn destroy_pipeline(p: Pipeline) needs { Host } { Host.destroy(8, p.id) }
     /// False only in a browser that has WebGL2 instead of WebGPU, and natively with `BONES_GPU=webgl2`: compute shaders and storage that shaders write to do not
     /// exist there. The engine's packages have another way or leave something out. A game that sends such work of its own all the same ends with a sentence for the player.
     pub compute: bool = true
-    /// Pictures are drawn by the processor, or by something as slow: a browser on a machine without a graphics card, where WebGL2 is made of software. It is measured, not looked up. The engine
-    /// then draws with plainer light and far fewer pixels. `BONES_GPU=software` shows natively what that looks like, though not how fast it is.
+    /// Pictures are drawn by the processor, or by something as slow: a browser on a machine without a graphics card, where WebGL2 is made of software (measured, not looked up), or a native
+    /// game whose driver says so. The engine then draws with plainer light and, in a window, far fewer pixels. `BONES_GPU=card` draws in full there; `BONES_GPU=software` shows natively what that looks like, though not how fast it is.
     pub software: bool = false
     /// Some pipeline that draws into the scene of a `gfx.Frame` has a shader without `bones_weigh`. See `gfx.Post.fine_edges`.
     pub plain_scene: bool = false

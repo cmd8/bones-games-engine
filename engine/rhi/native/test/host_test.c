@@ -169,6 +169,23 @@ static void direct3d(void) { open_gpu(); static const char *ask[] = { "@group(0)
   "@group(0) @binding(0) var t: texture_storage_2d_array<rgba8unorm, write>; @compute @workgroup_size(1) fn main() { textureStore(t, vec2u(0u), textureNumLayers(t) - 1u, vec4f(1.0)); }" };
   for (size_t i = 0; i < N(ask); i++) CHECK(bones_gpu_compute_pipeline(bones_gpu_shader(S(ask[i])), NULL, 0, S("main")) && !errors()); bones_plat_present(); CHECK(!errors()); }
 #endif
+#ifdef __linux__
+int bones_gpu_made(uint32_t);
+// A driver that draws with the processor, as every machine with Mesa has one. Without it nothing is tried here.
+static int by_processor(void) { static const char *at[] = { "/usr/share/vulkan/icd.d/lvp_icd.json", "/usr/share/vulkan/icd.d/lvp_icd.x86_64.json", "/usr/share/vulkan/icd.d/lvp_icd.aarch64.json" }; struct stat st;
+  for (size_t i = 0; i < N(at); i++) if (!stat(at[i], &st)) { setenv("VK_DRIVER_FILES", at[i], 1); return 1; } fprintf(stderr, "skip: no lavapipe on this machine\n"); return 0; }
+// Where the processor draws the picture is plainer, compute shaders stay, and the first picture waits only for the pipelines it draws with: what another one can stand in for comes after it, one with each picture.
+static void without_a_card(void) { if (!by_processor()) return; open_gpu(); uint32_t c[20]; CHECK(bones_gpu_caps(c, 20) == 20 && c[19] == 1 && c[15] == 0);
+  uint32_t s = bones_gpu_shader(S(VF)), all = bones_gpu_render_pipeline(WORDS(s, s, 0, 0, 0, 0, 0, 0, 0, 0, F(0), 1, 0, 1, 5, 0, 15, 0), S("vs fs")), front = bones_gpu_render_pipeline(WORDS(s, s, 0, 0, 1, 0, 0, 0, 0, 0, F(0), 1, 0, 1, 5, 0, 15, 0, all), S("vs fs")), idle = bones_gpu_compute_pipeline(bones_gpu_shader(S(CS)), NULL, 0, S("main"));
+  CHECK(all && front && idle && !errors() && !bones_gpu_made(all) && !bones_gpu_made(front) && !bones_gpu_made(idle)); uint32_t v = bones_gpu_view(WORDS(bones_gpu_texture(WORDS(2, 4, 4, 1, 1, 1, 5, 17)), 2, 0, 1, 0, 1, 0, 0));
+#define PAINT CHECK(bones_gpu_submit(WORDS(1, 1, v, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, front, 8, 3, 1, 0, 0, 12)) == 0 && !errors())
+  PAINT; CHECK(bones_gpu_made(all) && !bones_gpu_made(front)); bones_plat_present(); CHECK(!bones_gpu_made(front) && !bones_gpu_made(idle)); for (int i = 0; i < 4; i++) { PAINT; bones_plat_present(); } CHECK(bones_gpu_made(front) && !errors()); CHECK(bones_gpu_pipeline_layout(idle, 0) && bones_gpu_made(idle) && !errors());
+  // A thread of its own made that one. What is wrong with one is told where it is asked for, and one that nobody asked for may go at any time.
+  uint32_t sh = bones_gpu_shader(S(CS)), none = bones_gpu_compute_pipeline(sh, NULL, 0, S("nobody")); CHECK(!errors() && !bones_gpu_pipeline_layout(none, 0) && errors()); for (int i = 0; i < 40; i++) { uint32_t p = bones_gpu_compute_pipeline(sh, NULL, 0, S("main")); CHECK(p); if (i % 2) bones_gpu_destroy(8, p); } bones_gpu_destroy(5, sh); CHECK(!errors());
+  // What stands in may be gone by then.
+  uint32_t late = bones_gpu_render_pipeline(WORDS(s, s, 0, 0, 2, 0, 0, 0, 0, 0, F(0), 1, 0, 1, 5, 0, 15, 0, all), S("vs fs")); bones_gpu_destroy(8, all); front = late; PAINT; CHECK(bones_gpu_made(late)); }
+static void in_full(void) { if (!by_processor()) return; open_gpu(); uint32_t c[20]; bones_gpu_caps(c, 20); CHECK(!c[19]); CHECK(bones_gpu_made(bones_gpu_compute_pipeline(bones_gpu_shader(S(CS)), NULL, 0, S("main")))); }
+#endif
 static void only_defaults(void) { setenv("BONES_GPU", "low", 1); open_gpu(); uint32_t c[12]; bones_gpu_caps(c, 12); CHECK(!c[1] && c[3] == 8 && !c[7] && !c[8] && c[10] == 16); bones_plat_present(); CHECK(!errors()); }
 void bones_gpu_lose(void), bones_gpu_resize(uint32_t, uint32_t);
 static void lost_device(void) { open_gpu(); uint32_t b = bones_gpu_buffer(16, 4 | 8), q[60], n; uint32_t t = bones_gpu_read(b, 0, 16); uint8_t o[16]; bones_plat_present(); bones_gpu_lose(); bones_gpu_write_buffer(b, 0, S("abcd")); bones_gpu_buffer(16, 8); CHECK(bones_gpu_submit(WORDS(20, b, 0, 0)) != 0); bones_plat_present(); { uint8_t e[4097]; e[bones_gpu_error(e, 4096)] = 0; CHECK(strstr((char *)e, "went away") && !strstr((char *)e, "Validation")); } bones_gpu_read_poll(t, 1, o, 16); bones_gpu_read(b, 0, 16); bones_gpu_resize(32, 32); bones_gpu_destroy(1, b); float f[65]; bones_gpu_timings(f, 65); CHECK(errors()); n = bones_plat_poll(q, 60); CHECK(n == 1 && q[0] == 9); }
@@ -250,6 +267,9 @@ static const struct { const char *name; void (*run)(void); const char *env; } CA
 #endif
 #ifdef _WIN32
   { "direct3d", direct3d, "BONES_BACKEND=dx12" },
+#endif
+#ifdef __linux__
+  { "without_a_card", without_a_card }, { "in_full", in_full, "BONES_GPU=card" },
 #endif
   { "pads", pads, "BONES_HEADLESS=0" }, { "pads_no_window", pads, "BONES_HEADLESS=1" }, { "pace", pace }, { "frame_time", frame_time }, { "bad_descriptors", bad_descriptors }, { "heeded_group", heeded, "BONES_HEED=g" }, { "heeded_view", heeded, "BONES_HEED=v" }, { "heeded_copy", heeded, "BONES_HEED=c" }, { "heeded_read", heeded, "BONES_HEED=b" }, { "heeded_shader", heeded, "BONES_HEED=s" }, { "ray_calls", ray_calls }, { "bad_layouts", bad_layouts }, { "bad_pipelines", bad_pipelines }, { "bad_streams", bad_streams }, { "handles", handles }, { "many_handles", many_handles }, { "shader_messages", shader_messages }, { "reads", reads }, { "later_parts", later_parts }, { "later_parts_lazy", later_parts, "BONES_LAZY=1" }, { "shown_shaders", shown_shaders, "BONES_SHADERS=build/host_shaders.txt" }, { "small_outputs", small_outputs }, { "size_zero", odd_sizes, "BONES_SIZE=0x0" }, { "size_one", odd_sizes, "BONES_SIZE=1x1" }, { "size_huge", odd_sizes, "BONES_SIZE=99999x3" }, { "size_overflow", odd_sizes, "BONES_SIZE=4294967297x7" }, { "size_words", odd_sizes, "BONES_SIZE=big" }, { "no_gpu", no_gpu }, { "resizing", resizing }, { "no_adapter", no_adapter }, { "not_drawn", not_drawn }, { "only_defaults", only_defaults }, { "lost_device", lost_device }, { "used_after_destroy", used_after_destroy }, { "timers", timers }, { "timers_lazy", timers, "BONES_LAZY=1" }, { "odd_numbers", odd_numbers } };
 int main(int argc, char **argv) { if (argc > 2 && !strcmp(argv[1], "--run")) { for (size_t i = 0; i < N(CASES); i++) if (!strcmp(argv[2], CASES[i].name)) { alarm(60); if (CASES[i].env) putenv((char *)CASES[i].env); CASES[i].run(); fflush(NULL); _exit(0); } return 2; }
