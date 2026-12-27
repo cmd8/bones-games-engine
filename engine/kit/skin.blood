@@ -161,14 +161,16 @@ fn sward(kind: str) -> Skin {
         }
     }
     // What the wind leaves in sand and snow, and stones that lie in the ground. Everything goes over the rim of the tile without a seam.
-    let across = if kind == "sand" { 9.0f32 } else if kind == "snow" { 4.0 } else { 0.0 }
+    let across: f32 = if kind == "sand" { 12.0 } else if kind == "snow" { 4.0 } else { 0.0 }
+    let crooked: f32 = if kind == "sand" { 0.30 } else { 0.16 }
     if across > 0.0 { for j in 0..n { for i in 0..n {
         let (u, v) = (i.to_f32() / n.to_f32() * std.f32.TAU, j.to_f32() / n.to_f32() * std.f32.TAU)
         let bent = 0.85 * (u + 0.6 * v.sin()).sin() + 0.45 * (2.0 * u - v + 1.0).sin() + 0.25 * (3.0 * u + 2.0 * v).sin()
-        let wave = (v * across + bent * across * 0.16).sin() * 0.5 + 0.5
-        // Steep on one side; and in places the wind left nothing.
-        let ridge = wave * wave * (0.55 + 0.45 * (u + 1.3 * v.cos() + 2.0).sin())
-        high[j * n + i] = if kind == "sand" { ridge * 0.72 + high[j * n + i] * 0.28 } else { ridge * 0.42 + high[j * n + i] * 0.10 + 0.40 }
+        let wave = (v * across + bent * across * crooked).sin() * 0.5 + 0.5
+        // Steep on one side; and in places the wind left little. In sand it is never a clear patch: seen between slabs or walls that looks like a tile cut off.
+        let left = (u + 1.3 * v.cos() + 2.0).sin()
+        let ridge = wave * wave * if kind == "sand" { 0.70 + 0.18 * left + 0.12 * (v - 2.0 * u + 0.8 * u.cos()).sin() } else { 0.55 + 0.45 * left }
+        high[j * n + i] = if kind == "sand" { ridge * 0.34 + high[j * n + i] * 0.30 + 0.24 } else { ridge * 0.42 + high[j * n + i] * 0.10 + 0.40 }
     } } }
     if kind == "stones" || kind == "earth" { for s in 0..if kind == "stones" { 420u32 } else { 90u32 } {
         let (x, y) = (scene.chance(s, 11, 7) * n.to_f32(), scene.chance(s, 12, 7) * n.to_f32())
@@ -196,7 +198,7 @@ fn sward(kind: str) -> Skin {
         }
     }
     let side = n.to_u32()
-    let wide: f32 = if kind == "snow" { 4.0 } else { 2.0 }
+    let wide: f32 = if kind == "snow" { 4.0 } else if kind == "sand" { 3.0 } else { 2.0 }
     Skin { key: "sward $kind", images: [geo.Image { w: side, h: side, pixels: color }, geo.Image { w: side, h: side, srgb: false, pixels: normal }, geo.Image { w: side, h: side, srgb: false, pixels: orm }], size: wide, traits: mat.Traits { size: wide } }
 }
 fn Level.sward(mut l: Level, kind: str) -> u64 {
