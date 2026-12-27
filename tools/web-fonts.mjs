@@ -21,7 +21,8 @@ const FACES = readFileSync('engine/ui/faces.blood', 'utf8').match(/FACES: str = 
 const OWN = ['pixel5', 'pixel8', 'terminal', 'typewriter', 'seven', 'fourteen']
 const worn = new Set(texts.flatMap(t => [...t.matchAll(/(?:\bletters:\s*|\.(?:wear|face)\()"([^"]+)"/g)]).map(m => FACES.find(f => f.includes(m[1]))?.[0]).filter(Boolean))
 const themes = Object.fromEntries(readFileSync('engine/ui/theme.blood', 'utf8').match(/THEMES: str = """\n([^"]*)/)[1].split('\n\n').map(t => [/^theme (.+)$/m.exec(t)?.[1], /^letters (\S+)$/m.exec(t)?.[1]]).filter(t => t[0] && t[1]))
-if (!worn.size && texts.some(t => /\bKit\.open\(|\.wear\(""\)/.test(t))) {
+// Only `letters:` takes the place of the theme's face; a face named for one clock or sign stands beside it.
+if (!texts.some(t => /\bletters:\s*"[^"]+"/.test(t)) && texts.some(t => /\bKit\.open\(|\.wear\(""\)/.test(t))) {
   const named = texts.flatMap(t => [...t.matchAll(/\btheme:\s*"([^"]+)"/g)]).map(m => m[1])
   for (const k of named.length ? named.map(n => n.startsWith('old') ? '' : themes[n] ?? /(?:^|\\n)letters (\w+)/.exec(n)?.[1]) : Object.values(themes)) { const f = FACES.find(f => f.includes(k))?.[0]; if (f) worn.add(f) }
 }
