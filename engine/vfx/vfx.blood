@@ -63,44 +63,44 @@ struct Pipes {
 }
 @derive(Copy) struct Groups {
     sim: rhi.Group = rhi.Group {}
-    gather: rhi.Group
-    shade: rhi.Group
-    scan_gather: rhi.Group
-    scan_sort: rhi.Group
-    args: rhi.Group
-    sort_ab: rhi.Group
-    sort_ba: rhi.Group
-    sprite: rhi.Group
-    trail: rhi.Group
-    strip: rhi.Group
-    decal: rhi.Group
-    mesh: rhi.Group
-    veil: rhi.Group
-    flash: rhi.Group
+    gather: rhi.Group = rhi.Group {}
+    shade: rhi.Group = rhi.Group {}
+    scan_gather: rhi.Group = rhi.Group {}
+    scan_sort: rhi.Group = rhi.Group {}
+    args: rhi.Group = rhi.Group {}
+    sort_ab: rhi.Group = rhi.Group {}
+    sort_ba: rhi.Group = rhi.Group {}
+    sprite: rhi.Group = rhi.Group {}
+    trail: rhi.Group = rhi.Group {}
+    strip: rhi.Group = rhi.Group {}
+    decal: rhi.Group = rhi.Group {}
+    mesh: rhi.Group = rhi.Group {}
+    veil: rhi.Group = rhi.Group {}
+    flash: rhi.Group = rhi.Group {}
 }
 @derive(Copy) struct Buffers {
-    pool: rhi.Buffer
-    runs: rhi.Buffer
-    defs: rhi.Buffer
-    blocks: rhi.Buffer
-    hist: rhi.Buffer
+    pool: rhi.Buffer = rhi.Buffer {}
+    runs: rhi.Buffer = rhi.Buffer {}
+    defs: rhi.Buffer = rhi.Buffer {}
+    blocks: rhi.Buffer = rhi.Buffer {}
+    hist: rhi.Buffer = rhi.Buffer {}
     land: rhi.Buffer = rhi.Buffer {}
-    steps: rhi.Buffer
-    small: rhi.Buffer
-    args: rhi.Buffer
-    grid: rhi.Buffer
-    strips: rhi.Buffer
-    pairs: rhi.Buffer
-    marks: rhi.Buffer
-    flash: rhi.Buffer
+    steps: rhi.Buffer = rhi.Buffer {}
+    small: rhi.Buffer = rhi.Buffer {}
+    args: rhi.Buffer = rhi.Buffer {}
+    grid: rhi.Buffer = rhi.Buffer {}
+    strips: rhi.Buffer = rhi.Buffer {}
+    pairs: rhi.Buffer = rhi.Buffer {}
+    marks: rhi.Buffer = rhi.Buffer {}
+    flash: rhi.Buffer = rhi.Buffer {}
     /// So many particles have room in `pool`, `sprites` and `keys`: see `Vfx.fit`.
-    held: u32
-    sprites: rhi.Buffer
-    keys: [rhi.Buffer; 2]
-    offsets: rhi.Buffer
-    counts: rhi.Buffer
-    sums: rhi.Buffer
-    bounds: rhi.Buffer
+    held: u32 = 0
+    sprites: rhi.Buffer = rhi.Buffer {}
+    keys: [rhi.Buffer; 2] = [rhi.Buffer {}, rhi.Buffer {}]
+    offsets: rhi.Buffer = rhi.Buffer {}
+    counts: rhi.Buffer = rhi.Buffer {}
+    sums: rhi.Buffer = rhi.Buffer {}
+    bounds: rhi.Buffer = rhi.Buffer {}
 }
 /// One pending 60 Hz step: its slice of the block lists per level.
 @derive(Copy) struct Tick { time: f64, first: u32, level: [u32; 5] }
@@ -227,47 +227,13 @@ pub fn Vfx.new(f: gfx.Frame, d: VfxDesc) -> Vfx needs { rhi.Host } {
     v.equip()
     v
 }
-/// `new` without the pipelines and the noise, which `equip` makes: for a game that may never play an effect.
+/// `new` without the particle buffers, textures and pipelines, which `equip` makes: for a game that may never play an effect.
 pub fn Vfx.bare(f: gfx.Frame, d: VfxDesc) -> Vfx needs { rhi.Host } {
     let n = (std.num.clamp(d.particles, 1024, 1048576) + BLOCK - 1) / BLOCK * BLOCK
     let trails = std.num.clamp(d.trails, 64, 65536) / BLOCK * BLOCK
     let c = rhi.COMPUTE
-    let st = rhi.BUF_STORAGE
-    let dst = rhi.BUF_COPY_DST
-    let noise = rhi.texture(rhi.TextureDesc { w: 64, h: 64, layers: 64, d3: true, format: gfx.HDR, usage: rhi.TEX_BIND | rhi.TEX_STORAGE })
-    let curl = rhi.texture(rhi.TextureDesc { w: 32, h: 32, layers: 32, d3: true, format: gfx.HDR, usage: rhi.TEX_BIND | rhi.TEX_STORAGE })
-    let puff_a = rhi.texture(rhi.TextureDesc { w: PUFF / puff_less(), h: PUFF / puff_less(), layers: 64, format: rhi.Format.RGBA8, usage: rhi.TEX_BIND | rhi.TEX_STORAGE })
-    let puff_b = rhi.texture(rhi.TextureDesc { w: PUFF / puff_less(), h: PUFF / puff_less(), layers: 64, format: rhi.Format.RGBA8, usage: rhi.TEX_BIND | rhi.TEX_STORAGE })
-    let shade = rhi.texture(rhi.TextureDesc { w: 16, h: 16, layers: 16 * SHADE_SLOTS, d3: true, format: gfx.HDR, usage: rhi.TEX_BIND | rhi.TEX_STORAGE })
     let tile = rhi.sampler(rhi.SamplerDesc { wrap: .Repeat })
     if !rhi.caps().compute { rhi.without("particles of `vfx` are left out, and their lights stay") }
-    let held = std.num.min(n, FEW)
-    let b = Buffers {
-        held
-        pool: pool_of(held)
-        sprites: rhi.buffer(held.to_u64() * 64, st)
-        keys: [rhi.buffer(held.to_u64() * 8, st), rhi.buffer(held.to_u64() * 8, st)]
-        offsets: rhi.buffer(65536 * 4, st)
-        counts: rhi.buffer(65536 * 4, st)
-        sums: rhi.buffer(257 * 4, st)
-        bounds: rhi.buffer(4096, st)
-        runs: rhi.buffer((MAX_RUNS * MAX_TICKS).to_u64() * RUN_FLOATS * 4, st | dst)
-        defs: rhi.buffer(MAX_DEFS.to_u64() * DEF_FLOATS * 4, st | dst)
-        blocks: rhi.buffer((n / BLOCK * (MAX_TICKS + 1)).to_u64() * 4, st | dst)
-        hist: rhi.buffer((trails * TRAIL_POINTS).to_u64() * 16, st | dst)
-        steps: rhi.buffer(256 * 33, rhi.BUF_UNIFORM | dst)
-        small: rhi.buffer(256 * 7, rhi.BUF_UNIFORM | dst)
-        args: rhi.buffer(48, st | dst | if rhi.caps().compute { rhi.BUF_INDIRECT } else { 0 })
-        grid: rhi.buffer(SHADE_SLOTS.to_u64() * 16384, st | dst)
-        strips: rhi.buffer(MAX_STRIPS * 48, st | dst)
-        pairs: rhi.buffer(MAX_PAIRS * 32, st | dst)
-        marks: rhi.buffer(MAX_MARKS * 96, st | dst)
-        flash: rhi.buffer(16, rhi.BUF_UNIFORM | dst)
-    }
-    for i in 0..4u64 { rhi.write_u32(b.small, (i + 2) * 256, [i.to_u32() * 4, 0, 0, 0]) }
-    rhi.write_u32(b.small, 256, [0, 0, 16, 0])
-    rhi.write_u32(b.small, 256 * 6, [0, 0, 256, 0])
-
     let sim_l = rhi.layout([rhi.Slot.uniform_dynamic(0, c), rhi.Slot.storage(1, c), rhi.Slot.read(2, c), rhi.Slot.read(3, c), rhi.Slot.read(4, c), rhi.Slot.storage(5, c), rhi.Slot.read(6, c), rhi.Slot.texture(7, c, .D3), rhi.Slot.sampler(8, c)])
     let gather_l = rhi.layout([rhi.Slot.uniform(0, c), rhi.Slot.read(1, c), rhi.Slot.read(2, c), rhi.Slot.read(3, c), rhi.Slot.storage(4, c), rhi.Slot.storage(5, c), rhi.Slot.storage(6, c), rhi.Slot.read(7, c), rhi.Slot.texture(8, c, .D3), rhi.Slot.uniform(9, c)])
     let shade_l = rhi.layout([rhi.Slot.uniform(0, c), rhi.Slot.read(1, c), rhi.Slot.read(2, c), rhi.Slot.read(3, c), rhi.Slot.storage(4, c), rhi.Slot.storage(5, c), rhi.Slot.image_write(6, c, .D3, gfx.HDR)])
@@ -280,7 +246,6 @@ pub fn Vfx.bare(f: gfx.Frame, d: VfxDesc) -> Vfx needs { rhi.Host } {
     let flash_l = rhi.layout([rhi.Slot.uniform(0, rhi.FRAGMENT)])
 
     let l = Layouts { scene: f.layout, casts: f.cast_layout, sim: sim_l, gather: gather_l, shade: shade_l, scan: scan_l, args: args_l, sort: sort_l, draw: draw_l, mesh: mesh_l, veil: veil_l, flash: flash_l }
-    let puffs = [puff_a, puff_b]
     Vfx {
         can: rhi.caps().compute
         particles: n
@@ -290,12 +255,12 @@ pub fn Vfx.bare(f: gfx.Frame, d: VfxDesc) -> Vfx needs { rhi.Host } {
         run_free: [MAX_RUNS - 1 - i for i in 0..MAX_RUNS]
         shade_free: [(SHADE_SLOTS - 1 - i).to_i32() for i in 0..SHADE_SLOTS]
         solids: [solid_mesh(rock_mesh()), solid_mesh(shard_mesh()), solid_mesh(petal_mesh())]
-        g: groups_of(b, l, noise, puffs, shade, tile)
-        b, l
-        shade
-        noise
-        curl
-        puffs, tile
+        g: Groups {}
+        b: Buffers {}, l, tile
+        shade: rhi.Texture {}
+        noise: rhi.Texture {}
+        curl: rhi.Texture {}
+        puffs: [rhi.Texture {}, rhi.Texture {}]
     }
 }
 /// Room for so many particles is there from the start, in 2 MB. What `VfxDesc.particles` allows for would be 33.
@@ -344,11 +309,50 @@ fn Vfx.fit(mut v: Vfx) needs { rhi.Host } {
     for g in [all.sim, all.gather, all.shade, all.scan_gather, all.scan_sort, all.args, all.sort_ab, all.sort_ba, all.sprite, all.trail, all.strip, all.decal, all.mesh, all.veil, all.flash] { if g.id != 0 { rhi.destroy_group(g) } }
     for x in [old.pool, old.sprites, old.keys[0], old.keys[1]] { rhi.destroy_buffer(x) }
 }
+fn buffers(n: u32, trails: u32) -> Buffers needs { rhi.Host } {
+    let st = rhi.BUF_STORAGE
+    let dst = rhi.BUF_COPY_DST
+    let held = std.num.min(n, FEW)
+    let b = Buffers {
+        held
+        pool: pool_of(held)
+        sprites: rhi.buffer(held.to_u64() * 64, st)
+        keys: [rhi.buffer(held.to_u64() * 8, st), rhi.buffer(held.to_u64() * 8, st)]
+        offsets: rhi.buffer(65536 * 4, st)
+        counts: rhi.buffer(65536 * 4, st)
+        sums: rhi.buffer(257 * 4, st)
+        bounds: rhi.buffer(4096, st)
+        runs: rhi.buffer((MAX_RUNS * MAX_TICKS).to_u64() * RUN_FLOATS * 4, st | dst)
+        defs: rhi.buffer(MAX_DEFS.to_u64() * DEF_FLOATS * 4, st | dst)
+        blocks: rhi.buffer((n / BLOCK * (MAX_TICKS + 1)).to_u64() * 4, st | dst)
+        hist: rhi.buffer((trails * TRAIL_POINTS).to_u64() * 16, st | dst)
+        steps: rhi.buffer(256 * 33, rhi.BUF_UNIFORM | dst)
+        small: rhi.buffer(256 * 7, rhi.BUF_UNIFORM | dst)
+        args: rhi.buffer(48, st | dst | if rhi.caps().compute { rhi.BUF_INDIRECT } else { 0 })
+        grid: rhi.buffer(SHADE_SLOTS.to_u64() * 16384, st | dst)
+        strips: rhi.buffer(MAX_STRIPS * 48, st | dst)
+        pairs: rhi.buffer(MAX_PAIRS * 32, st | dst)
+        marks: rhi.buffer(MAX_MARKS * 96, st | dst)
+        flash: rhi.buffer(16, rhi.BUF_UNIFORM | dst)
+    }
+    for i in 0..4u64 { rhi.write_u32(b.small, (i + 2) * 256, [i.to_u32() * 4, 0, 0, 0]) }
+    rhi.write_u32(b.small, 256, [0, 0, 16, 0])
+    rhi.write_u32(b.small, 256 * 6, [0, 0, 256, 0])
+    b
+}
 /// Makes the pipelines of `bare` and bakes the noise, once. The first `upload` with an effect to play does it too, but the picture then waits for them.
 pub fn Vfx.equip(mut v: Vfx) needs { rhi.Host } {
     if v.equipped { return }
     v.equipped = true
+    v.b = buffers(v.particles, v.trail_room())
     let l = v.l
+    v.noise = rhi.texture(rhi.TextureDesc { w: 64, h: 64, layers: 64, d3: true, format: gfx.HDR, usage: rhi.TEX_BIND | rhi.TEX_STORAGE })
+    v.curl = rhi.texture(rhi.TextureDesc { w: 32, h: 32, layers: 32, d3: true, format: gfx.HDR, usage: rhi.TEX_BIND | rhi.TEX_STORAGE })
+    let puff_a = rhi.texture(rhi.TextureDesc { w: PUFF / puff_less(), h: PUFF / puff_less(), layers: 64, format: rhi.Format.RGBA8, usage: rhi.TEX_BIND | rhi.TEX_STORAGE })
+    let puff_b = rhi.texture(rhi.TextureDesc { w: PUFF / puff_less(), h: PUFF / puff_less(), layers: 64, format: rhi.Format.RGBA8, usage: rhi.TEX_BIND | rhi.TEX_STORAGE })
+    v.shade = rhi.texture(rhi.TextureDesc { w: 16, h: 16, layers: 16 * SHADE_SLOTS, d3: true, format: gfx.HDR, usage: rhi.TEX_BIND | rhi.TEX_STORAGE })
+    v.puffs = [puff_a, puff_b]
+    v.g = groups_of(v.b, l, v.noise, v.puffs, v.shade, v.tile)
     bake(v.noise, v.curl, v.puffs[0], v.puffs[1], v.tile)
     let sim_s = rhi.shader("${rhi.TELLS}${gfx.PRELUDE}${COMMON}${SIM}")
     let gather_s = rhi.shader("${gfx.PRELUDE}${COMMON}${LIVING}${GATHER}")
@@ -788,7 +792,7 @@ fn Run.slot_seed(r: Run, k: u64) -> u32 { (k * 64 + r.layer).to_u32() + 1 }
 /// For pictures between ticks (`app.Ticks.back`) and films: draws sprites and trails where they were `seconds` before the last tick, until it is called again.
 pub fn Vfx.look_back(mut v: Vfx, seconds: f32) needs { rhi.Host } {
     v.ago = seconds
-    rhi.write_u32(v.b.small, 524, [seconds.to_bits()])
+    if v.equipped { rhi.write_u32(v.b.small, 524, [seconds.to_bits()]) }
 }
 /// The shaders of sprites know only the looks that an effect has: all 24 take a driver three times as long. A look that is new in a running game is drawn from the
 /// moment on when its shader is made, in a browser about a tenth of a second later. Natively the picture waits, so there all of them come at the second time.
@@ -808,7 +812,15 @@ fn look_part(code: u32) -> Option<str> {
 /// Sends everything the GPU needs for the pending ticks. Call once a frame, before `compute`.
 pub fn Vfx.upload(mut v: Vfx) needs { rhi.Host } {
     v.parted = false
-    if v.def_count > 0 { v.equip() }
+    if !v.equipped {
+        if v.known.is_empty() {
+            v.records.clear()
+            v.lists.clear()
+            v.ticks.clear()
+            return
+        }
+        v.equip()
+    }
     if v.def_sent < v.def_count {
         rhi.write_f32(v.b.defs, 0, v.def_words)
         v.def_sent = v.def_count
@@ -884,7 +896,7 @@ fn slot_of(timer: u32, k: u32) -> u32 { if timer == 0 { 0 } else { timer + k } }
 /// Simulates the pending ticks, then lights and sorts what is on screen. After `Frame.begin`, outside any pass.
 /// `draw: false` only simulates, for skipping ahead.
 pub fn Vfx.compute(mut v: Vfx, f: gfx.Frame, mut c: rhi.Cmd, draw: bool) {
-    if v.wipe { c.clear_buffer(v.b.pool) }
+    if v.wipe && v.equipped { c.clear_buffer(v.b.pool) }
     v.wipe = false
     v.parted = false
     // No pass before there is something to move; a browser would also make the pipeline first, and the first picture would wait for it.

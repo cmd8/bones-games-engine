@@ -360,8 +360,8 @@ pub fn Frame.bare() -> Frame needs { rhi.Host } {
     let blank = rhi.texture(rhi.TextureDesc { w: 1, h: 1, format: HDR, usage: rhi.TEX_BIND | rhi.TEX_COPY_DST })
     let blank3 = rhi.texture(rhi.TextureDesc { w: 1, h: 1, d3: true, format: HDR, usage: rhi.TEX_BIND | rhi.TEX_COPY_DST })
     let sky = SkyMap.new()
-    let env_view = rhi.view(sky.cube, rhi.ViewDesc { dim: .Cube })
-    let cells = rhi.texture(rhi.TextureDesc { w: CLUSTER_W, h: CLUSTER_H, format: rhi.Format.RGBA32U, usage: rhi.TEX_BIND | rhi.TEX_STORAGE })
+    let env_view = rhi.View {}
+    let cells = rhi.texture(rhi.TextureDesc { w: 1, h: 1, format: rhi.Format.RGBA32U, usage: rhi.TEX_BIND })
     let own = rhi.layout([rhi.Slot.image_write(0, rhi.COMPUTE, .D2, rhi.Format.RGBA32U)])
     let uni = rhi.buffer(UNIFORM_BYTES, rhi.BUF_UNIFORM | rhi.BUF_COPY_DST)
     let lights = rhi.buffer((MAX_LIGHTS + MAX_SHAPED * 2) * 48, rhi.BUF_STORAGE | rhi.BUF_COPY_DST)
@@ -390,14 +390,14 @@ pub fn Frame.bare() -> Frame needs { rhi.Host } {
         linear
         blank
         blank_depth: rhi.texture(rhi.TextureDesc { w: 1, h: 1, format: rhi.Format.R32F, usage: rhi.TEX_BIND | rhi.TEX_COPY_DST })
-        blank_cells: rhi.texture(rhi.TextureDesc { w: 1, h: 1, format: rhi.Format.RGBA32U, usage: rhi.TEX_BIND })
+        blank_cells: cells
         env_view
         sky
         gi_none: GiInput { probes: blank, info: rhi.buffer(256, rhi.BUF_UNIFORM), maps: rhi.view(blank, rhi.ViewDesc { dim: .D2Array }) }
         no_sky: SkyViews { env: env_view, air: rhi.view(blank3, rhi.ViewDesc { dim: .D3 }), clouds: blank.view(), data: rhi.buffer(48, rhi.BUF_UNIFORM | rhi.BUF_COPY_DST) }
         lent_layout: rhi.layout([rhi.Slot.texture(0, all, .Cube)])
         cells
-        cluster_group: rhi.group(own, [rhi.Bind.texture(0, cells)])
+        cluster_group: rhi.Group {}
         cluster_layout: own
         chain: Chain.new()
         book: LabelBook { keyed: Map.new(), seals: Map.new(), kinds: Map.new() }
@@ -409,6 +409,8 @@ pub fn Frame.equip(mut f: Frame) needs { rhi.Host } {
     if f.equipped { return }
     f.equipped = true
     f.sky.equip(f.layout)
+    f.env_view = rhi.view(f.sky.cube, rhi.ViewDesc { dim: .Cube })
+    f.no_sky.env = f.env_view
     f.cluster = rhi.compute(rhi.shader("${PRELUDE}${CLUSTER_TOUCH}${if rhi.caps().compute { CLUSTER_WGSL } else { CLUSTER_TWIN }}"), "cluster", [f.layout, f.cluster_layout])
     f.chain.equip()
     f.chain.prepare(f.look(), false, false)
@@ -528,7 +530,7 @@ fn Frame.group0(f: Frame, color: rhi.Texture, depth: rhi.Texture, cells: rhi.Tex
         rhi.Bind.texture(8, gi.probes),
         rhi.Bind.view(9, f.lamps.view()),
         rhi.Bind.texture(10, cells),
-        rhi.Bind.texture(11, if f.chain.ao_was.id != 0 { f.chain.ao_was } else { f.chain.ao }),
+        rhi.Bind.texture(11, if f.chain.ao_was.id != 0 { f.chain.ao_was } else if f.chain.ao.id != 0 { f.chain.ao } else { f.blank }),
         rhi.Bind.buffer(12, f.gi_info(gi)),
         rhi.Bind.view(13, gi.maps),
         rhi.Bind.view(16, sky.air),
@@ -780,7 +782,8 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, given: Camera, env: 
     let fwd = camera.target.sub(camera.eye).normalize_or_zero()
     let n = std.num.min(lights.len(), MAX_LIGHTS)
     let shaped = std.num.min([l for l in lights if l.shaped()].len(), MAX_SHAPED)
-    if shaped > 0 { f.fill_store() }
+    // Up to FEW plain lamps the shader walks the list. Shaped lamps and decals make their own rows and the grid together.
+    if shaped > 0 { f.fill_store() } else if n > FEW && f.cells.id == f.blank_cells.id { f.renew_cells() }
     f.looks_back = env.contact > 0.0 || env.mirror > 0.0 || (shaped > 0 && [l for l in lights if l.contact > 0.0].len() > 0)
     f.chain.prepare(f.look(), f.looks_back, f.whole())
     // Each joins with the first frame that has it, and brings nothing else with it: together they take a driver twice as long as all the light of a plain surface.
@@ -1153,6 +1156,11 @@ pub fn Frame.finish(mut f: Frame, mut c: rhi.Cmd) needs { rhi.Host } {
     rhi.heed(f.scene_depth, .None)
     f.chain.join(look, !f.mirrors && f.chain.way(look, f.whole()).tone)
     f.chain.pair(look, f.whole())
+    // Even a change after begin gets its pass now. Only the next frame samples it, so leave this frame's groups intact.
+    if f.chain.ao.id == 0 && (look.ao > 0.0 || f.looks_back) {
+        f.chain.make_ao(f.scene_depth)
+        f.made_of.clear()
+    }
     rhi.heed(f.scene_depth, .Depth)
     f.chain.settle(look, f.env.exposure, f.index <= 1)
     // The look may have changed since `begin`, and something may only now read the samples one by one.

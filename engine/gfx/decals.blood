@@ -289,14 +289,14 @@ fn Frame.renew_cells(mut f: Frame) needs { rhi.Host } {
     let old = f.cells
     f.celled = true
     f.cells = rhi.texture(rhi.TextureDesc { w: CLUSTER_W, h: CLUSTER_H + f.store.rows + f.decals.rows, format: rhi.Format.RGBA32U, usage: rhi.TEX_BIND | rhi.TEX_STORAGE | rhi.TEX_COPY_DST })
-    rhi.destroy_group(f.cluster_group)
+    if f.cluster_group.id != 0 { rhi.destroy_group(f.cluster_group) }
     f.cluster_group = rhi.group(f.cluster_layout, [rhi.Bind.texture(0, f.cells)])
     if f.decals.rows > 0 {
         if f.decals.group.id != 0 { rhi.destroy_group(f.decals.group) }
         f.decals.group = rhi.group(f.decals.layout, [rhi.Bind.texture(0, f.cells), rhi.Bind.buffer(1, f.decals.marks)])
     }
     if f.w != 0 { f.regroup() }
-    rhi.destroy_texture(old)
+    if old.id != f.blank_cells.id { rhi.destroy_texture(old) }
 }
 /// Sorts them into the cells of the view, inside the compute pass that sorts the lights and with its group 0. Their rows of the cluster texture begin at `top`.
 fn Decals.sort(s: Decals, mut c: rhi.Cmd, count: u32, top: u32) needs { rhi.Host } {

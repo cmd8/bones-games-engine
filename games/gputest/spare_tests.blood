@@ -162,3 +162,23 @@ test "a running game that goes from one scene pass to two and back makes no pipe
         assert rhi.take_error() == ""
     }
 }
+
+test "the fifth lamp reaches the very first picture after a scene without any" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let f = plain()
+        let b = gfx.Batch.new(f)
+        b.push(b.add_mesh(geo.box(math.Vec3.ONE), geo.Material { albedo: math.Vec3.ONE, rough: 1.0 }), math.Mat4.IDENTITY)
+        let dark = middle(shoot(mut f, mut b, dim(), []))
+        let lamps = Vec.filled(4, gfx.Light { pos: math.Vec3.new(0.0, 0.0, -40.0), color: math.Vec3.ONE, shadow: false })
+        lamps.push(gfx.Light { pos: math.Vec3.new(0.0, 0.0, 2.0), color: math.Vec3.splat(10.0), shadow: false })
+        f.post.ao = 0.9
+        let eye = gfx.Camera { eye: math.Vec3.new(0.0, 0.0, 4.0) }
+        draw_once(mut f, mut b, 0.1, eye, dim(), lamps)
+        let lit = middle(rhi.read_pixels(rhi.SCREEN, SIDE, SIDE, true))
+        assert lit.r > dark.r + 50
+        draw_once(mut f, mut b, 0.2, eye, dim(), lamps)
+        assert middle(rhi.read_pixels(rhi.SCREEN, SIDE, SIDE, true)).r > dark.r + 50
+        assert rhi.take_error() == ""
+    }
+}
