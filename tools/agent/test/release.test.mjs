@@ -61,7 +61,7 @@ test('an entry that is missing, misplaced or already released is named', () => r
   r.put('changes/x.md', '### Fixed\n- A.\n'); assert.equal(r.tool('check').code, 0); r.put('changes/deep/y.md', '### Fixed\n- B.\n'); bad(/changes\/deep: only files like/); rmSync(join(r.at, 'changes/deep'), { recursive: true }); r.put('changes/y.txt', 'B'); bad(/changes\/y\.txt: only files like/)
 }))
 
-const PLACES = ['workspace.blood', 'README.md', 'engine/p256/README.md', '.github/workflows/check.yml', '.github/actions/organ/action.yml'], VERSION = 'tools/blood-version.mjs', now = /toolchain: "([\d.]+)"/.exec(readFileSync(join(ROOT, 'workspace.blood'), 'utf8'))[1]
+const PLACES = ['workspace.blood', 'README.md', 'engine/p256/README.md', '.github/workflows/check.yml', '.github/actions/organ/action.yml', 'docs/WINDOWS.md'], VERSION = 'tools/blood-version.mjs', now = /toolchain: "([\d.]+)"/.exec(readFileSync(join(ROOT, 'workspace.blood'), 'utf8'))[1]
 test('every place names the Blood of workspace.blood', () => { const r = spawnSync('node', [VERSION, 'check'], { cwd: ROOT, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); assert.equal(r.stdout, `ok: Blood ${now}\n`) })
 test('each place that names another Blood is found, and what was true of an old one is left alone', () => repo([VERSION, ...PLACES, 'package.lock'], r => {
   const check = () => r.run('node', VERSION, 'check'), all = new RegExp(`(?<![\\d.])${now.replaceAll('.', '\\.')}(?![\\d]|\\.\\d)`, 'g'); r.put('CHANGELOG.md', '## [Unreleased]\n\n## [0.1.0] - 2026-01-01\n'); assert.equal(check().code, 0, check().all)
