@@ -51,7 +51,7 @@ pub fn init() -> Game needs { rhi.Host, plat.Plat } {
     k.bind("line_left", "Line to the left", app.KEY_Q, kit.PAD_L1)
     k.bind("line_right", "Line to the right", app.KEY_E, kit.PAD_R1)
     k.bind("layer", "Next layer", app.KEY_TAB, kit.PAD_X)
-    k.bind("world", "Another world", KEY_N, kit.PAD_Y)
+    k.bind("world", "Another world", app.KEY_N, kit.PAD_Y)
     k.bind("what", "What if", app.KEY_F, kit.PAD_B)
     k.bind("choose", "Go on from there", app.KEY_ENTER, kit.PAD_A)
     k.ready()
@@ -78,7 +78,6 @@ pub fn init() -> Game needs { rhi.Host, plat.Plat } {
 const FIRST: u64 = 4
 /// Seconds in which the courier only walks on, when a visitor has just come.
 const STROLL: f32 = 11.0
-const KEY_N: u32 = 17
 fn number(name: str, other: u64) -> u64 needs { plat.Plat } { std.num.parse_u64(app.env(name) ?? "") ?? other }
 
 /// One piece of what must stand before the first picture. True when all of it does.

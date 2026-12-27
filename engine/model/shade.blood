@@ -149,21 +149,60 @@ fn Shading.collect(mut s: Shading) {
 fn Shading.hear(mut s: Shading) -> bool {
     let from: u64 = 0
     let more = false
-    for p in mut s.done.parts {
-        if s.pass == 0 {
-            let to = from + p.h.pos.len()
-            p.h.ao = [s.ask[i].open for i in from..to]
-            from = to
-            p.h.dig_out()
-        } else if p.open {
+    if s.pass > 0 {
+        for p in mut s.done.parts { if p.open {
             for i in 0..p.new.len() { p.told[p.new[i].to_u64()] = s.ask[from + i].open }
             from += p.new.len()
-            p.open = p.split()
-        }
+        } }
+        let least = s.least()
+        for p in mut s.done.parts { if p.open {
+            p.open = p.split(least)
+            more = more || p.open
+        } }
+        return more && s.pass < 3
+    }
+    for p in mut s.done.parts {
+        let to = from + p.h.pos.len()
+        p.h.ao = [s.ask[i].open for i in from..to]
+        from = to
+        p.h.dig_out()
         more = more || p.open
     }
-    more && s.b.refine && s.pass < 3
+    more && s.b.refine
 }
+/// Only edges whose shade is off by more thousandths than this are cut, so that the model stays within `Bake.most`.
+fn Shading.least(s: Shading) -> u64 {
+    if s.b.most == 0 { return 0 }
+    let have: u64 = 0
+    // What cutting each edge brings: its difference in thousandths, and the triangles that share it.
+    let gain: Vec<u64> = Vec.filled(1001, 0u64)
+    for p in s.done.parts {
+        have += p.h.mat.len()
+        if !p.open { continue }
+        let off = Keys.new(p.mids.len())
+        let most: Vec<u64> = []
+        for i in 0..p.mids.len() {
+            let k = p.pair(i)
+            let at = off.entry(k, most.len().to_u32()).to_u64()
+            if at == most.len() { most.push(0) }
+            if p.off(i) > CUTS { most[at] = std.num.max(most[at], thousandths(p.off(i))) }
+        }
+        for c in 0..p.h.tri.len() {
+            let at = off.find(edge_key(p.h.point[p.h.tri[c].to_u64()], p.h.point[p.h.tri[c - c % 3 + (c + 1) % 3].to_u64()]))
+            if at != NONE && most[at.to_u64()] > 0 { gain[most[at.to_u64()]] += 1 }
+        }
+    }
+    let room = std.num.max(s.b.most.to_u64(), have) - have
+    let k: u64 = 1000
+    while k > 0 && gain[k] <= room {
+        room -= gain[k]
+        k -= 1
+    }
+    k
+}
+/// Shade may be so far off in the middle of an edge before that is cut.
+const CUTS: f32 = 0.07
+fn thousandths(x: f32) -> u64 { std.num.min((x * 1000.0).ceil().to_u64(), 1000) }
 
 /// Unit directions over the half ball around +Z, denser towards the pole.
 fn sky_rays(n: u32) -> Vec<math.Vec3> {
@@ -245,15 +284,19 @@ fn Shaded.middles(mut s: Shaded, size: f32, mut ask: Vec<Ask>) {
         ask.push(Ask { p: s.at.transform_point3(s.h.pos[i].add(s.h.pos[j]).scale(0.5)), n: s.at.transform_vector3(s.h.nrm[i].add(s.h.nrm[j]).normalize_or_zero()), open: 1.0, seen: 0 })
     }
 }
-/// Cuts the edges whose middles are lighter or darker than their ends say. False when there were none.
-fn Shaded.split(mut s: Shaded) -> bool {
+/// The two points that edge `i` lies between.
+fn Shaded.pair(s: Shaded, i: u64) -> u64 { edge_key(s.h.point[s.mids[i].0.to_u64()], s.h.point[s.mids[i].1.to_u64()]) }
+/// How much lighter or darker the middle of edge `i` is than its ends say; 0 where nobody sees it.
+fn Shaded.off(s: Shaded, i: u64) -> f32 { if s.told[i] < 0.0 { 0.0 } else { (s.told[i] - (s.h.ao[s.mids[i].0.to_u64()] + s.h.ao[s.mids[i].1.to_u64()]) * 0.5).abs() } }
+/// Cuts the edges whose middles are lighter or darker than their ends say, and by more thousandths than `least`. False when there were none.
+fn Shaded.split(mut s: Shaded, least: u64) -> bool {
     // The choice belongs to the pair of points, so both sides of a hard edge split together.
     let cut = Keys.new(s.mids.len())
     let next = s.h.points
     for i in 0..s.mids.len() {
         let (a, b) = (s.mids[i].0.to_u64(), s.mids[i].1.to_u64())
         if s.told[i] < 0.0 { s.told[i] = (s.h.ao[a] + s.h.ao[b]) * 0.5 }
-        if (s.told[i] - (s.h.ao[a] + s.h.ao[b]) * 0.5).abs() > 0.07 && cut.entry(edge_key(s.h.point[a], s.h.point[b]), next) == next { next += 1 }
+        if s.off(i) > CUTS && thousandths(s.off(i)) > least && cut.entry(s.pair(i), next) == next { next += 1 }
     }
     if next == s.h.points { return false }
     let made: Vec<u32> = Vec.filled(s.mids.len(), NONE)

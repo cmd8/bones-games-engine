@@ -8,8 +8,9 @@ import assert from 'node:assert/strict'
 import { cpSync, symlinkSync, mkdirSync,mkdtempSync, rmSync, writeFileSync, readFileSync, readdirSync, realpathSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { ROOT, inside, output, settings, game, lock, Session, sleep, exec } from '../core.mjs'
-import { compile, toFile, fromFile, isFile, chunks, EV, PADS, PAD_NUMBERS, padName } from '../script.mjs'
+import { ROOT, inside, output, settings, game, lock, Session, sleep, exec, mute } from '../core.mjs'
+import { unheard } from '../web-start.mjs'
+import { compile, toFile, fromFile, isFile, chunks, EV, PADS, PAD_NUMBERS, padName, KEYS, keyName } from '../script.mjs'
 import { encode, decode, compare, sheet, suspicious, shrink } from '../png.mjs'
 import { items, search, signature } from '../docs.mjs'
 import { plan, techniques } from '../gameplay.mjs'
@@ -112,6 +113,26 @@ test('explicit kind overrides a suggestion and early and late jump settings are 
     assert.match(source, /const JUMP_BUFFER: f32 = 0\.12$/m)
     assert.match(source, /const SHAKE: f32 = 0\.0$/m)
   } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+test('NAME guide is guide NAME, and the browser build is found under every word for it', () => {
+  const run = (...w) => { const r = spawnSync(process.execPath, ['tools/bones', ...w], { cwd: ROOT, encoding: 'utf8' }); return { code: r.status, text: r.stdout + r.stderr } }
+  for (const [name, head] of [['terrain', /^terrain\n/], ['character', /^characters\n/], ['vfx', /^effects\n/], ['kit', /^start\n/], ['build', /^browser\n/]]) { const r = run(name, 'guide'); assert.equal(r.code, 0, `${name}: ${r.text.slice(0, 200)}`); assert.match(r.text, head) }
+  // A guide of its own stays, and a command without one explains itself.
+  assert.match(run('model', 'guide').text, /^A recipe is text/); assert.match(run('font', 'guide').text, /^bones font DO/)
+  assert.equal(run('blubb', 'guide').code, 2); no(() => checked('terrain', { do: 'guide' }), /bones guide terrain/)
+  for (const w of ['web', 'build', 'publish', 'html']) { const t = run('guide', w, '--short').text; for (const x of ['bones build GAME --web', 'tools/build-web.sh', 'tools/pack.sh']) assert.ok(t.includes(x), `guide ${w} lacks ${x}`) }
+})
+test('a game that says nothing to tools is refused at once, with the reason, and never waited for', async () => {
+  assert.equal(mute('start_third'), null); assert.match(mute('starter')[0], /neither engine\/kit nor engine\/agent/)
+  const g = 'zz_mute', d = join(ROOT, 'games', g); mkdirSync(d, { recursive: true })
+  try {
+    writeFileSync(join(d, 'package.blood'), 'Package { name: "zz_mute" entry: "zz_mute.main" deps: [Dep { name: "kit" }] }'); writeFileSync(join(d, 'zz_mute.blood'), 'namespace zz_mute\n// let k = kit.Kit.open(d)\n')
+    assert.match(mute(g)[0], /lists kit in package.blood, but never calls kit.Kit.open/)
+    for (const op of ['playtest', 'profile']) await assert.rejects(async () => OPS[op].run({}, { game: g }), e => e.refusal && /never calls kit.Kit.open/.test(e.message))
+    writeFileSync(join(d, 'zz_mute.blood'), 'namespace zz_mute\nfn f() { let k = kit.Kit.open(d) }\n'); assert.equal(mute(g), null)
+  } finally { rmSync(d, { recursive: true, force: true }) }
+  let n = 0; assert.match(await unheard(async () => n += 60, () => false, 30, 5), /draws, but nothing in it has read/)
+  let said = false; setTimeout(() => said = true, 60); assert.equal(await unheard(async () => 5, () => said, 20, 5), '')
 })
 test('input text compiles to frames', () => {
   const a = compile('hold W+Shift 2s, press Space, look left 90 30f')
@@ -377,4 +398,11 @@ test('the copy of P-256 is what the tls of the locked Blood has, and a change in
 test('a model that is missing, white or without bones is a problem; a remark about one is not', () => {
   for (const l of ['asset: hero.fbx: the FBX is cut short', 'asset: a/hero.FBX: "a/hero.FBX" was not found below the assets folder', 'asset: hero.fbx: warning: texture "skin.png" was not found beside the model', 'asset: crate.fbx: the model has no skeleton', 'mistake: level: a.fbx cannot be read: it is empty']) assert.match(l, TROUBLE)
   for (const l of ['asset: textures/skin.png: "textures/skin.png" was not found below the assets folder', 'asset: hero.fbx: warning: some points follow more than 4 bones', 'level: a.fbx: mesh "x" is shown subdivided']) assert.doesNotMatch(l, TROUBLE)
+})
+test('every key has one name in the code, one in scripts, and both stand in one table', () => {
+  const code = new Map([...readFileSync(join(ROOT, 'engine/input/input.blood'), 'utf8').matchAll(/^pub const KEY_(\w+): u32 = (\d+)$/gm)].map(m => [m[1], +m[2]])), paper = readFileSync(join(ROOT, 'engine/input/README.md'), 'utf8')
+  const row = (from, to) => Array.from({ length: to.charCodeAt() - from.charCodeAt() + 1 }, (_, i) => String.fromCharCode(from.charCodeAt() + i)), runs = [...row('A', 'Z'), ...row('0', '9'), ...Array.from({ length: 12 }, (_, i) => `F${i + 1}`)]
+  for (const k of runs) assert.equal(code.get(k), KEYS[k.toLowerCase()], k)
+  for (const [k, n] of code) { const word = keyName(n).toLowerCase(); assert.equal(KEYS[word], n, `scripts have no word for KEY_${k}`); if (!runs.includes(k)) { assert.ok(paper.includes(`KEY_${k}\``), `KEY_${k} is not in the table`); assert.ok(paper.toLowerCase().includes(`\`${word}\``), `${word} is not in the table`) } }
+  assert.equal(new Set(code.values()).size, code.size); for (const n of new Set(Object.values(KEYS))) assert.ok([...code.values()].includes(n), `no constant for ${keyName(n)}`)
 })

@@ -197,14 +197,14 @@ fn Ui.edit(mut u: Ui, i: u64, mut value: str, s: TextStyle, hidden: bool) -> boo
         let q = (c & KEY_MASK) - KEY_BIT
         let (shift, command, jump) = (c & WITH_SHIFT != 0, c & WITH_COMMAND != 0, c & (WITH_CTRL | WITH_ALT) != 0)
         let marked = command || c & WITH_CTRL != 0
-        if marked && (q == app.KEY_A || q == app.KEY_C || q == KEY_X) {
+        if marked && (q == app.KEY_A || q == app.KEY_C || q == app.KEY_X) {
             if q == app.KEY_A {
                 mark = 0
                 at = value.len()
                 lead = false
             } else if b > a && !hidden {
                 u.canvas.copied = .Some(value[a..b].clone())
-                if q == KEY_X {
+                if q == app.KEY_X {
                     value = "${value[0..a]}${value[b..value.len()]}"
                     at = a
                     mark = a
@@ -213,13 +213,13 @@ fn Ui.edit(mut u: Ui, i: u64, mut value: str, s: TextStyle, hidden: bool) -> boo
             }
             continue
         }
-        if q == app.KEY_BACKSPACE || q == KEY_DELETE {
+        if q == app.KEY_BACKSPACE || q == app.KEY_DELETE {
             let (x, y) = (a, b)
-            if x == y { if q == KEY_DELETE { y = if jump { u.canvas.word_after(value, y) } else { u.canvas.letter_after(value, y) } } else { x = if jump { u.canvas.word_before(value, x) } else if command { 0 } else { u.canvas.typed_before(value, x) } } }
+            if x == y { if q == app.KEY_DELETE { y = if jump { u.canvas.word_after(value, y) } else { u.canvas.letter_after(value, y) } } else { x = if jump { u.canvas.word_before(value, x) } else if command { 0 } else { u.canvas.typed_before(value, x) } } }
             value = "${value[0..x]}${value[y..value.len()]}"
             at = x
             mark = x
-            if q != KEY_DELETE { lead = false }
+            if q != app.KEY_DELETE { lead = false }
         } else if q == app.KEY_LEFT || q == app.KEY_RIGHT {
             // The arrow goes the way it points, letter by letter as they stand on the screen. By words and to the ends it goes through the text,
             // in the direction of the whole line: in Arabic, left is on.
@@ -241,8 +241,8 @@ fn Ui.edit(mut u: Ui, i: u64, mut value: str, s: TextStyle, hidden: bool) -> boo
                 lead = !on
             }
             if !shift { mark = at }
-        } else if q == KEY_HOME || q == KEY_END {
-            at = if q == KEY_HOME { 0 } else { value.len() }
+        } else if q == app.KEY_HOME || q == app.KEY_END {
+            at = if q == app.KEY_HOME { 0 } else { value.len() }
             lead = false
             if !shift { mark = at }
         } else if q == app.KEY_ENTER && !fresh { done = true }
@@ -252,10 +252,6 @@ fn Ui.edit(mut u: Ui, i: u64, mut value: str, s: TextStyle, hidden: bool) -> boo
     u.states[k].lead = lead
     done
 }
-const KEY_X: u32 = 27
-const KEY_DELETE: u32 = 76
-const KEY_HOME: u32 = 74
-const KEY_END: u32 = 77
 
 fn Ui.paint_field(mut u: Ui, i: u64) {
     let t = u.theme.clone()
