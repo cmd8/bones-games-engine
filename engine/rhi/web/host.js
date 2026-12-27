@@ -207,8 +207,11 @@ const face = canvas => {
   document.addEventListener('visibilitychange', () => on.hidden?.()); addEventListener('focus', () => on.focus?.())
   // Who closes the page says goodbye first (`leave`). Shown again from the browser's memory it starts anew.
   let left = false; addEventListener('pagehide', () => { left = !!on.leave?.() }); addEventListener('pageshow', e => { if (e.persisted && left) location.reload() })
-  // From the next visit on this page may share memory. In a frame, that is for the page around it to do.
-  const isolate = () => { const sw = navigator.serviceWorker; if (THREADS && !globalThis.crossOriginIsolated && top === self) sw?.getRegistration().then(r => r || sw.register('./isolate.js')).catch(() => {}) }
+  // From the next visit on this page may share memory. In a frame of its own site that is for the page around it to do. In a frame of another site, such as a portal for games, Chromium lets this
+  // page alone be isolated (desktop from 137, Android from 146); elsewhere it stays on one thread, for the older headers would forbid files there and give nothing. A frame may also have no storage at all.
+  const framing = () => { if (top === self) return ''; try { parent.document; return null } catch { const u = navigator.userAgentData; return u?.brands.some(b => b.brand === 'Chromium' && +b.version >= (u.mobile ? 146 : 137)) ? '?framed' : null } }
+  const isolate = () => { if (!THREADS || globalThis.crossOriginIsolated) return; const how = framing(); if (how === null) return
+    try { const sw = navigator.serviceWorker; sw?.getRegistration().then(r => r || sw.register('./isolate.js' + how)).catch(() => {}) } catch { } }
   // A browser says when it shows the page a gamepad, at the first press on it. Until then nobody asks, for to ask in every picture costs time.
   let pulse = null, padded = false; const pads = () => padded ? Array.from(navigator.getGamepads?.() ?? []) : []; addEventListener('gamepadconnected', () => { padded = true; on.pad?.() }); try { padded = !!navigator.getGamepads?.().some(g => g) } catch { }
   const own = k => 'bones:' + location.pathname + ':' + k
