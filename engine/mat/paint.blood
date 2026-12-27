@@ -101,9 +101,9 @@ struct Heap {
 const NO_ITEM: u64 = std.u64.MAX
 const UNKNOWN: u64 = std.u64.MAX - 1
 /// Items that stand still between two that changed: with fewer, both go to the card in one piece. A piece costs about as much as sending so many.
-const JOIN: u64 = 64
-/// Pieces a picture at most. With more to send, more of what stands still goes along.
-const PIECES: u64 = 4096
+const JOIN: u64 = 32
+/// Pieces a picture at most: in a browser 4,000 take longer than 8 MB in one. With more to send, more of what stands still goes along.
+const PIECES: u64 = 2048
 @derive(Copy) struct Run { mesh: u32, skin: u32, first: u32, count: u32, front: bool = false }
 
 /// Draws meshes with baked materials and with your own surface shaders. See the README for a frame.
