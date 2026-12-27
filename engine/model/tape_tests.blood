@@ -40,12 +40,13 @@ test "a model from a tape is the same to the bit, whatever stands on it" {
             let dear = from_tape(ODDS, "", b, [], 1.0e12)
             assert dear.kept.len() < 40 && same_made(first, dear) && same_made(first, from_tape(ODDS, "", b, dear.kept, 0.0))
         }
-        // The sky rounded to bytes moves a colour by half a step of a byte at most, which is a two-hundredth of itself in the deepest shade; all else is
+        // The sky rounded to bytes moves a colour by half a step of a byte at most, which is a two-hundredth of itself in the deepest shade, and about twice that with
+        // the dirt that gathers there; all else is
         // what `finish` gives.
         let (a, m) = (from_tape(ODDS, "", GAME, [], 0.0), try_build(ODDS, "").0.finish(GAME))
         for i in 0..m.meshes.len() {
             assert a.model.meshes[i].pos == m.meshes[i].pos && a.model.meshes[i].idx == m.meshes[i].idx && a.model.meshes[i].uv == m.meshes[i].uv
-            for c in 0..m.meshes[i].color.len() { assert near(a.model.meshes[i].color[c], m.meshes[i].color[c], m.meshes[i].color[c] / 200.0) }
+            for c in 0..m.meshes[i].color.len() { assert near(a.model.meshes[i].color[c], m.meshes[i].color[c], m.meshes[i].color[c] / 90.0) }
         }
     }
 }

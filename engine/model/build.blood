@@ -657,7 +657,7 @@ fn Builder.look(mut b: Builder, mut a: Args) -> u32 fails { Bad } {
         if v < 0.0 { continue }
         key.push("/${w}${v}")
         if w == "rough" { f.mat.rough = unit(v) } else if w == "metal" { f.mat.metal = unit(v) } else if w == "glow" { f.mat.emissive = f.mat.albedo.scale(v) } else if w == "wear" { f.wear = v } else if w == "uneven" { f.uneven = v } else if w == "scale_tex" { f.metres = fmax(v, 0.001) } else if w == "cracks" {
-            if !f.pattern.patched() { fail fault(a.no, "`cracks` is for plaster, concrete, stone, darkstone and sandstone, in a recipe whose first line says so: `model NAME materials=2`") }
+            if !f.pattern.patched() { fail fault(a.no, "`cracks` is for plaster, concrete, stone, darkstone, sandstone and granite, and not with `materials=1` on the line `model`") }
             f.cracks = unit(v)
         } else {
             f.mat.opacity = unit(v)

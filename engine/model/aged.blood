@@ -260,7 +260,7 @@ fn stained(u: f32, v: f32, p: Pattern, much: f32) -> Dab {
 }
 
 /// How the look of a part lies on it, found once for a part.
-@derive(Copy) struct Laid {
+@derive(Copy, Eq) struct Laid {
     /// The axis that a round part is round about, or 3, and its radius.
     round: u32 = 3
     radius: f32 = 0.0
@@ -303,6 +303,8 @@ fn Laid.of(s: Solid, own: i32, at: math.Transform) -> Laid {
     l.up = if up[1] >= up[0] - 0.01 && up[1] >= up[2] - 0.01 { 1 } else if up[2] >= up[0] - 0.01 { 2 } else { 0 }
     l
 }
+/// The number that a part of a kit has for its own.
+fn own_of(part: u64) -> i32 { (hash3(part.to_i32(), 3, 1, 77) * 1000000.0).to_i32() }
 fn Laid.dice(l: Laid, k: i32) -> f32 { hash3(l.own, k, 17, 501) * 0.5 + 0.5 }
 /// Turn of a place about an axis through the middle, 0 to 1, next to `near` when that is not below 0: a face that crosses the seam stays whole.
 fn Laid.turn_of(l: Laid, axis: u32, o: math.Vec3, near: f32) -> f32 {
@@ -329,9 +331,6 @@ fn Laid.boards(l: Laid, s: Solid, f: u64, grain: u32, look: Finish, face: Vec<Co
     let n = s.normal(f)
     let (a, b) = ((g + 1) % 3, (g + 2) % 3)
     let (na, nb, ng) = (axis_of(n, a).abs(), axis_of(n, b).abs(), axis_of(n, g).abs())
-    let thin = fmin(axis_of(l.size, a), axis_of(l.size, b))
-    let long = fmax(axis_of(l.size, g), 0.001)
-    let planks = look.metres < 0.0
     if worn && l.round == 3 {
         // A rubbed edge: along it u, across it the band at the foot of the sheet.
         let (from, best) = (face[0], face[0])
@@ -354,42 +353,67 @@ fn Laid.boards(l: Laid, s: Solid, f: u64, grain: u32, look: Finish, face: Vec<Co
         let scale = 1.0 / fmax(far, 0.12) * if far > 0.35 { far / 0.2 } else { 1.0 }
         return [[Corner { t: v2((axis_of(c.p, w) - axis_of(l.lo, w)) * scale * 0.125 + l.dice(4), (7.04 + 0.42 * unit((axis_of(c.p, wide) - axis_of(l.lo, wide)) / most) * fmin(1.0, 0.35 + most * scale)) / STRIPS), ..c } for c in face]]
     }
-    // How far across the board, in metres, and how wide all is.
     let round = l.round == g
-    let class = if round { 0 } else if na >= nb { 1 } else { 2 }
-    let around = 6.2831853 * l.radius
-    let wide = if round { around } else { axis_of(l.size, if na >= nb { b } else { a }) }
-    let one = if planks { fmin(0.145, fmax(wide, 0.001)) } else { 0.17 }
-    let many = if round { if around > 0.9 || planks || tub { fmax((around / 0.12).round(), 9.0) } else { 0.0 } } else if wide > if planks { 0.19f32 } else { WIDEST } { fmax((wide / one).round(), 2.0) } else { 1.0 }
+    let c = l.cut_of(g, n, look, tub)
     let near = if round { l.middle_turn(g, s, f) } else { 0.0 }
-    let bw = if round && many == 0.0 { around * 0.5 } else { wide / fmax(many, 1.0) }
-    let pace = if look.metres > 0.0 { look.metres } else { std.f32.clamp((bw / 0.15).sqrt(), 0.3, 1.5) * 1.2 }
-    let part = std.f32.clamp((bw / 0.15).sqrt(), 0.3, 0.9)
+    if c.many <= 1.0 { return [[Corner { t: l.on_board(c, g, o.p, l.across(c, g, o.p, near), 0.0), ..o } for o in face]] }
     let out: Vec<Vec<Corner>> = []
-    if many <= 1.0 {
-        let strip = (l.dice(5 + class) * 6.999).floor()
-        let (from, start) = (0.05 + (0.9 - part) * l.dice(8 + class), l.dice(11 + class))
-        out.push([{
-            let x = if round { there_and_back(l.turn_of(g, c.p, near) * 2.0) } else { unit((axis_of(c.p, if na >= nb { b } else { a }) - axis_of(l.lo, if na >= nb { b } else { a })) / fmax(wide, 0.000001)) }
-            Corner { t: v2((axis_of(c.p, g) - axis_of(l.lo, g)) / pace + start, (strip + from + x * part) / STRIPS), ..c }
-        } for c in face])
-        return out
-    }
-    let laid = [{
-        let x = if round { l.turn_of(g, c.p, near) } else { (axis_of(c.p, if na >= nb { b } else { a }) - axis_of(l.lo, if na >= nb { b } else { a })) / wide }
-        Corner { t: v2((axis_of(c.p, g) - axis_of(l.lo, g)) / pace, x * many), ..c }
-    } for c in face]
-    for p in striped(laid, true) {
+    for p in striped([Corner { t: v2(0.0, l.across(c, g, o.p, near)), ..o } for o in face], true) {
         let mid: f32 = 0.0
-        for c in p { mid += c.t.y / p.len().to_f32() }
-        let i = mid.floor()
-        // Neighbours never come from the same log, and what lies on both sides of the wood is one board.
-        let no = wrap(i.to_i32(), std.num.max(many.to_i32(), 1))
-        let strip = wrap(no * 3 + (l.dice(5) * 6.999).to_i32() + (hash3(l.own, no, 3, 502) * 0.5 + 0.5).round().to_i32(), 7).to_f32()
-        let start = hash3(l.own, no, 4, 503)
-        out.push([Corner { t: v2(c.t.x + start, (strip + fmin(fmax(c.t.y - i, 0.002), 0.998)) / STRIPS), ..c } for c in p])
+        for o in p { mid += o.t.y / p.len().to_f32() }
+        out.push([Corner { t: l.on_board(c, g, o.p, o.t.y, mid.floor()), ..o } for o in p])
     }
     out
+}
+/// How a side of a wooden part is made of boards.
+@derive(Copy) struct Sawn { round: bool, class: i32, side: u32, many: f32, wide: f32, pace: f32, part: f32 }
+fn Laid.cut_of(l: Laid, g: u32, n: math.Vec3, look: Finish, tub: bool) -> Sawn {
+    let (a, b) = ((g + 1) % 3, (g + 2) % 3)
+    let first = axis_of(n, a).abs() >= axis_of(n, b).abs()
+    let round = l.round == g
+    let planks = look.metres < 0.0
+    let around = 6.2831853 * l.radius
+    let side = if first { b } else { a }
+    let wide = fmax(if round { around } else { axis_of(l.size, side) }, 0.000001)
+    let many = if round { if around > 0.9 || planks || tub { fmax((around / 0.12).round(), 9.0) } else { 0.0 } } else if wide > if planks { 0.19f32 } else { WIDEST } { fmax((wide / if planks { 0.145f32 } else { 0.17 }).round(), 2.0) } else { 1.0 }
+    let bw = if round && many == 0.0 { around * 0.5 } else { wide / fmax(many, 1.0) }
+    let size = std.f32.clamp((bw / 0.15).sqrt(), 0.3, 1.5)
+    Sawn { round, class: if round { 0 } else if first { 1 } else { 2 }, side, many, wide, pace: if look.metres > 0.0 { look.metres } else { size * 1.2 }, part: fmin(size, 0.9) }
+}
+/// How far across its boards a place lies, in boards.
+fn Laid.across(l: Laid, c: Sawn, g: u32, p: math.Vec3, near: f32) -> f32 {
+    if c.round { return if c.many <= 1.0 { there_and_back(l.turn_of(g, p, near) * 2.0) } else { l.turn_of(g, p, near) * c.many } }
+    (axis_of(p, c.side) - axis_of(l.lo, c.side)) / c.wide * fmax(c.many, 1.0)
+}
+/// The place of the sheet for one that lies `x` across, on board `i`.
+fn Laid.on_board(l: Laid, c: Sawn, g: u32, p: math.Vec3, x: f32, i: f32) -> math.Vec2 {
+    let u = (axis_of(p, g) - axis_of(l.lo, g)) / c.pace
+    if c.many <= 1.0 {
+        let strip = (l.dice(5 + c.class) * 6.999).floor()
+        return v2(u + l.dice(11 + c.class), (strip + 0.05 + (0.9 - c.part) * l.dice(8 + c.class) + unit(x) * c.part) / STRIPS)
+    }
+    // Neighbours never come from the same log, and what lies on both sides of the wood is one board.
+    let no = wrap(i.to_i32(), c.many.to_i32())
+    let strip = wrap(no * 3 + (l.dice(5) * 6.999).to_i32() + (hash3(l.own, no, 3, 502) * 0.5 + 0.5).round().to_i32(), 7).to_f32()
+    v2(u + hash3(l.own, no, 4, 503), (strip + fmin(fmax(x - i, 0.002), 0.998)) / STRIPS)
+}
+/// The axes along the courses of brick and across them.
+fn Laid.courses(l: Laid, n: math.Vec3) -> (u32, u32) {
+    let v = if axis_of(n.abs(), l.up) > 0.75 { if l.up == 2 { 0 } else { 2 } } else { l.up }
+    (if axis_of(n.abs(), (v + 1) % 3) >= axis_of(n.abs(), (v + 2) % 3) { (v + 2) % 3 } else { (v + 1) % 3 }, v)
+}
+/// Where a spot of a flat side lies on the pattern: what is under a print goes on beside it.
+fn Laid.spot(l: Laid, g: u32, look: Finish, n: math.Vec3, p: math.Vec3) -> math.Vec2 {
+    if look.pattern is .Timber {
+        let c = l.cut_of(g, n, look, false)
+        let x = l.across(c, g, p, 0.0)
+        return l.on_board(c, g, p, x, if c.many <= 1.0 { 0.0 } else { fmin(x.floor(), c.many - 1.0) })
+    }
+    if look.pattern is .Bricks {
+        let (u, v) = l.courses(n)
+        return v2(axis_of(p, u), axis_of(p, v)).scale(1.0 / fmax(look.metres, 0.001))
+    }
+    texture_at(.Box, g, p, n, l.lo).scale(1.0 / fmax(look.metres, 0.001)).add(v2(l.dice(21), l.dice(22)))
 }
 /// Where the corners of a face lie on an aged pattern without boards.
 fn Laid.wrapped(l: Laid, s: Solid, f: u64, g: u32, look: Finish, face: Vec<Corner>) -> Vec<Corner> {
@@ -398,8 +422,7 @@ fn Laid.wrapped(l: Laid, s: Solid, f: u64, g: u32, look: Finish, face: Vec<Corne
     let (x0, y0) = (l.dice(21), l.dice(22))
     // Courses of brick lie level, straw runs down the slope.
     if look.pattern is .Bricks {
-        let v = if axis_of(n.abs(), l.up) > 0.75 { if l.up == 2 { 0 } else { 2 } } else { l.up }
-        let u = if axis_of(n.abs(), (v + 1) % 3) >= axis_of(n.abs(), (v + 2) % 3) { (v + 2) % 3 } else { (v + 1) % 3 }
+        let (u, v) = l.courses(n)
         return [Corner { t: v2(axis_of(c.p, u), axis_of(c.p, v)).scale(1.0 / m), ..c } for c in face]
     }
     let along = g

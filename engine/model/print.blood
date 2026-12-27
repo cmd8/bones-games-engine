@@ -335,11 +335,12 @@ fn Builder.printed(mut b: Builder, on: u32, p: Print) -> u32 {
     // Worn and uneven places would change the colours of the picture.
     f.wear = 0.0
     f.uneven = 0.0
-    if f.pattern.aged() {
+    // What does not lie by the axes of its part alone is what it was before.
+    if f.pattern is .Straw || f.pattern.patched() && f.age > 0.0 {
         f.metres = if finish_of(f.stock, 2) is .Some(q) { q.metres } else { 0.5 }
         f.pattern = f.pattern.younger()
-        f.age = 0.0
     }
+    f.age = 0.0
     b.kit.prints.push(Print { on, ..p })
     b.kit.finishes.push(move f)
     (b.kit.finishes.len() - 1).to_u32()
@@ -442,9 +443,14 @@ fn Builder.refit(mut b: Builder, s: Solid) {
 /// How the pattern of a part lies: what `texture_at` wants to know.
 @derive(Copy, Eq) struct Ground { unwrap: Unwrap = Unwrap.Box, grain: u32 = 0, middle: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 },
     /// The side of a patch there, for a material that has them.
-    side: f32 = 0.0 }
+    side: f32 = 0.0
+    /// For a material that was used. Where a print covers all of it no part has a piece of its own, or tiles that are alike could not share one.
+    laid: Laid = Laid {} }
+/// Metres that one repeat of the pattern covers there.
+fn Ground.span(g: Ground, f: Finish) -> f32 { if f.pattern is .Timber && f.metres <= 0.0 { 1.2 } else { f.span(g.side) } }
 /// Where in the pattern's texture a spot of the side lies. A print on a wall with patches has a plain one below it.
 fn Ground.spot(g: Ground, f: Finish, at: math.Vec3, normal: math.Vec3) -> math.Vec2 {
+    if f.pattern.aged() { return g.laid.spot(g.grain, f, normal, at) }
     let u = texture_at(g.unwrap, g.grain, at, normal, g.middle).scale(1.0 / f.span(g.side))
     if f.pattern.patched() { v2(u.x - u.x.floor(), u.y - u.y.floor()).scale(0.5) } else { u }
 }
@@ -452,14 +458,16 @@ fn Ground.spot(g: Ground, f: Finish, at: math.Vec3, normal: math.Vec3) -> math.V
 fn Kit.grounds(k: Kit) -> Vec<Ground> {
     let g: Vec<Ground> = Vec.filled(k.finishes.len(), Ground {})
     if k.prints.len() == 0 { return g }
-    for p in k.parts { if p.body.faces() > 0 {
+    let w = k.world()
+    for i in 0..k.parts.len() { if k.parts[i].body.faces() > 0 {
+        let p = k.parts[i]
         let (grain, middle) = p.grain_of()
         let last = NONE
         for m in p.body.mat { if m != last {
             last = m
             if k.finishes[m.to_u64()].print >= 0 { 
                 let b = p.body.bounds()
-                g[m.to_u64()] = Ground { unwrap: p.unwrap, grain, middle, side: if k.finishes[m.to_u64()].pattern.patched() { patch_side(b.max.sub(b.min)) } else { 0.0 } }
+                g[m.to_u64()] = Ground { unwrap: p.unwrap, grain, middle, side: if k.finishes[m.to_u64()].pattern.patched() { patch_side(b.max.sub(b.min)) } else { 0.0 }, laid: if k.finishes[m.to_u64()].pattern.aged() { Laid.of(p.body, if k.shows_ground(k.prints[k.finishes[m.to_u64()].print.to_u64()]) { own_of(i) } else { 0 }, w[i]) } else { Laid {} } }
             }
         } }
     } }
@@ -485,7 +493,7 @@ fn Kit.print_size(k: Kit, f: Finish, g: Ground, texture: u32) -> (f32, f32) {
     let (w, h) = if p.turn % 2 == 1 { (sh, sw) } else { (sw, sh) }
     // Where the material shows, its pattern needs its own fineness.
     if texture > 0 && !(f.pattern is .Plain) && k.shows_ground(p) {
-        let fine = texture.to_f32() / f.span(g.side)
+        let fine = texture.to_f32() / g.span(f)
         w *= fmax((fmin(p.across.length() * fine, MOST_PRINT) / w).ceil(), 1.0)
         h *= fmax((fmin(p.down.length() * fine, MOST_PRINT) / h).ceil(), 1.0)
     }
@@ -605,6 +613,9 @@ fn Kit.draw_print(k: Kit, mut m: geo.Model, slot: u64, f: Finish, g: Ground, tex
     }
     let bed = beds[at]
     let base = bed.mat
+    // The part has a tone of its own, which its other sides have in their corners. Paint comes from one tin: its colour stays exactly what was asked for.
+    let was = k.finishes[p.on.to_u64()]
+    let own_tone = if was.age > 0.0 && f.pattern.aged() && !(f.pattern is .Coated) { was.used(math.Vec3.splat(1.0 + was.uneven * g.laid.own.to_f32() / 1000000.0 * 0.9), g.laid.own.to_f32() / 1000000.0, 0.0) } else { math.Vec3.ONE }
     let (w, h) = k.print_size(f, g, texture)
     let (tw, th) = ((w + RIM * 2.0).to_u32(), (h + RIM * 2.0).to_u32())
     let own: Vec<Inked> = []
@@ -620,10 +631,11 @@ fn Kit.draw_print(k: Kit, mut m: geo.Model, slot: u64, f: Finish, g: Ground, tex
     par.chunks(mut color.pixels, tw.to_u64() * 4) { y, mut row => for x in 0..tw {
         let (s, t) = ((x.to_f32() + 0.5 - RIM) / w, (y.to_f32() + 0.5 - RIM) / h)
         let q = ink.at(x.to_u64(), y)
-        let under = base.albedo
+        let under = base.albedo.mul(own_tone)
         if drawn {
             let u = g.spot(f, p.at.add(p.across.scale(s)).add(p.down.scale(t)), normal)
-            under = under.scale(geo.from_srgb(texel(bed.color, u.x, u.y).x))
+            let q = texel(bed.color, u.x, u.y)
+            under = v3(under.x * geo.from_srgb(q.x), under.y * geo.from_srgb(q.y), under.z * geo.from_srgb(q.z))
         }
         let i = x.to_u64() * 4
         if glass {
@@ -649,14 +661,15 @@ fn Kit.draw_print(k: Kit, mut m: geo.Model, slot: u64, f: Finish, g: Ground, tex
         mat.emissive_tex = mat.albedo_tex
     }
     // Bumps and roughness are the material's own, and as fine as its pattern; ink is no metal, whose edges are as fine as the picture.
-    let fine = if drawn { texture.to_f32() / f.span(g.side) } else { 0.0 }
+    let fine = if drawn { texture.to_f32() / g.span(f) } else { 0.0 }
     let (nw, nh) = (std.num.clamp((p.across.length() * fine).ceil().to_u32(), 8u32, tw + 8), std.num.clamp((p.down.length() * fine).ceil().to_u32(), 8u32, th + 8))
     if drawn {
         let bump = geo.Image { w: nw, h: nh, srgb: false, pixels: Vec.filled((nw * nh).to_u64() * 4, 255u8) }
         // Which ways the pattern's own u and v grow on the side.
         let o = p.at.add(p.across.scale(0.5)).add(p.down.scale(0.5))
         let e = fmin(p.across.length(), p.down.length()) * 0.01
-        let ways = [texture_at(g.unwrap, g.grain, o.add(q.scale(e)), normal, g.middle).sub(texture_at(g.unwrap, g.grain, o, normal, g.middle)).scale(1.0 / e) for q in [r, d]]
+        let bricks = g.laid.courses(normal)
+        let ways = if f.pattern is .Bricks { [v2(axis_of(q, bricks.0), axis_of(q, bricks.1)) for q in [r, d]] } else { [texture_at(g.unwrap, g.grain, o.add(q.scale(e)), normal, g.middle).sub(texture_at(g.unwrap, g.grain, o, normal, g.middle)).scale(1.0 / e) for q in [r, d]] }
         for y in 0..nh { for x in 0..nw {
             let (s, t) = (((x.to_f32() + 0.5) / nw.to_f32() * (w + RIM * 2.0) - RIM) / w, ((y.to_f32() + 0.5) / nh.to_f32() * (h + RIM * 2.0) - RIM) / h)
             let u = g.spot(f, p.at.add(p.across.scale(s)).add(p.down.scale(t)), normal)
@@ -675,11 +688,14 @@ fn Kit.draw_print(k: Kit, mut m: geo.Model, slot: u64, f: Finish, g: Ground, tex
         for y in 0..oh { for x in 0..ow {
             let (s, t) = (((x.to_f32() + 0.5) / ow.to_f32() * (w + RIM * 2.0) - RIM) / w, ((y.to_f32() + 0.5) / oh.to_f32() * (h + RIM * 2.0) - RIM) / h)
             let i = (y * ow + x).to_u64() * 4
+            let metal: f32 = 1.0
             if drawn {
                 let u = g.spot(f, p.at.add(p.across.scale(s)).add(p.down.scale(t)), normal)
-                orm.pixels[i + 1] = byte(texel(bed.orm, u.x, u.y).y)
+                let q = texel(bed.orm, u.x, u.y)
+                orm.pixels[i + 1] = byte(q.y)
+                metal = q.z
             }
-            if base.metal > 0.0 { orm.pixels[i + 2] = byte(1.0 - ink.at(x.to_u64(), y.to_u64()).w) }
+            if base.metal > 0.0 { orm.pixels[i + 2] = byte(metal * (1.0 - ink.at(x.to_u64(), y.to_u64()).w)) }
         } }
         mat.orm_tex = m.textures.len().to_i32()
         m.textures.push(move orm)

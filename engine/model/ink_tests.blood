@@ -149,7 +149,7 @@ test "ink is the same on one thread as on many, and pictures without it are thos
     let bare = provide { std.tasks.PoolTasks } { scene(guard()).render(View { yaw: 30.0, pitch: 20.0 }, 40, 30) }
     let sum: u64 = 0
     for p in bare.pixels { sum = hash64(sum ^ p.to_u64()) }
-    assert sum == 6039062563003359066
+    assert sum == 6209841346423117175
 }
 test "prints keep their colours in ink, and glass stays clear where nothing is printed" {
     provide { std.tasks.PoolTasks } {

@@ -257,12 +257,14 @@ test "the cost is told by part, copies together, shared textures once" {
         let t = cost(all, [0.1])
         let rows = [[w.clone() for w in l.split("  ") if !w.trim().is_empty()] for l in t.lines()]
         assert [c.trim() for c in rows[0]] == ["part", "triangles", "at 0.1", "textures"]
-        let ring = piece_net(m, "rim").mat.len()
+        // A kept part gives up only what nobody can see: a wheel this round has some of that.
+        let (ring, kept) = (piece_net(m, "rim").mat.len(), piece_net(all[1], "rim").mat.len())
+        assert kept <= ring && kept * 10 >= ring * 8
         let found: u64 = 0
         for r in rows {
             if r[0].trim() == "rim (keep)" {
                 found += 1
-                assert r[1].trim() == "${ring}" && r[2].trim() == "${ring}" && r[3].trim() == "3 KB, shared with 1 more"
+                assert r[1].trim() == "${ring}" && r[2].trim() == "${kept}" && r[3].trim() == "6 KB, shared with 1 more"
             }
             if r[0].trim() == "peg x3" { found += 1 }
             if r[0].trim() == "ball_" {
@@ -273,7 +275,7 @@ test "the cost is told by part, copies together, shared textures once" {
         assert found == 3
         let n: u64 = 0
         for g in m.meshes { n += g.triangle_count() }
-        assert rows[rows.len() - 1][0].trim() == "all" && rows[rows.len() - 1][1].trim() == "${n}" && t.ends_with("3 KB, each counted once")
+        assert rows[rows.len() - 1][0].trim() == "all" && rows[rows.len() - 1][1].trim() == "${n}" && t.ends_with("6 KB, each counted once")
         assert cost([], []) == "" && cost([geo.Model {}], []).ends_with("none")
         assert stem("ivory_3") == "ivory" && stem("leg_a_12") == "leg" && stem("_a") == "_a" && stem("a") == "a" && stem("rail2") == "rail2" && stem("") == "" && stem("7") == "7"
     }
