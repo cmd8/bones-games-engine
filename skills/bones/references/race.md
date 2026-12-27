@@ -16,7 +16,7 @@ In `step`, throttle and brake run from 0 to 1, steer from -1 to 1. The four road
 
 - **Hero** `vehicle.rally_car()` → `vehicle.sports_car()`
 - **Place** Scene `color=#c9835a` → `color=#38778d`
-- **Light** Scene `height=42` → `height=18`. Sun height is in degrees. Try 8 at dusk.
+- **Light** Scene `sky look=fair` ↓ `sun azimuth=232 height=18`. Sun height is in degrees. Try 8 at dusk.
 - **Camera** `chase distance 6.2 height 1.5` → `chase distance 7.5 height 2.2`
 - **Goal** Scene `entity point_1 of=point at=-40,0,-20` → `entity point_1 of=point at=-40,0,-10`. Take them in any order. For an ordered route check the Z of the first gate with `point.2.z` in the pickup loop.
 - **Foes** Scene `end of scene` ↓ `entity guard at=-44,0,-25 tags=foe,ghost\n  mesh sphere size=1,1,1 color=#ef3028 glow=2\n  script lift to=8,0,0 period=5`.

@@ -15,8 +15,8 @@ The first command makes the whole game. Or take `tools/bones new lantern_run --k
 In `Game.step`, `move_world()` turns the stick with the camera. `hero.step` moves first, `level.step` advances the world. `hero.film` keeps the view out of walls.
 
 - **Hero** `anim.HumanDesc {}` → `anim.HumanDesc { shirt: math.Vec3.new(0.05, 0.4, 0.36) }`
-- **Place** Scene `material say=grass` → `material say="dry grass"`
-- **Light** Scene `height=42` → `height=22`. Sun height is in degrees. Try 8 at dusk.
+- **Place** Scene `cover meadow` → `cover dry`
+- **Light** Scene `sky look=fair` ↓ `sun azimuth=232 height=22`. Sun height is in degrees. Try 8 at dusk.
 - **Camera** `orbit distance 5.2` → `orbit distance 6.5`
 - **Goal** Scene `entity point_1 of=point at=0,0,0` ↓ `entity point_6 of=point at=2,0,-7`. Copy another point with its own name to add one more.
 - **Foes** Scene `end of scene` ↓ `entity guard at=-3,0,2 tags=foe,ghost\n  mesh sphere size=1,1,1 color=#ef3028 glow=2\n  script lift to=6,0,0 period=5`.

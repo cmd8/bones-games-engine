@@ -16,7 +16,7 @@ Keep `hero.hidden = true`. `rig.heading()` gives the direction you face. `g.k.vi
 
 - **Hero** `hero.hidden = true` ↓ `hero.run = 6.4`
 - **Place** Scene `cover meadow` → `cover dry`
-- **Light** Scene `height=42` → `height=12`. Sun height is in degrees. Try 8 at dusk.
+- **Light** Scene `sky look=fair` ↓ `sun azimuth=232 height=12`. Sun height is in degrees. Try 8 at dusk.
 - **Camera** `camera: "first"` → `camera: "first fov 68"`
 - **Goal** Scene `entity point_3 of=point at=-9,0,-7` → `entity point_3 of=point at=0,0,-8`. Use X for left and right, negative Z for forward.
 - **Foes** Scene `end of scene` ↓ `entity guard at=-2,0,-2 tags=foe,ghost\n  mesh sphere size=1,1,1 color=#ef3028 glow=2\n  script lift to=5,0,0 period=5`.
