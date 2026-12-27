@@ -72,7 +72,8 @@ game('drive', (name, dir) => {   // the empty starter with the page's game in th
 })
 // What an agent reads at the start must come back in one answer: some cut a command's output at 30,000 characters, and a page that is cut is read again in slices.
 if (!want.length || want.includes('size')) {
-  const MOST = 20000, refsDir = readdirSync(join(root, refs)).map(f => refs + f), long = ['AGENTS.md', 'skills/bones/SKILL.md', 'engine/kit/README.md', ...refsDir].map(f => [f, read(f).length]).filter(f => f[1] > MOST)
+  // A page that is one whole game (third, first, side) is read once in one piece and may be a little longer, still far from where answers are cut.
+  const MOST = 20000, WHOLE = 24000, refsDir = readdirSync(join(root, refs)).map(f => refs + f), long = ['AGENTS.md', 'skills/bones/SKILL.md', 'engine/kit/README.md', ...refsDir].map(f => [f, read(f).length]).filter(f => f[1] > (/\/(third|first|side)\.md$/.test(f[0]) ? WHOLE : MOST))
   if (long.length) { bad++; console.log(`FAIL pages over ${MOST} characters, split them:\n  ${long.map(f => f.join(' ')).join('\n  ')}`) } else console.log(`ok   no page to begin with is over ${MOST} characters`)
 }
 if (!want.length || want.includes('answers')) await import('../../skills/bones/answers.test.mjs')

@@ -60,7 +60,7 @@ const NEEDED = ['kit.Kit.open(kit.KitDesc {', 'k.bind(', 'k.ready()', 'k.sound('
   'g.level.reset()', '.spawn(mut g.level, ', '.place(mut g.level.world, ', 'g.level.find(', '.step(mut g.level.world, ', 'g.k.actions.pressed(', 'g.k.actions.held(', '.steps()', 'g.k.hear_at(', 'g.k.hear(', 'g.level.take(', 'g.level.slide(', 'g.level.step(mut g.k, ',
   'g.k.agent.marker(', 'g.k.agent.goal(', 'g.k.burst(', 'g.k.mark(', 'g.k.ended(', 'ui.Score {', 'ui.clock(', 'g.k.ui.open(', 'ui.Area {', 'g.k.ui.scene_text(', 'g.k.ui.prompt(', 'g.k.keys(', 'g.k.ui.panel(', 'g.k.ui.text(', 'g.k.ui.close()',
   'g.k.begin()', 'g.level.follow(mut g.k)', 'g.k.tick()', '.film(mut g.k, g.level.world)', 'g.k.wear(', 'sky.Look.named(', 'g.k.drawing()', 'g.level.draw(mut g.k)', '.draw(mut g.k)', 'g.k.batch.push(', 'g.k.light(gfx.Light {', 'g.k.playing()', 'g.k.show()',
-  'sky look=', 'terrain size=', 'spawn who=', 'pickup what=', 'script slide to=', 'light power=', 'sound say=', 'mesh box size=', 'g.level.talker(', 'g.level.tagged(', 'g.k.hearts(', 'g.k.caption(', 'g.k.play(']
+  'sky look=', 'terrain size=', 'spawn who=', 'pickup what=', 'script slide to=', 'light power=', 'sound say=', 'mesh box size=', 'g.level.talker(', 'g.level.tagged(', 'g.k.hearts(', 'g.k.caption(', 'g.k.play(', 'cast.Being.new(mut k.batch, cast.creature(', '.tick(cast.Act {', '.draw(mut g.k.batch, g.k.view.eye)', 'cast.build(', 'kit.Actor.dress(mut g.k.batch, ']
 
 function put(name, game) {
   const path = 'games/' + name
@@ -76,7 +76,7 @@ try {
     const text = await ask(kind), name = scratch(kind), game = files(kind, name)
     // A page that is one whole game comes in one answer and names what nearly every small game calls; the others are a screen long.
     const whole = wholes.includes(kind)
-    assert.ok(letters(text) <= (whole ? 20000 : 4000) && !text.includes('--page '), kind)
+    assert.ok(letters(text) <= (whole ? 24000 : 4000) && !text.includes('--page '), kind)
     if (whole) for (const call of NEEDED) assert.ok(text.includes(call), kind + ' no longer shows ' + call)
     else for (const k of ['Hero', 'Place', 'Light', 'Camera', 'Goal', 'Foes', 'Words', 'End', 'Sound', 'Keys']) assert.ok(text.includes('**' + k + '**'), kind + ' ' + k)
     assert.match(text, new RegExp('node skills/bones/game.mjs ' + kind + ' '))
