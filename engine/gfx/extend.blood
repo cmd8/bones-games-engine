@@ -43,9 +43,10 @@ pub fn Batch.extend(mut b: Batch, prelude: str, group: Option<BatchGroup>) needs
         if p.id != 0 { rhi.destroy_pipeline(p) }
         p = rhi.Pipeline {}
     }
-    for s in [b.lit, b.bare, b.dark, b.painted, b.plainly, b.alive, b.rich] { if s.id != 0 { rhi.destroy_shader(s) } }
+    for s in [b.lit, b.bare, b.sheet, b.dark, b.painted, b.plainly, b.alive, b.rich] { if s.id != 0 { rhi.destroy_shader(s) } }
     b.lit = rhi.Shader {}
     b.bare = rhi.Shader {}
+    b.sheet = rhi.Shader {}
     b.dark = rhi.Shader {}
     b.painted = rhi.Shader {}
     b.plainly = rhi.Shader {}
@@ -53,7 +54,7 @@ pub fn Batch.extend(mut b: Batch, prelude: str, group: Option<BatchGroup>) needs
     b.rich = rhi.Shader {}
     for i in 0..b.parts.len() { if b.parts[i].stamp != 0 {
         let paint = b.parts[i].paint
-        b.prepare(b.parts[i].look, b.parts[i].kind, if paint { PLAIN } else { b.parts[i].tone() }, b.parts[i].pane)
+        b.prepare(b.parts[i].look, b.parts[i].kind, if paint { PLAIN } else { b.parts[i].tone() }, b.parts[i].pane || b.parts[i].flat)
         if paint { b.prepare_paint(b.parts[i].kind, b.parts[i].living) }
         if b.parts[i].front { b.prepare_front(b.parts[i].kind, if paint { PLAIN } else { b.parts[i].tone() }, paint, paint && b.parts[i].living) }
     } }
