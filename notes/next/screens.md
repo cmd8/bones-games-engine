@@ -1,15 +1,22 @@
 # Screens: one look for every word of a game
 
-Report of the piece `screens` of `look-and-ease.md`, branch `v08/screens`. Faults first.
+Report of the piece `screens` of `look-and-ease.md`, branch `v08/screens`. Faults first. Commit `fa552c2c` holds the work with `ground` and `pipe-order`; what comes after it is small and named below.
+
+![Eight games: title and end, Bones 0.7 above, now below](pictures/screens-before-after.jpg)
 
 ## Not done, or not known
 
-- INTERIM STATE. Tests and pictures are still running; do not join yet.
+- **`size` fails**: `start_race` is 10.1 % and `start_boat` 10.2 % larger than in 0.6.0, the limit is 10 %. About 112 kB of raw wasm in every game with the kit come from this piece, some 3 % of `start_race`; the rest was there before. Measured before `ground` and `pipe-order` were merged. The numbers in `tools/test/size.mjs` are not touched: whether to raise them is for the join to say.
+- Not run on this PC after the last changes, by agreement: `letters` (failed, then mended: see below), `size`, `web-host`, `ui`, `ui_demo`, `kit`. The last pass of `ui`, `ui_demo` and `kit`, 177 of 177, was before the last edits of `engine/ui/screens.blood` and before `ground` and `pipe-order`.
+- `docs` ran without the graphics card. What it draws, and the light turned in a running game, needs another system.
 - `tools/bones look at` reviewed nothing: it steers a native game through a socket that Windows games do not have (`docs/WINDOWS.md`). My contrast figures come from the colours of the themes and the tests of `ui`, not from that tool. Somebody on another system should run it over the themes.
+- **The title camera looks for the hero's face, not for the best of the place.** In `start_third` the street with the mill, and in `start_race` the gate with the rivals, stood in the old title and are out of the new one. The hero gains, the place loses. Better would be a view that holds both; `kit/wear.blood` weighs the sun and the side of the hero and knows nothing yet of what stands behind.
 - With several players on one screen (`start_split`) the title camera is not placed anew: the hero is still seen from behind.
 - `start_top` shows its hero from above and behind: the fixed camera of the game itself.
 - With keys or a pad the first "down" only shows where the focus is, so "down, Enter" on the title starts the game. Bones 0.7 does the same; I left it.
 - A game that draws its own counters on the title gets the title over them. `show_pixels` did; it leaves them away there now. Other people's games may need the same line, see the guide below.
+- `show_endless` has a big red block in its play picture. It is the placeholder of its foe and stood there in 0.7 too.
+- `show_worlds` gets Chalk, for its words speak of learning. Its neon alley would suit Neon better; one word in the game would say so.
 - `start_click` draws its own hearts; they are hard to see before a flame. That is the game's own code.
 - `show_styles` has a dense comparing interface of its own. It only takes the letters and colours; its order is unchanged.
 - The kit picks a theme by words, camera, art style and light. A game about something it has no word for gets a fitting colour, not a fitting subject. One line in the console says which theme and how to change it.
@@ -24,6 +31,15 @@ Pictures of title, play, pause and end of all starters and show games, and of si
 - Pause and end were the same dark card over a blurred scene in every game. Nothing told a victory from a defeat.
 - Counters were tiny, white and in another face than the title. Hints were 14 units high.
 - A display face stood in the title alone, with the buttons in another: the clash the judges named.
+
+## My judgement of the pictures
+
+Looked at one by one: 16 starters, 7 show games and 6 empty ones, with title, play and end, nearly all with pause and lost too; three games on a phone upright, across and at 4K; the menus under keys, pad and fingers; the browser with those named under tests.
+
+- Clearly better in every game that uses the screens of the kit. Strongest: `show_sprites`, `show_pixels`, `start_world`, `start_blocks`, and the empty games, which no longer share one look.
+- The same as before: `show_isle` and the own interface of `show_worlds`, which do not use them.
+- Won and lost can be told apart at a glance: falling paper and light, or a dimmed scene.
+- The empty games were made with the templates of 0.7, so the pictures do not show them with the new ground of `v08/ground`.
 
 ## What is there now
 
@@ -58,17 +74,24 @@ RTX 5080, 1920x1080, Bones 0.7 and now in turn, three runs each, middle value:
 
 - Pause is 1 % dearer, inside the limit of 2 %. The first picture is not later: the differences are smaller than those between runs.
 - Title and end are cheaper partly because the camera looks at another part of the village. That is no saving to count on.
-- Two more games: open.
+- Not measured: more games. The queue of this PC was full; speed is measured on the join.
 
 ## Keys, gamepad, touch
 
 Tried in `start_third` with played inputs at 844x390 and 390x844. Keys and pad reach the settings and come back with Esc and B; the buttons show the sign of the pad. Under fingers title, pause and end get large buttons without key caps; a tap opens the settings.
 
+## Tests
+
+- On `fa552c2c`: `check`, `lint`, `docs` without drawing.
+- After it, one small change (in Timber no nail lies under the cap of a key): `check` and `ui`, 115 of 115.
+- Titles in the browser, by eye, on the state with `ground` and `pipe-order`: `start_race`, `start_blocks`, `show_sprites`, `start_side`, `start_split`, `ui_demo`; earlier `start_third` and `start_rogue`. All like the native ones. `ui_demo` wears the letters of Midnight there, which it did not before the rule for faces was mended.
+
 ## Changed outside my files
 
-- `tools/web-fonts.mjs`: the faces of themes go along with a page, also where the game names another face for one clock or sign. `tools/test/letters.mjs` follows.
+- `tools/web-fonts.mjs`: the faces of themes go along with a page, also where the game names another face for one clock or sign. `tools/test/letters.mjs` follows. The suite `letters` found this: a game that named one face anywhere lost the letters of its theme in the browser, and the title fell back to the built-in ones without a word.
 - `tools/agent/empty/*.blood`: the eight empty games no longer say `theme: "Meadow", letters: "bubble"`, which gave every one the same look.
 - `games/show_sprites` (`theme: "Arcade"`), `games/show_pixels`, `games/start_tiles`, `games/start_split` (a line of letters less), `games/ui_demo`.
+- `skills/bones/references/{blocks,first,race,side,third,top}.md`: the printed edits fit the empty games again, which name no theme and, since `ground`, take their light from one word.
 - `THIRD_PARTY.md`, `engine/ui/packs/OFL-faces.txt`.
 
 ## Lines for the guide
