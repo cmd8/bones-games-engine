@@ -153,6 +153,8 @@ fn crack_at(u: f32, v: f32, wide: f32, bend: math.Vec2) -> f32 {
     if a < 0.5 { return 0.0 }
     let x = u * 2.0 - a + (bend.x - 0.5) * 0.045
     let y = v * 2.0 - b + (bend.y - 0.5) * 0.045
+    // The four lines and a margin: outside there is none.
+    if x < 0.25 || x > 0.8 || y < 0.2 || y > 0.82 { return 0.0 }
     if b < 0.5 { fmax(cracked(CRACK_A, x, y, wide, 0.009), cracked(FORK_A, x, y, wide, 0.009)) } else { fmax(cracked(CRACK_B, x, y, wide, 0.009), cracked(FORK_B, x, y, wide, 0.009)) }
 }
 /// `tile_fractal` and `tile_noise` about 0 that look the same after half a turn: what all patches share, or a turned one would not fit its neighbours.
@@ -167,8 +169,24 @@ fn own_clouds(x: f32, y: f32, k: u32, px: i32, py: i32, seed: u32) -> f32 {
     let shared = if w < 1.0 { even_fractal(x, y, px, py, seed) * (1.0 - w) } else { 0.0 }
     (shared + (tile_fractal(x, y, px, py, seed + 100 + k * 13) - 0.5) * w) * level
 }
+/// `own_clouds` along one row of a patch: it is asked for at every fourth pixel of a wall, and costs a tenth so.
+struct Clouds { y: f32, own: [Lane; 4], there: [Lane; 4], back: [Lane; 4] }
+fn octaves(y: f32, px: i32, py: i32, seed: u32) -> [Lane; 4] { [Lane.of(y, px, py, seed), Lane.of(y, px * 2, py * 2, seed + 1), Lane.of(y, px * 4, py * 4, seed + 2), Lane.of(y, px * 8, py * 8, seed + 3)] }
+fn along(l: [Lane; 4], x: f32) -> f32 { (l[0].of_u(x) * 8.0 + l[1].of_u(x) * 4.0 + l[2].of_u(x) * 2.0 + l[3].of_u(x)) / 15.0 }
+fn Clouds.of(y: f32, k: u32, px: i32, py: i32, seed: u32) -> Clouds {
+    Clouds { y, own: octaves(y, px, py, seed + 100 + k * 13), there: octaves(y, px, py, seed), back: octaves(1.0 - y, px, py, seed) }
+}
+fn Clouds.at(c: Clouds, x: f32) -> f32 {
+    let w = step(0.0, 0.22, fmin(fmin(x, 1.0 - x), fmin(c.y, 1.0 - c.y)))
+    let level = 1.0 / (w * w + (1.0 - w) * (1.0 - w)).sqrt()
+    let shared = if w < 1.0 { (along(c.there, x) + along(c.back, 1.0 - x) - 1.0) * 0.7071 * (1.0 - w) } else { 0.0 }
+    (shared + (along(c.own, x) - 0.5) * w) * level
+}
 /// A pore of air in concrete: few, and in groups.
-fn pore_at(x: f32, y: f32) -> f32 { (1.0 - step(0.05, 0.13, tile_cells(x, y, 15, 9).0)) * step(0.58, 0.68, tile_noise(x, y, 7, 7, 27)) }
+fn pore_at(x: f32, y: f32) -> f32 {
+    let some = step(0.58, 0.68, tile_noise(x, y, 7, 7, 27))
+    if some <= 0.0 { 0.0 } else { (1.0 - step(0.05, 0.13, tile_cells(x, y, 15, 9).0)) * some }
+}
 /// Brightness, height in texture widths and extra roughness of a pattern with patches, as `Pattern.at` gives them for the others.
 fn Pattern.patch(p: Pattern, u: f32, v: f32) -> (f32, f32, f32) {
     let (i, j) = ((u * 2.0).floor(), (v * 2.0).floor())
@@ -188,8 +206,11 @@ fn Grains.at(g: Grains, x: f32) -> Grain {
 }
 /// The widest unevenness of a pattern with patches at a place of patch `k`: waves of the trowel, clouds of cement, lumps of stone.
 fn Pattern.lumps(p: Pattern, x: f32, y: f32, k: u32) -> f32 {
-    if p is .Render { own_clouds(x, y, k, 3, 5, 12) } else if p is .Cast { own_clouds(x, y, k, 3, 3, 23) } else { own_clouds(x, y, k, 6, 6, 12) }
+    let (px, py, seed) = p.lumpy()
+    own_clouds(x, y, k, px, py, seed)
 }
+/// How many lumps a patch has along and across, and their seed.
+fn Pattern.lumpy(p: Pattern) -> (i32, i32, u32) { if p is .Render { (3, 5, 12) } else if p is .Cast { (3, 3, 23) } else { (6, 6, 12) } }
 /// The same where its `lumps` and its grain are known.
 fn Pattern.patch_with(p: Pattern, u: f32, v: f32, lump: f32, g: Grain) -> (f32, f32, f32) {
     let (i, j) = ((u * 2.0).floor(), (v * 2.0).floor())

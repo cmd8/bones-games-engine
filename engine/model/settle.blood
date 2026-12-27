@@ -23,15 +23,45 @@ fn Kit.settle(mut k: Kit, sag: [f32]) {
     let rooms = [k.parts[i].body.room(w[i]) for i in 0..k.parts.len()]
     for i in boards { k.parts[i].body.saw(k.parts[i].grain_of().0, w[i], rooms, i, hash3(i.to_i32(), 3, 1, 77)) }
     if cloths.is_empty() { return }
-    let rest = Solid {}
+    let holds = Holds {}
     for i in 0..k.parts.len() { if !cloths.contains(i) && k.parts[i].body.faces() > 0 && cloths.any({ c => near_rooms(rooms[c], rooms[i], rooms[c].max.sub(rooms[c].min).length() * 0.05 * (1.0 + sag[c])) }) {
-        let b = k.parts[i].body.clone()
-        b.transform(w[i])
-        rest.append(b)
+        holds.rooms.push(rooms[i])
+        holds.bodies.push(k.parts[i].body.clone())
+        holds.at.push(w[i])
+        holds.trees.push(.None)
     } }
-    rest.triangulate()
-    let holds = rest.tree()
-    for i in cloths { k.parts[i].body.drape(w[i], holds, sag[i]) }
+    for i in cloths { k.parts[i].body.drape(w[i], mut holds, sag[i]) }
+}
+/// What may hold a cloth. A ship has a hundred parts and a sail touches three of them, so each gets its tree when something first comes into its room.
+/// `near`: those that the cloth in hand can reach at all.
+struct Holds { near: Vec<u64> = [], rooms: Vec<math.Aabb> = [], bodies: Vec<Solid> = [], at: Vec<math.Transform> = [], trees: Vec<Option<Bvh>> = [] }
+fn Holds.grow(mut h: Holds, i: u64) {
+    if h.trees[i] is .Some(_) { return }
+    h.bodies[i].transform(h.at[i])
+    h.bodies[i].triangulate()
+    h.trees[i] = .Some(h.bodies[i].tree())
+}
+fn Holds.inside(mut h: Holds, o: math.Vec3) -> bool {
+    for e in 0..h.near.len() { if near_rooms(h.rooms[h.near[e]], math.Aabb { min: o, max: o }, 0.0001) {
+        let i = h.near[e]
+        h.grow(i)
+        if h.trees[i] is .Some(t) { if t.inside(o) { return true } }
+    } }
+    false
+}
+/// How far it is to the first of them, below 0 when that is further than `far`.
+fn Holds.ray(mut h: Holds, o: math.Vec3, d: math.Vec3, far: f32) -> f32 {
+    let end = o.add(d.scale(far))
+    let (way, best) = (math.Aabb { min: o.min(end), max: o.max(end) }, -1.0f32)
+    for e in 0..h.near.len() { if near_rooms(h.rooms[h.near[e]], way, 0.0001) {
+        let i = h.near[e]
+        h.grow(i)
+        if h.trees[i] is .Some(t) {
+            let (at, _) = t.ray(o, d, if best < 0.0 { far } else { best }, false)
+            if at >= 0.0 && (best < 0.0 || at < best) { best = at }
+        }
+    } }
+    best
 }
 /// The room that a body takes where it stands; none when it has no faces.
 fn Solid.room(s: Solid, at: math.Transform) -> math.Aabb {
@@ -60,7 +90,7 @@ fn thin(s: Solid) -> bool {
 /// Pieces that the longer side of a cloth is cut into, to bend.
 const FOLDS: f32 = 7.0
 /// Lets a cloth hang. Neighbours that are sewn to each other move alike, since how a place moves follows from where it is.
-fn Solid.drape(mut s: Solid, at: math.Transform, holds: Bvh, much: f32) {
+fn Solid.drape(mut s: Solid, at: math.Transform, mut holds: Holds, much: f32) {
     let (area, biggest, n) = (0.0f32, 0.0f32, math.Vec3.Y)
     for f in 0..s.faces() {
         let g = s.area_normal(f)
@@ -80,6 +110,8 @@ fn Solid.drape(mut s: Solid, at: math.Transform, holds: Bvh, much: f32) {
     let way = if axis_of(d, p) >= axis_of(d, q) { p } else { q }
     if s.faces() < 200 { for x in [p, q] { s.slices(x, std.num.max((axis_of(d, x) / long * FOLDS).ceil().to_u32(), 1)) } }
     let cell = long / FOLDS * 0.45
+    let mine = s.room(at)
+    holds.near = [i for i in 0..holds.rooms.len() if near_rooms(holds.rooms[i], mine, long * (0.1 + 0.1 * much) + thick * 6.0)]
     let up = at.transform_vector3(n).normalize_or_zero()
     let level = up.y.abs()
     let side: Vec<math.Vec3> = Vec.filled(s.p.len(), math.Vec3.ZERO)
@@ -107,7 +139,7 @@ fn Solid.drape(mut s: Solid, at: math.Transform, holds: Bvh, much: f32) {
                     room = 0.0
                     break
                 }
-                let (far, _) = holds.ray(from, math.Vec3.NEG_Y, lift + give + thick * 2.0, false)
+                let far = holds.ray(from, math.Vec3.NEG_Y, lift + give + thick * 2.0)
                 if far >= 0.0 { room = fmin(room, fmax(far - lift - under, 0.0)) }
             }
             s.p[i] = back.transform_point3(o.sub(math.Vec3.Y.scale(fmin(give, room))))
@@ -119,7 +151,7 @@ fn Solid.drape(mut s: Solid, at: math.Transform, holds: Bvh, much: f32) {
         let fall = (high - o.y) / fmax(high - low, 0.0000001)
         let give = noise3(v3(along * 7.0 / long, fall * 0.8, 0.5), 702) * 0.05 * fmin(high - low, long * 0.6) * fall.sqrt() * much
         let to = if give < 0.0 { face.neg() } else { face }
-        let (far, _) = holds.ray(o, to, give.abs() + thick * 2.0, false)
+        let far = holds.ray(o, to, give.abs() + thick * 2.0)
         let room = if far < 0.0 { give.abs() } else { fmax(far - thick * if out.dot(to) < 0.0 { 1.15 } else { 0.15 }, 0.0) }
         s.p[i] = back.transform_point3(o.add(to.scale(fmin(give.abs(), room))))
     }

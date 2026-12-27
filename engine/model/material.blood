@@ -332,21 +332,20 @@ fn Pattern.at(p: Pattern, u: f32, v: f32) -> (f32, f32, f32) {
 pub fn textures(p: Pattern, mut m: geo.Material, n: u32) -> (geo.Image, geo.Image, geo.Image) {
     let w = p.wide(n).to_u64()
     let v: Vec<Dab> = Vec.filled(w * n.to_u64(), Dab {})
-    par.spread(mut v, w) { j, mut out => p.row(j, n, mut out) }
+    par.spread(mut v, w * ROWS) { j, mut out => p.rows(j * ROWS, n, w, mut out) }
     Woven.of(p, n, v).dye(mut m)
 }
-/// One row of pixels.
-fn Pattern.row(p: Pattern, j: u64, n: u32, mut out: [Dab]) {
-    if p is .Daub || p is .Poured || p is .Weathered { return p.stained_row((j.to_f32() + 0.5) / n.to_f32(), mut out) }
-    let w = p.wide(n).to_f32()
-    for i in 0..out.len() { out[i] = p.dab((i.to_f32() + 0.5) / w, (j.to_f32() + 0.5) / n.to_f32()) }
+/// Rows of pixels, from row `from` on.
+fn Pattern.rows(p: Pattern, from: u64, n: u32, wide: u64, mut out: [Dab]) {
+    if p is .Daub || p is .Poured || p is .Weathered { return p.stained_rows(from, n, wide, mut out) }
+    for i in 0..out.len() { out[i] = p.dab(((i % wide).to_f32() + 0.5) / wide.to_f32(), ((from + i / wide).to_f32() + 0.5) / n.to_f32()) }
 }
 /// A pattern as pixels: what is the same for every material that has it. `rough` is added to the material's own, `metal` is what is left of its metal;
 /// both are as large as the normals.
 struct Woven { p: Pattern, n: u32, albedo: geo.Image, normal: geo.Image, rough: Vec<f32>, metal: Vec<f32>, mean: math.Vec3 }
 /// Patterns that were drawn already, for models that are finished one after another: each is drawn once. `half` is one on its way, row by row.
 pub struct Weaves { all: Vec<Woven> = [], half: Vec<Pattern> = [], n: u32 = 0, rows: Vec<Dab> = [], at: u64 = 0 }
-/// Rows of a pattern that one thread draws in a step.
+/// Rows of a pattern that one thread draws in a step: as many as `STAIN_STEP`, whose lines they share.
 const ROWS: u64 = 4
 /// Goes on with a pattern that is not there yet, to its end when `whole`. False when it is there.
 fn Weaves.draw(mut w: Weaves, p: Pattern, n: u32, whole: bool) -> bool needs { std.tasks.Tasks } {
@@ -366,7 +365,7 @@ fn Weaves.draw(mut w: Weaves, p: Pattern, n: u32, whole: bool) -> bool needs { s
     }
     let from = w.at
     w.at = if whole { k } else { std.num.min(from + ROWS * std.tasks.Tasks.width(), k) }
-    par.chunks(mut w.rows[from * wide..w.at * wide], wide) { j, mut row => p.row(from + j, n, mut row) }
+    par.chunks(mut w.rows[from * wide..w.at * wide], wide * ROWS) { j, mut rows => p.rows(from + j * ROWS, n, wide, mut rows) }
     true
 }
 /// The three textures of `p` for `m`, as `textures` gives them.
@@ -384,6 +383,8 @@ fn Woven.dye(w: Woven, mut m: geo.Material) -> (geo.Image, geo.Image, geo.Image)
     m.rough = fmin(top, 1.0)
     (w.albedo.clone(), w.normal.clone(), move orm)
 }
+/// Which way one pixel looks, with its roughness and its metal.
+@derive(Copy) struct Bump { d: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }, r: f32 = 0.0, m: f32 = 0.0 }
 fn Woven.of(p: Pattern, n: u32, v: [Dab]) -> Woven {
     let (wide, k) = (p.wide(n).to_u64(), n.to_u64())
     let mean = math.Vec3.ZERO
@@ -401,21 +402,25 @@ fn Woven.of(p: Pattern, n: u32, v: [Dab]) -> Woven {
     let normal = geo.Image { w: w.to_u32(), h: h.to_u32(), srgb: false, pixels: Vec.with_capacity(w * h * 4) }
     let (rough, metal): (Vec<f32>, Vec<f32>) = (Vec.with_capacity(w * h), Vec.with_capacity(w * h))
     let share = 1.0 / (s * s).to_f32()
-    for y in 0..h { for x in 0..w {
-        let (d, r, m) = (math.Vec3.ZERO, 0.0f32, 0.0f32)
+    let bumps: Vec<Bump> = Vec.filled(w * h, Bump {})
+    par.spread(mut bumps, w) { y, mut row => for x in 0..w {
+        let q = Bump {}
         for b in 0..s { for a in 0..s {
             let (i, j) = (x * s + a, y * s + b)
             let dx = (v[j * wide + (i + 1) % wide].h - v[j * wide + (i + wide - 1) % wide].h) * wide.to_f32() * 0.5
             let dy = (v[(j + 1) % k * wide + i].h - v[(j + k - 1) % k * wide + i].h) * n.to_f32() * 0.5
-            d = d.add(v3(-dx, -dy, 1.0).normalize_or_zero())
-            r += v[j * wide + i].r
-            m += v[j * wide + i].m
+            q.d = q.d.add(v3(-dx, -dy, 1.0))
+            q.r += v[j * wide + i].r
+            q.m += v[j * wide + i].m
         } }
-        d = if s == 1 { d } else { d.normalize_or_zero() }
-        for b in [byte(d.x * 0.5 + 0.5), byte(d.y * 0.5 + 0.5), byte(d.z * 0.5 + 0.5), 255u8] { normal.pixels.push(b) }
-        rough.push(r * share)
-        metal.push(m * share)
+        q.d = q.d.normalize_or_zero()
+        row[x] = q
     } }
+    for q in bumps {
+        for b in [byte(q.d.x * 0.5 + 0.5), byte(q.d.y * 0.5 + 0.5), byte(q.d.z * 0.5 + 0.5), 255u8] { normal.pixels.push(b) }
+        rough.push(q.r * share)
+        metal.push(q.m * share)
+    }
     Woven { p, n, albedo: move albedo, normal: move normal, rough: move rough, metal: move metal, mean }
 }
 fn byte(x: f32) -> u8 { (unit(x) * 255.0 + 0.5).to_u8() }
