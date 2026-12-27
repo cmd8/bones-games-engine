@@ -427,7 +427,10 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   const safe = (f, bad = 0) => (...a) => { try { return f(...a) } catch (e) { if (e?.halt) throw e; if (e !== 0) fail(String(e)); return bad } }
   const keep = (list, v) => { let i = list.indexOf(null, 1); if (i < 0) i = Math.max(1, list.length); list[i] = v; return i } // tickets start at 1 and are used again
   // When a helper has made the memory larger, this thread may still hold the shorter view of it.
-  const all = end => { if (end > mem.buffer.byteLength) mem.grow(0); return mem.buffer }
+  // Blood asks for memory a page at a time, 14,000 times on the way to 900 MB, and each time costs more the more there is: in a page without threads everywhere, with threads on Windows.
+  // So whenever it has asked, an eighth more is set aside at once. Nobody has written to that yet, so it takes no room in the machine.
+  let had = 0; const set_aside = () => { const n = mem.buffer.byteLength; if (n <= had) return; try { mem.grow(Math.max(256, n >> 19)) } catch { /* as much as there is */ } had = mem.buffer.byteLength }
+  const all = end => { if (end > mem.buffer.byteLength) mem.grow(0); set_aside(); return mem.buffer }
   // What is played from the tape brings its own copy in the place of an address.
   const u8 = (p, n) => typeof p === 'object' ? p : new Uint8Array(all((p >>> 0) + (n >>> 0)), p >>> 0, n >>> 0), u32 = (p, n) => typeof p === 'object' ? p : new Uint32Array(all((p >>> 0) + (n >>> 0) * 4), p >>> 0, n >>> 0), f32 = (p, n) => new Float32Array(all((p >>> 0) + (n >>> 0) * 4), p >>> 0, n >>> 0)
   // Text, random numbers and in some browsers the GPU take no shared memory: they get a copy.
@@ -927,12 +930,12 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   perf?.functions(env)
   hosted(env); const threads = await crowd
   if (threads) {
-    X = threads.X; mem = threads.memory; shared = true
+    X = threads.X; mem = threads.memory; shared = true; set_aside()
     card(() => { const b = D.createBuffer({ size: 4, usage: 8 }); try { Q.writeBuffer(b, 0, new Uint8Array(mem.buffer, 0, 4)) } catch { gpuCopies = true } b.destroy() })
   } else {
     const mod = await (alone ?? single())
     for (const i of WebAssembly.Module.imports(mod)) if (!env[i.name]) throw Error('The game imports an unknown host function: ' + i.name)
-    X = (await WebAssembly.instantiate(mod, { env })).exports; mem = X.memory; X.__wasm_call_ctors?.()
+    X = (await WebAssembly.instantiate(mod, { env })).exports; mem = X.memory; X.__wasm_call_ctors?.(); set_aside()
     page.isolate()
   }
   // The input script must be there before the first frame.
