@@ -8,3 +8,6 @@
 ### Fixed
 - `gfx`: `Post.taa` softened and unsettled fine patterns of a single hue, such as gravel, grey cloth or a grating. Standing pictures are up to a third closer to one drawn at twice the size, and flicker less.
 - `kit`: with `taa`, or with glass or water in view, outlines before an open sky with clouds are smoother by a hair.
+
+### Known limits
+- On Apple's cards a picture of `gfx.parallel` that slides by whole pixels (`Camera.snapped`) is not quite the same picture moved: at the edges of what the view cuts off some points differ, 121 in the picture of the test. It was so in 0.7 too.

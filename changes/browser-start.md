@@ -26,3 +26,6 @@
 - Browsers: a loop that waits for its file with `app.load_now` no longer hangs the page. Where a loop can never end, the page says so and stops.
 - Browsers that have WebGPU but find no graphics card for it: after some seconds the picture froze. The game goes on by WebGL2 now.
 - Browsers on Linux with an NVIDIA card: when the graphics process dies before the first picture stood, as driver 620.85 sometimes does, the page loads itself anew, once, in place of "The GPU was reset"; and what keeps the driver from it works at every visit, not only at the first.
+
+### Known limits
+- The first visit in Safari stays slow. In its engine on a Mac mini M4 `start_third` shows its first picture after 12 to 17 s, nearly all of it for making shaders ready, with 0.7.0 as with 0.8. Later visits take 1.0 s.

@@ -46,6 +46,16 @@ The twelve games that `tools/bones new` makes for one machine, not touched, each
 
 A new game of 0.8 has more in its picture than one of 0.7: plants, cover on the ground, and a theme. The rows hold the price of both. What the engine alone does is seen with a game of 0.7 that is only built again: `[0.8: start_third of 0.7, built with both, thread and card]`.
 
+### The first visit in Safari's engine
+**Whoever opens a 3D game in Safari for the first time waits long, and 0.8 does not change that.** `start_third` on a Mac mini M4 (macOS 26.2), in the WebKit of Safari 26.2 in a window of its own, not the Safari app; 27 December 2026, two rounds by turns:
+
+| `start_third` | 0.7.0 (a17a22cc) | 0.8 on its way (3eb20b84) |
+| --- | --- | --- |
+| First picture, every shader new to the system, s | 17.1 | 17.2 |
+| of that, making shaders ready, s | 16.3 | 16.3 |
+
+The very first visit on that Mac, once and with 0.8 only, took 11.6 s, 10.8 of them for shaders. Later visits show their first picture after 1.0 s, and the game then runs at the 60 pictures a second of the screen. Chrome was not timed beside it, and no other game. What the engine compiles is [below](#what-a-shader-costs-to-compile).
+
 ### Bytes of 0.8.0
 A plain build leaves `agent` out, the package behind `BONES_LINK`; `BONES_AGENT=1` brings it back.
 
