@@ -235,9 +235,17 @@ pub struct Kit {
     fitted_to: str = ""
     worn: str = ""
     settled: bool = false
-    /// Seconds since the title or the closing screen came, and the side its camera chose.
+    /// The camera behind the title, where the maker chooses it; an entity `title` with a `camera` in the scene gives it by itself. Without one the kit looks for the best view of
+    /// the hero and the place, once, always the same.
+    pub front: Option<gfx.Camera> = Option.None
+    /// Seconds since the title or the closing screen came, the view that was chosen, whether the place was drawn before, and what stood in it then.
     stage_time: f32 = 0.0
-    stage_side: f32 = 0.0
+    stage: Option<Stage> = Option.None
+    stage_drawn: bool = false
+    /// A person is being filmed, who can turn to the camera; where they stand then, and by how much they are turned.
+    poser: bool = false
+    pose: Option<(math.Vec3, f32)> = Option.None
+    sights: Vec<gfx.Stands> = []
     click: Option<mixer.Sound> = Option.None
     click_of: str = ""
     ending: Ending = Ending {}
@@ -724,7 +732,9 @@ fn Kit.go(mut k: Kit, m: Menu) {
     // From play to a title, or back: another camera, and no picture grows out of the last.
     if k.on_stage() != was {
         k.stage_time = 0.0
-        k.stage_side = 0.0
+        k.stage = .None
+        k.stage_drawn = false
+        k.pose = .None
         k.frame.cut()
     }
     k.turn = math.Vec2.ZERO
@@ -763,7 +773,7 @@ pub fn Kit.follow(mut k: Kit, who: [seq.Subject], cast: |math.Vec3, math.Vec3, f
     let before = k.rig.clone()
     let _ = k.rig.tick(who, i, k.app.dt, { from, dir, max => cast(from, dir, max) })
     k.view = k.rig.out()
-    if who.len() > 0 && k.on_stage() { k.film_stage(who[0], { from, dir, max => cast(from, dir, max) }) }
+    if who.len() > 0 && k.on_stage() && (k.seats.is_empty() || k.me == k.first()) { k.film_stage(who[0], { from, dir, max => cast(from, dir, max) }) }
     if std.os.target() is .Wasm {} else { if k.agent.on && k.me == 0 && who.len() > 0 { k.told_film(who[0], { from, dir, max => cast(from, dir, max) }) } }
     k.agent.eye(k.view.eye, k.view.rot, k.view.fov, k.app.w.to_f32() / k.app.h.to_f32().max(1.0))
     if k.view.wide > 0.0 { k.agent.eye_wide(k.view.wide) }
@@ -1117,6 +1127,7 @@ pub fn Kit.close_scene(mut k: Kit, mut c: rhi.Cmd) needs { rhi.Host, plat.Plat }
     k.agent.zone_end()
     k.show_flat(mut c)
     // What was pushed is drawn, so a model may change. Here and not in `begin`: a flat game never comes by, and `held` leaves it out of the browser build of others that make none during play.
+    if k.stage_drawn && k.stage.is_none() && k.on_stage() { k.sights = k.batch.sights() }
     k.batch.clear()
     if held.dressing() { k.dress_people() }
     if held.making() { provide { par.Web } { k.models.turn(mut k.batch, mut k.spare) } }
