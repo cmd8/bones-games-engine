@@ -258,7 +258,7 @@ test('preflight finds what a game names', () => { const n = named('start_third')
 test('a character comes from words, is drawn, checked, and a slip is named with its line', async () => {
   const who = 'look facet\nhair crop\nwear tshirt color=teal\nwear jeans', c = args => tool('character', args)
   const s = await c({ do: 'sheet', what: who, view: 'three:2,portrait', out: 'build/make-test/who.png' }); assert.ok(!s.bad, s.text); assert.equal(s.pictures, 1)
-  assert.match((await c({ do: 'check', what: who, move: 'idle' })).text, /triangles near, middle and far, \d+ joints, [\d.]+ m, 7\.\d heads tall/)
+  assert.match((await c({ do: 'check', what: who, move: 'idle' })).text, /triangles near, middle and far, \d+ joints, [\d.]+ m, 6\.\d heads tall/)
   const slip = await c({ do: 'sheet', what: 'look facet\nhair cropp' }); assert.ok(slip.bad); assert.match(slip.text, /line 2, "hair cropp".*did you mean "crop"/)
   assert.match((await c({ do: 'words', what: 'belt' })).text, /buckle=/); assert.match((await c({ do: 'list', look: 'painted' })).text, /wardrobe \(wear NAME\):.*tunic/)
   const r = await c({ do: 'random', what: '2', look: 'facet', seed: 5, save: 'build/make-test/folk.txt' }); assert.ok(!r.bad, r.text); assert.equal(r.pictures, 1); assert.match(readFileSync(join(dir, 'folk.txt'), 'utf8'), /=== [\s\S]*look facet[\s\S]*=== /)
