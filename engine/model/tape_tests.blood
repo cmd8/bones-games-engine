@@ -50,6 +50,30 @@ test "a model from a tape is the same to the bit, whatever stands on it" {
         }
     }
 }
+test "a model kept without its patterns gets them back to the bit, from a store or drawn anew" {
+    provide { std.tasks.PoolTasks } {
+        let a = from_tape(ODDS, "", GAME, [], 0.0)
+        assert a.dyed.len() > 1
+        let bare = a.model.clone()
+        bare.textures = undyed(a.model.textures, a.dyed)
+        assert kept.size(bare) < kept.size(a.model)
+        // Patterns that went through bytes, one of them lost on the way, and none at all.
+        let (first, stored) = (Weaves {}, Weaves {})
+        let m = bare.clone()
+        first.dye_again(mut m, a.dyed)
+        for w in first.since(1) { if kept.read<Woven>(kept.write(w)) is .Some(q) {
+            assert a.dyed.any({ d => d.key() == q.key() })
+            stored.put(q)
+        } }
+        assert stored.count() + 1 == first.count()
+        let all = first.count()
+        for w in [first, stored, Weaves {}] {
+            let (woven, n) = (w.clone(), bare.clone())
+            woven.dye_again(mut n, a.dyed)
+            assert kept.write(n) == kept.write(a.model) && woven.count() == all
+        }
+    }
+}
 test "what stands on a tape is taken from it" {
     provide { std.tasks.PoolTasks } {
         let a = from_tape(ODDS, "", GAME, [], 0.0)

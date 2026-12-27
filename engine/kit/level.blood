@@ -735,8 +735,16 @@ fn Level.shade_later(mut l: Level, mut k: Kit, b: scene.Block, file: str, key: s
     l.props.push(Prop { key: key.clone(), model: id, hulls, box })
     true
 }
-/// What a level needs of a recipe that has been built, as the next visit finds it.
-@derive(kept.Data) struct Ready { model: geo.Model, hulls: Vec<geo.Mesh>, lo: math.Vec3, hi: math.Vec3 }
+/// What a level needs of a recipe that has been built, as the next visit finds it: without the pixels of patterns, which are kept once for all models.
+@derive(kept.Data) struct Ready { model: geo.Model, dyed: Vec<model.Dyed>, hulls: Vec<geo.Mesh>, lo: math.Vec3, hi: math.Vec3 }
+/// The recipe from an earlier visit, with its patterns: those of models before it, or kept ones, or drawn anew when they were lost.
+fn recall_dyed(key: kept.Key, mut woven: model.Weaves) -> Option<Ready> needs { plat.Plat, std.tasks.Tasks } {
+    let .Some(r) = app.recall<Ready>(key) else { return .None }
+    let new = r
+    for d in new.dyed { if !woven.has(d) { if app.recall<model.Woven>(d.key()) is .Some(w) { woven.put(w) } } }
+    woven.dye_again(mut new.model, new.dyed)
+    .Some(new)
+}
 /// Loads the model a block names, once for each set of parameters.
 fn Level.load_prop(mut l: Level, mut k: Kit, b: scene.Block, mut woven: model.Weaves) needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
     let file = b.raw("file").to_owned()
@@ -750,14 +758,20 @@ fn Level.load_prop(mut l: Level, mut k: Kit, b: scene.Block, mut woven: model.We
         let styles = l.style_files(files)
         let kept_as = model.key_of(file, files, b.raw("with"), BAKE, HULL, model.choice_of(styles) ?? style.Choice {}).text("ready")
         let t = plat.Plat.now_ms()
-        let made = app.recall<Ready>(kept_as) ?? {
+        let made = recall_dyed(kept_as, mut woven) ?? {
+            let drawn = woven.count()
             let (_, m) = make_prop(b, files, l.shelf, mut woven, std.f32.MAX, styles) catch { model.Bad { text } => {
                 app.mistake(cannot_build(file, text))
                 return
             } }
             let box = m.kit.bounds()
-            let new = Ready { model: still(m.model.clone()), hulls: m.hulls.clone(), lo: box.min, hi: box.max }
-            app.keep(kept_as, new, plat.Plat.now_ms() - t)
+            let new = Ready { model: still(m.model.clone()), dyed: m.dyed.clone(), hulls: m.hulls.clone(), lo: box.min, hi: box.max }
+            let ms = plat.Plat.now_ms() - t
+            let whole = std.mem.take(mut new.model.textures)
+            new.model.textures = model.undyed(whole, m.dyed)
+            app.keep(kept_as, new, ms)
+            for w in woven.since(drawn) { app.keep(w.key(), w, std.f64.MAX) }
+            new.model.textures = whole
             new
         }
         let Ready { model, hulls, lo, hi } = move made
