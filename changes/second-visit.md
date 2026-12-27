@@ -1,5 +1,2 @@
-### Changed
-- In browsers the second visit to a level with models from recipes starts sooner. Patterns of textures are kept once and no longer with every model, so nearly all models are worth keeping and few are made again.
-
-### Added
-- `model.Made.dyed`, `model.undyed` and `Weaves.dye_again` keep a finished model without the pixels of its patterns and bring them back to the same bits.
+### Faster
+- Browsers: the second visit to a game whose first picture needs no shadows of lamps, or does without another part that the engine calls likely, no longer begins with a shader that the first visit never made. On a Mac with an M4 a page with a sun and eighty boxes was there after 0.53 s on its second visit, and is now after 0.08 s. Nothing to do.
