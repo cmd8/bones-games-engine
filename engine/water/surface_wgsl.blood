@@ -42,8 +42,11 @@ fn over(px: vec2f) -> f32 { return textureSampleLevel(wakes, wrap, clamp(px * bo
 
 var<private> skylight: vec3f;  // light of the sky on level water, found once per pixel
 fn sun_down() -> vec3f { return bones.sun_color.rgb * max(bones.sun_dir.y, 0.0) * bones.sun_dir.w; }
+// `sky` lights land at night several times as much as moon and stars do, so that one can play there (`Environment.skylight`). Water that took that too would glow
+// under a dark sky: its own colour gives it back. By day and at dusk this is 1.
+fn night_share() -> f32 { return mix(1.0, 0.2, smoothstep(2.8, 4.6, bones.roof_look.z)); }
 // Light scattered back out of deep water.
-fn volume(scatter: vec3f, lit: f32) -> vec3f { return scatter * (sun_down() * 0.31831 * lit + skylight); }
+fn volume(scatter: vec3f, lit: f32) -> vec3f { return scatter * (sun_down() * 0.31831 * lit + skylight) * night_share(); }
 // Light under water: bright overhead, dim below, lost with depth.
 fn inside(scatter: vec3f, absorb: vec3f, up: f32) -> vec3f { let depth = max(base() - bones.eye.y, 0.0); return volume(scatter, 1.0) * mix(0.7, 6.0, pow(up * 0.5 + 0.5, 2.2)) * exp(-absorb * depth * 0.8); }
 fn caustic(q: vec2f, depth: f32) -> f32 {
@@ -147,16 +150,16 @@ fn shade(b: Body, px: vec2f, under: bool) -> vec3f {
   if (path < 200.0) {
     bottom = textureLoad(bones_scene_color, vec2i(clamp(suv, vec2f(0), vec2f(0.999)) * bones.screen.xy), 0).rgb; let deep = max(b.world.y - hit.y, 0.0);
     if (!SOFTWARE && deep < 9.0 && dist < 90.0 && sun.y > 0.03) { let s = -refract(-sun, vec3f(0, 1, 0), 0.75); let light = mix(1.0, caustic(hit.xz + s.xz / s.y * deep, deep), smoothstep(0.02, 0.5, deep) * smoothstep(9.0, 3.0, deep) * smoothstep(90.0, 40.0, dist) * b.focus); bottom *= mix(1.0, light, saturate(bones.sun_color.g * sun.y / (bones.sun_color.g * sun.y + 0.8))); }
-    bottom *= exp(-b.absorb * deep * 0.6);
+    bottom *= exp(-b.absorb * deep * 0.6) * mix(1.0, night_share(), saturate(deep * 0.5));
   }
 //#ink
   { let own = sqrt(b.scatter / max(b.scatter + b.absorb, vec3f(1e-5))); let seen = textureLoad(bones_scene_color, vec2i(clamp(suv, vec2f(0), vec2f(0.999)) * bones.screen.xy), 0).rgb; let foam_ = foam_cover(b.foam, b.at, smoothstep(60.0, 400.0, dist), b.dx, b.dy).x;
     let tone = mix(own / max(max(own.r, max(own.g, own.b)), 1e-4) * vec3f(0.24), vec3f(0.30, 0.25, 0.17), saturate(b.turbid)); return bones_fog(look_water(ink_water(b.world, b.n, tone, seen, select(max(b.world.y - hit.y, 0.0), 99.0, path >= 200.0), foam_, px)), b.world); }
 //#end
-  let t = exp(-b.absorb * path * (1.0 + b.turbid * 6.0)); let veil = 1.0 - exp(-(b.absorb + 0.05) * path * (1.0 + b.turbid * 8.0)); let body = mix(glow, vec3f(0.42, 0.36, 0.25) * (sun_down() * 0.31831 * shadow + skylight), saturate(b.turbid));
+  let t = exp(-b.absorb * path * (1.0 + b.turbid * 6.0)); let veil = 1.0 - exp(-(b.absorb + 0.05) * path * (1.0 + b.turbid * 8.0)); let body = mix(glow, vec3f(0.42, 0.36, 0.25) * (sun_down() * 0.31831 * shadow + skylight) * night_share(), saturate(b.turbid));
   var c = bottom * t + body * veil;
   // Light through thin crests, seen towards the sun.
-  let facing = pow(saturate(dot(-v, normalize(vec3f(sun.x, sun.y * 0.3, sun.z))) * 0.5 + 0.5), 4.0); let thin = b.crest * b.crest / (0.3 + b.crest); c += bones.sun_color.rgb * bones.sun_dir.w * shadow * exp(-b.absorb * 3.0) * b.scatter * thin * facing * (0.35 + 0.65 * saturate(1.0 - b.n.y) * 2.5) * 0.9;
+  let facing = pow(saturate(dot(-v, normalize(vec3f(sun.x, sun.y * 0.3, sun.z))) * 0.5 + 0.5), 4.0); let thin = b.crest * b.crest / (0.3 + b.crest); c += bones.sun_color.rgb * bones.sun_dir.w * shadow * exp(-b.absorb * 3.0) * b.scatter * thin * facing * (0.35 + 0.65 * saturate(1.0 - b.n.y) * 2.5) * 0.9 * night_share();
   // Above it: sky, mirrored scene, sun.
   let lift = normalize(b.n + v * max(0.0, sigma - nv) * 0.8); var m = reflect(-v, lift); let blur = saturate(sigma * 1.6); m.y = max(abs(m.y) + sigma * 0.12, mix(0.025 + 0.58 * blur, 0.012 + 0.35 * blur, fine)); m = normalize(m); var sky = bones_reflection(m, blur, b.world); if (FINE) { let s = sky_seen(m, blur * 0.5); sky = mix(sky, s.rgb, s.a * smoothstep(0.35, 0.15, blur)); }
   let see = smoothstep(0.04, 0.12, F) * smoothstep(0.05, 0.03, spread) * smoothstep(400.0, 300.0, dist); if (!SOFTWARE && water.lens.y > 0.5 && see > 0.0) { let s = mirror(b.world, reflect(-v, normalize(b.n + vec3f(0, 0.8, 0))), b.bend); sky = mix(sky, s.rgb, s.a * see); }
