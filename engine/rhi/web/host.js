@@ -598,12 +598,12 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   const small = () => { for (const l of [extra, aside, spare]) { const i = l.findIndex(q => q.quick && q.start && q.size() < 20000); if (i >= 0) return l.splice(i, 1)[0] } }
   // On a Mac four that begin together hold up the screen for 0.13 to 0.6 s, one alone for no picture (Chromium 160, M4). So once there is something to see each is made alone, and the pictures get time after it:
   // half of what it took. One that a picture waits for goes ahead of this.
-  const lonely = navigator.userAgentData?.platform === 'macOS'; let rested = 0
+  const lonely = () => navigator.userAgentData?.platform === 'macOS'; let rested = 0
   const singly = () => { const from = performance.now(); if (making || from < rested) return; const q = hurry.shift() ?? extra.shift() ?? (from - stood > 700 ? small() ?? aside.shift() ?? spare.shift() ?? (starting ? undefined : idle.shift()) : undefined)
     if (q?.start) q.wait.then(() => { const took = performance.now() - from; if (took < 8) return; const n = Math.max(16, took / 2); rested = performance.now() + n; setTimeout(fill, n + 1) }); return q }
   const rest = () => { if (fox()) return calmly(); if (!chrome()) return hurry.shift() ?? extra.shift() ?? aside.shift() ?? spare.shift() ?? idle.shift()
-    if (lacking) return starting && !shown && making < 6 ? hurry.shift() ?? small() : undefined
-    if (lonely && (shown || !starting)) return singly()
+    if (lacking) return lonely() && starting && !shown && making < 6 ? hurry.shift() ?? small() : undefined
+    if (lonely() && (shown || !starting)) return singly()
     if (hurry.length) return hurry.shift(); if (extra.length && (shown || !starting || patience)) return extra.shift()
     if ((shown || !starting) && performance.now() - stood > 700 || patience && !shown && aside.length) return making < 4 && (aside.shift() ?? spare.shift()) || !starting && making < 2 && idle.shift() }
   // On a Mac Chrome gets ten at a time: 47 at once held up the screen for as long as 2.5 s, ten for 0.6 s, and the whole picture came just as soon.

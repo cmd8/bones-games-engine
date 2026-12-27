@@ -106,6 +106,7 @@ pub fn Input.keep_back(mut i: Input, mut kept: Vec<Event>) {
 }
 /// All of `kept` happens now, once and in its order, before what this frame brought. What is still held is held, and what was let go of is not.
 pub fn Input.give_back(mut i: Input, mut kept: Vec<Event>) {
+    if kept.is_empty() { return }
     let all = std.mem.take(mut kept)
     for e in i.events { all.push(e) }
     i.let_go()
