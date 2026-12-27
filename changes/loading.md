@@ -8,7 +8,7 @@
 - In a browser, a scene with nothing but blackness around it and no light that bounces leaves out the code for the light of the surroundings, and one with up to four plain lamps the code that looks up which lamps are near. The picture is the same, and it takes the graphics card less time. The code comes when it is needed, and no picture waits for it: the first sky after blackness comes a moment later, together with its light.
 - With up to four plain lamps nobody sorts them into lists any more, in a browser or natively.
 - In a browser a pipeline is made again for a part of its shader only if it reaches what the part changes.
-- In Chrome and Edge a running game stands still no longer when its first lamp with a shadow lights up. The shaders that then take the place of others are made a few at a time and not all at once. A game that has such a lamp somewhere in its scene, or in an effect, gets them a second after its start, and one that asked for a part of a shader in play has it on the next visit before it asks.
+- In Chrome and Edge a running game stands still no longer when its first lamp with a shadow lights up. The shaders that then take the place of others are made two at a time and not all at once. A game that has such a lamp somewhere in its scene, or in an effect, gets them a second after its start, and one that asked for a part of a shader in play has it on the next visit before it asks.
 - In a browser the shadow of a lamp whose shaders come late fades in.
 
 ### Added
