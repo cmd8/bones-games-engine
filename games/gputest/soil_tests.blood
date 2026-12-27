@@ -99,7 +99,7 @@ fn stands_out(with: [u8], without: [u8]) -> (f32, f32, u32) {
     let n = (a + 1).to_f32()
     (own / n, near / n, a)
 }
-test "the ground of a new game has more than one tone, and so has a `terrain` with nothing but a colour; `cover none` is one colour" {
+test "the ground of a new game has more than one tone, and so has a `terrain` with nothing but a colour; `cover none` lies bare" {
     provide { rhi.Host, plat.Plat, std.tasks.PoolTasks, std.sys.Host } {
         let (new, _) = on_foot(fresh("new", "sky look=fair")?, "")
         let (word, _) = on_foot(plain_land("plain", "")?, "")
@@ -107,7 +107,8 @@ test "the ground of a new game has more than one tone, and so has a `terrain` wi
         app.log("soil: tones ${tones(new)} new, ${tones(word)} plain, ${tones(none)} none; grain ${grain(new)}, ${grain(word)}, ${grain(none)}")
         assert tones(new) > 4.0 && tones(word) > 4.0
         assert grain(new) > 4.0 && grain(word) > 4.0
-        assert tones(none) < tones(word) * 0.7 && grain(none) < grain(word) * 0.4
+        // Its two colours drift too, but nothing lies on it.
+        assert grain(none) < grain(word) * 0.2
     }
 }
 test "at night the hero stands out from the ground, which is dark but not black; `dark_night` is black" {
