@@ -22,6 +22,35 @@ In another look: `--style comic-ink`, or `style art=comic-ink` as a line of the 
 
 `--save` writes the clear picture and a `.json` beside it. `--out` names the preview; with `--transparent` that is the bare picture too.
 
+<details>
+<summary>A playing card, line by line</summary>
+
+Save this example as `seven.draw`.
+```
+picture card view=(250,350) size=500           # units of your own, x to the right and y down; 500 pixels wide
+param rank=7
+color ruby = #c01f34
+
+shape heart                                    # drawn once, used four times
+  p: path "M0 40 C-12 24 -42 6 -42 -16 C-42 -32 -31 -40 -21 -40 C-11 -40 -3 -34 0 -25 C3 -34 11 -40 21 -40 C31 -40 42 -32 42 -16 C42 6 12 24 0 40 Z"
+shape corner
+  t: text rank at=(25,34) size=36 font=bold fit=30
+  h: heart at=(25,68) scale=0.27
+
+body: rect (244,344) at=(125,175) round=16 #fbf7ec stroke=#b9b2a0 width=2 edge=inside
+group face ruby
+  c1: corner
+  c2: corner turn=180 about=(125,175)          # the same pixels, turned
+  big: heart at=(125,175) scale=1.4
+  shine: circle 9 at=(100,155) radial(white, fade(white,0))
+```
+```sh
+tools/bones sprite draw seven.draw                                      # a preview to look at, and notes on what is surely not meant
+tools/bones sprite draw seven.draw --with "rank=8 ruby=#1040a0 size=1000" --save games/NAME/assets/card.png
+tools/bones sprite guide                                                # the language on one page; topics in full, one or several: recipes use paint shapes looks text place frames variants example
+```
+</details>
+
 **A sheet**: each `frame NAME` block is a picture of its own. `tools/bones sprite guide example` prints a recipe for 52 playing cards:
 ```sh
 tools/bones sprite guide example > games/NAME/art/cards.draw
@@ -35,7 +64,7 @@ batch.put(sprite.Sprite { x, y, ..sprite.Actor.new("hearts-7").sprite(shelf.look
 
 **One recipe, many variants**: a list with one variant a line, `gold-7 rank=7 ruby=#c0a020`, instead of frames in the recipe or a command for each:
 ```sh
-tools/bones sprite draw card.draw --variants cards.txt --with "size=300" --save games/NAME/assets/cards.png
+tools/bones sprite draw seven.draw --variants cards.txt --with "size=300" --save games/NAME/assets/cards.png
 ```
 All come into one static sheet, each under the name of its variant; a recipe with frames gives VARIANT-FRAME, such as `gold-7-front`. `--with` holds for all, and a variant's own settings win. A wrong line stops all, with its number and its name. `tools/bones sprite guide variants` says how a list is written; [`bones model`](../model/README.md) reads the same lists.
 
