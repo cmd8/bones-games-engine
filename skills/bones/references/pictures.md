@@ -6,7 +6,7 @@ What the engine draws by itself, and the line that asks for it. All of it also w
 
 ```
 entity air
-  sun azimuth=180 height=-15                                  // below 0 is night: stars, and a full moon opposite the sun that lights the land and throws shadows
+  sky look=moonlit                                            // hour and weather in one word; this one is a night that one can play in
 entity sea at=0,0.7,-70
   water size=600,130 waves=0.12                               // from about 100 m on both sides a sea with swell and surf; it mirrors sky, sun, moon and lamps
 entity lamp at=2,0,2
@@ -23,7 +23,13 @@ entity ground
 fn misty() -> kit.KitDesc { kit.KitDesc { title: "Mist", weather: sky.Weather { fog: 0.02, ..sky.Weather.MIST } } }
 ```
 
-Ready looks with weather, light and colours in one name (`golden_hour blue_hour overcast rain storm night mist winter desert noir`): [engine/sky](../../../engine/sky/README.md). Rain, fire, sparks and smoke are particles: `k.effect("hit", "small burst of golden sparks")`. A sea that carries boats: `engine/water`, as in `start_boat`.
+Looks in one name: `fair spring golden_hour dawn blue_hour moonlit night misty_night dark_night overcast rain rainy_dusk storm snowfall winter mist autumn tropical desert dust noir`; in code `KitDesc.look`, or `k.wear(…)` while it runs. An hour of your own: `sun azimuth=180 height=-15`, below 0 with stars and a full moon. Unlit places stay readable by night unless `sky black=1` says otherwise. [engine/sky](../../../engine/sky/README.md). Rain, fire, sparks and smoke are particles: `k.effect("hit", "small burst of golden sparks")`. A sea that carries boats: `engine/water`, as in `start_boat`.
+
+## The whole game in an art style
+`style art=cel line=3` in the entity `air`, or `k.draw_as("watercolour")` in code: 24 looks and 7 cameras, listed by `tools/bones style list --what looks` and `--what cameras`. Try one without changing the game: `tools/bones screenshot my_game --env BONES_STYLE=pencil`. [engine/style](../../../engine/style/README.md) says what each loses.
+
+## Edges that crawl or flicker
+`KitDesc.taa: true` calms them in motion. `one_sample: true` beside it makes that cheaper on a weak card; thin bright lines then flicker more while the camera turns.
 
 ## A shader over the whole picture
 

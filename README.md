@@ -173,7 +173,11 @@ tools/blood check
 
 - **Build your game again** afterwards, for browsers too: more speed comes with the build, not with the checkout. If friends play it together, raise `version` in its `net.RoomDesc` before you put the new build out, or old and new builds meet in one room and drift apart.
 - **Publish all of `build/web/GAME`**, the new folder `fonts/` too: some letters lie there now and are fetched when they are first drawn.
-- **From 0.6.0 nothing has to change** for a game to build: the compiler and the libraries are the same. Look at lakes wider than 300 m, which are a sea now, and raise `version` in `net.RoomDesc` as said above. A shader of your own that calls `bones_shaped` or `bones_decals` between `//#more` and `//#end` needs `//#shaped` or `//#decals` there now ([why](engine/rhi/README.md#parts-of-a-shader-for-later)).
+- **From 0.7.0** a game builds as it is, once the compiler is there (below). Then:
+  - Record again what you play back, and raise `RoomDesc.version` and `RealmDesc.version`: contacts, joints and some functions of the compiler's library give other bits, so replays, snapshots and rooms of 0.7 do not go on.
+  - Look at your game once, for it looks better without being asked. What shall stay as it was, one word each: `theme: "old"` in `KitDesc` (title and menus), `cover none` (bare ground), `sky black=1` (nights as dark as before), `drawn as=0.7` in a character's text, `materials=1` in a model recipe.
+  - Drive a page over `BONES_LINK` with your own tool? Build it with `BONES_AGENT=1`: a plain build leaves that part out.
+- **From 0.6.0** also look at lakes wider than 300 m, which are a sea now, and raise `version` in `net.RoomDesc` as said above. A shader of your own that calls `bones_shaped` or `bones_decals` between `//#more` and `//#end` needs `//#shaped` or `//#decals` there now ([why](engine/rhi/README.md#parts-of-a-shader-for-later)).
 - **From 0.5 or older, record again** what you play back: recorded runs, and partners in `rollback`, do not agree with builds of 0.6.0 and later, for the compiler's library works out the lengths of vectors more exactly since then.
 - **What your game may have to change** stands under Changed and Removed of each version in the [changelog](CHANGELOG.md), with what to do.
 - **The compiler: `blood toolchain install 0.0.25`** (about 230 MB, into `~/.blood/toolchains`). `workspace.blood` names Blood 0.0.25, and a `blood` of another version then starts that one, in this folder only; your default stays.
@@ -250,8 +254,8 @@ tools/bones assets use chair my_game     # copies it into the game and prints th
 Each name links to a README with the API by example, and with measured costs and limits where there are any. Demos of single packages, `NAME_demo`, are in [`games/` of v0.4.0](https://github.com/spacemandev-git/bones-games-engine/tree/v0.4.0/games), but for a few that are still here.
 
 ### Rendering and light
-- **[gfx](engine/gfx/README.md)**: forward renderer in linear HDR with 4x MSAA. Up to 4096 lamps, sun and lamp shadows, clearcoat, sheen, glass and wet surfaces, bloom, depth of field, motion blur, automatic exposure, dynamic resolution. Textures can stay compressed on the graphics card, at a quarter of the memory each: call `f.pack_textures()` right after `gfx.Frame.new()`, or try it with `BONES_PACK=1 build/show_worlds`. `tools/bones assets texture "wall.png bc" --save build/wall.ktx2` makes a file ahead, with `astc` or `etc2` for phones.
-- **[sky](engine/sky/README.md)**: sun, moon and stars by date and place, volumetric clouds and their shadows, fog, light shafts, eight weathers that blend.
+- **[gfx](engine/gfx/README.md)**: forward renderer in linear HDR with 4x MSAA. Up to 4096 lamps, sun and lamp shadows, clearcoat, sheen, glass and wet surfaces, bloom, depth of field, motion blur, automatic exposure, dynamic resolution. Edges stay calm in motion with `taa: true` in `KitDesc`; `one_sample: true` beside it is easier on a weak card. Of thousands of things that all differ, one call draws a hundred at a time. Textures can stay compressed on the graphics card, at a quarter of the memory each: call `f.pack_textures()` right after `gfx.Frame.new()`, or try it with `BONES_PACK=1 build/show_worlds`. `tools/bones assets texture "wall.png bc" --save build/wall.ktx2` makes a file ahead, with `astc` or `etc2` for phones.
+- **[sky](engine/sky/README.md)**: sun, moon and stars by date and place, volumetric clouds and their shadows, fog, light shafts, eight weathers that blend; hour and weather in one word, `sky look=moonlit`, of which there are twenty.
 - **[gi](engine/gi/README.md)**: bounce light and reflections in changing scenes, without ray tracing hardware.
 - **[mat](engine/mat/README.md)**: 66 surfaces computed from recipes, more from a description (“old mossy brick, wet”), surface shaders and screen effects.
 - **[wgsl](engine/wgsl/README.md)**: turns shaders into the language of WebGL2, for browsers without WebGPU. Games never call it.
@@ -262,15 +266,15 @@ Each name links to a README with the API by example, and with measured costs and
 ### World building
 - **[globe](engine/globe/README.md)**: a whole planet, from orbit down to the ground, from a seed or from map data in files.
 - **[terrain](engine/terrain/README.md)**: land from a sentence or a list of steps, with erosion, rivers and lakes; brushes; large worlds in tiles.
-- **[foliage](engine/foliage/README.md)**: trees, bushes, grass and flowers grown from recipes and planted by rule.
+- **[foliage](engine/foliage/README.md)**: trees, bushes, grass and flowers grown from recipes and planted by rule, one tree or a forest to the horizon (`Woods`). In a scene a line of words does it: `plants say="autumn birch forest"`.
 - **[stage](engine/stage/README.md)**: a finished landscape with path, trees, grass, mountains and sky from a few settings, and a hero in a cloak to walk in it.
 - **[voxel](engine/voxel/README.md)**: worlds of blocks from a sentence, to dig, build and blow up; what nothing holds falls, and breaks where it lands.
 - **[town](engine/town/README.md)**: villages that follow the land, houses with rooms and stairs in ten styles, ruins, a castle, floating islands.
 - **[seed](engine/seed/README.md)**: one seed for a whole game, from a number or words. Every part takes a branch of its own by name, number or place, so a new part changes no other.
 - **[gen](engine/gen/README.md)**: levels for 2D games from a short text and a seed, seen from above or from the side: rooms with a purpose, keys before their locks, caves, farms, platform levels. Every level is played before you get it.
 - **[pieces](engine/pieces/README.md)**: towns, castles and stations from pieces that fit together. A set of pieces is a text you write; every place has a way to its top, and players build on while the game runs.
-- **[worlds](engine/worlds/README.md)**: one map of a finite land that every maker reads and writes: places by wish, claims, roads with bridges, villages on land that is there.
-- **[dungeon](engine/dungeon/README.md)**: levels under a roof from a recipe or a sentence: crypt, sewer, mine, bunker or space station, with storeys, locks and keys, foes and lamps.
+- **[worlds](engine/worlds/README.md)**: one map of a finite land that every maker reads and writes: places by wish, claims, roads with bridges, villages on land that is there. And [a land without an end](engine/worlds/ENDLESS.md), made round the player while they walk, with regions, roads and places, to dig in and to fell trees: [`show_endless`](games/show_endless).
+- **[dungeon](engine/dungeon/README.md)**: levels under a roof from a recipe or a sentence: crypt, sewer, mine, bunker or space station, with storeys, locks and keys, foes and lamps. Rooms drawn by hand in letters may stand in it, and a gate leads in from a land. [`isle_demo`](games/isle_demo) has an island, a village and a crypt on one map.
 - **[floorplan](engine/floorplan/README.md)**: a drawing of a floor plan read into walls, doors and rooms, then built as a house to walk through.
 - **[plans](engine/plans/README.md)**: such a plan as plain numbers, shared by `floorplan` and `town`.
 - **[city](engine/city/README.md)**: roads, bridges, blocks and traffic, generated or read from an OpenStreetMap extract.
@@ -278,17 +282,17 @@ Each name links to a README with the API by example, and with measured costs and
 - **[scene](engine/scene/README.md)**: a level as text, with prefabs and placement rules (“on top of table”). A running game follows edits. `tools/bones scene export my_game --save level.glb` writes all of it for Blender, three.js or another engine.
 
 ### Physics and vehicles
-- **[phys](engine/phys/README.md)**: rigid bodies, joints, ragdolls, casts, events, a walking character. The same bits on any number of threads, native and in the browser.
+- **[phys](engine/phys/README.md)**: rigid bodies, joints, ragdolls, casts, events, a walking character. Stacks and long chains stand, and `steady: true` lets light things bear heavy ones. The same bits on any number of threads, native and in the browser.
 - **[vehicle](engine/vehicle/README.md)**: cars, trucks, motorcycles, karts, boats, aeroplanes, helicopters, drones, hovercraft, tanks, and drivers for them.
 - **[cloth](engine/cloth/README.md)**: flags, capes, ropes, hair, jelly, balloons, and walls that break into pieces.
 - **[ruin](engine/ruin/README.md)**: buildings from a short text that break where they are hit, bear their own weight and come down when it finds no way to the ground.
 
 ### Animation
 - **[anim](engine/anim/README.md)**: people and animals generated from numbers, walking on real ground without sliding, 30 ready moves, clips from text or glTF, blending, state machines, inverse kinematics. People who are hit stagger, fall and get up. Motion capture (`.bvh`) plays on all of them, with feet that stay where they stand.
-- **[cast](engine/cast/README.md)**: finished characters from text recipes: faces that blink, hands with fingers, hair, clothes and gear. They use every move of `anim`. **[figure](engine/figure/README.md)** is all of it that needs no graphics card.
+- **[cast](engine/cast/README.md)**: finished characters from text recipes: faces that blink, hands with fingers, hair, clothes and gear; hats and helmets, cloaks that hang, people with the head of an animal, golems of boulders, round little ones. They use every move of `anim`. **[figure](engine/figure/README.md)** is all of it that needs no graphics card.
 
 ### Gameplay
-- **[kit](engine/kit/README.md)**: what every small game needs, wired together: window, camera, keys and gamepad, menus, settings, heroes, vehicles, levels from a scene file. A word each gives a scene grass and flowers on its ground, paths of stone, and trees that differ; one more gives titles a display face. A game fits in 200 lines. Up to four players at one screen, and further cameras for monitors, mirrors and maps.
+- **[kit](engine/kit/README.md)**: what every small game needs, wired together: window, camera, keys and gamepad, menus, settings, heroes, vehicles, levels from a scene file. A word each gives a scene grass and flowers on its ground, paths of stone, and trees that differ; and title, menus and counters share one of 14 themes, or one of your own. A game fits in 200 lines. Up to four players at one screen, and further cameras for monitors, mirrors and maps.
 - **[logic](engine/logic/README.md)**: game state that can be saved, compared and replayed; input actions with rebinding; guards that see and hear; quests, dialogue, timers.
 - **[nav](engine/nav/README.md)**: paths over ground, jumps, ladders and doors; crowds and formations; flyers, swimmers and cars.
 
@@ -306,7 +310,7 @@ Each name links to a README with the API by example, and with measured costs and
 - **[mixer](engine/mixer/README.md)**: sounds from words, footsteps and impacts by material, engines, composed music that follows the action, sound with a place in the world, rooms, buses, and analysis in words and pictures for agents that cannot hear.
 
 ### UI and 2D
-- **[ui](engine/ui/README.md)**: text, bars, menus, settings, dialogue and touch controls; themes; large text, high contrast and colour-blind palettes; a check that finds layout faults. Texts in several languages from one table, `k.texts(TABLE)`, with a choice in the settings; the menus come in English, and `tools/bones words my_game --lang ar` lists what a language lacks. One call, `speak`, and it writes every language, from Arabic to Thai.
+- **[ui](engine/ui/README.md)**: text, bars, menus, settings, dialogue and touch controls; letters that are turned, bent or dance; large text, high contrast and colour-blind palettes; a check that finds layout faults. Texts in several languages from one table, `k.texts(TABLE)`, with a choice in the settings; the menus come in English, and `tools/bones words my_game --lang ar` lists what a language lacks. One call, `speak`, and it writes every language, from Arabic to Thai.
 - **[sprite](engine/sprite/README.md)**: 2D games with square, isometric and hex tiles, lights with shadows, platform movement, physics and paths.
 - **[letters](engine/letters/README.md)**: text shaping, from joined Arabic to Devanagari and Thai, with places for the caret; compared with another shaper word by word in 34 scripts, but not yet looked at by people who read them. Glyphs and places only: it draws nothing.
 - **[lines](engine/lines/README.md)**: the rules around it: which way text runs, where a letter ends, where a line may end, in every language. `ui` uses both. `tools/bones font cut` makes a font small: only the letters your texts need.
@@ -314,7 +318,7 @@ Each name links to a README with the API by example, and with measured costs and
 - **[standee](engine/standee/README.md)**: figures of pixel art that stand in a 3D world: hard points, lit, with shadows, seen from the side they show. Hundreds are one draw call; a line in a scene is enough.
 - **[art](engine/art/README.md)**: your own 2D art from the files a painter saves: pictures, `.aseprite` files, packed sheets, Tiled maps. A saved file changes the running game.
 - **[draw](engine/draw/README.md)**: cards, badges, icons and whole sheets of them from a text recipe, as transparent pictures, without a graphics card.
-- **[style](engine/style/README.md)**: one art style for drawings and models, as a small text file: colours by their role, outlines, shadows, faces, light. `low-poly`, `comic-ink` and `cut-paper` come with it, and for models `used` and `real`: no toys, but worn or new things. Change one line of a game's `assets/styles.txt`, make the pictures again, and all its cards look different.
+- **[style](engine/style/README.md)**: one art style for drawings and models, as a small text file: colours by their role, outlines, shadows, faces, light. `low-poly`, `comic-ink`, `cut-paper` and more come with it, and for models `used` and `real`: no toys, but worn or new things. Change one line of a game's `assets/styles.txt`, make the pictures again, and all its cards look different. It also draws **a whole running game** in one of 24 looks, from cel to watercolour and one bit, and films it with one of 7 cameras, such as an old tape: `style art=cel` in the scene, or a key that changes it. [`show_styles`](games/show_styles) has them all.
 
 ### 3D modelling from text
 - **[model](engine/model/README.md)**: a recipe of a few lines becomes a finished model with parts, materials, wear, bones and clips.
@@ -363,6 +367,7 @@ An agent cannot see an editor, so Bones answers in pictures and sentences. `tool
 tools/bones check                                    # type check: file, line, reason, fix
 tools/bones screenshot my_game --play "hold W 1s"    # play, then a picture
 tools/bones sheet my_game --times 0.5,1,2            # moments side by side; --orbit goes round
+tools/bones look at my_game                          # films it in play and in its menus, and names what to mend first
 tools/bones run my_game                              # keeps it running, for `play`, `look`, `state` and `stop`
 tools/bones state my_game                            # the game's own numbers, as text
 tools/bones playtest my_game                         # plays to the goals; reports bugs with picture and replay
@@ -405,9 +410,15 @@ From start to finish: [docs/AGENTS_GUIDE.md](docs/AGENTS_GUIDE.md). The first pa
 
 Unless a line says otherwise: one Apple M4 with 10 cores, 1920 × 1080, before 0.5, **while many other programs were using it**. Most are the best times seen: read them as what is possible, not as a promise. No quiet machine has been available yet. Each package README says how its numbers were taken.
 
-What 0.7.0 changed, the losses too: [docs/PERFORMANCE.md](docs/PERFORMANCE.md#070-beside-060).
+What 0.8.0 changed, the losses too: [docs/PERFORMANCE.md](docs/PERFORMANCE.md#080-beside-070).
 
-**Beside three.js** (r188, WebGPU, both drawing the same, three.js in its fastest way) Bones 0.7 is ahead in some scenes and behind in others. On an RTX 5090, 20 s after a scene is ready, it shows 1.94 times as many pictures a second with 40,000 large things at that moment of a walk, 1.64 with 20,000 moving ones, 1.44 with a crowd and 1.32 with 100,000 copies, but 0.81 times with 500 moving lamps, 0.41 times with 4,000 materials in the first seconds, and 0.74 with panes that blend, seen from some sides. Of five whole games in motion it is ahead in all on the RTX 5090 (1.22 to 2.6 times), in four on a Mac mini M4 (about 1.2 to 1.44) and in four on an M5 Max (1.12 to 1.97). On the M4 it is behind in `show_players` (0.89), with sparks (0.65) and in seven of twelve examples of three.js itself. On the RTX 5090 those that were measured are mostly level, but small pages of three.js start sooner (0.19 against 0.28 s) and are half as large. On an RTX 5080 it is ahead in all five games, but holds more memory on the card in four of them, and `show_players` starts later (2.69 against 1.90 s). With next to nothing on the screen the browser's own work decides, and nobody can be much faster. [All scenes, the losses first](docs/PERFORMANCE.md#beside-threejs).
+**Beside three.js** (r188, WebGPU, both drawing the same) Bones is ahead in some scenes and behind in others; there is no single number for it.
+- **0.8, small scenes on an RTX 5080**, with three.js at its best: [0.8: times for each of the nine scenes, the losses first]. On its way to 0.8 Bones was level with panes that blend, with sparks, with things moved in a plain loop, and with 100,000 copies where a grainier distance is allowed; ahead by 1.10 to 1.24 times with lamps, a crowd and copies, and by 1.56 to 2.37 with thousands of things that move, that stand still or that all differ, and with pictures in 2D. In Chrome 159 it is a little worse: panes were behind there, 0.93 times.
+- **0.8 on a Mac mini M4**: [0.8: the same, the losses first]. On its way: behind with sparks (0.78), in a city of meshlets (0.67), with skinned figures (0.68) and in `show_players` (0.89).
+- **Starting**: a small page of three.js is half as large. On an RTX 5090 with a fast line four of five small pages start as early as with three.js; on a line of 10 Mbit/s with a processor slowed four times, the first picture of 4,000 different things came after 3.2 s with three.js and after 5.5 to 6.3 s with Bones [0.8: s in the finished version].
+- **Whole games, 0.7** (five of them, in motion): ahead in all on the RTX 5090 (1.22 to 2.6 times) and on an RTX 5080, in four on the M4 (about 1.2 to 1.44) and in four on an M5 Max (1.12 to 1.97). Of twelve examples of three.js itself 0.7 was behind in seven on the M4. On the RTX 5080 it held more memory on the card in four of five.
+
+With next to nothing on the screen the browser's own work decides, and nobody can be much faster. [All scenes, the losses first](docs/PERFORMANCE.md#beside-threejs).
 
 | What | Cost | Conditions |
 | --- | --- | --- |
@@ -415,7 +426,7 @@ What 0.7.0 changed, the losses too: [docs/PERFORMANCE.md](docs/PERFORMANCE.md#07
 | Bounce light, medium quality | 5.6 ms GPU | 19 % mean error against a path-traced picture; Low is 2.2 ms and 28 % |
 | 46.7 billion source triangles in 29,998 copies | 5.7 ms opaque pass | plus 3.8 ms culling and depth, 3.0 ms shadows; 1 pixel of error |
 | Meadow with 162,000 plants | 16 ms opaque pass | uses up the goal of 16 ms for a whole game by itself |
-| 5,000 rigid bodies in a heap, all awake | 7.4 to 9.5 ms a tick | 10 threads; 29.5 ms on one |
+| 5,000 rigid bodies in a heap that settles | 4.1 ms a tick | Bones 0.8, 10 threads, Linux arm64 (Cortex-X925); 11 ms on one |
 | 1,000 animated people | 0.13 ms CPU | all cores, best; 0.23 ms typical |
 | 10,000 walkers in a crowd | 1.3 to 2.2 ms a tick | all threads; 12 to 18 ms on one, as in a browser that shares no memory |
 | 25,000 walkers in a browser | 60 frames a second on four threads | 18 on one; Chromium, 960 × 540 |
@@ -424,7 +435,7 @@ What 0.7.0 changed, the losses too: [docs/PERFORMANCE.md](docs/PERFORMANCE.md#07
 | Rollback for two players | 4.9 KB/s each | simulated 120 ms round trip, 20 ms jitter, 5 % loss |
 | `show_players` in a browser, 3D | 60 frames a second, first picture after 3.3 s, at the second visit 0.6 | Bones 0.6.0, Edge 159, Windows 10, RTX 5080; 0.5.0 took 3.7 and 1.3. [Ten games there](docs/PERFORMANCE.md#on-other-machines) |
 | Second visit to `start_flight` in a browser | first picture after 0.95 s, on several threads 0.78 | Bones 0.6.0, one thread, Chromium 148, Linux, RTX 5090; without what the first visit kept 2.6 and 1.6. [The others](docs/PERFORMANCE.md#the-second-visit) gain less |
-| Starter game for the browser | 5.3 MB of wasm | Bones 0.6.0, one thread; 2.1 MB with gzip. [All of them](docs/PERFORMANCE.md#bytes) |
+| Starter game for the browser | [0.8: MB] of wasm | Bones 0.8, one thread; [0.8: MB] with gzip. [All of them](docs/PERFORMANCE.md#bytes-of-080) |
 
 ## Limits
 
@@ -433,6 +444,7 @@ What 0.7.0 changed, the losses too: [docs/PERFORMANCE.md](docs/PERFORMANCE.md#07
 - Compressed textures are off by default, and not tried on a real phone yet. How much they save depends on the scene: at 1080p the jungle demo needs 404 instead of 756 MB of texture memory, the neon street as much as before. Details: [press](engine/press/README.md).
 - Audio has been checked by analysis, never by ear.
 - Play across the internet needs a relay that you run ([tools/relay](tools/relay)), whose packets are signed, not encrypted, an invitation between two networks that let direct lines through, or a world server ([realm](engine/realm/README.md)), whose packets are. Two physical machines have not been tried.
+- Only browsers of the Chromium family leave out of the light shader what a scene does not use; Safari and Firefox draw with all of it.
 - Generated people can be low-poly, painted or realistic. Realistic faces are good at the distance of a conversation, not in a close-up. Voices are babble with the melody of the sentence, not words.
 - The `describe` functions know a fixed set of words and skip the others, and say so.
 - The first start of a game on a busy Mac can wait a minute or more while the system compiles shaders. The tools say what they wait for; later starts take seconds.

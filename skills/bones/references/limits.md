@@ -18,6 +18,13 @@ Say this to the user early instead of working around it in silence:
 - Generated people can be low-poly, painted or realistic. Realistic faces are good at the distance of a conversation, not in a close-up. `describe` functions follow fixed rules and skip words they do not know: read what they say they understood.
 - `letters` shapes a run of one script, one direction and one font; it does not split mixed text, break lines or draw. Give it a font that has the letters: a missing one becomes glyph 0. A font of megabytes shrinks with `tools/bones font cut`; cut it again when the texts grow.
 - Text of `ui` in Arabic, Hindi, Thai, Japanese … needs one call, `k.speak()` before `k.show()` (without kit `u.canvas.speak()` after `u.finish()`); without it only Latin, Greek and Cyrillic are drawn. `k.texts(TABLE)` takes the texts in all languages. The menus are translated by the game's table only (`tools/bones words GAME --lang ar` lists what is missing); call your own translations drafts. A sign in the world is `k.ui.canvas.text` at `k.view.project(place, aspect)`, before `k.speak()`. There is no vertical text, no hyphenation, and breaking Lao, Khmer or Burmese lines can part a word.
+- **Replays, snapshots and rooms do not go on from one version of Bones to another** (0.7 to 0.8: contacts, joints, some functions of the compiler). Raise `RoomDesc.version` and `RealmDesc.version`, and record again.
+- Only browsers of the Chromium family, with WebGPU and a graphics card, leave out of the light shader what a scene does not use. Safari and Firefox draw with all of it, and Firefox compiles shaders anew at every visit.
+- An art style (`style art=…`) loses something: small red flowers become dark blobs where a look draws lines, people in the dark stay dark, and `one-bit` flickers more in motion. What each look loses is in the README of `style`.
+- `one_sample` was measured on one card only, an RTX 5090. Thin bright lines flicker more with it.
+- `worlds.Endless` has one height for each place: no caves, no overhangs, one level of water. It is exact up to about 100 km from the middle. A dungeon's hole through the ground is cut by your game (`games/isle_demo` shows how).
+- `phys`: 5,000 awake bodies are a sensible most, fewer in browsers on one thread. `steady` costs its group twice the time.
+- Beside three.js: ahead in some scenes, behind in others, and a small page starts later and is twice as large. Never promise a factor (`docs/PERFORMANCE.md#beside-threejs`).
 - Package limits are at the end of each README. Check them before promising a feature.
 - A split screen has up to four views. `vgeo` and recordings know one view only; the table in `engine/kit/MORE.md` says what follows the first player.
 

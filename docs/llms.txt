@@ -23,7 +23,10 @@ Games live inside a checkout of the engine, in `games/NAME`. `tools/bones` is th
 - [Players at one screen, further cameras](https://raw.githubusercontent.com/spacemandev-git/bones-games-engine/main/engine/kit/MORE.md): split screens, monitors, mirrors, maps
 - [Your own 2D files](https://raw.githubusercontent.com/spacemandev-git/bones-games-engine/main/engine/art/README.md): formats and limits; one picture at most 2046 x 2046
 - [2D pictures from text](https://raw.githubusercontent.com/spacemandev-git/bones-games-engine/main/engine/draw/README.md): cards, badges, icons and sheets of them, transparent, from a recipe
-- [Art styles](https://raw.githubusercontent.com/spacemandev-git/bones-games-engine/main/engine/style/README.md): one look for drawings and models, as a text file; a .glb cannot hold outlines, a game needs a shader for them
+- [Art styles](https://raw.githubusercontent.com/spacemandev-git/bones-games-engine/main/engine/style/README.md): a whole running game as a cartoon, watercolour, pencil drawing or old tape, by one line; one look for drawings and models, as a text file
+- [A land without an end](https://raw.githubusercontent.com/spacemandev-git/bones-games-engine/main/engine/worlds/ENDLESS.md): regions, roads, places and plants round whoever walks
+- [Dungeons](https://raw.githubusercontent.com/spacemandev-git/bones-games-engine/main/engine/dungeon/README.md): crypts, sewers, mines, bunkers and stations in 3D from a sentence, a recipe or rooms drawn in letters
+- [Levels of 2D games](https://raw.githubusercontent.com/spacemandev-git/bones-games-engine/main/engine/gen/README.md): roguelike, platformer, cave, farm, island from a text and a seed
 - [Figures of bones in 2D](https://raw.githubusercontent.com/spacemandev-git/bones-games-engine/main/engine/puppet/README.md): from text or from DragonBones files
 - [Models from other programs](https://raw.githubusercontent.com/spacemandev-git/bones-games-engine/main/engine/gltf/README.md): .glb, .obj, .stl, .ply. **FBX:** versions 6000 to 7700, with skeletons and moves. `tools/bones assets info FILE` says what was left out. Ship .glb: it is smaller and loads faster. Motion capture as .bvh for any figure.
 - [Text in 34 scripts](https://raw.githubusercontent.com/spacemandev-git/bones-games-engine/main/engine/letters/README.md): from Arabic to Thai; needs the call `k.speak()`; no vertical text
@@ -37,7 +40,7 @@ Games live inside a checkout of the engine, in `games/NAME`. `tools/bones` is th
 - [Blood](https://raw.githubusercontent.com/spacemandev-git/bones-games-engine/main/skills/bones/references/blood.md): the language in brief, with common compiler messages
 - [Tools](https://raw.githubusercontent.com/spacemandev-git/bones-games-engine/main/docs/AGENTS_GUIDE.md): `tools/bones` as commands and as an MCP server, and how a game becomes testable
 - [Text in every language](https://raw.githubusercontent.com/spacemandev-git/bones-games-engine/main/engine/ui/README.md): one call, `speak`, and the interface writes Arabic, Hindi, Thai, Japanese and the others; tables of texts, choice of language, fonts
-- [Guides by topic](https://raw.githubusercontent.com/spacemandev-git/bones-games-engine/main/docs/GUIDES.md): models (from text, or as .fbx, .glb, .gltf, .obj from other programs), terrain, towns, sounds, effects, films, interface, speed
+- [Guides by topic](https://raw.githubusercontent.com/spacemandev-git/bones-games-engine/main/docs/GUIDES.md): models (from text, or as .fbx, .glb, .gltf, .obj from other programs), terrain, towns, sounds, effects, films, interface, ground and night, worlds, dungeons, physics, speed
 - [Rules for work on the engine](https://raw.githubusercontent.com/spacemandev-git/bones-games-engine/main/docs/ENGINE.md): not for games
 - [Architecture](https://raw.githubusercontent.com/spacemandev-git/bones-games-engine/main/docs/ARCHITECTURE.md): what stands on what
 - [Your first game](https://raw.githubusercontent.com/spacemandev-git/bones-games-engine/main/docs/FIRST_GAME.md): a complete game in five steps

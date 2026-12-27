@@ -28,6 +28,7 @@ tools/bones character check hero                # what comes through clothes, bu
 tools/bones character film hero --move wave     # a move from start to end
 ```
 A recipe is a line a thing: `look facet`, `hair crop`, `wear tunic color=teal sleeves=1`. Looks: `facet` (flat planes), `painted` (smooth, brushed), `real` (weave, strands of hair); one look for all people of a game.
+In sentences also beings: "frog man in a cloak", "stone golem with moss on its shoulders", "small and round". In recipes `headwear kind=turban` (nineteen hats and helmets), `animal_head kind=`, `golem`, `wear hooded_cloak`.
 `tools/bones character list haircuts --look facet` shows what there is, also `wardrobe`, `gear`, `poses`, `moods`, `faces`, `moves`; `character words face` looks a word up; `character text ranger` prints a ready one to go on from.
 Build a recipe in your game with `cast.from_text(name, text, options)`. Step by step, with creatures and rigged figures from elsewhere: the checkout's `docs/CHARACTERS.md`; every word: `docs/CHARACTER_WORDS.md`.
 

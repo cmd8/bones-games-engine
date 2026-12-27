@@ -6,7 +6,7 @@ node tools/web-shot.mjs my_game build/web.png 60   # 60 frames in headless Chrom
 tools/pack.sh my_game "My Game"                    # build/release/my_game: an app, web/, a zip of it, and size.txt
 ```
 
-**What a browser is sent**, brotli (gzip), measured on 26 December 2026: everything a page fetches until it plays.
+**What a browser is sent**, brotli (gzip), measured on 26 December 2026 with Bones 0.7: everything a page fetches until it plays. `[0.8: the first three rows again, brotli and gzip]`
 
 | Page | Sent |
 | --- | --- |
@@ -34,6 +34,8 @@ A game begins on Low in a browser and climbs within seconds where the machine ha
 | Network | WebSocket through a relay, or WebRTC straight to the other player, instead of UDP |
 | Clock | `std.perf.now_ns()` is always 0; `plat.Plat.now_ms()` works in both, in steps of 0.1 ms. For measuring only, never in rules |
 | GPU | 8 storage buffers per stage, 4 bind groups, no 64-bit, no subgroups, no hardware ray tracing |
+
+A page that your own tool drives over `BONES_LINK` is built with `BONES_AGENT=1 tools/build-web.sh NAME`; a plain build leaves the package `agent` out, and the tools of `bones` make their own copy.
 
 Rules give the same bits in both, so a replay recorded natively checks in the browser: `tools/play.sh NAME check FILE web`.
 

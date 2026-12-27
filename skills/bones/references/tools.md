@@ -17,7 +17,8 @@ Run from the engine folder. `tools/bones help COMMAND` prints every option; an M
 | Many moments | `tools/bones sheet NAME --times 0.5,1,2 --play "hold W 2s"` |
 | All round | `tools/bones sheet NAME --orbit 6` |
 | The browser build | `tools/bones screenshot NAME --web` |
-| The finished page, with real keys, from a script of your own | `visit` of `tools/browser.mjs`: [an example](drive.md#instead-of-a-page-of-your-own) |
+| The finished page, with real keys | `tools/bones playtest NAME --quick --keys "shot title, Enter, hold W 2s, shot walk"`; from a script of your own `visit` of `tools/browser.mjs`: [an example](drive.md#instead-of-a-page-of-your-own) |
+| What to mend first in its pictures | `tools/bones look at NAME`, then the same with `--web` |
 | Two pictures | `tools/bones compare build/a.png build/b.png` |
 | Play it to its goals | `tools/bones playtest NAME`; `--pad` on a gamepad alone |
 | A game for friends by one link, on one port, for a tunnel of the user's choice | `tools/bones share NAME` (goes on until it is stopped) |
@@ -29,6 +30,9 @@ Run from the engine folder. `tools/bones help COMMAND` prints every option; an M
 | A whole scene for another program | `tools/bones scene export NAME --save build/level.glb`: names, pivots, parents, materials, lamps, in the places of the scene file; `--light` in fewer bytes. It says what it leaves out: sky, grass, water, people, effects |
 | One model recipe in many colours, sizes or views | `tools/bones model view RECIPE --variants LIST --save games/NAME/assets/all.png`, or `model export … --save FOLDER`; `model check … --variants LIST` says which are sound; pieces for a board: `--base 38 --view "35 11; map=35 54"`; the list: `tools/bones model guide variants` |
 | A card, badge or icon from a text recipe, or a sheet of them | `tools/bones sprite draw FILE --with "rank=7 size=512"`; `--save games/NAME/assets/cards.png`; one recipe with many settings: `--variants LIST`, one variant a line; the language: `tools/bones sprite guide` |
+| A running game in an art style | `tools/bones style list --what looks`; `tools/bones screenshot NAME --env BONES_STYLE=cel`; to keep it `style art=cel` in the scene |
+| Levels of a 2D game from a text and a seed | `tools/bones level show FILE --seed 3`, `level check`, `level many`; `tools/bones guide levels` |
+| Towns and castles from pieces that fit | `tools/bones pieces print harbour --save build/mine.pieces`, `pieces check`, `pieces look`; `tools/bones pieces guide` |
 | Another look for drawings and models | `tools/bones style list`; `tools/bones style sheet --out build/styles.png`; then `--style NAME` on `sprite draw` and `model`, or `games/NAME/assets/styles.txt` for the whole game |
 | Texts a language of the game lacks | `tools/bones words NAME --lang ar` |
 | What a model file holds, and what was left out | `tools/bones assets info FILE` |

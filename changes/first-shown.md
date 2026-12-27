@@ -1,2 +1,0 @@
-### Fixed
-- `kit`: on a slow machine a browser game no longer plays unseen. Until its first picture stands it plays half a second and waits, and a key pressed before is heard with that picture. Not in a game that talks to others, and never for more than 30 s after the last shader was made. A script (`BONES_SCRIPT`), `BONES_FRAMES` and the tools of `bones` play as before. `app.App.shown` tells a game of your own.
