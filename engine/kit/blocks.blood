@@ -16,8 +16,10 @@ block material doc="What the solids or the terrain of this entity are made of, b
   field file asset doc="A .mat recipe instead of words."
   field size number unit=m range=0..100 default=0 doc="Metres a tile; 0 is what the recipe says."
   field grain int range=32..1024 default=128 doc="Pixels a side. More looks finer and loads slower."
-block cover doc="What grows on the terrain of this entity: grass that moves in the wind, flowers, ferns, small stones, in the ground's own colours. Nothing grows on paths, under things, in water or where it is steep."
-  field kind choice of=meadow,grass,lawn,dry,forest,sand,snow,stones,none default=meadow
+block cover doc="What covers the terrain of this entity: grass that moves in the wind, flowers, ferns, fallen leaves, small stones, in the ground's own colours. Without it the colour or material of the terrain decides: green is a meadow, yellow is sand, white snow, grey stones, brown earth. Nothing grows on paths, under things, in water or where it is steep."
+  field kind choice of=meadow,grass,lawn,dry,forest,leaves,earth,sand,snow,stones,none default=meadow doc="none: bare ground in the terrain's two colours."
+  field tones number range=0..2 default=1 doc="How much the ground changes over tens of metres: lush and damp here, pale and dry there."
+  field ways bool default=yes doc="Worn ways between start, people, doors and goals, in a scene without paths of its own."
   field thick number range=0..2 default=1 doc="Times what the kind sows."
   field height number unit=m range=0..1 default=0 doc="Of the blades; 0 is what the kind says."
   field tips color doc="What the blades turn to at the top. Left out, the kind says."
@@ -36,6 +38,7 @@ block plants doc="Trees, bushes and flowers of engine/foliage, which move in the
   field shore bool default=no doc="yes: kinds stand along water only, as reeds and willows do."
   field solid bool default=yes doc="no: one walks and drives through the trunks."
   field reach number unit=m range=1..1000 default=15 doc="Round the entity, when it has no terrain."
+  field clear number unit=m range=0..1000 default=0 doc="Round the entity no plant stands, for the place where one plays."
   field seed int range=0..100000 default=1
 block path role=path doc="A line to walk or to place things along. It is trodden into the terrain unless it carries the tag plan."
   field points points unit=m required=yes doc="x,z or x,y,z points, relative to the entity, separated by ;"

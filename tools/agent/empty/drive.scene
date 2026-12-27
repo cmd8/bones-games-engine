@@ -8,8 +8,8 @@ scene world min=-1500,-60,-1500 max=1500,600,1500
 entity view at=0,8,30
   camera target=0,1,0 fov=50
 entity air
-  sun azimuth=232 height=42 power=5.5 color=#ffe9cf
-  sky zenith=#5f95dd horizon=#d6e6f2 fog=0.001
+  // Hour and weather in one word: fair spring golden_hour dawn moonlit misty_night rain storm snowfall winter autumn desert tropical …
+  sky look=fair
 //? race
 entity ground
   terrain size=480 relief=12 scale=60 flat=110 seed=11 color=#4f7049 second=#76734d

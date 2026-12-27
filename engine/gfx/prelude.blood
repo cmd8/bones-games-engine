@@ -24,14 +24,14 @@ struct BonesFrame {
   sky_sh: array<vec4f, 9>,                    // sky light as spherical harmonics, already divided by pi
   lamp_shadow: array<vec4f, 16>,              // first layer, texel in radians, unused, how dark
   lamp_vp: array<mat4x4f, 24>,
-  roof: vec4f, roof_look: vec4f,              // middle x and z, 1 / width, top; 1 / depth, how much roofs keep out, unused, unused
+  roof: vec4f, roof_look: vec4f,              // middle x and z, 1 / width, top; 1 / depth, how much roofs keep out, what is more than once the light of the sky, unused
   prev_inv: mat4x4f,                          // undoes prev_vp; only while something looks at the last picture
   decals: vec4u,                              // decals in view, the row of `bones_clusters` where their lists begin, and the bits of the exposure that `bones_weigh` weighs with
 //#hues
   fog_near: vec4f, fog_far: vec4f,            // colours of thin and of thick fog, near.w = 1 while `Environment.fog_hues` is on
 //#end
 };
-struct BonesLight { pos: vec3f, range: f32, color: vec3f, kind: f32, dir: vec3f, cone: f32 };  // kind 0 point, 1 spot, up to 1.5 a spot with a rim of its own, see bones_rim; cone = cos(outer); 2 and up see shaped.blood
+struct BonesLight { pos: vec3f, range: f32, color: vec3f, kind: f32, dir: vec3f, cone: f32 };  // kind 0 point, -1 a point that mist does not show, 1 spot, up to 1.5 a spot with a rim of its own, see bones_rim; cone = cos(outer); 2 and up see shaped.blood
 @group(0) @binding(0) var<uniform> bones: BonesFrame;
 @group(0) @binding(1) var bones_shadow_map: texture_depth_2d_array;
 @group(0) @binding(2) var bones_shadow_cmp: sampler_comparison;
@@ -190,7 +190,7 @@ fn bones_sun_disc(d: vec3f) -> vec3f { let t = 0.0047 + 0.5 * bones.look.y; let 
 fn bones_sky(d: vec3f) -> vec3f { return textureSampleLevel(bones_env, bones_linear, d, 0.0).rgb + bones_sun_disc(d); }
 fn bones_sky_irradiance(n: vec3f, world: vec3f) -> vec3f {
   let h = bones.sky_sh; let c = h[0].rgb + h[1].rgb * n.y + h[2].rgb * n.z + h[3].rgb * n.x + h[4].rgb * (n.x * n.y) + h[5].rgb * (n.y * n.z) + h[6].rgb * (3.0 * n.z * n.z - 1.0) + h[7].rgb * (n.x * n.z) + h[8].rgb * (n.x * n.x - n.y * n.y);
-  return max(c, vec3f(0));
+  return max(c, vec3f(0)) * (1.0 + bones.roof_look.z);
 }
 fn bones_sky_reflection(r: vec3f, rough: f32, world: vec3f) -> vec3f { return textureSampleLevel(bones_env, bones_linear, r, rough * 5.0).rgb; }
 ${GI_LIGHT}
@@ -428,11 +428,11 @@ fn bones_spots(p: vec2f) -> f32 {
   let i = floor(p); let f = p - i; let u = f * f * (3.0 - 2.0 * f); var h = vec4f(0); for (var k = 0; k < 4; k++) { let c = i + vec2f(f32(k & 1), f32(k >> 1u)); var q = fract(vec3f(c.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); h[k] = fract((q.x + q.y) * q.z); }
   return mix(mix(h.x, h.y, u.x), mix(h.z, h.w, u.x), u.y);
 }
-/// Rain on a surface: darker, smoother (soil and turf soak it up and stay rough), puddles where it is level. `bones_light` applies `Environment.wetness` itself,
+/// Rain on a surface: darker, smoother (soil and turf soak it up and stay rough), puddles where it is level, few where the ground drinks (`rough` 1). `bones_light` applies `Environment.wetness` itself,
 /// unless the shader sets `bones_own_rain` because it draws its water its own way.
 fn bones_wet(s: BonesSurface, world: vec3f, amount: f32) -> BonesSurface {
   var o = s; let up = saturate(s.normal.y); let q = world.xz; let blob = saturate((bones_spots(q * 0.31) * 0.62 + bones_spots(q * 1.13 + 7.0) * 0.28 + bones_spots(q * 4.7) * 0.10 - 0.5) * 1.9 + 0.5);
-  let puddle = smoothstep(0.96, 0.995, up) * smoothstep(1.0 - amount * 0.75, 1.15 - amount * 0.75, blob); let soak = amount * (0.35 + 0.65 * up) * (1.0 - s.metal) * saturate(s.rough * 1.6 - 0.3);
+  let held = amount * (0.75 - 0.52 * smoothstep(0.96, 0.985, s.rough)); let puddle = smoothstep(0.96, 0.995, up) * smoothstep(1.0 - held, 1.15 - held, blob); let soak = amount * (0.35 + 0.65 * up) * (1.0 - s.metal) * saturate(s.rough * 1.6 - 0.3);
   o.albedo = s.albedo * mix(vec3f(1), 0.35 + 0.45 * s.albedo, max(soak, puddle * soak)); o.rough = mix(mix(s.rough, s.rough * mix(0.45, 0.8, smoothstep(0.75, 0.95, s.rough)), amount * (0.4 + 0.6 * up)), 0.04, puddle); o.normal = normalize(mix(s.normal, vec3f(0, 1, 0), puddle)); return o;
 }
 ${DECAL_GROUPS}

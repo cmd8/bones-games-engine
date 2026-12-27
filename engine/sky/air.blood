@@ -171,3 +171,19 @@ test "noon is blue, sunset is red, night is dark" {
     let night = a.radiance(2.0, up, math.Vec3.new(0.9, -0.43, 0.0), 1.0)
     assert night.z < noon.z * 0.001
 }
+test "a dark hour is one to play in, and `black` takes the help away" {
+    let d = SkyDesc {}
+    // Sun and moon by height: noon, evening, dusk, moonlit night.
+    for h in [60.0f32, 6.0, -5.0, -25.0] {
+        let v = View { eye: math.Vec3.new(0.0, 2.0, 0.0), heavens: Heavens.angles(h, 200.0) }
+        let (a, b) = (Air.new(), Air.new())
+        let kind = a.light(d, v, Flash {}).env
+        v.weather.black = 1.0
+        let old = b.light(d, v, Flash {}).env
+        assert old.skylight == 1.0 && old.sun_width == 1.2 && kind.sun_dir == old.sun_dir
+        // What the shade gets on the screen, against before: a little by day, much in the dark; and the night's own sky shows darker.
+        let shade = kind.skylight * kind.exposure / old.exposure
+        assert if h > 45.0 { shade < 1.2 && shade >= 1.0 } else { shade > 1.4 && shade < 6.0 }
+        assert if h < -20.0 { kind.exposure < old.exposure && luma(kind.sun_color) > luma(old.sun_color) * 2.0 } else { h < 0.0 || kind.exposure == old.exposure }
+    }
+}

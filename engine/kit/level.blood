@@ -15,6 +15,8 @@ struct Thing {
     id: str = ""
     draws: Vec<Draw> = []
     lamps: Vec<Lamp> = []
+    /// What it lights up round it in the dark, for things that glow and have no lamp of their own.
+    halo: Option<gfx.Light> = Option.None
     /// Fixed or carried bodies, each with its place relative to the item, and one the physics moves.
     fixed: Vec<(u32, math.Vec3, math.Quat)> = []
     loose: u32 = NONE
@@ -132,6 +134,8 @@ pub struct Level {
     /// Colour of the ground at each sample of its heights, and how much may grow there.
     soil: Vec<f32> = []
     cover_key: str = ""
+    /// The look that the scene named when it was built last.
+    look_was: str = ""
     /// The `plants` blocks as they were last planted, the bodies of the trunks, and all of them as one shape for whoever finds a way.
     plants_key: str = ""
     ways: Vec<Trail> = []
@@ -533,6 +537,29 @@ fn box_of(all: [(str, math.Aabb)], file: str) -> Option<math.Aabb> {
     for a in all { if a.0 == file || a.0.starts_with("$file ") { return .Some(a.1) } }
     .None
 }
+/// Ground with the grain of a skin: the texture gives the grain, the colours stay what they are.
+fn Level.grained(mut l: Level, mut k: Kit, move m: geo.Mesh, skin: u64) -> u32 needs { rhi.Host } {
+    let (grain, lift) = l.skins[skin].grain()
+    for v in 0..m.vertex_count() {
+        let p = m.at(v)
+        // Pushed about a little, so that the tiles do not lie in rows.
+        m.uv[v * 2] = p.x + 3.0 * noise(p.x * 0.13, p.z * 0.13, 81)
+        m.uv[v * 2 + 1] = p.z + 3.0 * noise(p.x * 0.13, p.z * 0.13, 82)
+    }
+    let made = grain.on(m, math.Vec3.splat(lift))
+    if l.skins[skin].key.starts_with("sward ") {
+        // Rough alike all over: with its shade in the colour it needs a texture less.
+        made.materials[0].rough = made.textures[2].pixels[1].to_f32() / 255.0
+        made.materials[0].metal = 0.0
+        made.materials[0].orm_tex = -1
+        for i in 0..made.textures[2].pixels.len() / 4 {
+            let shade = std.f32.pow(made.textures[2].pixels[i * 4].to_f32() / 255.0, 0.4545)
+            for c in 0..3u64 { made.textures[0].pixels[i * 4 + c] = (made.textures[0].pixels[i * 4 + c].to_f32() * shade).to_u8() }
+        }
+        made.textures.truncate(2)
+    }
+    l.add_model(mut k, made)
+}
 /// The ground for physics, for walking and for the eye. True when it changed.
 fn Level.shape_ground(mut l: Level, mut k: Kit, f: scene.Flat) -> bool needs { rhi.Host, plat.Plat } {
     let trails: Vec<Trail> = []
@@ -542,18 +569,22 @@ fn Level.shape_ground(mut l: Level, mut k: Kit, f: scene.Flat) -> bool needs { r
     let key = ""
     let worn: Option<u64> = .None
     let grown = false
+    // What covers the ground: what the scene says, else what suits its colour.
+    let (kind, rich) = ("none", (0.0f32, false))
     for i in f.items {
         if i.block("terrain") is .Some(t) {
+            kind = cover_of(i, l.schemas)
+            rich = (cover_num(i, l.schemas, "tones"), if i.block("cover") is .Some(c) { l.schemas.value(c, "ways") != "no" } else { true })
+            key.push("cover $kind ${rich.0} ${rich.1} ")
             for x in t.args { key.push("${x.key}=${x.value} ") }
             key.push(scene.vec3_text(i.pos()))
             a = l.schemas.color(t, "color")
-            b = l.schemas.color(t, "second")
+            b = if t.has("second") || kind == "none" { l.schemas.color(t, "second") } else { second_of(kind, a, l.schemas.color(t, "second")) }
             if i.block("material") is .Some(q) {
                 for x in q.args { key.push("${x.key}=${x.value} ") }
                 worn = l.skin(q)
-            } else if i.block("cover") is .Some(c) && l.schemas.value(c, "kind") != "none" {
+            } else if kind != "none" {
                 // What grows stands on ground that looks grown over, from afar as well, where the blades end.
-                let kind = l.schemas.value(c, "kind").clone()
                 key.push("sward $kind ")
                 worn = .Some(l.sward(kind))
                 grown = true
@@ -573,7 +604,10 @@ fn Level.shape_ground(mut l: Level, mut k: Kit, f: scene.Flat) -> bool needs { r
             if paver(l.schemas.value(p, "of")) is .Some(w) { laid.push((w, if p.has("color") { l.schemas.color(p, "color") } else { w.color }, trails.slice(before, trails.len()))) }
         }
     }
+    let feet = if kind != "none" && rich.1 { ways_between(f, l.schemas, basins) } else { [] }
+    for t in feet { key.push("${scene.vec3_text(t.a)} ") }
     l.ways = trails.clone()
+    l.ways.append_copy(feet)
     l.wets = basins.clone()
     if key == l.ground_key { return false }
     l.ground_key = key
@@ -590,15 +624,24 @@ fn Level.shape_ground(mut l: Level, mut k: Kit, f: scene.Flat) -> bool needs { r
     for b in basins { if b.half.x.max(b.half.y) < l.land.size * 0.4 { dig(mut g, b) } }
     let faced: Option<Facets> = if l.land.facets > 0.0 { .Some(Facets.of(mut g, l.land, basins)) } else { .None }
     let land = ground_mesh(g, a, b, trails)
-    l.soil = if (f.items.any { i => i.block("cover").is_some() }) { soil_of(g, land, trails, basins) } else { [] }
-    if grown && trails.len() > 0 {
+    l.soil = if kind != "none" { soil_of(g, land, trails, basins) } else { [] }
+    if kind != "none" {
+        let less: Vec<f32> = Vec.filled(land.vertex_count(), 1.0f32)
+        enrich(mut land, g, mut less, kind, b, rich.0, feet, basins)
+        for i in 0..less.len() {
+            for c in 0..3u64 { l.soil[i * 4 + c] = land.color[i * 4 + c] }
+            l.soil[i * 4 + 3] = if l.soil[i * 4 + 3] > 0.0 { l.soil[i * 4 + 3].min(less[i]) } else { 0.0 }
+        }
+    }
+    if grown && l.ways.len() > 0 {
         let (over, bare) = if faced is .Some(q0) {
             let q = q0.clone()
             q.meshes(a, b, trails)
-        } else { part_paths(land, trails) }
+        } else { part_paths(land, l.ways) }
         // A path that covers everything leaves nothing to grow, and one that lies elsewhere nothing bare.
         if over.idx.len() > 0 && bare.idx.len() > 0 {
-            l.trodden = l.add_mesh(mut k, bare, geo.Material { albedo: math.Vec3.ONE, rough: 0.95 })
+            let trod = l.sward("earth")
+            l.trodden = l.grained(mut k, bare, trod)
             k.batch.name(l.trodden, "ground", "ground")
             k.batch.is_ground(l.trodden)
             land = over
@@ -608,17 +651,7 @@ fn Level.shape_ground(mut l: Level, mut k: Kit, f: scene.Flat) -> bool needs { r
         let (over, bare) = q.meshes(a, b, trails)
         land = fused(over, bare)
     }
-    l.ground_model = if worn is .Some(n) {
-        // The texture gives the grain, the block's colours stay what they are.
-        let (grain, lift) = l.skins[n].grain()
-        for v in 0..land.vertex_count() {
-            let p = land.at(v)
-            // Pushed about a little, so that the tiles do not lie in rows.
-            land.uv[v * 2] = p.x + 3.0 * noise(p.x * 0.13, p.z * 0.13, 81)
-            land.uv[v * 2 + 1] = p.z + 3.0 * noise(p.x * 0.13, p.z * 0.13, 82)
-        }
-        l.add_model(mut k, grain.on(land, math.Vec3.splat(lift)))
-    } else { l.add_mesh(mut k, land, geo.Material { albedo: math.Vec3.ONE, rough: 0.95 }) }
+    l.ground_model = if worn is .Some(n) { l.grained(mut k, land, n) } else { l.add_mesh(mut k, land, geo.Material { albedo: math.Vec3.ONE, rough: 0.95 }) }
     k.batch.name(l.ground_model, "ground", "ground")
     k.batch.is_ground(l.ground_model)
     l.ground_body = l.world.add(phys.BodyDesc { shape: l.world.heights(g), kind: .Static, ground: geo.GRASS, friction: 0.8 })
@@ -633,28 +666,34 @@ fn Level.shape_ground(mut l: Level, mut k: Kit, f: scene.Flat) -> bool needs { r
 }
 /// Whether plants will grow on the ground of a scene.
 fn sown(f: scene.Flat, s: scene.Schemas) -> bool {
-    f.items.any { i => if i.block("cover") is .Some(c) { i.block("terrain").is_some() && s.value(c, "kind") != "none" } else { false } }
+    f.items.any { i => cover_of(i, s) != "none" }
 }
 /// Covers the ground with what the scene's `cover` block says, where nothing stands.
 fn Level.sow(mut l: Level, mut k: Kit, f: scene.Flat, moved: bool) needs { rhi.Host } {
-    let (s, key, said): (scene.Schemas, str, Option<scene.Block>) = (l.schemas.clone(), "", .None)
-    for i in f.items { if i.block("cover") is .Some(b) && i.block("terrain").is_some() {
-        for x in b.args { key.push("${x.key}=${x.value} ") }
-        if s.value(b, "kind") != "none" { said = .Some(b.to_owned()) }
+    let (s, key, kind, said): (scene.Schemas, str, str, scene.Block) = (l.schemas.clone(), "", "none", scene.Block { word: "cover", args: [] })
+    for i in f.items { if i.block("terrain").is_some() {
+        kind = cover_of(i, l.schemas)
+        key.push("$kind ")
+        if i.block("cover") is .Some(b) {
+            for x in b.args { key.push("${x.key}=${x.value} ") }
+            said = b.to_owned()
+        }
     } }
     if !moved && key == l.cover_key { return }
     l.cover_key = key
     for g in mut k.cover { g.clear() }
-    let (.Some(b), .Some(land)) = (said, l.ground.clone()) else { return }
-    if l.soil.is_empty() { return }
+    let .Some(land) = l.ground.clone() else { return }
+    if l.soil.is_empty() || kind == "none" { return }
+    let b = said
     let look = l.soil.clone()
     for t in l.things { if t.mover < 0 { for q in t.fixed { l.keep_off(land, l.world.bounds(q.0), mut look) } } }
-    let w = growth(s.value(b, "kind"))
+    let w = growth(kind)
     let thick = s.num(b, "thick")
     if s.num(b, "height") > 0.0 { w.height = s.num(b, "height") }
     if b.has("tips") { w.tip = s.color(b, "tips") }
     w.thick = (w.thick * thick).min(1.0)
     w.ferns *= thick
+    w.leaves = (w.leaves * thick).min(1.0)
     w.flowers *= s.num(b, "flowers")
     w.stones *= s.num(b, "stones")
     if k.cover.is_empty() { k.cover.push(Cover.new(k.frame)) }
@@ -935,7 +974,7 @@ fn Level.lamp(mut l: Level, mut k: Kit, i: scene.Item, g: scene.Block) -> gfx.Li
     gfx.Light {
         pos: i.world.transform_point3(s.vec(g, "offset")), range: s.num(g, "range"), color: color.scale(power), spot: kind == "spot", dir: i.world.transform_vector3(s.vec(g, "aim")).normalize_or_zero(), angle,
         form, size: math.Vec2.new(size[0], size[1]), up: i.world.transform_vector3(s.vec(g, "up")).normalize_or_zero(), two_sided: s.yes(g, "both"), inner: s.num(g, "inner") * std.f32.PI / 180.0, shadow: s.yes(g, "shadow"),
-        contact: s.num(g, "contact"), profile, picture: k.frame.picture(s.value(g, "picture")), groups: s.num(g, "groups").to_u32_sat()
+        contact: s.num(g, "contact"), near: if i.block("mesh").is_some() { 0.35 } else { 0.05 }, profile, picture: k.frame.picture(s.value(g, "picture")), groups: s.num(g, "groups").to_u32_sat()
     }
 }
 /// Makes one entity: what it looks like, what it bumps into, what it sounds like.
@@ -983,6 +1022,7 @@ fn Level.spawn(mut l: Level, mut k: Kit, b: scene.Built, n: u32, carried: bool) 
         parts.push(l.solid_body(o.kind, o.unit))
         if !carried && !b.flat.tagged(n, "soft") { t.nav.push(l.places.add(o.kind.mesh(split(o.unit).2, 10), o.unit)) }
     }
+    if i.block("light").is_none() { t.halo = halo_of(i, s) }
     l.give_body(mut t, i, parts, carried)
     for g in i.blocks { match g.word {
         "light" => {
@@ -1277,7 +1317,7 @@ fn Level.waters(l: Level, mut k: Kit, f: scene.Flat) needs { rhi.Host } {
     k.pools.set(all)
 }
 /// The scene's `sun` and `sky` blocks set the kit's; without them the kit keeps its own.
-fn Level.weather(l: Level, mut k: Kit, f: scene.Flat) needs { rhi.Host, plat.Plat } {
+fn Level.weather(mut l: Level, mut k: Kit, f: scene.Flat) needs { rhi.Host, plat.Plat } {
     let path = ""
     let strength: f32 = 1.0
     if k.saved_ao.take() is .Some(old) {
@@ -1286,16 +1326,24 @@ fn Level.weather(l: Level, mut k: Kit, f: scene.Flat) needs { rhi.Host, plat.Pla
     }
     let s = l.schemas
     if held.drawn() { k.dress.scene = style_of(f) }
+    let look = ""
+    for i in f.items { if i.block("sky") is .Some(b) { look = if b.raw("look") == "none" { "" } else { b.raw("look").to_owned() } } }
+    if !look.is_empty() { k.wear_named(look) } else if !l.look_was.is_empty() { k.wear_named(if k.desc.look.is_empty() { "fair" } else { k.desc.look.clone() }) }
+    l.look_was = look.clone()
+    k.scene_width = .None
+    k.scene_black = .None
     for i in f.items {
         if i.block("sun") is .Some(b) {
             let (a, h) = (s.num(b, "azimuth"), s.num(b, "height"))
-            k.desc.bearing = a
-            k.desc.sun = h
+            // A look brings its own hour and direction, unless the scene says them too.
+            if look.is_empty() || b.has("azimuth") { k.desc.bearing = a }
+            if look.is_empty() || b.has("height") { k.desc.sun = h }
             let (x, y) = (a * std.f32.PI / 180.0, h * std.f32.PI / 180.0)
             k.env.sun_dir = math.Vec3.new(x.sin() * y.cos(), y.sin(), -x.cos() * y.cos())
             k.env.sun_color = s.color(b, "color").scale(s.num(b, "power"))
             k.env.contact = s.num(b, "contact")
             k.env.sun_width = s.num(b, "width")
+            if b.has("width") { k.scene_width = .Some(k.env.sun_width) }
         }
         if i.block("sky") is .Some(b) {
             k.env.zenith = s.color(b, "zenith")
@@ -1310,6 +1358,7 @@ fn Level.weather(l: Level, mut k: Kit, f: scene.Flat) needs { rhi.Host, plat.Pla
             k.env.exposure = s.num(b, "exposure")
             k.env.mirror = s.num(b, "mirror")
             k.env.roofs = s.num(b, "roofs")
+            if b.has("black") { k.scene_black = .Some(s.num(b, "black")) }
             if b.has("ao") || b.has("ao_radius") {
                 if k.saved_ao.is_none() { k.saved_ao = .Some((k.frame.post.ao, k.frame.post.ao_radius)) }
                 if b.has("ao") { k.frame.post.ao = s.num(b, "ao") }
@@ -1453,6 +1502,7 @@ pub fn Level.draw(mut l: Level, mut k: Kit) needs { rhi.Host } {
     let t = l.ticks.to_f32() * TICK - k.back()
     let eased = if ease < 1.0 && l.moved.len() == l.movers.len() { l.carried(t) } else { l.moved.clone() }
     let .Some(b) = l.built else { return }
+    let dim = k.dim()
     // Numbers for labels, the same in every frame: a house with its doors is one thing, and so is a car; of a row, every piece.
     let key: u32 = 1000
     for n in 0..l.things.len() {
@@ -1482,6 +1532,12 @@ pub fn Level.draw(mut l: Level, mut k: Kit) needs { rhi.Host } {
                 q.color = q.color.scale(1.0 + x.flicker * (a.sin() * 0.5 + (a * 2.3).sin() * 0.3 + (a * 0.37).sin() * 0.2))
             }
             k.light(q)
+        }
+        if dim > 0.0 && l.things[n].halo is .Some(h) {
+            let q = h
+            q.pos = axis(at.w_axis).add(h.pos)
+            q.color = h.color.scale(dim)
+            if q.pos.distance(k.view.eye) < 60.0 { k.light(q) }
         }
         k.batch.thing(first)
         for d in l.things[n].leaves { k.batch.push(d.door.model, d.place.mul(d.door.at(std.f32.smoothstep(0.0, 1.0, d.was + (d.open - d.was) * ease)))) }
