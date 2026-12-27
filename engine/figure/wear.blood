@@ -475,6 +475,8 @@ pub struct Cloak {
     pub gather: f32 = 1.0
     /// Falls straight behind instead of slanting away.
     pub plumb: bool = false
+    /// A hood or a cowl lies over its upper edge.
+    pub tucked: bool = false
 }
 const CLOAK_COLS: u32 = 7
 /// Where a cloak is fastened: below the shoulders, or below the pack that holds it.

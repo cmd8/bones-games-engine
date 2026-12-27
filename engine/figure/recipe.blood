@@ -863,6 +863,7 @@ fn Job.cloak_of(j: Job, l: Line) -> Cloak fails { Bad } {
         k.wrap = std.f32.min(k.wrap, 1.42)
         k.flare *= 0.55
         k.plumb = true
+        k.tucked = have_part(j.lines, "hood") || have_part(j.lines, "cowl")
         // Plates on shoulders and arms need the room it had.
         let steel = have_part(j.lines, "plates") || have_part(j.lines, "pauldrons")
         k.over = std.f32.min(k.over, if steel { 0.046 } else { 0.026 })

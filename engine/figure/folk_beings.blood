@@ -127,7 +127,11 @@ fn Sculpt.boulder(mut s: Sculpt, k: Golem, at: math.Vec3, size: math.Vec3, way: 
     let r: Vec<f32> = [anim.chance(seed * 13 + 5, i) * 2.0 - 1.0 for i in 0..6u32]
     let q = aimed(way, v3(0.0, 0.0, 1.0)).mul(anim.rx(90.0)).mul(anim.ry(r[1] * 10.0)).mul(anim.rz(r[2] * 5.0))
     let half = size.mul(v3(1.0 + 0.06 * r[4], 1.0, 1.0 + 0.06 * r[5]))
-    s.block(k.mat, at, q, half, std.f32.min(half.x, std.f32.min(half.y, half.z)) * (if level == 0 { 0.34 } else { 0.0 }), 0.90 + 0.08 * r[0], Dye { c: k.color.scale(1.0 + 0.13 * r[3]), edge: k.color.scale(1.42 + 0.13 * r[3]) }, Bones.one(bone))
+    // A few blocks are the whole body: they keep their broken edges in every look, and from a dozen steps away.
+    let fine = s.fine
+    if level < 2 { s.fine = 1.0 }
+    s.block(k.mat, at, q, half, std.f32.min(half.x, std.f32.min(half.y, half.z)) * (if level < 2 { 0.34 } else { 0.0 }), 0.90 + 0.08 * r[0], Dye { c: k.color.scale(1.0 + 0.13 * r[3]), edge: k.color.scale(1.42 + 0.13 * r[3]) }, Bones.one(bone))
+    s.fine = fine
 }
 /// A cushion of moss, `w` wide.
 fn Sculpt.moss(mut s: Sculpt, k: Golem, level: u64, at: math.Vec3, w: f32, bone: u32, i: u32) {

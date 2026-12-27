@@ -243,7 +243,7 @@ fn Sculpt.cut_cloak(mut s: Sculpt, b: Fit, k: Cloak, first: u32) {
     let (n, m) = ((CLOAK_COLS - 1) * 2, rows + 2)
     s.slab(Slab { mat: k.mat, thick: 0.008, bevel: 0.007, edge: k.trim, inside: 0.5, lining: .Some(k.lining.scale(0.55)), rows: [6, 3] }, n, m) { c, j =>
         let u = c.to_f32() / n.to_f32()
-        let y = if j == 0 { 1.470f32 } else if j == 1 { 1.410 } else { anim.lerp(top, end, (j - 2).to_f32() / rows.to_f32()) }
+        let y = if j == 0 { if k.tucked { 1.440f32 } else { 1.470 } } else if j == 1 { if k.tucked { 1.400 } else { 1.410 } } else { anim.lerp(top, end, (j - 2).to_f32() / rows.to_f32()) }
         let grow = anim.smooth(0.02, 0.60, 1.36 - y)
         let ridge = c % 2 == 1
         // Folds are not alike: some are deep, some almost flat, and the hem steps up and down with them.
@@ -253,6 +253,8 @@ fn Sculpt.cut_cloak(mut s: Sculpt, b: Fit, k: Cloak, first: u32) {
         let corner = 0.16 * (u * 2.0 - 1.0).abs().pow(5.0)
         let rag = (if j == m { corner + k.torn * (hash(c.to_i32(), 3, 9) - 0.3) + (if ridge { -0.012 } else { 0.010 }) } else { 0.0 })
         let p = b.body.cloak_at(k, k.across(u, y), y, off).add(v3(0.0, rag, 0.0))
+        // Under a hood its upper corners draw in, or they would come out through the collar.
+        if k.tucked && j < 3 { p.x *= 1.0 - [0.30f32, 0.24, 0.10][j.to_u64()] * (u * 2.0 - 1.0).abs().pow(2.0) }
         let held = b.body.trunk_bones(v3(p.x * 0.9, p.y, p.z))
         let c0 = k.color.scale((if ridge { 1.12 } else { anim.lerp(1.0, 0.66, grow) }) * anim.lerp(0.86, 1.14, anim.smooth(1.4, end, y)))
         On { q: Pt { p, c: c0, b: hung(first, CLOAK_COLS, rows, false, u * (CLOAK_COLS - 1).to_f32(), (top - y) / (top - end) * rows.to_f32(), held) }, out: v3(p.x, 0.0, p.z + 0.04).normalize_or_zero() }

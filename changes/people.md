@@ -12,4 +12,5 @@
 - `tools/bones character film`: `stand`, `turn`, `set_off` and `halt` show somebody who stands about, turns on the spot, sets off and stops.
 
 ### Fixed
-- `cast`: a shirt no longer shows between the leather panels over it.
+- `cast`: a shirt no longer shows between the leather panels over it, and the corners of a cloak no longer come out through the hood that lies on it.
+- `cast`: a knife or a blade at a belt (`at=on_belt…`) hangs with its point down.
