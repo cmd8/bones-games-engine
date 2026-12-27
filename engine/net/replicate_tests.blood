@@ -172,6 +172,48 @@ test "server and clients through a room" {
         assert f[0] > 480
     }
 }
+test "a second and a third match in the same room hear the guest as the first did" {
+    let sea = SimNet.new(Weather { latency: 60 }, 3)
+    let d = RoomDesc { game: "again", authoritative: true }
+    let rooms = [Room.host(d.clone(), "aaaaaa", 1, 1000), Room.join(d.clone(), "aaaaaa", 2, 1000)]
+    let (s, c) = (Server.new(ServerDesc { fields: 2 }), Client.new(ClientDesc {}))
+    let me = Runner {}
+    let heard: Vec<u32> = []
+    for t in 0..1100u64 {
+        let now = 1000 + t * 16
+        while sea.arrive(now) is .Some(p) { for i in 0..2u64 { if p.from != i + 1 && (p.to == 0 || p.to == i + 1) { rooms[i].receive(now, p.from, p.data) } } }
+        for i in 0..2u64 { rooms[i].update(now) }
+        // 300 ticks each, and a moment in the lobby between them. What the guest said last arrives there, and nobody reads it.
+        if t % 330 == 100 {
+            assert rooms[0].start(t)
+            heard.push(0)
+        }
+        if t > 330 && t % 330 == 70 { rooms[0].stop() }
+        for i in 0..2u64 {
+            for e in std.mem.take(mut rooms[i].events) { if e is .Started(_) { if i == 0 { s = Server.new(ServerDesc { fields: 2 }) } else {
+                c = Client.new(ClientDesc {})
+                me = Runner {}
+            } } }
+        }
+        if rooms[0].state == .Playing {
+            s.pull(mut rooms[0])
+            if s.input(rooms[1].me) is .Some(_) { heard[heard.len() - 1] += 1 }
+            s.put(1, 0, rooms[1].me, 0.0, 0.0, [0, 0])
+            s.push(mut rooms[0])
+        }
+        if rooms[1].state == .Playing {
+            c.pull(mut rooms[1])
+            c.drive(mut me, 1, t % 5)
+            c.push(mut rooms[1])
+        }
+        for i in 0..2u64 {
+            rooms[i].flush(now)
+            for p in std.mem.take(mut rooms[i].out) { sea.send(now, i + 1, p.to, p.data) }
+        }
+    }
+    assert heard.len() == 3 + 1
+    for k in 0..3u64 { assert heard[k] > 270 }
+}
 test "what is shown keeps its small steps after days" {
     let c = Client.new(ClientDesc { delay: 6.0 })
     c.tick = 20000000

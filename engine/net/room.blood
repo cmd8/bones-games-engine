@@ -498,6 +498,8 @@ fn Room.begin(mut r: Room, seed: u64, mask: u64) {
     r.snapshot = .None
     r.was = 0
     r.slow.clear()
+    // Inputs and snapshots that came after the last match ended were never read. `Server` and `Client` count from 1 again and would take them for the newest there are.
+    r.mail.retain({ m => m.reliable || m.call != CALL_INPUTS && m.call != CALL_SNAPSHOT })
     for m in mut r.members {
         m.held = 0
         m.link.talked = 0
