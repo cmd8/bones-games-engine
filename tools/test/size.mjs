@@ -3,8 +3,8 @@
 // Then what keeps parts of the engine out of a game (tools/wasm/held.mjs) against small games of its own, and what takes the comments out of shaders (tools/wasm/lean.mjs).
 import { readdirSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, statSync, rmSync } from 'node:fs'; import { execFileSync, spawn, spawnSync } from 'node:child_process'; import { tmpdir } from 'node:os'; import { join, dirname } from 'node:path'
 import { PARTS, named } from '../wasm/held.mjs'; import { shader, lean, seeks, page, SCRIPTS } from '../wasm/lean.mjs'; import * as art from '../web-styles.mjs'; import { packed } from '../web-version.mjs'
-/** Thousands of bytes of game.wasm in 0.6.0, as it was released; start_rogue and start_platform as they came with 0.8. */
-const WAS = { start_race: 3691, start_third: 7622, start_first: 6802, start_side: 6777, start_top: 10765, start_party: 8417, starter: 5331, show_players: 7106, start_tiles: 1949, start_boat: 3614, start_rogue: 2505, start_platform: 2419 }
+/** Thousands of bytes of game.wasm in 0.6.0, as it was released; the three flat games after the 0.8 cut to shaders. */
+const WAS = { start_race: 3691, start_third: 7622, start_first: 6802, start_side: 6777, start_top: 10765, start_party: 8417, starter: 5331, show_players: 7106, start_tiles: 1537, start_boat: 3614, start_rogue: 2112, start_platform: 2015 }
 const bad = [], fail = s => { bad.push(s); console.error(`size: ${s}`) }
 
 const home = mkdtempSync(join(tmpdir(), 'bones-size-'))
@@ -85,7 +85,9 @@ const next = async lane => { const env = { ...process.env, BONES_THREADS: '0', B
   for (let g; (g = left.shift());) {
   const out = `build/test/size/${g}`, [code, said] = await build(g, out, env)
   if (code) { fail(`${g} does not build:\n${said}`); continue }
-  const talk = readFileSync(`${out}/game.wasm`, 'latin1').split('\0').filter(t => shader(t) && /\/\/(?!#)[^\n]*\n/.test(t)); if (talk.length) fail(`${g} has ${talk.length} shaders with comments, one with ${/\/\/(?!#).*/.exec(talk[0])[0].slice(0, 80)}`)
+  const shaders = readFileSync(`${out}/game.wasm`, 'latin1').split('\0').filter(shader)
+  if (['start_tiles', 'start_platform', 'start_rogue'].includes(g) && shaders.join('').length > 35000) fail(`${g} carries shaders for a 3D scene`)
+  const talk = shaders.filter(t => /\/\/(?!#)[^\n]*\n/.test(t)); if (talk.length) fail(`${g} has ${talk.length} shaders with comments, one with ${/\/\/(?!#).*/.exec(talk[0])[0].slice(0, 80)}`)
   const now = Math.round(statSync(`${out}/game.wasm`).size / 1000), by = now / WAS[g] - 1, sum = `${g} has ${now} kB of wasm, ${Math.abs(by * 100).toFixed(1)} % ${by < 0 ? 'less' : 'more'} than the ${WAS[g]} kB in tools/test/size.mjs`
   if (by > 0.1) fail(`${sum}. If Blood is a new one, "node tools/wasm/held.mjs --make" comes first; else see docs/PERFORMANCE.md, Size`)
   else if (by < -0.1) fail(`${sum}. Good: write the new number there`)
