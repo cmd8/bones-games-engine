@@ -162,7 +162,7 @@ pub fn Ui.big_title(mut u: Ui, t: str, size: f32, wide: f32, most: u32) {
         })
         // Lines of large letters stand closer than their boxes, which leave room for rims.
         let n = u.nodes.len() - 1
-        u.nodes[n].nh -= s.size * share * (if k.title_outline > 0.0 { 0.17 } else { 0.11 })
+        u.nodes[n].nh -= s.size * share * (if k.title_outline > 0.0 { 0.2 } else { 0.24 })
     }
     u.close()
 }
