@@ -160,9 +160,26 @@ fn Builder.run(mut b: Builder, lines: [model.Line]) {
         b.line(l) catch { model.Bad { text } => b.errors.push(text.clone()) }
     }
 }
+/// The words of a frame's name. They are joined with `-`, so `walk-1` is `walk 1`; between two numbers it is minus.
+fn Builder.names(mut b: Builder, e: model.Expr, no: u32) -> Vec<Value> fails { model.Bad } {
+    if e is .Bin { op, sides } { if op == "-" {
+        let (p, q) = (b.names(sides[0], no)?, b.names(sides[1], no)?)
+        if p.len() == 1 && q.len() == 1 && p[0] is .Num { .. } && q[0] is .Num { .. } { return [reckon(p[0], q[0], op, no)?] }
+        for v in move q { p.push(move v) }
+        return p
+    } }
+    [b.eval(e, no)?]
+}
 fn Builder.args(mut b: Builder, l: model.Line) -> Args fails { model.Bad } {
     let a = Args { no: l.no, what: if l.shape.is_empty() { l.verb.clone() } else { l.shape.clone() }, items: [], used: [] }
     for x in l.args {
+        if l.verb == "frame" && x.key.is_empty() {
+            for v in move b.names(x.value, l.no)? {
+                a.items.push(("", move v))
+                a.used.push(false)
+            }
+            continue
+        }
         // x and y name an axis there, even when the recipe has variables of that name.
         let axis = x.key == "flip" || x.key.is_empty() && l.verb == "mirror"
         if axis { if x.value is .Name { v } { if v == "x" || v == "y" {

@@ -247,6 +247,7 @@ fn reckon(x: Value, y: Value, op: str, no: u32) -> Value fails { model.Bad } {
     }
     if op == "==" || op == "!=" { if plain(x) is .Some(p) { if plain(y) is .Some(q) { return .Num { v: if (p == q) == (op == "==") { 1.0 } else { 0.0 } } } } }
     let bad = if x is .Num { .. } { describe(y) } else { describe(x) }
+    if op == "-" { if model.hyphen(plain(x), plain(y)) is .Some(t) { fail model.fault(no, "$t") } }
     fail model.fault(no, "cannot calculate with ${bad}; define it first with `let` or `param`, or put words together with join(a, b)")
 }
 @overflow(wrap) fn hash(n: u32, seed: u32) -> f64 {

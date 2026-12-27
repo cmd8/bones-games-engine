@@ -1,17 +1,15 @@
 # Bones
 
-A game engine in the language Blood, made for agents: no editor, you write code and short texts, run commands and look at the pictures. One source gives a native game and a browser game.
+Write Blood, run commands and judge the pictures. One game runs natively and in browsers.
 
-**Which work is yours?**
-- **You make something with Bones**: a game, a model, a picture, a sound, a mod. This page is all you need to begin; nothing in it asks you to test or document the engine.
-- **You change the engine**: `engine/`, `tools/`, `library/`, `docs/`, or a game that ships with Bones. Stop here and read [docs/ENGINE.md](docs/ENGINE.md). Its rules and its "done" hold for you, not those below.
+Making a game or asset? Start here. Changing the engine, tools, library, docs or a shipped game? Follow [the engine rules](docs/ENGINE.md) instead.
 
 ## You want, you use
 | You want | Use |
 | --- | --- |
-| a game | `tools/bones guide "your idea in your own words"` gives a plan. Then `tools/bones new my_game --kind third --empty`: it runs, with player, camera and screens, and nothing of another game. Without `--empty` a small finished game to change |
+| a game | `tools/bones guide third` gives a runnable game and ten edits. Also `first side top race tiles blocks board`. For a plan, `tools/bones guide "your idea"`. For a blank start, `tools/bones new my_game --kind third --empty` |
 | a model, also for other programs | `tools/bones assets search "garden chair"` first. Your own: `tools/bones model guide` is one page, all you need; write `build/chair.txt`, then `tools/bones model look build/chair.txt` and `model export build/chair.txt --save build/chair.glb` |
-| a picture, card or icon | `tools/bones sprite guide` is one page, all you need; then `tools/bones sprite draw build/icon.draw --save build/icon.png` |
+| a flat picture, icon, tile | `tools/bones sprite guide` is one page, all you need; then `tools/bones sprite draw build/icon.draw --save build/icon.png` |
 | a sound | `tools/bones sound render "heavy wooden door slams" --save build/door.wav` |
 | a material | `tools/bones mat show "old mossy brick, wet"` |
 | a person or an animal | `tools/bones character describe "tired old wizard, blue robe"` |
@@ -21,17 +19,31 @@ A game engine in the language Blood, made for agents: no editor, you write code 
 | to play together, few or many | [rooms and servers](skills/bones/references/shared-worlds.md) |
 | mods · training data · all other uses | [mods](skills/bones/references/mods.md) · [data](skills/bones/references/world-data.md) · [every use](skills/bones/references/start.md#which-use-is-this) |
 
-`--kind` is one of `first third side top boat flight race tiles rogue platform blocks click split coop party world`. `tools/bones guide` lists short guides by topic, `tools/bones help COMMAND` every option.
+More starters in `tools/bones help new`.
 
-**Light, water, effects and shaders** are in the engine, a line each: a moonlit night (`sun height=-15`), a sea (`water size=600,130`), glow (`glow=12`), mist (`fog: 0.02`), a shader of your own (`add_effect`): [the lines](skills/bones/references/pictures.md). An empty game sends 1.7 MB to the browser, a small finished one 2.4. Without WebGPU the graphics card draws, too, by WebGL2: [sizes and speeds](skills/bones/references/web.md).
+### Try it in the game you will deliver
+In the empty third-person game change these lines.
+```text
+assets/world.scene   sun azimuth=232 height=18           (low sun)
+                     material say="dry grass"            (under terrain)
+my_game.blood        camera: "orbit distance 6 pitch -14" (KitDesc)
+```
+In `Game.step`, log to the browser console in the same frame as the key.
+```blood
+if g.k.actions.pressed("jump") { g.k.app.log("jump") }
+```
+`tools/bones playtest my_game --quick --keys "Enter, hold W 2s, Space, move 320 180, click, shot finish"` tries real input and records pictures and console times. Omit `--quick` for the release build.
+`tools/bones playtest --folder DIR --keys "shot title, Enter"` tests the delivered folder alone. Page or GPU errors, missing files and outside requests fail it.
+`tools/build-web.sh my_game` builds for delivery. Add `--quick` for a trial in `build/try/my_game`. Compare states with `tools/bones playtest my_game --web`.
 
-**What can I call?** `tools/bones api kit` lists what a package offers, `tools/bones api kit.KitDesc Ui.title_screen` some names in full, `tools/bones api --find "shake the camera"` finds one by what it does. Never search the engine's source for a signature. Most games need only `kit`; [which package for what](skills/bones/references/packages.md). **In which order?** [One whole small game](skills/bones/references/drive.md): land, hero, own page, sky, chance, console.
+`tools/bones api kit` maps the package. `tools/bones api kit.Hero.step` gives one call, `--more` the fields and methods, `--all` the full list. Find a name with `tools/bones api --find "shake the camera"`. [Whole game, live tuning and real keys](skills/bones/references/drive.md) · [light and shaders](skills/bones/references/pictures.md) · [browser](skills/bones/references/web.md).
 
 ## Making a game
 Your files are in `games/my_game`: rules in `tick` or `step` (60 times a second, no clocks, only seeded chance), pictures in `frame`. Keep it running at every step: rules with plain boxes first, then light and ground, then models, then sound.
 ```sh
 tools/bones check my_game                            # after every edit: file, line, reason, fix; reads your recipes too (land, models, sounds, scenes …)
 tools/bones screenshot my_game --play "hold W 1s"    # open the picture and judge it
+tools/bones look at my_game              # open the sheet. Exit 1 for findings. Repeat with --web
 tools/bones test my_game                             # your own tests, for the rules
 tools/bones playtest my_game                         # plays to your goals; faults come with a picture and a replay
 tools/bones screenshot my_game --web                 # the same in a browser
@@ -41,7 +53,7 @@ A checkout just made or updated needs `sh tools/fetch-native.sh`, `npm ci` and `
 
 **Before your first line of Blood** read the first screen of [skills/bones/references/blood.md](skills/bones/references/blood.md): what differs from Rust, Swift and TypeScript.
 
-**A browser started plainly has no WebGPU**: there the processor draws, and Bones makes the picture smaller and plainer by itself. Players have WebGPU, so leave the game as it is. To see what they see take `screenshot --web`, or `launch` from `tools/browser.mjs` in a test of your own.
+For WebGPU in headless Chromium use `screenshot --web` or `launch` from `tools/browser.mjs`. A plain launch may give a smaller, simpler picture.
 
 ## Done, for what you make
 1. `tools/bones check my_game` is clean, and your own tests pass.

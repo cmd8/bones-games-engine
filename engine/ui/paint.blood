@@ -288,6 +288,11 @@ fn Ui.paint_group(mut u: Ui, i: u64) {
             u.canvas.rect(r, Paint { fill: k, blur: true })
             u.wrote(i, CLEAR, .Some(k))
         }
+        .Veil => {
+            let k = t.bg.darker(0.35).alpha(0.2)
+            u.canvas.rect(r, Paint { fill: k })
+            u.wrote(i, CLEAR, .Some(k))
+        }
         .Shade => {
             let k = t.surface.alpha(if u.narrow() { 0.86 } else { 0.92 })
             u.nodes[0].paper0 = k.over(BLACK)
