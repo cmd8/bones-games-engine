@@ -46,7 +46,7 @@ for one camera, `Kit.shade` and `Kit.finish_in` for one shade under many colours
 splashes at the foot, light edges where hands were. Wood wider than 0.3 m is cut into boards, no two alike; cloth sinks between what holds it (`sag=0` to `4`), and never through it.
 `new`, `clean`, `used` and `old`, on a part or on `style`, say how much. `model NAME materials=2` brings back the look of before, `materials=1` that of 0.7; a recipe that is used by another
 follows the one that uses it. Plaster, concrete and stone lie in patches of 0.1 to 1.2 m by the size of the part, two in four without a crack, so that no crack comes again nearby:
-`cracks=0..1`, `scale_tex=` metres of a patch, `style seed=` other places. What it costs: files with wood or cloth are up to twice as large. `guide materials` has it for whoever writes recipes.
+`cracks=0..1`, `scale_tex=` metres of a patch, `style seed=` other places. What it costs: files of ten things of wood, iron, stone and cloth came out between a third smaller (a house) and half as large again (a tent). `guide materials` has it for whoever writes recipes.
 In an art style: `bones model look RECIPE --style comic-ink`, or `style art=comic-ink` as a line of the recipe. The [style](../style/README.md)
 gives colours by their role (`color=main`), how round and how rough things are, and the lines of our pictures: `model.build_text_with`, `model.ink_of`.
 `style art=used` makes things darker and more worn still, `style art=real` new and quiet, both with true curves.
