@@ -15,8 +15,6 @@ fn Kit.shade_on(k: Kit, b: Bake, mut tape: Tape) -> Shade needs { std.tasks.Task
     s.done
 }
 
-/// The corners of one part.
-@derive(std.Default) struct Cornered { part: u64 = 0, h: Hide = Hide {} }
 @derive(Copy, Eq) enum Shader { Corners, Ask, Solid, Tree, Rays, Told }
 /// The shade of a kit on its way. What `whole` steps do in one go, others share out: the answers are the same.
 struct Shading {
@@ -63,17 +61,6 @@ fn Shading.bakes(s: Shading) -> bool { s.b.ao_rays > 0 && !s.b.flat }
 fn Shading.step(mut s: Shading, k: Kit, mut tape: Tape, whole: bool) -> bool needs { std.tasks.Tasks } {
     match s.next {
         .Corners => {
-            if whole && s.at == 0 && s.hide.is_empty() {
-                let all: Vec<Cornered> = [Cornered { part: i } for i in 0..k.parts.len() if k.parts[i].body.faces() > 0]
-                let (world, looks) = (s.world.view_of(), s.looks.view_of())
-                par.chunks(mut all, 1) { _i, mut some => for q in mut some {
-                    let h = Hiding.of(k.parts[q.part], hash3(q.part.to_i32(), 3, 1, 77), world[q.part])
-                    while h.step(k.parts[q.part], looks, k.prints, true) {}
-                    q.h = h.h
-                } }
-                for q in mut all { s.done.parts.push(Shaded { h: std.mem.take(mut q.h), at: s.world[q.part] }) }
-                s.at = k.parts.len()
-            }
             if s.at < k.parts.len() {
                 let i = s.at
                 if s.hide.is_empty() && k.parts[i].body.faces() > 0 {

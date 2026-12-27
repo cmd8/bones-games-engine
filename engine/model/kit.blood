@@ -528,28 +528,22 @@ pub fn Kit.hulls(k: Kit, corners: u32) -> Vec<geo.Mesh> {
     let t = Tape {}
     k.hulls_on(corners, mut t)
 }
+/// One part after the other: handed out to all threads of a browser, together with the corners in `Shading.step`, a first visit took 160 to 600 ms longer with eight of them.
 fn Kit.hulls_on(k: Kit, corners: u32, mut tape: Tape) -> Vec<geo.Mesh> {
     let w = k.world()
-    let all: Vec<Bumped> = [Bumped { part: i } for i in 0..k.parts.len() if k.parts[i].body.faces() > 0]
-    for q in mut all { q.known = tape.shape() }
-    // Every part by itself, on as many threads as there are; the tape gets them in their order.
-    par.spread(mut all, 1) { _i, mut some => for q in mut some {
-        let p = k.parts[q.part]
-        let s = q.known ?? {
-            q.made = hull([w[q.part].transform_point3(v) for v in p.body.p], corners)
-            q.made
-        }
-        q.mesh = [s.unworn_mesh(p.name, 1.0)]
-    } }
     let out: Vec<geo.Mesh> = []
-    for q in mut all {
-        if q.known is .None { tape.note(q.made, hull_work(k.parts[q.part].body.p.len(), q.made.p.len())) }
-        out.append_move(std.mem.take(mut q.mesh))
+    for i in 0..k.parts.len() {
+        let p = k.parts[i]
+        if p.body.faces() == 0 { continue }
+        let s = tape.shape() ?? {
+            let h = hull([w[i].transform_point3(v) for v in p.body.p], corners)
+            tape.note(h, hull_work(p.body.p.len(), h.p.len()))
+            h
+        }
+        out.push(s.unworn_mesh(p.name, 1.0))
     }
     out
 }
-/// The solid that things bump into for one part: the one that the tape knew, or the one that was made.
-struct Bumped { part: u64, known: Option<Solid> = .None, made: Solid = Solid {}, mesh: Vec<geo.Mesh> = [] }
 /// The whole model's convex solid with at most `corners` corners.
 pub fn Kit.single_hull(k: Kit, corners: u32) -> geo.Mesh {
     let s = k.solid()
