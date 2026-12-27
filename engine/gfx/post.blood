@@ -58,7 +58,7 @@ namespace gfx
     /// Averages the four samples of a pixel by how bright they will look, so that a dark edge before a bright sky stays smooth. False lets the GPU average the light
     /// itself: such edges get a little harder. On Apple GPUs and phones true costs next to nothing where every shader that draws into the scene returns `bones_weigh(light)`,
     /// as those of the engine do, and those that blend use `.Premul` or `.Additive`: the samples then need not be written to memory and read back. One pipeline without it, a
-    /// lens, motion blur, light effects, `taa`, screen space mirrors or labels, and they are averaged afterwards as before.
+    /// lens, motion blur, light effects, screen space mirrors or labels, and they are averaged afterwards as before. `taa` always weighs, whatever this says.
     pub fine_edges: bool = true
     /// Antialiasing over time: every frame looks at another part of each pixel and adds to the picture of the ones before, so thin things,
     /// leaves and highlights hold still in motion. Takes the place of `fxaa`, and fills up a `scale` below 1. Not while `Frame.blur_from` is set.
@@ -110,7 +110,7 @@ const GRID_W: u32 = 32
 const GRID_H: u32 = 18
 const GRID_D: u32 = 16
 
-/// Prepended to every fullscreen pass and user effect. `src` is the picture so far.
+/// Prepended to every fullscreen pass and user effect. `src` is the picture so far; `src_at`, which reads it, stands further down: for effects on light it is `light_at`.
 const POST_IO: str = """
 struct Look { size: vec4f, out: vec4f, meter: vec4f, local: vec4f, bloom: vec4f, white: vec4f, lift: vec4f, gamma: vec4f, gain: vec4f, lens: vec4f, ao: vec4f, reproject: mat4x4f, step: vec4f, more: vec4f };  // step: w the reach of a parallel camera; more: x as written, y the marks of `bones_written` lie in depth_map, zw where a parallel camera ends and how much its depth holds
 @group(0) @binding(0) var<uniform> look: Look;
@@ -124,9 +124,8 @@ struct O { @builtin(position) p: vec4f, @location(0) uv: vec2f };
 @vertex fn vs(@builtin(vertex_index) i: u32) -> O { let q = vec2f(f32((i << 1u) & 2u), f32(i & 2u)); return O(vec4f(q * 2.0 - 1.0, 0.0, 1.0), vec2f(q.x, 1.0 - q.y)); }
 fn luma(c: vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722)); }
 fn noise(p: vec2f) -> f32 { return fract(52.9829189 * fract(dot(p, vec2f(0.06711056, 0.00583715)))); }
-/// The light of the scene, which may be kept times its weight.
-fn light_at(uv: vec2f) -> vec3f { let s = textureSampleLevel(src, lin, uv, 0.0); return s.rgb / select(1.0, max(s.a, 1e-5), look.step.z > 0.5); }
-fn src_at(uv: vec2f) -> vec3f { return textureSampleLevel(src, lin, uv, 0.0).rgb; }
+/// The light of the scene, which may be kept times its weight; with `step.z` 2 only until `taa` has it.
+fn light_at(uv: vec2f) -> vec3f { let s = textureSampleLevel(src, lin, uv, 0.0); return s.rgb / select(1.0, max(s.a, 1e-5), abs(look.step.z - 1.0) < 0.5); }
 /// Metres from the eye plane; the sky is very far.
 fn depth_at(uv: vec2f) -> f32 { let d = vec2f(textureDimensions(depth_map)); return deep_of(textureLoad(depth_map, vec2i(clamp(uv * d, vec2f(0), d - 1.0)), 0).x); }
 /// Metres from a depth; those of a parallel camera (parallel.blood) grow evenly, and may lie behind its eye.
@@ -166,7 +165,41 @@ const RESOLVE_WGSL: str = """
 @fragment fn depth(@builtin(position) p: vec4f) -> @location(0) vec4f { return vec4f(textureLoad(ms_depth, vec2i(p.xy), 0), 0, 0, 1); }
 """
 
+/// The picture on the screen for the light `raw` of a pixel. Names of its own, for it also stands below what a maker writes.
+const TONE_WGSL: str = """
+// Lens, exposure, local exposure, white balance, curve, grade, display encoding.
+fn bones_curve(x: vec3f) -> vec3f { let p = pow(max(x, vec3f(0)), vec3f(1.45)); return p / (p + 0.379) * 1.012; }
+fn bones_develop(c: vec3f) -> vec3f {
+  var x = c * look.white.rgb; let l = luma(x); x = max(mix(vec3f(l), x, look.white.w), vec3f(0)); x = 0.18 * pow(x / 0.18, vec3f(look.lift.w));
+  x = mix(vec3f(luma(x)), x, 0.88); x = bones_curve(x); x = max(mix(vec3f(luma(x)), x, 1.1), vec3f(0));  // brights lose colour as film does, middles keep it
+  return clamp(pow(max(x * look.gain.rgb + look.lift.rgb * (1.0 - x), vec3f(0)), 1.0 / look.gamma.rgb), vec3f(0), vec3f(1));
+}
+fn bones_toned(i: O, raw: vec3f) -> vec3f {
+//#written
+  let mark = mark_at(i.uv); if (mark > 0.99) { return bones_encoded(src_at(i.uv)); }
+//#end
+//#ink
+  // A drawn look has said already what the screen shows.
+  if (look.size.x > 0.0) { let c = clamp(raw, vec3f(0), vec3f(1)); return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c < vec3f(0.0031308)) + (noise(i.p.xy) - 0.5) / 255.0; }
+//#end
+//#flat
+  if (look.more.x > 0.5) { return bones_flat(i, raw); }
+//#end
+  var c = mix(raw, textureSampleLevel(bloom_map, lin, i.uv, 0.0).rgb, look.bloom.x); let e = meter.x;
+  var ev = 0.0; if (any(look.local.xy != vec2f(1))) {
+    let l = clamp(log2(max(luma(c), 1e-6)), -13.9, 7.9); let g = textureSampleLevel(grid_map, lin, vec3f(i.uv, (l + 14.0) / 22.0), 0.0).xy; let base = select(l, g.x / max(g.y, 1e-5), g.y > 1e-4) + log2(e) + 2.474;
+    ev = clamp(select(base * (look.local.y - 1.0), base * (look.local.x - 1.0), base > 0.0), -3.0, 3.0);
+  }
+  let q = i.uv * 2.0 - 1.0; let edge = 1.0 / (1.0 + look.bloom.z * dot(q, q)); c = bones_develop(c * e * exp2(ev) * edge * edge);
+  let s = select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c < vec3f(0.0031308)); let n = noise(i.p.xy + look.out.z * step(1e-4, look.bloom.w)) - 0.5; let shown = s + n * (1.0 / 255.0 + look.bloom.w * 0.12);
+//#written
+  if (mark > 0.0) { return mix(shown, bones_encoded(raw), mark); }
+//#end
+  return shown;
+}
+"""
 const BLOOM_WGSL: str = """
+fn src_at(uv: vec2f) -> vec3f { return textureSampleLevel(src, lin, uv, 0.0).rgb; }
 // Bloom: dual filter (Bjorge 2015). The first step averages in a way that stops single bright pixels from flashing.
 fn half_texel() -> vec2f { return 0.5 / vec2f(textureDimensions(src)); }
 fn first_at(uv: vec2f) -> vec4f {
@@ -203,7 +236,9 @@ fn place(id: vec3u) -> vec2f { return (vec2f(id.xy) + 0.5) / vec2f(textureDimens
 @compute @workgroup_size(8, 8) fn grow(@builtin(global_invocation_id) id: vec3u) { textureStore(into, id.xy, vec4f(mix(textureLoad(bloom_map, id.xy, 0).rgb, grow_at(place(id)), look.bloom.y), 1.0)); }
 """
 const POST_WGSL: str = """
-@fragment fn copy(i: O) -> @location(0) vec4f { return vec4f(light_at(i.uv), 1); }
+@fragment fn copy(i: O) -> @location(0) vec4f { let s = textureSampleLevel(src, lin, i.uv, 0.0); return vec4f(s.rgb / select(1.0, max(s.a, 1e-5), look.step.z > 0.5), 1); }
+/// Of the picture as `taa` leaves it, whose alpha counts frames.
+@fragment fn carry(i: O) -> @location(0) vec4f { return vec4f(src_at(i.uv), 1); }
 
 // Ambient occlusion by horizons (Jimenez and others 2016), for one pixel in every `look.step` across and down. Writes open fraction and view depth.
 fn view_of(p: vec2f) -> vec3f { let d = vec2f(textureDimensions(depth_map)); let t = clamp(floor(p), vec2f(0), d - 1.0); let z = deep_of(textureLoad(depth_map, vec2i(t), 0).x); return vec3f(((t + 0.5) / d * vec2f(2, -2) + vec2f(-1, 1)) * look.lens.zw * scale_of(z), -z); }
@@ -250,46 +285,16 @@ fn blur_of(z: f32) -> f32 { return min(look.lens.x * abs(1.0 / look.lens.y - 1.0
   var c = vec3f(0); for (var k = 0; k < 10; k++) { c += src_at(i.uv + v * ((f32(k) + noise(i.p.xy)) / 10.0 - 0.5)); } return vec4f(c / 10.0, 1);
 }
 
-// Tone: lens, exposure, local exposure, white balance, curve, grade, display encoding.
-fn curve(x: vec3f) -> vec3f { let p = pow(max(x, vec3f(0)), vec3f(1.45)); return p / (p + 0.379) * 1.012; }
-fn develop(c: vec3f) -> vec3f {
-  var x = c * look.white.rgb; let l = luma(x); x = max(mix(vec3f(l), x, look.white.w), vec3f(0)); x = 0.18 * pow(x / 0.18, vec3f(look.lift.w));
-  x = mix(vec3f(luma(x)), x, 0.88); x = curve(x); x = max(mix(vec3f(luma(x)), x, 1.1), vec3f(0));  // brights lose colour as film does, middles keep it
-  return clamp(pow(max(x * look.gain.rgb + look.lift.rgb * (1.0 - x), vec3f(0)), 1.0 / look.gamma.rgb), vec3f(0), vec3f(1));
-}
-fn toned(i: O) -> vec3f {
-//#written
-  let mark = mark_at(i.uv); if (mark > 0.99) { return encoded(src_at(i.uv)); }
-//#end
-//#ink
-  // A drawn look has said already what the screen shows.
-  if (look.size.x > 0.0) { let c = clamp(light_at(i.uv), vec3f(0), vec3f(1)); return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c < vec3f(0.0031308)) + (noise(i.p.xy) - 0.5) / 255.0; }
-//#end
-//#flat
-  if (look.more.x > 0.5) { return flat_of(i); }
-//#end
-  let raw = light_at(i.uv); var c = mix(raw, textureSampleLevel(bloom_map, lin, i.uv, 0.0).rgb, look.bloom.x); let e = meter.x;
-  var ev = 0.0; if (any(look.local.xy != vec2f(1))) {
-    let l = clamp(log2(max(luma(c), 1e-6)), -13.9, 7.9); let g = textureSampleLevel(grid_map, lin, vec3f(i.uv, (l + 14.0) / 22.0), 0.0).xy; let base = select(l, g.x / max(g.y, 1e-5), g.y > 1e-4) + log2(e) + 2.474;
-    ev = clamp(select(base * (look.local.y - 1.0), base * (look.local.x - 1.0), base > 0.0), -3.0, 3.0);
-  }
-  let q = i.uv * 2.0 - 1.0; let edge = 1.0 / (1.0 + look.bloom.z * dot(q, q)); c = develop(c * e * exp2(ev) * edge * edge);
-  let s = select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c < vec3f(0.0031308)); let n = noise(i.p.xy + look.out.z * step(1e-4, look.bloom.w)) - 0.5; let shown = s + n * (1.0 / 255.0 + look.bloom.w * 0.12);
-//#written
-  if (mark > 0.0) { return mix(shown, encoded(raw), mark); }
-//#end
-  return shown;
-}
-@fragment fn tone(i: O) -> @location(0) vec4f { return vec4f(toned(i), 1); }
+@fragment fn tone(i: O) -> @location(0) vec4f { return vec4f(bones_toned(i, light_at(i.uv)), 1); }
 /// After `taa`: alpha falls where moving has softened the picture, and `finish` makes up for it.
 @fragment fn tone_past(i: O) -> @location(0) vec4f {
 //#flat
-  if (look.more.x > 0.5) { return vec4f(toned(i), 1.0); }
+  if (look.more.x > 0.5) { return vec4f(bones_toned(i, light_at(i.uv)), 1.0); }
 //#end
 //#written
-  if (mark_at(i.uv) > 0.5) { return vec4f(toned(i), 1.0); }
+  if (mark_at(i.uv) > 0.5) { return vec4f(bones_toned(i, light_at(i.uv)), 1.0); }
 //#end
-  return vec4f(toned(i), 1.0 - fract(textureLoad(src, vec2i(i.p.xy), 0).a) * 2.0);
+  return vec4f(bones_toned(i, light_at(i.uv)), 1.0 - fract(textureLoad(src, vec2i(i.p.xy), 0).a) * 2.0);
 }
 
 // Last step: smooth leftover edges, scale up along edges, sharpen without halos.
@@ -449,6 +454,8 @@ struct Chain {
     depth: rhi.Pipeline = rhi.Pipeline {}
     shrink: rhi.Pipeline = rhi.Pipeline {}
     copy: rhi.Pipeline = rhi.Pipeline {}
+    /// For a lens behind `taa`, made when the two first meet.
+    carry: rhi.Pipeline = rhi.Pipeline {}
     /// The others, each made for the first look that wants it: see `prepare`.
     made: [rhi.Pipeline; 19] = [rhi.Pipeline {}; 19]
     code: rhi.Shader = rhi.Shader {}
@@ -458,6 +465,8 @@ struct Chain {
     lens: Lens = Lens {}
     taa: Taa = Taa {}
     effects: Vec<Effect> = []
+    /// Which of them also develops the picture, or `NO_EFFECT`. See `join`.
+    joined: u64 = NO_EFFECT
     /// Sized with the screen from here on. `hdr` and `ldr` hold a pair to swap between.
     sized: Vec<Sized> = []
     /// While `resize` runs: those of the size before that nobody has taken again yet.
@@ -465,6 +474,9 @@ struct Chain {
     views: Vec<rhi.View> = []
     groups: Vec<rhi.Group> = []
     hdr: Vec<rhi.Texture> = []
+    /// Where the card averages the samples of a weighed scene, at its size: the first of `hdr`, unless `taa` shows a smaller scene larger. And the group that reads it.
+    mean: rhi.Texture = rhi.Texture {}
+    mean_read: rhi.Group = rhi.Group {}
     ldr: Vec<rhi.Texture> = []
     /// Glow and depth as the groups in `read` hold them.
     glow: rhi.Texture = rhi.Texture {}
@@ -505,10 +517,12 @@ struct Chain {
 }
 /// A picture of the chain and what it was made as.
 @derive(Copy) struct Sized { t: rhi.Texture, w: u32, h: u32, mips: u32, format: rhi.Format, usage: u32 }
-struct Effect { pipe: rhi.Pipeline, uni: rhi.Buffer, group: rhi.Group, hdr: bool, on: bool, timer: u32 = 0 }
+/// `deep`: it looks at the depth. `raw`: it reads the picture itself and not by `src_at`, so it must be plain light. `last`: the same with the development of the picture behind it, in one pass, made from `wgsl` when a look first allows it. See `Chain.join`.
+struct Effect { pipe: rhi.Pipeline, uni: rhi.Buffer, group: rhi.Group, hdr: bool, on: bool, timer: u32 = 0, deep: bool = true, raw: bool = true, wgsl: str = "", last: rhi.Pipeline = rhi.Pipeline {} }
 
-fn post_pipe(s: rhi.Shader, move entry: str, l: rhi.Layout, format: rhi.Format, blend: rhi.Blend) -> rhi.Pipeline needs { rhi.Host } {
-    rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, fs_entry: entry, layouts: [l], targets: [rhi.Target { format, blend }] })
+/// `own`: group 1.
+@inline(never) fn post_pipe(s: rhi.Shader, move entry: str, l: rhi.Layout, format: rhi.Format, blend: rhi.Blend, own: Option<rhi.Layout> = .None) -> rhi.Pipeline needs { rhi.Host } {
+    rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, fs_entry: entry, layouts: if own is .Some(o) { [l, o] } else { [l] }, targets: [rhi.Target { format, blend }] })
 }
 const RG16F: rhi.Format = rhi.Format.RG16F
 const LOOK_BYTES: u64 = 272
@@ -526,7 +540,7 @@ fn Chain.new() -> Chain needs { rhi.Host } {
     let bloom_io = rhi.layout([rhi.Slot.uniform(0, cs), rhi.Slot.sampler(1, cs), rhi.Slot.texture(2, cs, .D2), rhi.Slot.texture_raw(3, cs, .D2), rhi.Slot.read(4, cs), rhi.Slot.texture(5, cs, .D2), rhi.Slot.image_write(7, cs, .D2, HDR)])
     Chain {
         uni: rhi.buffer(LOOK_BYTES, rhi.BUF_UNIFORM | rhi.BUF_COPY_DST)
-        sent: rhi.Relay.new(LOOK_BYTES)
+        sent: rhi.Relay.new(LOOK_BYTES + TAA_BYTES)
         meter: rhi.buffer_f32([1.0, 0.0, 0.0, 0.0], rhi.BUF_STORAGE | rhi.BUF_COPY_SRC | rhi.BUF_COPY_DST)
         io
         meter_io
@@ -544,7 +558,7 @@ fn Chain.new() -> Chain needs { rhi.Host } {
 }
 /// What every game needs, or may from one picture to the next without a word: the rest is made by `prepare`, for a look that wants it.
 fn Chain.equip(mut p: Chain) needs { rhi.Host } {
-    p.code = rhi.shader("${POST_IO}\n${MARK_WGSL}\n${BLOOM_WGSL}${BLOOM_DRAWN}\n${EXACT_WGSL}\n${POST_WGSL}")
+    p.code = rhi.shader("${POST_IO}\n${MARK_WGSL}\n${BLOOM_WGSL}${BLOOM_DRAWN}\n${EXACT_WGSL}\n${TONE_WGSL}\n${POST_WGSL}")
     p.averages = rhi.shader(RESOLVE_WGSL)
     p.depth = post_pipe(p.averages, "depth", p.depth_io, rhi.Format.R32F, .None)
     p.shrink = post_pipe(p.code, "shrink", p.io, HDR, .None)
@@ -684,7 +698,9 @@ fn Chain.resize(mut p: Chain, s: Post, whole: bool, mirrors: bool, ao_step: u32,
         p.haze_read.push(g)
     }
     let grid = p.grid
-    if p.taa.on { p.taa.resize(sw, sh, w, h, ms, ms_depth, p.haze[0], depth, p.meter) }
+    let own = p.taa.on && (sw != w || sh != h)
+    p.mean = if own { p.target(sw, sh, 1, HDR) } else { p.hdr[0] }
+    if p.taa.on { p.taa.resize(sw, sh, w, h, ms, ms_depth, p.mean, p.haze[0], depth, p.meter) }
     p.glow = glow
     p.far = depth
     p.read_all()
@@ -693,6 +709,7 @@ fn Chain.resize(mut p: Chain, s: Post, whole: bool, mirrors: bool, ao_step: u32,
     let raw = p.ao_raw.view()
     p.ao_read = p.reader(raw, depth, none, flat)
     p.ao_first = p.reader(none.view(), depth, none, flat)
+    p.mean_read = p.reader(p.mean.view(), depth, none, flat)
     p.resolve_group = rhi.group(p.resolve_io, [rhi.Bind.texture(0, ms), rhi.Bind.buffer(1, p.meter), rhi.Bind.texture(2, ms_depth)])
     p.depth_group = rhi.group(p.depth_io, [rhi.Bind.texture(2, ms_depth)])
     let from = if levels > 1 { p.bloom[1] } else if p.lit { p.bloom[0] } else { p.blank.view() }
@@ -721,7 +738,7 @@ fn Chain.pair(mut p: Chain, s: Post, whole: bool) needs { rhi.Host } {
     if p.blank.id == 0 { return }
     let light = s.lens > 0.0 || s.aperture > 0.0 || s.motion_blur > 0.0
     let shown = s.fxaa && !p.taa.on
-    for e in p.effects { if e.on { if e.hdr { light = true } else { shown = true } } }
+    for i in 0..p.effects.len() { if p.effects[i].on { if !p.effects[i].hdr { shown = true } else if p.joined != i { light = true } } }
     light = light && p.hdr[1].id == p.blank.id
     shown = shown && p.ldr[1].id == p.blank.id
     let way = p.way(s, whole)
@@ -733,12 +750,28 @@ fn Chain.pair(mut p: Chain, s: Post, whole: bool) needs { rhi.Host } {
     if shown { p.ldr[1] = p.target(p.w, p.h, 1, rhi.Format.RGBA8) }
     p.read_all()
 }
+/// Finds the effect on light that nothing follows but the development of the picture into what shows it: both then take one pass, and the light between them is never written down.
+/// `straight`: the development ends in what shows the picture, and the next frame does not read what the effects leave. An effect that is measured keeps a pass of its own.
+fn Chain.join(mut p: Chain, s: Post, straight: bool) needs { rhi.Host } {
+    p.joined = NO_EFFECT
+    if !straight || p.bare || p.taa.on || s.spreads() || s.lens > 0.0 || s.aperture > 0.0 || s.motion_blur > 0.0 { return }
+    for i in 0..p.effects.len() {
+        // Also those that are off: the picture shall not wait on the day they are switched on.
+        if p.effects[i].wgsl != "" {
+            let code = std.mem.take(mut p.effects[i].wgsl)
+            let own = rhi.shader("${POST_IO}\n${MARK_WGSL}\n${code}\n${EXACT_WGSL}\n${TONE_WGSL}\n${LAST_END}")
+            p.effects[i].last = post_pipe(own, "fs", p.io, rhi.Format.BGRA8, .None, .Some(p.fx_io))
+        }
+        if p.effects[i].on && p.effects[i].hdr { p.joined = if p.effects[i].timer == 0 && p.effects[i].last.id != 0 { i } else { NO_EFFECT } }
+    }
+}
+const NO_EFFECT: u64 = std.u64.MAX
 /// Pixels of a scene of `h` lines between two looks for occlusion.
 fn Post.ao_apart(p: Post, h: u32) -> u32 { if p.ao_step != 0 { std.num.min(std.num.max(p.ao_step, 2), 4) } else if h >= 1600 { 3 } else { 2 } }
 /// Mips of the scene colour that late surfaces may read.
 fn scene_mips(w: u32, h: u32) -> u32 { if std.num.min(w, h) >= 32 { 5 } else { 1 } }
 
-fn draw_to(mut c: rhi.Cmd, to: rhi.View, keep: bool, p: rhi.Pipeline, g: rhi.Group, timer: u32) {
+@inline(never) fn draw_to(mut c: rhi.Cmd, to: rhi.View, keep: bool, p: rhi.Pipeline, g: rhi.Group, timer: u32) {
     c.render([rhi.Color { view: to, clear: if keep { .None } else { .Some((0.0f32, 0.0f32, 0.0f32, 1.0f32)) } }], .None, timer)
     c.pipeline(p)
     c.group(0, g)
@@ -755,6 +788,7 @@ fn Chain.prepare(mut p: Chain, s: Post, depth: bool, whole: bool) needs { rhi.Ho
     let (glows, spreads, learns) = (s.bloom > 0.0 && !p.bare, s.spreads() && !p.bare, (!p.told || s.auto_exposure > 0.0) && !p.bare)
     let want: [bool; 19] = [false, s.ao > 0.0 || depth, s.ao > 0.0 || depth, s.aperture > 0.0, s.motion_blur > 0.0, !way.tone, way.tone, p.taa.on && s.sharpen > 0.0, smooth && !way.edges, way.edges, !stops && !(p.soft && s.sharpen <= 0.0), !stops && p.soft && s.sharpen <= 0.0, spreads, computes && spreads, glows, computes && spreads && s.auto_exposure > 0.0, computes && learns, computes && spreads && s.local(), computes && spreads && s.local()]
     for k in 0..want.len() { if want[k] && p.made[k].id == 0 { p.made[k] = p.make(k, computes) } }
+    if p.taa.on && s.lens > 0.0 && p.carry.id == 0 { p.carry = post_pipe(p.code, "carry", p.io, HDR, .None) }
     if computes || !(learns || spreads && s.meters()) { return }
     let t = p.twin ?? MeterTwin.new()
     p.twin = .Some(t)
@@ -807,19 +841,21 @@ fn Chain.finish(p: Chain, mut c: rhi.Cmd, s: Post, depth: bool, whole: bool, res
     let (at, set): (u64, u64) = (0, if p.taa.on { p.taa.turn * 8 } else { 0 })
     let from = set
     if p.taa.on {
+        p.sent.hand(mut c, p.taa.at, p.taa.uni, TAA_BYTES)
+        if p.taa.way == .Deeper { draw_to(mut c, p.taa.deep.view(), false, p.depth, p.depth_group, 0) }
         p.taa.record(mut c)
         at = 1
         from = set + 6
     } else if !resolved { draw_to(mut c, p.hdr[0].view(), false, p.made[RESOLVE], p.resolve_group, TIMER_RESOLVE) }
     if p.bare { return }
-    for e in p.effects { if e.hdr && e.on {
-        p.effect(mut c, e, p.hdr[1 - at], p.read[from])
+    for i in 0..p.effects.len() { if p.effects[i].hdr && p.effects[i].on && i != p.joined {
+        p.effect(mut c, p.effects[i], p.effects[i].pipe, p.hdr[1 - at].view(), p.read[from], p.effects[i].timer)
         at = 1 - at
         from = set + at
     } }
     if s.lens > 0.0 && p.lens.of == p.hdr[0].id {
         if from == set + 6 {
-            draw_to(mut c, p.hdr[0].view(), false, p.copy, p.read[from], 0)
+            draw_to(mut c, p.hdr[0].view(), false, p.carry, p.read[from], 0)
             at = 0
         }
         p.focus(mut c, at, set, s.lens_timer)
@@ -858,12 +894,13 @@ fn Chain.finish(p: Chain, mut c: rhi.Cmd, s: Post, depth: bool, whole: bool, res
     let way = p.way(s, whole)
     let past = from == set + 6
     let developed = p.read[if past { set + 7 } else { from + 4 }]
+    if p.joined != NO_EFFECT { return p.effect(mut c, p.effects[p.joined], p.effects[p.joined].last, p.out, developed, TIMER_TONE) }
     if way.tone { return draw_to(mut c, p.out, false, p.made[TONED], developed, TIMER_TONE) }
     draw_to(mut c, p.ldr[0].view(), false, if past && s.sharpen > 0.0 { p.made[PAST] } else { p.made[TONE] }, developed, TIMER_TONE)
     if way.edges { return draw_to(mut c, p.out, false, p.made[EDGED], p.read[2], TIMER_FINAL) }
     at = 0
     for e in p.effects { if !e.hdr && e.on {
-        p.effect(mut c, e, p.ldr[1 - at], p.read[set + 2 + at])
+        p.effect(mut c, e, e.pipe, p.ldr[1 - at].view(), p.read[set + 2 + at], e.timer)
         at = 1 - at
     } }
     if s.fxaa && !p.taa.on {
@@ -923,9 +960,9 @@ fn Chain.measure(p: Chain, mut c: rhi.Cmd, m: Metering) {
     }
     c.end()
 }
-fn Chain.effect(p: Chain, mut c: rhi.Cmd, e: Effect, to: rhi.Texture, from: rhi.Group) {
-    c.render([rhi.Color { view: to.view(), clear: .Some((0.0f32, 0.0f32, 0.0f32, 1.0f32)) }], .None, e.timer)
-    c.pipeline(e.pipe)
+@inline(never) fn Chain.effect(p: Chain, mut c: rhi.Cmd, e: Effect, pipe: rhi.Pipeline, to: rhi.View, from: rhi.Group, timer: u32) {
+    c.render([rhi.Color { view: to, clear: .Some((0.0f32, 0.0f32, 0.0f32, 1.0f32)) }], .None, timer)
+    c.pipeline(pipe)
     c.group(0, from)
     c.group(1, e.group)
     c.draw(3, 1)
@@ -933,17 +970,31 @@ fn Chain.effect(p: Chain, mut c: rhi.Cmd, e: Effect, to: rhi.Texture, from: rhi.
 }
 
 const EFFECT_END: str = """
+fn src_at(uv: vec2f) -> vec3f { return textureSampleLevel(src, lin, uv, 0.0).rgb; }
 @group(1) @binding(0) var<uniform> params: vec4f;
 @fragment fn fs(i: O) -> @location(0) vec4f { return vec4f(effect(i.uv, src_at(i.uv)), 1); }
 """
 /// For effects on light: a finished colour is none, and goes by.
 const LIGHT_END: str = """
+fn src_at(uv: vec2f) -> vec3f { return light_at(uv); }
 @group(1) @binding(0) var<uniform> params: vec4f;
 @fragment fn fs(i: O) -> @location(0) vec4f {
 //#written
   if (mark_at(i.uv) > 0.0) { return kept(i.uv); }
 //#end
   return vec4f(effect(i.uv, src_at(i.uv)), 1);
+}
+"""
+/// The same as `LIGHT_END`, and the picture developed from it. A finished colour is taken from `src` by `bones_toned`.
+const LAST_END: str = """
+fn src_at(uv: vec2f) -> vec3f { return light_at(uv); }
+@group(1) @binding(0) var<uniform> params: vec4f;
+@fragment fn fs(i: O) -> @location(0) vec4f {
+  let raw = src_at(i.uv);
+//#written
+  if (mark_at(i.uv) > 0.0) { return vec4f(bones_toned(i, raw), 1); }
+//#end
+  return vec4f(bones_toned(i, effect(i.uv, raw)), 1);
 }
 """
 //# Effects of your own on the picture
@@ -956,12 +1007,21 @@ pub fn Frame.add_effect(mut f: Frame, wgsl: str, hdr: bool) -> u32 needs { rhi.H
     f.chain.effects.push(f.effect_of(wgsl, hdr))
     (f.chain.effects.len() - 1).to_u32()
 }
+/// Whether `wgsl` names the picture `src` itself. What takes it from `src_at` alone may find it weighed, and no pass has to make it plain first: see `Post.fine_edges`.
+fn names_src(wgsl: str) -> bool {
+    let at: u64 = 0
+    loop {
+        let k = wgsl.find_from("src", at) catch { NotFound => return false }
+        if !wgsl[k..wgsl.len()].starts_with("src_at") { return true }
+        at = k + 6
+    }
+}
 fn Frame.effect_of(f: Frame, wgsl: str, hdr: bool) -> Effect needs { rhi.Host } {
     let s = rhi.shader(if hdr { "${POST_IO}\n${MARK_WGSL}\n${wgsl}\n${LIGHT_END}" } else { "${POST_IO}${wgsl}${EFFECT_END}" })
     let uni = rhi.buffer_f32([0.0, 0.0, 0.0, 0.0], rhi.BUF_UNIFORM)
     let format = if hdr { HDR } else { rhi.Format.RGBA8 }
-    let pipe = rhi.pipeline(rhi.PipelineDesc { vs: s, fs: s, layouts: [f.chain.io, f.chain.fx_io], targets: [rhi.Target { format }] })
-    Effect { pipe, uni, group: rhi.group(f.chain.fx_io, [rhi.Bind.buffer(0, uni)]), hdr, on: pipe.id != 0 }
+    let pipe = post_pipe(s, "fs", f.chain.io, format, .None, .Some(f.chain.fx_io))
+    Effect { pipe, uni, group: rhi.group(f.chain.fx_io, [rhi.Bind.buffer(0, uni)]), hdr, on: pipe.id != 0, deep: wgsl.contains("depth_"), raw: names_src(wgsl), wgsl: if hdr && pipe.id != 0 { wgsl.clone() } else { "" } }
 }
 /// Switches an effect on or off and sets its `params`. Call before recording `finish`.
 pub fn Frame.set_effect(mut f: Frame, id: u32, on: bool, params: math.Vec4) needs { rhi.Host } {
@@ -972,3 +1032,8 @@ pub fn Frame.set_effect(mut f: Frame, id: u32, on: bool, params: math.Vec4) need
 /// Measures an effect of your own on the graphics card: `rhi.timing(timer)` then gives its milliseconds. `timer` is one of the slots that are free for
 /// games, 4 to 12, a different one for each effect; 0 stops it.
 pub fn Frame.time_effect(mut f: Frame, id: u32, timer: u32) { f.chain.effects[id.to_u64()].timer = timer }
+
+test "an effect that takes the picture from src_at alone may have it weighed" {
+    assert !names_src("fn effect(uv: vec2f, color: vec3f) -> vec3f { return src_at(uv + 0.1) + color; }")
+    assert names_src("fn effect(uv: vec2f, color: vec3f) -> vec3f { return src_at(uv) * textureLoad(src, vec2i(0), 0).rgb; }") && names_src(INK_PAGE)
+}

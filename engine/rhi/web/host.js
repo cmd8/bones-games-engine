@@ -216,7 +216,10 @@ const face = canvas => {
     kept: k => localStorage.getItem(own(k)), keep: (k, t) => localStorage.setItem(own(k), t), fetch: (url, how) => fetch(url, how), compile }
 }
 // `stopped` is told, in a sentence for the player, when the game cannot go on: it trapped, or the GPU was reset.
-export async function boot(wasmUrl, canvas, stopped = m => console.error(m)) { const page = face(canvas); page.compile(helpers(page.params) ? many(wasmUrl) : wasmUrl); return await hire(wasmUrl, canvas, stopped, page) ?? play(wasmUrl, canvas, stopped, page) }
+// Before the first picture stood nobody loses anything: then a page whose GPU went away loads itself anew, once for each tab and address, and never where a tool counts frames.
+const anew = () => { const k = 'bones~anew ' + location.pathname, q = new URLSearchParams(location.search); try { if (['BONES_HEADLESS', 'BONES_FRAMES', 'BONES_LINK', 'BONES_SCRIPT'].some(k => q.has(k)) || sessionStorage[k]) return false; sessionStorage[k] = 1; if (!sessionStorage[k]) return false } catch { return false }
+  console.warn('[bones] the GPU went away before the first picture: the page loads itself once more'); location.reload(); return true }
+export async function boot(wasmUrl, canvas, told = m => console.error(m)) { const stopped = (m, blank) => { if (!blank || !anew()) told(m) }, page = face(canvas); page.compile(helpers(page.params) ? many(wasmUrl) : wasmUrl); return await hire(wasmUrl, canvas, stopped, page) ?? play(wasmUrl, canvas, stopped, page) }
 // The worker way. The page's thread keeps `face`; the game, its memory and the graphics card go to a worker of their own, which draws to the canvas through an
 // OffscreenCanvas. What holds up the page then holds up no picture, and a heavy frame does not hold up the page. All between the two are messages, [name, …];
 // what a game asks for and must have at once is sent before it asks. A canvas can be given away only once, so that comes last, when the worker has its graphics
@@ -304,7 +307,7 @@ export const serve = () => {
       does.leave = async () => { const at = o.last && new Uint8Array(o.last, 8); let i = 0; words = (id, k, b) => { if (!at || i + 16 + b.length > at.length) return; at.set(new Uint8Array(new Uint32Array([b.length, id, k]).buffer), i); at.set(b, i + 12); i += 12 + b.length + 3 & ~3 }
         const talked = on.leave?.(); for (const [k, t] of owed.values()) words(0, k.length, new TextEncoder().encode(k + t)); words = null; const s = at && new Int32Array(o.last, 0, 2), tell = v => { if (s) Atomics.store(s, 0, v + (talked ? 2 : 0)) }; if (s) s[1] = i; tell(1)
         await Promise.all((talked || []).map(w => new Promise(r => { w.addEventListener('close', r); w.close() }))); tell(5) }
-      try { state = globalThis.bones = await play(o.url, null, m => post(['stopped', m]), page); if (state.link) state.link.send = t => { state.link.fast = false; post(['link', t]) }; post(['begun']) } catch (e) { post([staged ? 'failed' : 'cannot', String(e?.message ?? e), page.tried]) } } }
+      try { state = globalThis.bones = await play(o.url, null, (m, blank) => post(['stopped', m, blank]), page); if (state.link) state.link.send = t => { state.link.fast = false; post(['link', t]) }; post(['begun']) } catch (e) { post([staged ? 'failed' : 'cannot', String(e?.message ?? e), page.tried]) } } }
   onmessage = ({ data: [name, ...a] }) => does[name](...a); post(['here'])
 }
 // What a pipeline's entry points can reach of a shader, and no more. A text is mostly the prelude of gfx, 64 KB of which a pipeline needs a few, and a browser reads all of it for every
@@ -399,7 +402,7 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   let errs = '', errCount = 0, mem, X, quit = false; const noted = new Set()
   const fail = m => { errCount++; if (errs.length < 4000) errs += m + '\n'; console.error('[bones gpu]', m); page.news?.() }
   card(() => { D.addEventListener('uncapturederror', e => fail(e.error.message))
-  D.lost.then(e => { quit = true; fail('the GPU went away: ' + e.message); stopped('The GPU was reset. Reload the page to go on.') })
+  D.lost.then(e => { quit = true; fail('the GPU went away: ' + e.message); stopped('The GPU was reset. Reload the page to go on.', !shown) })
   D.lacks = () => { if (quit) return; quit = true; stopped('This game needs WebGPU, which this browser does not have. A newer browser shows it.') } })
   // Chrome on Linux and Android wants RGBA for the canvas, and copies every picture of another order once more. There BGRA8 is RGBA8 on the card, for all textures alike:
   // shaders see no difference, and what goes between such a texture and a buffer or the game's memory is turned round on the way.
@@ -490,6 +493,10 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   // screen goes `above` them, writes and all, or it would stand still for as long. Only where pipelines are made beside the pictures: elsewhere the game is told to wait for nothing.
   // A picture that still waits for the card alone, when a frame without one brings the first words that wait for more (`left` in `round`), is shown before them.
   let loads = false, above = false
+  // A round should not run while nobody sees it: until the first picture stands the game hears so (`built`), and holds its ticks. Never for good: not after a pipeline failed, nor 30 s after the
+  // last one was made. And not while it talks to somebody, for the others play on, nor where
+  // a written script plays or frames are counted: a key that a script presses in frame 3 would go unheard.
+  let loose = ['BONES_SCRIPT', 'BONES_FRAMES', 'BONES_LINK'].some(k => params.has(k)), moved = 0; const blind = () => { if (shown || loose || talks()) return false; moved ||= performance.now(); return !(loose = performance.now() - moved > 30000) }
   let made = false, short = false, quiet = 0, ahead = 0, heap = 0, lacking = 0, shown = false, coming = false; const soon = () => !shown && (coming || pictures > 0 && lacking <= 6)
   // A pipeline that cannot be made is made once more in the plain way, which reports why. A layout taken from the shader is asked for at once: no waiting there.
   // The parts of a shader between //#NAME and //#end are left out until `part` asks for NAME; then a pipeline of shaders that have it is made again when it is next used.
@@ -534,7 +541,7 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   // What waits for a pipeline that is made again before its turn came waits for the new one; the old one, if it comes late, counts for nothing.
   const build = (q, d, make, soon) => { const last = q.last = later(d.fragment ?? d.compute ?? d.vertex); if (last && !last.includes(q)) last.push(q); fresh = made = true; const now = q.now = () => q.p ??= D[make](real(d)); q.p = undefined; q.asked = false; if (d.layout === 'auto') { q.now(); q.done?.(); return }
     q.wait = new Promise(r => { const before = q.done, done = q.done = () => { before?.(); r() }
-      q.start = () => { q.start = null; making++; const t = performance.now(); D[soon](real(d)).then(p => { if (q.now === now) q.p ??= p }, () => { if (q.now === now) { if (q.from.some(m => tried.has(m))) q.bad = true; else q.now() } }).then(() => { making--; seen = performance.now(); if (starting) { step('pipelines'); timed.pipes = seen - timed.at; if (seen - t > slow) { slow = seen - t; slowest = d.compute?.entryPoint ?? d.vertex.entryPoint + ' ' + (d.fragment?.entryPoint ?? '') } } done(); fill() }) } }); q.quick = !!d.compute; q.size = () => letters(d); q.name = called(d); (last || q.until ? idle : starting && past[0]?.has(q.name) ? first : starting && past[1]?.has(q.name) ? extra : spare).push(q); if (fox()) queueMicrotask(fill); else fill() } // there what this frame needs goes first
+      q.start = () => { q.start = null; making++; const t = performance.now(); D[soon](real(d)).then(p => { if (q.now === now) q.p ??= p }, () => { if (q.now === now) { loose = true; if (q.from.some(m => tried.has(m))) q.bad = true; else q.now() } }).then(() => { making--; seen = moved = performance.now(); if (starting) { step('pipelines'); timed.pipes = seen - timed.at; if (seen - t > slow) { slow = seen - t; slowest = d.compute?.entryPoint ?? d.vertex.entryPoint + ' ' + (d.fragment?.entryPoint ?? '') } } done(); fill() }) } }); q.quick = !!d.compute; q.size = () => letters(d); q.name = called(d); (last || q.until ? idle : starting && past[0]?.has(q.name) ? first : starting && past[1]?.has(q.name) ? extra : spare).push(q); if (fox()) queueMicrotask(fill); else fill() } // there what this frame needs goes first
   // What the last visit's first picture waited for, and behind a `|` what the game asked for besides until it ran. A pipeline is called by the length of its texts, its entry points and formats, not by
   // the order in which the game asked. So the browser gets the first as soon as the game names them, and the others not before the picture stands: a game that builds its world in one long frame
   // gave it all, and what the picture needed stood in line with what nothing draws. A list that is wrong, as after a new build, changes only the order.
@@ -728,7 +735,7 @@ const play = async (wasmUrl, canvas, stopped, page) => {
     poll: (p, n) => { scripted.length = 0; look(); const k = Math.min(events.length, n / 6 | 0), o = u32(p, n); for (let i = 0; i < k; i++) o.set(events[i], i * 6); events.splice(0, k); return k },
     size: (p, n) => u32(p, n).set([W, H]), canvas: n => { page.cap(n >>> 0); if (!ran) fit() }, now_ms: () => performance.now(), frame_ms: () => began, pace: ms => { const held = aim > 0 && span > 1; aim = ms; return held ? -screen : screen }, mark: (k, a, b, p, n) => perf?.mark(k, a, b, str(p, n)),
     loading: first => { loads = true; if (first && late.length && !D.webgl && chrome()) above = true; return above ? Math.max(1, lacking) : 0 },
-    built: () => { const b = taken || starting || making > 0; taken = false; return +b },
+    built: () => { const b = taken || starting || making > 0; taken = false; return +b | blind() << 1 },
     present: () => { due = true; release(true); readTimers() },
     capture_mouse: on => page.capture(!!on), keyboard: on => page.keyboard(on),
     gamepad_set: (i, p, n) => { if (i < 8) scripted[i] = f32(p, n).slice() },

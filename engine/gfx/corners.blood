@@ -38,40 +38,6 @@ fn alike(a: [u32], i: u64, b: [u32], j: u64, read: [u32]) -> bool {
     true
 }
 
-/// For every corner the first of those in its place that move with the same joints. `v` has 8 words a corner, the place first, and `skin` 3 or none. Places are the same
-/// that differ by less than the 65536th part of the mesh: where a ball or a wheel closes, a turn of 360 degrees ends a hair beside the one of 0.
-@overflow(wrap) fn places_of(v: [u32], skin: [u32]) -> Vec<u32> {
-    let n = v.len() / 8
-    let size: u64 = 16
-    while size < n * 2 { size *= 2 }
-    let table: Vec<u32> = Vec.filled(size, 0u32)
-    let first: Vec<u32> = Vec.with_capacity(n)
-    let most: u32 = 0
-    for i in 0..n { for k in 0..3u64 { most = std.num.max(most, v[i * 8 + k] & 0x7fffffff) } }
-    // A power of two, so that round numbers lie in the middle of what is taken together.
-    let fine = if most == 0 { 1.0 } else { (16.0 - std.f32.from_bits(most).log2().ceil()).exp2() }
-    // The last digits of such a sum are whole numbers.
-    let spot: Vec<u32> = Vec.filled(n * 3, 0u32)
-    for i in 0..n { for k in 0..3u64 { spot[i * 3 + k] = (std.f32.from_bits(v[i * 8 + k]) * fine + 12582912.0).to_bits() } }
-    for i in 0..n {
-        let h = ((spot[i * 3] * 73856093) ^ (spot[i * 3 + 1] * 19349663)) + spot[i * 3 + 2] * 83492791
-        let at = ((h ^ (h >> 15)) * 2246822519 >> 7).to_u64() & (size - 1)
-        while true {
-            let j = table[at]
-            if j == 0 {
-                table[at] = i.to_u32() + 1
-                first.push(i.to_u32())
-                break
-            }
-            if one_place(spot, i, (j - 1).to_u64()) && (skin.len() == 0 || one_place(skin, i, (j - 1).to_u64())) {
-                first.push(j - 1)
-                break
-            }
-            at = (at + 1) & (size - 1)
-        }
-    }
-    first
-}
 /// The triangles `idx` once more, for a shadow map: of the corners in one place the first stands for all. None where not a quarter of the corners falls away.
 fn outline_of(idx: [u32], first: [u32]) -> Option<Vec<u32>> {
     let kinds: u64 = 0
@@ -79,19 +45,14 @@ fn outline_of(idx: [u32], first: [u32]) -> Option<Vec<u32>> {
     if kinds * 4 > first.len() * 3 { return .None }
     .Some([first[i.to_u64()] for i in idx])
 }
-@inline(always) @overflow(wrap) fn one_place(v: [u32], i: u64, j: u64) -> bool { v[i * 3] == v[j * 3] && v[i * 3 + 1] == v[j * 3 + 1] && v[i * 3 + 2] == v[j * 3 + 2] }
 
 test "a shadow needs a place once, but once for each way it moves" {
-    // Four corners in two places, with other normals.
-    let v: Vec<u32> = Vec.filled(32, 0u32)
-    for i in 0..4u64 {
-        v[i * 8] = (i % 2).to_f32().to_bits()
-        v[i * 8 + 3] = i.to_u32()
-    }
-    assert outline_of([0, 1, 2, 3], places_of(v, [])) == .Some([0, 1, 0, 1])
+    // Four corners in two places.
+    let v: Vec<f32> = [if i % 3 == 0 { (i / 3 % 2).to_f32() } else { 0.0 } for i in 0..12u64]
+    assert outline_of([0, 1, 2, 3], geo.places_of(v, [])) == .Some([0, 1, 0, 1])
     // The third moves with another joint.
-    assert outline_of([0, 1, 2, 3], places_of(v, [1, 0, 0, 1, 0, 0, 2, 0, 0, 1, 0, 0])) == .Some([0, 1, 2, 1])
-    assert outline_of([0, 1], places_of(v[0..16], [])) is .None
+    assert outline_of([0, 1, 2, 3], geo.places_of(v, [1, 0, 0, 1, 0, 0, 2, 0, 0, 1, 0, 0])) == .Some([0, 1, 2, 1])
+    assert outline_of([0, 1], geo.places_of(v[0..6], [])) is .None
 }
 
 test "corners that cast the same shadow become one" {

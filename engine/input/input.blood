@@ -93,6 +93,12 @@ pub fn Input.clear_edges(mut i: Input) {
     i.text.clear()
     i.events.clear()
 }
+/// What was pressed, typed and moved in this frame counts for nothing; what is held stays held, and that the window was left stays known.
+pub fn Input.forget(mut i: Input) {
+    let left = [e for e in i.events if e.kind == EV_BLUR]
+    i.clear_edges()
+    i.events = left
+}
 pub fn Input.apply(mut i: Input, e: Event) {
     i.events.push(e)
     let c = e.code.to_u64()

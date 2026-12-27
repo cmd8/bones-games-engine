@@ -165,9 +165,16 @@ function end(pids) {
 }
 for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { end([...running].map(j => j.pid)); process.exit(130) })
 let failed = 0, slots = width + 2
-const run = j => new Promise(done => {
+/// A job that draws waits while somebody measures, before its own time begins: tools/card-free.sh. What it starts is not asked again.
+const run = j => {
+  if (!j.card || !process.env.BONES_CARD_LOCK) return work(j)
+  // It counts as running all the while: the queue is done when nothing runs.
+  const p = spawn('sh', ['tools/card-free.sh'], { stdio: ['ignore', 'inherit', 'inherit'], detached: true }); j.pid = p.pid; running.add(j)
+  return new Promise(done => { p.on('error', done); p.on('close', done) }).then(() => work(j))
+}
+const work = j => new Promise(done => {
   j.log = join(OUT, `${j.name}.log`); const fd = openSync(j.log, 'w'), at = Date.now()
-  const p = spawn(j.run[0], j.run.slice(1), { env: { BONES_HEADLESS: '1', ...process.env, BLOOD_DB: undefined, BONES_STORE: `test-${j.db ?? j.name}`, BLOOD_NO_VERDICT_CACHE: '1' }, stdio: ['ignore', fd, fd], detached: true }); closeSync(fd); j.pid = p.pid; running.add(j)
+  const p = spawn(j.run[0], j.run.slice(1), { env: { BONES_HEADLESS: '1', ...process.env, BONES_CARD_LOCK: undefined, BLOOD_DB: undefined, BONES_STORE: `test-${j.db ?? j.name}`, BLOOD_NO_VERDICT_CACHE: '1' }, stdio: ['ignore', fd, fd], detached: true }); closeSync(fd); j.pid = p.pid; running.add(j)
   const timer = setTimeout(() => { j.late = true; end([p.pid]) }, minutes(j) * 60000)
   p.on('error', e => { j.code = 127; writeFileSync(j.log, String(e)) })
   p.on('close', code => {

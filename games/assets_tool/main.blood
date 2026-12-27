@@ -195,7 +195,11 @@ fn convert(from: str, to: str) needs { std.sys.Fs, std.sys.Stdio } fails { Faile
     let bytes = load(from)?
     let r = read_model(from, bytes, side_files(from, bytes)?)?
     let end = std.text.ascii_lower_str(std.path.extension(to) ?? "")
-    if end == "glb" { save(to, gltf.write(r.model) catch { e => fail Failed { why: e.message } })? } else if end == "fbx" { save(to, gltf.fbx.write(r.model, gltf.fbx.How {}) catch { e => fail Failed { why: e.message } })? } else if end == "stl" { save(to, gltf.write_stl(r.model))? } else if end == "ply" { save(to, gltf.write_ply(r.model))? } else if end == "obj" {
+    if end == "glb" {
+        let m = r.model.clone()
+        m.settle()
+        save(to, gltf.write(m) catch { e => fail Failed { why: e.message } })?
+    } else if end == "fbx" { save(to, gltf.fbx.write(r.model, gltf.fbx.How {}) catch { e => fail Failed { why: e.message } })? } else if end == "stl" { save(to, gltf.write_stl(r.model))? } else if end == "ply" { save(to, gltf.write_ply(r.model))? } else if end == "obj" {
         let folder = std.path.parent(to) ?? ""
         let name = (std.path.file_name(to) ?? "model.obj").replace(".obj", "")
         for f in gltf.write_obj(r.model, name) catch { e => fail Failed { why: e.message } } { save(std.path.join(folder, f.name), f.bytes)? }

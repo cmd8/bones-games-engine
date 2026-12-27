@@ -8,11 +8,11 @@ namespace gfx
 
 /// For the passes after the scene, below `POST_IO`.
 const EXACT_WGSL: str = """
-fn encoded(x: vec3f) -> vec3f { let c = clamp(x, vec3f(0), vec3f(1)); return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c < vec3f(0.0031308)); }
+fn bones_encoded(x: vec3f) -> vec3f { let c = clamp(x, vec3f(0), vec3f(1)); return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c < vec3f(0.0031308)); }
 //#flat
 /// The light of the scene as the colours of the screen. Of the lens only what is brighter than white glows, and it is added: what is not stays what it was.
-fn flat_of(i: O) -> vec3f {
-  let c = light_at(i.uv) + textureSampleLevel(bloom_map, lin, i.uv, 0.0).rgb * look.bloom.x; let n = noise(i.p.xy + look.out.z) - 0.5; return encoded(c) + n * look.bloom.w * 0.12;
+fn bones_flat(i: O, raw: vec3f) -> vec3f {
+  let c = raw + textureSampleLevel(bloom_map, lin, i.uv, 0.0).rgb * look.bloom.x; let n = noise(i.p.xy + look.out.z) - 0.5; return bones_encoded(c) + n * look.bloom.w * 0.12;
 }
 //#end
 """

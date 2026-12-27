@@ -660,7 +660,7 @@ fn Checked.wrap(c: Checked, stage: Stage) -> Wrapped {
     if stage == Stage.Draw {
         let head = "${gfx.PRELUDE}${NOISE}${COMMON}${SHADING}${if c.dark { DARK } else { LIT }}${if c.rich { "const MAT_RICH = true;" } else { "" }}\n"
         let init = setters(c.params, "", "mat_u")
-        let tail = "${VERTEX}${LATE}".replace("MAT_DISPLACE", if c.moves { MOVE.replace("MAT_TIME", "bones.eye.w").replace("MAT_WIND", "vec3f(bones.wind.x, 0.0, bones.wind.z)") } else { "" }).replace("MAT_INIT", init)
+        let tail = "${VERTEX}${LATE}".replace("MAT_DISPLACE", if c.moves { MOVE.replace("MAT_TIME", "bones.eye.w").replace("MAT_WIND", "vec3f(bones.wind.x, 0.0, bones.wind.z)") } else { "" }).replace("MAT_INIT", init).replace("MAT_HOLE", if c.holed() { "if (s.alpha < 0.5) { discard; }" } else { "" })
         return Wrapped { first: head.lines().len(), text: "${head}${c.code}${tail}" }
     }
     // Shadows see only what `displace` and `cutout` use; the rest is blanked so lines keep their numbers.
@@ -678,6 +678,9 @@ fn Checked.wrap(c: Checked, stage: Stage) -> Wrapped {
     let tail = "${CAST}${if c.cuts { CAST_CUT } else { "" }}".replace("MAT_DISPLACE", if c.moves { MOVE.replace("MAT_TIME", "bones_cast.eye_time.w").replace("MAT_WIND", "vec3f(bones_cast.wind.x, 0.0, bones_cast.wind.z)") } else { "" }).replace("MAT_INIT", init)
     Wrapped { first: head.lines().len(), text: "${head}${code.to_str() ?? ""}${tail}" }
 }
+/// Whether a solid surface may have holes: its lines name `alpha`, or take a look that is not `look()`'s. A shader that may drop a pixel is slower on Apple's cards wherever it is
+/// drawn, for they can no longer leave out what something nearer covers.
+fn Checked.holed(c: Checked) -> bool { ["alpha", "base", "standard", "Look(", "mat_look"].any { w => c.code.contains(w) } }
 /// The surface with labels for colours, as `gfx.twin` wants it: without the prelude.
 fn Checked.told(c: Checked) -> str {
     let all = c.wrap(.Draw).text
