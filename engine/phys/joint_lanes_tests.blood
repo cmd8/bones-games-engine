@@ -66,6 +66,7 @@ test "every kind of joint keeps to its limits" {
             let d = kind_of(k, a, b)
             provide { std.tasks.PoolTasks } { run(mut w, 90) }
             let (p, r) = w.joint_state(0)
+            assert finite(p) && finite(r)
             let (lo, hi) = ([d.lin_lo.x, d.lin_lo.y, d.lin_lo.z, d.ang_lo.x, d.ang_lo.y, d.ang_lo.z], [d.lin_hi.x, d.lin_hi.y, d.lin_hi.z, d.ang_hi.x, d.ang_hi.y, d.ang_hi.z])
             let now = [p.x, p.y, p.z, r.x, r.y, r.z]
             for i in 0..(if d.distance { 1u64 } else { 6 }) { if lo[i] <= hi[i] { assert now[i] > lo[i] - 0.02 && now[i] < hi[i] + 0.02 } }
