@@ -6,3 +6,4 @@
 
 ### Added
 - Lamps by a word, on the pages `guide third`, `first` and `side` and in `bones scene blocks`: candle 1, hand lantern 8, torch 20, fire in a bowl 40, lamp on a post 120, street lamp 300 candela, with the range of each and the rule that tells whether a place reads as lit.
+- On the pages `guide third`, `first` and `side` the hound of the game sits down beside the hero (`b.play("sit")`), wags (`b.knob[i] = 1.0` for the knob `wag`) and gives voice when the gate opens (`b.play("roar")` and its mark `roar`), and one line each tells how a cat, a recorded meow or bark, ready smoke and dust come into a game.

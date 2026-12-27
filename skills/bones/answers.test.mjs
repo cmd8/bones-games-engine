@@ -57,13 +57,13 @@ const common = [
 const replies = new Map([...read('skills/bones/reading.md').matchAll(/^\| (\w+) \| \d+ \| \d+ \| (\d+) \| \d+ \|$/gm)].map(m => [m[1], Number(m[2])]))
 const made = [], paths = [], totals = [], checked = new Set()
 /// Most letters before the first own line of a game whose page is a whole game: what is reached, and a twentieth.
-const WHOLE = 50600
-/// What a page with a whole game shows in use: moving, keys pressed and held, taking, carrying, a door, lamps, sounds, people and their moves, words, the end, saving, a decal, the hour.
+const WHOLE = 52200
+/// What a page with a whole game shows in use: moving, keys pressed and held, taking, carrying, a door, lamps, sounds, people and their moves, words, the end, saving, a decal, the hour, an animal that sits, wags and gives voice, ready smoke, dust and recorded sounds.
 const NEEDED = ['kit.Kit.open(kit.KitDesc {', 'k.bind(', 'k.ready()', 'k.sound(', 'k.effect(', 'k.add_decal(', 'kit.Level.open(k, ', 'kit.Hero.new(mut k, mut level.world, ', 'kit.Hero.cast(mut k, mut level.world, ', '.learn_whole(', '.learn(', '.act(', 'logic.load(', 'logic.save(',
   'g.level.reset()', '.spawn(mut g.level, ', '.place(mut g.level.world, ', 'g.level.find(', '.step(mut g.level.world, ', 'g.k.actions.pressed(', 'g.k.actions.held(', '.steps()', 'g.k.hear_at(', 'g.k.hear(', 'g.level.take(', 'g.level.slide(', 'g.level.step(mut g.k, ',
   'g.k.agent.marker(', 'g.k.agent.goal(', 'g.k.burst(', 'g.k.mark(', 'g.k.ended(', 'ui.Score {', 'ui.clock(', 'g.k.ui.open(', 'ui.Area {', 'g.k.ui.scene_text(', 'g.k.ui.prompt(', 'g.k.keys(', 'g.k.ui.panel(', 'g.k.ui.text(', 'g.k.ui.close()',
   'g.k.begin()', 'g.level.follow(mut g.k)', 'g.k.tick()', '.film(mut g.k, g.level.world)', 'g.k.wear(', 'sky.Look.named(', 'g.k.drawing()', 'g.level.draw(mut g.k)', '.draw(mut g.k)', 'g.k.batch.push(', 'g.k.light(gfx.Light {', 'g.k.playing()', 'g.k.show()',
-  'sky look=', 'terrain size=', 'spawn who=', 'pickup what=', 'script slide to=', 'light power=', 'sound say=', 'mesh box size=', 'g.level.talker(', 'g.level.tagged(', 'g.k.hearts(', 'g.k.caption(', 'g.k.play(', 'cast.Being.new(mut k.batch, cast.creature(', '.tick(cast.Act {', '.draw(mut g.k.batch, g.k.view.eye)', 'cast.build(', 'kit.Actor.dress(mut g.k.batch, ']
+  'sky look=', 'terrain size=', 'spawn who=', 'pickup what=', 'script slide to=', 'light power=', 'sound say=', 'mesh box size=', 'g.level.talker(', 'g.level.tagged(', 'g.k.hearts(', 'g.k.caption(', 'g.k.play(', 'cast.Being.new(mut k.batch, cast.creature(', '.tick(cast.Act {', '.draw(mut g.k.batch, g.k.view.eye)', 'cast.build(', 'kit.Actor.dress(mut g.k.batch, ', '.play("sit")', '.play("roar")', '.knob[i] = 1.0', '.marks[i] == "roar"', 'assets use chimney_smoke', 'k.burst("landing_dust", pos)', 'assets use cat_meow']
 
 function put(name, game) {
   const path = 'games/' + name
