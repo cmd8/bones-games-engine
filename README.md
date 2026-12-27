@@ -435,7 +435,7 @@ With next to nothing on the screen the browser's own work decides, and nobody ca
 | Rollback for two players | 4.9 KB/s each | simulated 120 ms round trip, 20 ms jitter, 5 % loss |
 | `show_players` in a browser, 3D | 60 frames a second, first picture after 3.3 s, at the second visit 0.6 | Bones 0.6.0, Edge 159, Windows 10, RTX 5080; 0.5.0 took 3.7 and 1.3. [Ten games there](docs/PERFORMANCE.md#on-other-machines) |
 | Second visit to `start_flight` in a browser | first picture after 0.95 s, on several threads 0.78 | Bones 0.6.0, one thread, Chromium 148, Linux, RTX 5090; without what the first visit kept 2.6 and 1.6. [The others](docs/PERFORMANCE.md#the-second-visit) gain less |
-| Starter game for the browser | [0.8: MB] of wasm | Bones 0.8, one thread; [0.8: MB] with gzip. [All of them](docs/PERFORMANCE.md#bytes-of-080) |
+| Starter game for the browser | 5.8 MB of wasm | Bones 0.8, one thread; 2.3 MB with gzip. [All of them](docs/PERFORMANCE.md#bytes-of-080) |
 
 ## Limits
 
