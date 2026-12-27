@@ -6,16 +6,16 @@ node tools/web-shot.mjs my_game build/web.png 60   # 60 frames in headless Chrom
 tools/pack.sh my_game "My Game"                    # build/release/my_game: an app, web/, a zip of it, and size.txt
 ```
 
-**What a browser is sent**, brotli (gzip), measured on 26 December 2026 with Bones 0.7: everything a page fetches until it plays. `[0.8: the first three rows again, brotli and gzip]`
+**What a browser is sent**, brotli (gzip), measured on 27 December 2026 with Bones 0.8: everything a page with threads fetches until it plays. With 0.7 the first two were 1.73 MB (2.31) and 2.37 (3.21).
 
 | Page | Sent |
 | --- | --- |
-| an empty game, `tools/bones new NAME --kind third --empty`: figure, physics, sound, menus, sky, grass | 1.72 MB (2.30) |
-| `start_third`, a small finished game with its village, people, sounds and models | 2.37 MB (3.20) |
-| the same two without WebGPU | 0.17 MB more |
+| an empty game, `tools/bones new NAME --kind third --empty`: figure, physics, sound, menus, sky, grass | 1.85 MB (2.49) |
+| `start_third`, a small finished game with its village, people, sounds and models | 2.51 MB (3.39) |
+| the same two without WebGPU | 0.17 MB (0.22) more |
 | for comparison: three.js 0.188 alone, minified with one lit cube; with bloom, sky, water and the glTF loader | 0.11 MB (0.14); 0.15 MB (0.18) |
 
-So Bones begins about 1.6 MB heavier. Its models, land, materials and sounds are texts of a few KB, made in the browser; in three.js they are files, and physics, menus and sound come on top. Five whole games built on both sides sent 1.1 to 3.0 MB with Bones and 0.9 to 9.6 with three.js ([the table](../../../docs/PERFORMANCE.md#five-games)).
+So Bones begins about 1.7 MB heavier. Its models, land, materials and sounds are texts of a few KB, made in the browser; in three.js they are files, and physics, menus and sound come on top. Five whole games built on both sides sent 1.1 to 3.0 MB with Bones and 0.9 to 9.6 with three.js ([the table](../../../docs/PERFORMANCE.md#five-games)).
 
 The build leaves out what no file of the game names: castles, cars, FBX and so on (`node tools/wasm/held.mjs --why my_game`). A level that names one later needs a new build; until then the log says what is missing.
 
