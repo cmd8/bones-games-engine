@@ -187,6 +187,16 @@ const cases = {
     send(ends); got.push(made.join('+'), await red()); send(kept, reads); await until(() => !bones.busy()); for (let i = 0; i < 80; i++) send(kept, reads); got.push(made.join('+'), await red()) // so often that the pass that reads is kept as a bundle
     for (let i = 0; i < 600; i++) send(ends); got.push(made.join('+'), await red()); send(kept, reads); got.push(made.join('+'), await red())
     D.createTexture = real; window.frame = null; return got.join() === '48,255,48+20,51,48+20+48,255,48+20+48+20,51' && errors() === 0 || got.join() + ' ' + bones.text() }),
+  'a pipeline for four samples draws into a picture of one with its second version, asked for early or not': async g => g.evaluate(async () => {
+    const up = x => (0x80000000 | x) >>> 0, b = H.bones_gpu_buffer(256, 12), many = H.bones_gpu_texture(...words(400, [2, 4, 4, 1, 1, 4, 5, 16])), one = H.bones_gpu_texture(...words(400, [2, 4, 4, 1, 1, 1, 5, 21])), got = []; window.frame = () => {}
+    const F1 = new Uint32Array(new Float32Array([1]).buffer)[0], send = (...l) => H.bones_gpu_submit(...words(8000, l)), draw = (p, to, into) => send(1, 1, up(to), into && up(into), 1, 1, 0, 0, 0, F1, 0, 0, 0, 0, 0, 0, 2, p, 8, 3, 1, 0, 0, 12)
+    const red = async () => { await until(() => !bones.busy()); send(18, one, 0, 0, 0, 0, b, 0, 256, 1, 4, 1, 1); const k = H.bones_gpu_read(b, 0, 256); await until(() => H.bones_gpu_read_poll(k, 0, 50000, 256) > 0); return new Uint8Array(M.buffer, 50000, 256)[2] }
+    for (const early of [0, 1]) { const ready = () => H.bones_gpu_single(early); await until(ready)
+      const s = H.bones_gpu_shader(...text(4000, `@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0, 0, 1); }\n@fragment fn fs() -> @location(0) vec4f { var r = 0.${early ? 4 : 2};\n//#single\n  r = 0.6;\n//#end\n  return vec4f(r, 0, 0, 1); }`))
+      const p = H.bones_gpu_render_pipeline(...words(400, [s, s, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 3, 1, 5, 0, 15, 0]), ...text(600, 'vs fs'))
+      for (let round = 0; round < 2; round++) { draw(p, many, one); got.push(await red()); draw(p, one, 0); got.push(await red()) }
+      await until(ready); H.bones_gpu_destroy(8, p); H.bones_gpu_destroy(5, s) }
+    await until(() => H.bones_gpu_single(0)); window.frame = null; return got.join() === '51,153,51,153,102,153,102,153' && errors() === 0 || got.join() + ' ' + bones.text() }),
   'BGRA8 is blue first for the game, whatever the canvas wants': async g => g.evaluate(async () => {
     const W = 70, H2 = 5, px = Uint8Array.from({ length: W * H2 * 4 }, (_, i) => i * 7 % 251), tex = () => H.bones_gpu_texture(...words(400, [2, W, H2, 1, 1, 1, 5, 0x17])), a = tex(), c = tex(), up = H.bones_gpu_buffer(4096, 12), down = H.bones_gpu_buffer(600 * 8 + 600, 12)
     const back = async (t, at, row) => { H.bones_gpu_submit(...words(4000, [18, t, 0, 0, 0, 0, down, at, row, H2, W, H2, 1])); const k = H.bones_gpu_read(down, 0, 5400); await until(() => H.bones_gpu_read_poll(k, 0, 50000, 5400) > 0); const all = new Uint8Array(M.buffer, 50000, 5400).slice(); let bad = 0; for (let y = 0; y < H2; y++) for (let x = 0; x < W * 4; x++) if (all[at + y * row + x] !== px[y * W * 4 + x]) bad++; return bad }
