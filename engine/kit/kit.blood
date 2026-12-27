@@ -135,6 +135,8 @@ pub struct Kit {
     scene_black: Option<f32> = Option.None
     /// Exposure and wet ground of the look that is worn, see `Kit.wear`.
     worn_look: Option<(f32, f32)> = Option.None
+    /// How many figures have had their light in this picture, see `show_figure`.
+    lit_figures: u32 = 0
     /// Fog that the scene gives in colours of its own, in place of the weather's.
     scene_fog: Option<f32> = Option.None
     /// Seconds of sky: clouds drift with it.
@@ -477,6 +479,7 @@ pub fn Kit.begin(mut k: Kit) -> bool needs { rhi.Host, plat.Plat } {
     k.heroes = 0
     for g in mut k.cover { g.walkers.clear() }
     k.lights.clear()
+    k.lit_figures = 0
     let pad = k.hold_pads()
     if unseen { for h in mut k.pad.hit { h = false } }
     if !k.seats.is_empty() { k.gather() }

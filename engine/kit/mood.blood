@@ -21,6 +21,18 @@ fn Kit.dim(k: Kit) -> f32 {
     std.f32.smoothstep(6.0, -3.0, k.desc.sun) * meant
 }
 fn bright(c: math.Vec3) -> f32 { c.x * 0.2126 + c.y * 0.7152 + c.z * 0.0722 }
+/// A faint light from the eye's side on somebody at `at` in a dark hour, so that a figure in dark clothes does not vanish on dark ground. It has no shadow,
+/// reaches little farther than they do, and is there for the first few near the eye. `sky black=1` leaves it out.
+fn Kit.show_figure(mut k: Kit, at: math.Mat4) {
+    let dim = k.dim()
+    if dim <= 0.0 || k.lit_figures >= 8 { return }
+    let feet = axis(at.w_axis)
+    let to = math.Vec3.new(k.view.eye.x - feet.x, 0.0, k.view.eye.z - feet.z)
+    if to.length() > 18.0 { return }
+    k.lit_figures += 1
+    k.light(gfx.Light { pos: feet.add(math.Vec3.Y.scale(1.9)).add(to.normalize_or_zero().scale(1.5)), range: 3.4, color: math.Vec3.new(0.80, 0.90, 1.0).scale(FIGURE * dim), shadow: false })
+}
+const FIGURE: f32 = 1.6
 /// The light that glowing solids of an item throw on what stands round them, from its middle. It has no shadow, so that many cost little.
 fn halo_of(i: scene.Item, s: scene.Schemas) -> Option<gfx.Light> {
     let (sum, power, at, wide) = (math.Vec3.ZERO, 0.0f32, math.Vec3.ZERO, 0.0f32)
