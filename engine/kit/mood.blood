@@ -35,7 +35,7 @@ fn halo_of(i: scene.Item, s: scene.Schemas) -> Option<gfx.Light> {
     } }
     if power <= 0.0 { return .None }
     let most = power.min(10.0)
-    .Some(gfx.Light { pos: at.scale(1.0 / power), range: (2.6 + 1.5 * most.sqrt() + wide).min(9.0), color: sum.scale(most / power), shadow: false })
+    .Some(gfx.Light { pos: at.scale(1.0 / power), range: (2.6 + 1.5 * most.sqrt() + wide).min(9.0), color: sum.mix(math.Vec3.splat(bright(sum)), 0.35).scale(most / power), shadow: false })
 }
 test "a scene may name every look there is, and no other" {
     let s = schemas()

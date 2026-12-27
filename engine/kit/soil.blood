@@ -158,7 +158,7 @@ fn enrich(mut m: geo.Mesh, g: geo.Heights, mut grows: Vec<f32>, kind: str, secon
         // A green as loud as a painted wall comes from a colour picked by name, not from grass.
         if q.calm > 0.0 {
             let (grey, most) = (c.x * 0.25 + c.y * 0.65 + c.z * 0.10, c.x.max(c.y).max(c.z))
-            let loud = std.f32.smoothstep(0.55, 0.95, 1.0 - c.x.min(c.z) / most.max(0.001))
+            let loud = std.f32.smoothstep(0.62, 0.92, 1.0 - c.x.max(c.z) / most.max(0.001))
             c = c.mix(math.Vec3.new(grey * 1.12, grey * 1.02, grey * 0.52), q.calm * loud * amount.min(1.0))
         }
         for (k, v) in [(0u64, c.x), (1u64, c.y), (2u64, c.z)] { m.color[i * 4 + k] = v }
