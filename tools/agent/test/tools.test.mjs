@@ -8,7 +8,8 @@ import assert from 'node:assert/strict'
 import { cpSync, symlinkSync, mkdirSync,mkdtempSync, rmSync, writeFileSync, readFileSync, readdirSync, realpathSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { ROOT, inside, output, settings, game, lock, Session, sleep, exec } from '../core.mjs'
+import { ROOT, inside, output, settings, game, lock, Session, sleep, exec, mute } from '../core.mjs'
+import { unheard } from '../web-start.mjs'
 import { compile, toFile, fromFile, isFile, chunks, EV, PADS, PAD_NUMBERS, padName, KEYS, keyName } from '../script.mjs'
 import { encode, decode, compare, sheet, suspicious, shrink } from '../png.mjs'
 import { items, search, signature } from '../docs.mjs'
@@ -120,6 +121,18 @@ test('NAME guide is guide NAME, and the browser build is found under every word 
   assert.match(run('model', 'guide').text, /^A recipe is text/); assert.match(run('font', 'guide').text, /^bones font DO/)
   assert.equal(run('blubb', 'guide').code, 2); no(() => checked('terrain', { do: 'guide' }), /bones guide terrain/)
   for (const w of ['web', 'build', 'publish', 'html']) { const t = run('guide', w, '--short').text; for (const x of ['bones build GAME --web', 'tools/build-web.sh', 'tools/pack.sh']) assert.ok(t.includes(x), `guide ${w} lacks ${x}`) }
+})
+test('a game that says nothing to tools is refused at once, with the reason, and never waited for', async () => {
+  assert.equal(mute('start_third'), null); assert.match(mute('starter')[0], /neither engine\/kit nor engine\/agent/)
+  const g = 'zz_mute', d = join(ROOT, 'games', g); mkdirSync(d, { recursive: true })
+  try {
+    writeFileSync(join(d, 'package.blood'), 'Package { name: "zz_mute" entry: "zz_mute.main" deps: [Dep { name: "kit" }] }'); writeFileSync(join(d, 'zz_mute.blood'), 'namespace zz_mute\n// let k = kit.Kit.open(d)\n')
+    assert.match(mute(g)[0], /lists kit in package.blood, but never calls kit.Kit.open/)
+    for (const op of ['playtest', 'profile']) await assert.rejects(async () => OPS[op].run({}, { game: g }), e => e.refusal && /never calls kit.Kit.open/.test(e.message))
+    writeFileSync(join(d, 'zz_mute.blood'), 'namespace zz_mute\nfn f() { let k = kit.Kit.open(d) }\n'); assert.equal(mute(g), null)
+  } finally { rmSync(d, { recursive: true, force: true }) }
+  let n = 0; assert.match(await unheard(async () => n += 60, () => false, 30, 5), /draws, but nothing in it has read/)
+  let said = false; setTimeout(() => said = true, 60); assert.equal(await unheard(async () => 5, () => said, 20, 5), '')
 })
 test('input text compiles to frames', () => {
   const a = compile('hold W+Shift 2s, press Space, look left 90 30f')
