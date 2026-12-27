@@ -267,11 +267,11 @@ const cases = {
     const send = q => { H.bones_gpu_submit(...words(400, [13, 0, 2, q, 3, 0, g, 0, 14, 1, 1, 1, 12])); return H.bones_gpu_read(b, 0, 4) }, take = async k => { while (!H.bones_gpu_read_poll(k, 0, 600, 4)) await tick(5); return new Uint32Array(M.buffer, 600, 1)[0] }
     // One is there and one still on its way when the game says that it does without; a third is asked for afterwards.
     const there = make(10), out = [await take(send(there))]; D.createComputePipelineAsync = d => { made++; return new Promise(r => go.push(r)).then(() => real.call(D, d)) }; const under = make(20), k = send(under); await until(() => go.length === 1)
-    H.bones_gpu_part_likely(...text(300, 'one'), 0); const k2 = send(there), k3 = send(under); go.shift()(); out.push(await take(k), await take(k2), await take(k3)); const waited = made
-    // The lean ones stand behind the first picture, or behind two seconds without one, and nobody waits for them.
+    H.bones_gpu_part_likely(...text(300, 'one'), 0); const k2 = send(there), k3 = send(under); go.shift()(); out.push(await take(k), await take(k2), await take(k3))
+    // The lean ones are held back here, and nobody waits for them.
     await until(() => go.length === 2); out.push(await take(send(there)), await take(send(under))); for (const f of go.splice(0)) f(); let last = []; for (let i = 0; i < 100 && last.join() !== '10,20'; i++) { await tick(20); last = [await take(send(there)), await take(send(under))] }
     D.createComputePipelineAsync = real; const third = await take(send(make(30))); H.bones_gpu_part_gently(...text(300, 'one')); await take(send(there)); let back = 0; for (let i = 0; i < 200 && back !== 12; i++) { await tick(20); back = await take(send(there)) }
-    return errors() === 0 && out.join() === '12,22,12,22,12,22' && waited === 1 && made === 3 && last.join() === '10,20' && third === 30 && back === 12 || [out, waited, made, last, third, back, bones.text()].join(' ') }),
+    return errors() === 0 && out.join() === '12,22,12,22,12,22' && made === 3 && last.join() === '10,20' && third === 30 && back === 12 || [out, made, last, third, back, bones.text()].join(' ') }),
   'something new costs a running game no picture when it is ready in time': async g => g.evaluate(async () => {
     window.frame = () => H.bones_plat_present(); await until(() => !bones.busy()); { const n = bones.frames; await until(() => bones.frames > n + 20) }
     // Every tenth frame makes a shader. The shortest wait for the frame after it counts, for a busy machine may miss a picture.

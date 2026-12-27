@@ -503,14 +503,14 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   // The parts of a shader between //#NAME and //#end are left out until `part` asks for NAME; then a pipeline of shaders that have it is made again when it is next used.
   // Each mark stands alone on its line, and a name without an //#end before the next name is a comment like any other: `//#region`, `//#ffcc00`.
   const parts = code => { const l = []; let open = null; for (const m of code.matchAll(/^[ \t]*\/\/#([a-z]+)[ \t]*\r?$/gm)) if (m[1] === 'end') { if (open) l.push([open[1], open.index, m.index]); open = null } else if (m[1] !== 'later') open = m; return l }
-  const joined = new Set(), wholes = new WeakMap(); let asks = 0; const part = name => { vowed.add(name); if (!joined.has(name)) { joined.add(name); asks++; unpack() } }
+  const joined = new Set(), wholes = new WeakMap(); let asks = 0; const part = (name, calm) => { vowed.add(name); if (!joined.has(name)) { if (!calm) gentle.delete(name); joined.add(name); asks++; unpack() } }
   // One that nearly every game needs is there from the start, unless the first picture turns out to do without. What was not begun yet is then made without it. What was, for the card may be quicker than
   // the game (`going`), serves the first pictures, and the one without takes its place when it is ready: so every visit ends with the same shaders. Not where making one holds up the page.
   const vowed = new Set(), spared = new Set(); let going = false; const likely = (name, yes) => { if (yes ? joined.has(name) || spared.has(name) : going && !chrome() || vowed.has(name) || !joined.delete(name)) return; if (yes) joined.add(name); else { spared.add(name); gentle.add(name) } asks++; unpack(); if (!yes) weigh?.() }; let weigh = null
   // Whether a pipeline has now what it had but for parts that were spared.
   const leaner = (was, now) => { const w = was.split(';').map(l => l.split(',')), n = now.split(';').map(l => l.split(',')); return n.every((l, i) => l.every(k => !k || w[i].includes(k)) && w[i].every(k => l.includes(k) || spared.has(k) && !joined.has(k))) }
   // A part that joins gently, as wet ground does when rain begins: once the game runs, what is drawn with a pipeline stays so until the one with the part is made, and no picture waits.
-  const gentle = new Set(), gently = name => { if (!joined.has(name)) gentle.add(name); part(name) }, waited = names => names.split(/[;,]/).filter(n => n && !gentle.has(n)).join()
+  const gentle = new Set(), gently = name => { if (!joined.has(name)) gentle.add(name); part(name, true) }, waited = names => names.split(/[;,]/).filter(n => n && !gentle.has(n)).join()
   // The dress of a drawn look: its functions take the place of those of the same name in every shader that has the light of the prelude, and the old ones go on as NAME_true.
   // It stands behind the text, so that messages keep their lines. The part `ink` is there as long as there is a dress. A picture waits for the pipelines that change with it.
   let gown = '', gowns = 0, gown_of = []; const WEARS = 'fn bones_light(surface', dress = text => { if (text === gown) return; gown = text; gown_of = [...text.matchAll(/^fn (bones_\w+)\(/gm)].map(m => m[1]); gowns++; if (text) joined.add('ink'); else joined.delete('ink'); asks++; unpack() }
