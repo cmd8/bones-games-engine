@@ -24,6 +24,8 @@ pub struct App {
     /// False in a browser until the first picture stands that is no loading screen: a slow machine makes pipelines for 10 s and more, and what a game plays meanwhile nobody sees. `kit` holds
     /// its ticks and hears no key until then. True again after 30 s in which no pipeline was made, when one failed, and while the game talks to others. Always true natively.
     pub shown: bool = true
+    /// How many faults the graphics host had told of after the last picture.
+    faults: u32 = 0
     /// Set it on a frame that shows a loading screen: `Quality` learns nothing from it. `agent.Agent.loading` does it, and `begin` clears it.
     pub loading: bool = false
     /// What the world that `rehearse` drew still waits for: show the loading screen while this is above 0.
@@ -260,8 +262,10 @@ pub fn App.end(mut a: App) needs { plat.Plat, rhi.Host } {
     a.making = if a.headless || !a.loading && !last { 0 } else { plat.Plat.loading(if last { 1 } else { 0 }) }
     // In a window of its own a game is paced by showing its pictures.
     if !a.veiled || plat.Plat.is_web() == 0 { plat.Plat.present() }
-    let e = rhi.take_error()
-    if !e.is_empty() { log("gpu error: ${e}") }
+    // The host has printed each of them. They stay for `rhi.take_error`, or a test that draws with an app would never see one.
+    let n = rhi.Host.error_count()
+    if n != a.faults { log("gpu error: ${n - a.faults} since the picture before, see above") }
+    a.faults = n
 }
 /// Writes the current frame as a PNG. Native only.
 pub fn screenshot(path: str, w: u32, h: u32) needs { plat.Plat, rhi.Host } {
