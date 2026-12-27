@@ -257,7 +257,7 @@ Games and small scenes built twice, once with Bones and once with three.js r188 
 
 **There is no single number** for "Bones beside three.js", in any version. It is ahead in some scenes and behind in others, and the browser, the card and the state of a machine move each ratio by more than most changes of an engine do.
 
-- **0.8**: [small scenes](#small-scenes-with-08), [a start on a slow line](#a-start-on-a-slow-line-with-a-slow-processor), [three.js's own examples](#threejss-own-examples-with-08). What stands under other headings is 0.7 or older.
+- **0.8**: [small scenes](#small-scenes-with-08), [a start on a slow line](#a-start-on-a-slow-line-with-a-slow-processor), [three.js's own examples](#threejss-own-examples-with-08), [five games on an M4](#five-games-on-an-m4-with-08). What stands under other headings is 0.7 or older.
 
 The aim for 0.7 was 1.2 times as many pictures a second in every scene, and a start that is no more than 8 % slower. **It is not reached everywhere.** Of nine small scenes four are there on a Mac mini M4 over the whole way of the camera, and at the moment 20 s after they are ready six on an RTX 5090 (five at 1.2 s), six on an RTX 5080 and five on an M5 Max. Of five whole games in motion all are there on the RTX 5090 and the RTX 5080, four on the M4, one of them only just, and three on the M5 Max. three.js is ahead with sparks (M4, M5 Max), with panes that blend, seen from their dear sides, with thousands of materials in the first seconds, with lamps (RTX 5090), in `show_players` in motion (M4, M5 Max), and in seven of twelve of its own examples (M4). On the RTX 5090 those examples are mostly level, and small pages of three.js start sooner. A mean over the scenes would hide that, so there is none.
 
@@ -370,18 +370,34 @@ Nine scenes that each load one thing, the same ones as [with 0.7](#small-scenes-
 A page of Bones sends about twice as much as a small page of three.js, and on such a line that alone is a third of a second.
 
 ### three.js's own examples with 0.8
-The same twelve pages as [with 0.7](#threejss-own-examples), and how three.js is driven there. Times are three.js / Bones. *On its way* is what single changes were measured with on 26 December 2026, each at a commit of its own. **The finished 0.8 was not measured with these pages on the M4**, nor were the five whole games there.
+The same twelve pages as [with 0.7](#threejss-own-examples). **Of twelve, Bones is ahead in two on an M4, level in five and behind in one. Four have no verdict**, for Bones did less there than the page, and the way that does as much was not run.
 
-| Mac mini M4, Chrome 160 in a window | 0.7 | 0.8 on its way, Bones / three.js, ms | Times |
+**Mac mini M4**, macOS 26.2, Chrome 160 in a window, 1920x1080, no limit, 27 December 2026: milliseconds from picture to picture, 1.2 s after a page is ready, the middle of three rounds by turns. The engine is that of the release. *Times* is three.js / Bones; less than 8 % is no difference, a loss is **bold**. The ratios of 0.7 are from another day.
+
+| Example | Bones | Bones 0.8 / three.js | Times | With 0.7 |
+| --- | --- | --- | --- | --- |
+| `meshlets_city` | `gfx` | 14.28 / 12.16, meshlets (1) | **0.85** | **0.86** |
+| `skinning_instancing` | `gfx.Batch` | 1.83 / 1.75 | 0.95 | **0.67** |
+| `loader_gltf`: one helmet | `gfx` | 0.85 / 0.85 | 1.00 | **0.77** |
+| `mesh_batch`: 512 things of three shapes | `mat.Painter` | 0.94 / 0.96, one `BatchedMesh` (2) | 1.02 | 1.02 |
+| `compute_particles` | `rhi` | 1.34 / 1.38 | 1.03 | 1.03 |
+| `instance_mesh`: 1,000 heads that turn | `mat.Painter` | 1.06 / 1.13 | 1.07 | **0.89** |
+| `ocean` | `gfx` | 1.40 / 1.53 | 1.10 | 1.08 |
+| `generator_city` | `gfx` | 7.29 / 8.08 | 1.11 | 1.11 |
+
+1. Not three.js's quickest way there. Its visibility buffer was not run this time; beside 0.7 it took 9.75 ms where the meshlets took 12.15 to 12.4. Beside that, 14.28 would be **0.68** times: reckoned, not measured.
+2. Nor is this. With its copies drawn together three.js was 5 % quicker beside 0.7. That would still be level.
+
+**Without a verdict** in this run, **Bones / three.js**, ms. These times say what a game could do, and not who is quicker:
+
+| Example | What is less in Bones | Time | The way that does as much, as far as we know |
 | --- | --- | --- | --- |
-| occlusion smoothed over time | **0.53** | 2.66 / 2.27 | **0.85** |
-| a city of meshlets | **0.67** | 14.5 / 9.75 | **0.67** |
-| skinned figures, `gfx.Batch` | **0.67** | 2.45 / 1.67 | **0.68** |
-| sun shadows in four maps | **0.70** | 1.04 / 0.93 | **0.89** |
-| one helmet | **0.77** | | 0.97 |
-| 4,000 things with as many materials | **0.89** | | |
-| 1,000 heads, `mat.Painter` | **0.89** | | 1.02 |
-| `show_players` in motion, a whole game | **0.89** | 4.73 / 4.23 | **0.89** |
+| `performance_renderbundle` | one material and fifteen draws, where the page has 4,000 of each | 0.95 / 4.04 | **0.89** times with 0.7, not measured with 0.8 |
+| `postprocessing_ao` | no smoothing over time | 1.83 / 2.28 | 2.66 / 2.27, **0.85** times, with a state on the way to 0.8 |
+| `shadowmap_csm` | one batch, where the page has a mesh for each of 80 boxes; the far shadow maps are drawn in turns | 0.96 / 1.18 | 1.04 / 0.93, **0.89** times, with a state on the way to 0.8 |
+| `lights_clustered_city` | lamps with a harder edge | 2.56 / 3.42 | 1.13 times with 0.7, not measured with 0.8 |
+
+**The card has more to do in Bones** in `meshlets_city` (14.4 against 11.9 ms by its own clock), `skinning_instancing` (2.05 against 1.75) and `mesh_batch` (0.55 against 0.36).
 
 **The start of small pages**, RTX 5090, Linux, Chromium 148 without a window, 0.8 is dc894da62, three.js in one small file with only what the page needs; milliseconds to the first picture at the first / second / third visit, the middle of five rounds by turns, 27 December 2026, with a fast line. **Bold** is more than 8 % later than three.js.
 
@@ -394,6 +410,26 @@ The same twelve pages as [with 0.7](#threejss-own-examples), and how three.js is
 | `loader_gltf`, one helmet | 457 / 416 / 401 | 569 / 436 / 437 | 4.63 / 4.24 MB |
 
 On such a machine four of five start as early as three.js on a first visit, the helmet a fifth sooner, and the one with sun shadows 66 ms later. At the second visit two of five start later, by 15 and 21 ms. A small page of Bones still sends about twice as much, which these times do not show and [a slow line](#a-start-on-a-slow-line-with-a-slow-processor) does.
+
+### Five games on an M4 with 0.8
+The [five shows](#five-games), Bones held at High. The same Mac, browser and day as the examples above, no limit, three rounds a side by turns, 1.5 s after a game is ready, in motion. Milliseconds from picture to picture, **Bones in its worker / three.js on the page**.
+
+| Game | 1920x1080 | Times | With 0.7 | 3024x1704 | Times |
+| --- | --- | --- | --- | --- | --- |
+| show_players | 4.96 / 4.59 | 0.93 | **0.91** | 8.61 / 8.45 | 0.98 |
+| show_sprites | 1.01 / 1.22 | 1.21 | 1.20 | no verdict (1) | |
+| dogfight | 11.63 / 14.44 | 1.24 | 1.23 | 20.60 / 26.41 | 1.28 |
+| show_worlds | 9.78 / 12.51 | 1.28 | 1.26 | 20.37 / 26.19 | 1.29 |
+| show_isle | 3.32 / 4.78 | 1.44 | 1.47 | 5.17 / 7.90 | 1.53 |
+
+1. 1.60 / 1.17 ms, but Bones draws all 3024x1704 pixels there and three.js 1512x852, a quarter of them.
+
+**Ahead in four of five at 1920x1080. Not in `show_players`**: 0.93 counts as level by our rule, but three.js was the quicker one in every round. Beside 0.7 nothing moved by more than a few hundredths: what 0.8 makes quicker in small scenes does not show in these games.
+
+- **The second visit starts later with Bones**: the last large change of the picture comes after 0.57 against 0.23 s in `show_players`, 0.34 against 0.07 in `show_sprites` and 0.28 against 0.05 in `show_isle`. For `show_worlds` and `dogfight`, whose views drift on after the start, this rule gives no time worth printing.
+- **`show_worlds` took 8.4 to 9.0 ms in states of 25 and 26 December** and 9.78 here. Nobody has looked into it yet.
+- **three.js with WebGL** was not ready after 90 s in `dogfight`, in all six tries. We do not know why.
+- **Bones on the page, without its worker,** is left out where a picture takes 8 ms and more: without the beat of a screen its waiting for the card says nothing about speed. In the other games it is as quick as in the worker, within 4 %.
 
 ### Three quick ways that 0.7 left out
 What the tables of 0.7 below say about the RTX 5080 changes so, with three.js at its best (measured again with Bones 0.7, 27 December 2026, in the night, with the card in its quick state, Chromium 148):
@@ -413,7 +449,8 @@ With 0.8, three.js at its best:
 - **Panes that blend**: 0.91 times on an RTX 5090 after 5 s, level at 1.2 s (0.93).
 - **On an RTX 5080 only while the card was in a slow state** that nobody could explain: a crowd (0.92 times), panes (0.92) and 100,000 copies where a grainy far field is allowed (0.84). In its quick state no scene is behind there.
 - **200,000 sparks on an M4**: 0.79 times (0.65 with 0.7). All of it is the card.
-- **Other pages on an M4**, measured with states on the way to 0.8 only: [three of three.js's own examples](#threejss-own-examples-with-08), at 0.67 to 0.89 times by the last look, and occlusion smoothed over time (0.85); `show_players` in motion (0.89).
+- **three.js's own examples on an M4**: a city of meshlets, 0.85 times beside meshlets and about 0.68 beside the visibility buffer. With states on the way to 0.8 occlusion smoothed over time stood at 0.85 and sun shadows in four maps at 0.89; [neither was measured again](#threejss-own-examples-with-08). `show_players` in motion is level at 0.93, on three.js's side.
+- **The second visit of games on an M4**: 0.2 to 0.35 s later in [three of five](#five-games-on-an-m4-with-08).
 
 **Behind its own 0.7**: 20,000 things moved with `push_all` take 1.23 instead of 1.14 ms a picture at 1.2 s, and 1.17 instead of 1.14 after 5 s (RTX 5090, the middle of six rounds). The page's thread needs 0.04 ms more, which is beyond the spread of the rounds, and the card a little less; what else the picture at 1.2 s waits for is not known.
 
