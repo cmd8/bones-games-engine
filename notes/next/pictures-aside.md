@@ -22,19 +22,20 @@ Middles of 5 rounds, before and after by turns, first visit / later visit, ms fr
 | `loader_gltf`: a helmet, five pictures of 2048 px, two of 2048 × 1024 | before | 490 / 504 | 449 / 449 | 23 / 29 |
 | | after | 458 / 433 | 420 / 406 | 23 / 19 |
 | | three.js r188, one file | 575 / 453 | 238 / 243 | 68 / 65 |
-| a dozen small models, each with five pictures of 128 to 512 px | before | 339 / 226 | 313 / 196 | 22 / 22 |
-| | after, with a stop between every four pictures | 347 / 228 | 312 / 176 | 34 / 22 |
-| `loader_gltf` on one thread (`BONES_THREADS=0`), a disturbed turn | before | 694 / 603 | 649 / 515 | 31 / 27 |
-| | after | 789 / 608 | 351 / 291 | 292 / 145 |
-| `start_third` with the helmet standing in its scene, read by `kit`, a disturbed turn | before | 4747 / 2061 | 3726 / 1032 | 31 / 31 |
-| | after | 3911 / 1886 | 2976 / 980 | 30 / 32 |
+| a dozen small models, each with five pictures of 128 to 512 px | before | 310 / 209 | 289 / 188 | 14 / 17 |
+| | after | 300 / 202 | 291 / 177 | 6 / 20 |
+| `loader_gltf` on one thread (`BONES_THREADS=0`) | before | 456 / 442 | 418 / 404 | 19 / 20 |
+| | after | 576 / 501 | 229 / 211 | 256 / 233 |
+| `start_third` with the helmet standing in its scene, read by `kit` | before | 2253 / 1620 | 1350 / 707 | 19 / 30 |
+| | after | 2189 / 1557 | 1289 / 652 | 30 / 30 |
 | `start_third` (3 rounds) | before | 2153 / 1439 | 1256 / 527 | 18 / 30 |
 | | after | 2198 / 1436 | 1286 / 531 | 37 / 30 |
 
 - `start_third` has recipes only and no picture to decode: its `game.wasm` is the same file to the byte, and the two rows are one build measured twice.
-- **A dozen small models: no difference.** Their pictures are small, and the store finishes one asset a tick as before. The row is from a quiet turn with the first policy; with the final one there is only a disturbed turn, where single rounds went from 276 to 709 ms on both sides (middles 592 / 422 before, 571 / 428 after).
-- **The kit page** was measured in a disturbed turn: rounds 3 to 5 took up to twice as long as rounds 1 and 2, on both sides. In the two quiet rounds a later visit gained 38 and 26 ms (1680 to 1642, 1683 to 1657); a first visit cannot be told from noise (2519 to 2489, 2348 to 2534).
-- **On one thread** the first picture comes 220 to 300 ms sooner, a later visit is whole at the same time, and a first visit about 90 ms later (one disturbed turn): the model's pipelines are asked for later, as with the first policy below. The longest gap is now the stop in which the model is built and handed to the card, 145 to 290 ms: it was there before, but before the first picture, where nobody counts it. Between the pictures of the decoding there were 11 to 28 ms. So "never more than about 8 ms" is not reached on one thread: one picture is the smallest piece, and the building of the model is not cut.
+- **A dozen small models: no difference.** 7 to 10 ms, hardly more than the rounds differ among themselves. Their pictures are small, and the store finishes one asset a tick as before. A first policy, with a stop between every four pictures, gave the same (339 / 226 and 347 / 228).
+- **The kit page** gains about 60 ms on both visits. A first turn for it was disturbed (rounds from 2348 to 7820 ms) and counts for nothing; its rows have the shorter note.
+- **On one thread** the first picture comes about 190 ms sooner, and the whole picture 120 ms later on a first visit and 60 ms later afterwards: the model's pipelines are asked for later, as with the first policy below. The longest gap is now the stop in which the model is built and handed to the card, 230 to 260 ms: it was there before, but before the first picture, where nobody counts it. Between the pictures of the decoding there were 11 to 28 ms. So "never more than about 8 ms" is not reached on one thread: one picture is the smallest piece, and the building of the model is not cut. A disturbed turn before this one had said 90 ms and 0 for the whole picture; the quiet one counts. The slices stay by the coordinator's word: a first picture so much sooner, and a running game that does not stop for all pictures at once, are worth it.
+- Before the change the page was whole sooner on one thread (456 / 442) than with threads (490 / 504). The two were not measured in one turn, and the turn with threads was the busier one, so this is only a hint that a build with threads costs something of its own at a start.
 - three.js shows an empty background first; its first picture is not a picture of the model.
 - The game file: `loader_gltf` 1,573,375 to 1,581,899 bytes (+0.54 %), the kit page 8,383,839 to 8,387,244 (+0.04 %).
 
