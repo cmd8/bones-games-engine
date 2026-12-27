@@ -367,7 +367,7 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   // Measurements: perf.js, fetched for BONES_PROFILE=1 or when somebody presses Ctrl+Alt+P. Else `perf` is null, and nothing is measured.
   let perf = null; const watch = () => import(page.perf ?? './perf.js' + BUILD).then(m => { perf = m.start({ origin: page.origin, early: [...steps], begun }) }).catch(e => console.warn('[bones] no measurements: ' + (e.message || e))); if (params.get('BONES_PROFILE') === '1') await watch()
   const step = n => { if (starting) { perf?.step(n); steps.delete(n); steps.set(n, secs()) } }, away = () => { if (page.hidden()) step('page hidden') }
-  const started = whole => { if (!starting) return; starting = false; if (whole) { remember(); note(); if (chrome() && params.get('BONES_AHEAD') !== '0') foretell() } fill(); shelf.rest(); if (secs() > 10) console.info(`[bones] a long start, ${whole ? '' : 'not over after '}${secs()} s: ${[...steps].map(([n, t]) => n + ' ' + t).join(', ')}${slow ? `; longest wait for a pipeline, with those before it, ${(slow / 1000).toFixed(1)} s, ${slowest}` : ''}`) }
+  const started = whole => { if (!starting) return; starting = false; if (whole) { remember(); note(); if (chrome()) foretell() } fill(); shelf.rest(); if (secs() > 10) console.info(`[bones] a long start, ${whole ? '' : 'not over after '}${secs()} s: ${[...steps].map(([n, t]) => n + ' ' + t).join(', ')}${slow ? `; longest wait for a pipeline, with those before it, ${(slow / 1000).toFixed(1)} s, ${slowest}` : ''}`) }
   away(); page.on.hidden = away; setTimeout(started, 60000)
   const shelf = larder(page, step)
   // Chrome on Linux with an NVIDIA card finds no adapter the first time it is asked, and may start its GPU process anew
@@ -597,7 +597,7 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   // One that is given back before anybody asked for it is not made at all. Nobody waits for it, but draws would for their others: it leaves `last` as well.
   const forget = q => { if (q.asked || !q.start) return; q.start = null; for (const l of [first, hurry, extra, spare, idle, q.last ?? []]) { const i = l.indexOf(q); if (i >= 0) l.splice(i, 1) } }
   // Small ones that compute, as the dozen of the first effect are: 10 to 25 ms each, but a picture that needs them all waits for them all. The first picture waits for its longest pipeline at the end,
-  // with little beside it. They are made then, behind the loading picture, and it comes no later.
+  // with little beside it. On a Mac they are made then, behind the loading picture, and it comes no later; elsewhere nobody has shown that yet.
   const small = () => { for (const l of [extra, aside, spare]) { const i = l.findIndex(q => q.quick && q.start && q.size() < 20000); if (i >= 0) return l.splice(i, 1)[0] } }
   // On a Mac four that begin together hold up the screen for 0.13 to 0.6 s, one alone for no picture (Chromium 160, M4). So once there is something to see each is made alone, and the pictures get time after it:
   // half of what it took. One that a picture waits for goes ahead of this.
@@ -605,12 +605,12 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   const singly = () => { const from = performance.now(); if (making || from < rested) return; const q = hurry.shift() ?? extra.shift() ?? renew() ?? (from - stood > 700 ? small() ?? aside.shift() ?? spare.shift() ?? (starting ? undefined : idle.shift()) : undefined)
     if (q?.start) q.wait.then(() => { const took = performance.now() - from; if (took < 8) return; const n = Math.max(16, took / 2); rested = performance.now() + n; setTimeout(fill, n + 1) }); return q }
   // What takes the place of one that goes on drawing meanwhile, as when the first lamp with a shadow is lit in play, has time. All at once they held up the pictures of show_players for 84 and 135 ms:
-  // the browser's graphics process reads them one after the other, and draws nothing then. Another part may have joined before the turn of one came (`over`): then that is not made at all.
-  const SWAPS = +(params.get("BONES_SWAPS") ?? 2), renew = () => { let q; while ((q = swaps.shift())?.over()) { const i = q.last?.indexOf(q) ?? -1; if (i >= 0) q.last.splice(i, 1) } return q }
+  // the browser's graphics process reads them one after the other, and draws nothing then. On a busy PC the worst stop was 118 to 734 ms with all at once and 33 to 154 with two; one at a time was no better. Another part may have joined before the turn of one came (`over`): then that is not made at all.
+  const renew = () => { let q; while ((q = swaps.shift())?.over()) { const i = q.last?.indexOf(q) ?? -1; if (i >= 0) q.last.splice(i, 1) } return q }
   const rest = () => { if (fox()) return calmly(); if (!chrome()) return hurry.shift() ?? extra.shift() ?? aside.shift() ?? spare.shift() ?? idle.shift()
-    if (lacking) return starting && !shown && making < 6 ? hurry.shift() ?? (params.get('BONES_SMALL') === '0' ? undefined : small()) : undefined
+    if (lacking) return starting && !shown && making < 6 ? hurry.shift() ?? (lonely ? small() : undefined) : undefined
     if (lonely && (shown || !starting)) return singly()
-    if (hurry.length) return hurry.shift(); if (extra.length && (shown || !starting || patience)) return extra.shift(); if (swaps.length) return making < SWAPS && renew()
+    if (hurry.length) return hurry.shift(); if (extra.length && (shown || !starting || patience)) return extra.shift(); if (swaps.length) return making < 2 && renew()
     if ((shown || !starting) && performance.now() - stood > 700 || patience && !shown && aside.length) return making < 4 && (aside.shift() ?? spare.shift()) || !starting && making < 2 && idle.shift() }
   // On a Mac Chrome gets ten at a time: 47 at once held up the screen for as long as 2.5 s, ten for 0.6 s, and the whole picture came just as soon.
   const most = navigator.userAgentData?.platform === 'macOS' ? 10 : Infinity
