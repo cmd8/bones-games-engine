@@ -187,6 +187,8 @@ const face = canvas => {
   addEventListener('keydown', e => { if (e.ctrlKey && e.altKey && e.code === 'KeyP' && on.watch?.()) e.stopImmediatePropagation() }, true) // measurements: perf.js
   addEventListener('keydown', e => { if (composing || e.isComposing && !finger || e.keyCode === 229 && !finger) return wake(); if (typing && e.target === typing && finger) { if (e.key === 'Enter') { key(40); typing.blur() } if (e.key === 'Enter' || e.key.length === 1 || e.key === 'Backspace' || e.key === 'Unidentified' || e.isComposing) return wake() } wake(); finger = false; if (e.repeat) return; const k = HID[e.code]; if (k === 41 && wanted) { if (recent()) return; told = performance.now() } if (k) { ev(1, k); if (e.metaKey && k < 224) ev(2, k); if (k >= 40 && k < 83 && !e.metaKey) e.preventDefault() } if ([...e.key].length === 1 && (!e.ctrlKey || e.getModifierState?.('AltGraph')) && !e.metaKey) { ev(14, e.key.codePointAt(0)); if (e.target === typing) e.preventDefault() } else if (typing && e.target === typing && (e.ctrlKey || e.metaKey) && (/^[acxzy]$/i.test(e.key) || e.key > '~' && /^Key[ACXZY]$/.test(e.code))) e.preventDefault() })
 
+  addEventListener('keydown', e => { if (e.code !== 'Escape' && !e.repeat) grab() })
+
   addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); for (const f of e.dataTransfer?.files ?? []) if (f.size < 64 << 20) f.arrayBuffer().then(b => { on.drop?.('dropped/' + f.name, new Uint8Array(b)) }) })
   addEventListener('keyup', e => { if (typing && e.target === typing && finger) return; const k = HID[e.code]; if (k) ev(2, k) }); addEventListener('blur', () => { held = 0; on.blur?.(); told = performance.now(); if (started) ev(10); else loosen() })
 
