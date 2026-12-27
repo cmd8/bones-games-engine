@@ -140,7 +140,8 @@ fn Ui.made_button(mut u: Ui, i: u64) -> (Rect, Color, Color) {
         .Wood => {
             if !off { u.canvas.shadow(face.shift(0.0, 3.0), q, 7.0, t.shadow) }
             u.canvas.rect(face, Paint { border: 2.0, border_color: t.border.fade(fade), ..body })
-            if face.w > 110.0 { for x in [face.x + 11.0, face.right() - 11.0] { u.nail(x, face.cy(), 2.6, rgb(0x9a8f80)) } }
+            // The cap of a key lies where the right nail would be.
+            if face.w > 110.0 { for x in [face.x + 11.0, face.right() - 11.0] { if x < face.cx() || u.nodes[i].more.is_empty() { u.nail(x, face.cy(), 2.6, rgb(0x9a8f80)) } } }
         }
         .Enamel => {
             if !off { u.canvas.shadow(face.shift(0.0, 3.0), q, 8.0, t.shadow.fade(0.7)) }
