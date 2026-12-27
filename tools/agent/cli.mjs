@@ -2,6 +2,9 @@
 import { OPS, checked } from './ops.mjs'
 import { ROOT, VERSION, Session, Refusal, rel } from './core.mjs'
 import { USAGE as SHARE } from './share.mjs'
+import { hasGuide } from './guide.mjs'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 
 const usage = (k, o) => `bones ${k}${Object.entries(o.args).filter(([, s]) => s.pos !== undefined).sort((a, b) => a[1].pos - b[1].pos).map(([n, s]) => s.required ? ` ${n.toUpperCase()}` : ` [${n.toUpperCase()}]`).join('')}${Object.entries(o.args).filter(([, s]) => s.pos === undefined).map(([n, s]) => ` [--${n}${s.type === 'boolean' ? '' : s.type === 'object' ? ' KEY=VALUE' : ' …'}]`).join('')}`
 function help(name) {
@@ -25,6 +28,10 @@ function parse(name, words) {
   if (name === 'play' && p === 1 && out.script === undefined && /[\s(,]/.test(out.game)) { out.input = out.game; delete out.game }
   return checked(name, out, true)
 }
+function meansGuide(name) {
+  if (!Object.hasOwn(OPS, name)) return hasGuide(name)
+  const first = Object.entries(OPS[name].args).find(([, s]) => s.pos === 0); return first?.[0] === 'game' ? !existsSync(join(ROOT, 'games/guide')) : first?.[0] === 'do' && !first[1].choices.includes('guide')
+}
 export async function main(words) {
   const [name, ...rest] = words
   if (!name || name === 'help' || name === '--help' || name === '-h') { console.log(help(rest[0])); return 0 }
@@ -40,6 +47,8 @@ export async function main(words) {
     // Ctrl-C reaches the program by itself; other signals are passed on, or it would go on alone.
     const p = spawn(`build/${name}`, rest, { cwd: ROOT, stdio: 'inherit' }); process.on('SIGINT', () => {}); for (const s of ['SIGTERM', 'SIGHUP']) process.on(s, () => p.kill(s))
     return new Promise(done => { p.on('error', e => { console.error(e.message); done(1) }); p.on('close', (code, sig) => { if (sig) console.error(`build/${name} was ended by ${sig}`); done(code ?? 1) }) }) }
+  // `bones terrain guide` means `bones guide terrain`, wherever the command has no guide of its own.
+  if (rest.length === 1 && rest[0] === 'guide' && meansGuide(name)) return main(hasGuide(name) ? ['guide', name] : ['help', name])
   if (!Object.hasOwn(OPS, name)) { console.error(`there is no command "${name}"\nDo: pick one of ${Object.keys(OPS).join(', ')}, mcp`); return 2 }
   if (rest.includes('--help')) { console.log(help(name)); return 0 }
   let args, session; try { args = parse(name, rest); session = new Session() } catch (e) { if (!e.refusal) throw e; console.error(e.message); return 2 }

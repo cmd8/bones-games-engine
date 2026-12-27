@@ -108,6 +108,9 @@ Left out, and why:
 Smaller pieces inside suites that do run: the C tests of the native host leave out 5 of 35 cases (`fork`, links between files, that same socket, functions that the SDL3 of Windows does not
 hand out), and the test of the plugin does not try a checkout of somebody else, for links to files need special rights there.
 
+`web-profile` leaves out its case `a slow pass is the GPU`. That case overloads the graphics card on purpose, and Windows resets the driver when the card does not answer for about two seconds; every program then loses the card, and several resets within a minute can stop the PC.
+It happened on 27 December 2026, three times in eight seconds, while this suite ran; it had passed in every run of the days before. Whether the load itself was the cause is not known: it is meant to take 60 ms a picture, and on Linux, with another card of NVIDIA, the case ran 20 times without a hang. `BONES_OVERLOAD=1 sh tools/test.sh --fresh web-profile` runs it all the same: only on a PC that nobody is using.
+
 ## What was tried
 
 With programs built on Linux. Games named here that are not in `games/` are in [v0.4.0](https://github.com/spacemandev-git/bones-games-engine/tree/v0.4.0/games). In a window, on one screen of 3840x2160 with its scale at 125 %:

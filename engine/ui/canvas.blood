@@ -462,6 +462,7 @@ fn Canvas.run(mut c: Canvas, glyphs: [Glyph], order: [u32], x: f32, y: f32, s: T
         if ordered && order[i].to_u64() >= s.reveal { continue }
         let face = g.face & 0xffff
         if face == WAITING { continue }
+        let bold: f32 = if g.face & THICK != 0 { px * 0.028 } else { 0.0 }
         let t = Slot {}
         let image: Option<Image> = .None
         if face == INKED {
@@ -480,7 +481,7 @@ fn Canvas.run(mut c: Canvas, glyphs: [Glyph], order: [u32], x: f32, y: f32, s: T
             t = Slot { w: c.fonts.chain.picts[k].w, h: c.fonts.chain.picts[k].h, x: c.fonts.chain.picts[k].x, y: c.fonts.chain.picts[k].y }
         } else {
             let (points, bars) = (c.fonts.faces[face.to_u64()].grid > 0, c.fonts.faces[face.to_u64()].bars > 0)
-            if points || bars || pass == 1 && s.outline * f.s > reach_of(px) * px {
+            if points || bars || pass == 1 && s.outline * f.s + bold > reach_of(px) {
                 let tone = if pass == 2 { halo } else if pass == 1 { edge } else if g.color is .Some(k) { c.tone(k) } else { base }
                 let left = if points { (g.x * f.s + 0.01).floor() } else { g.x * f.s }
                 c.stamp(g, Stamp { x: ox + left + c.fonts.advance_of(g) * px * 0.5, y: oy + (g.y * f.s + 0.5).floor() - c.fonts.cap(face) * px * 0.5, px, a: tone, b: tone, wide: if pass == 1 { std.f32.max(s.outline * f.s, 0.7) } else { 0.0 }, soft: if pass == 2 { s.glow * px * 0.15 } else { 0.0 }, unlit: if pass == 0 { s.unlit } else { 0.0 } }, face)
@@ -500,9 +501,9 @@ fn Canvas.run(mut c: Canvas, glyphs: [Glyph], order: [u32], x: f32, y: f32, s: T
             if pass == 0 { c.put(Item { r, uv: math.Vec4.new(m.u, m.v, m.w, m.h), a: c.tone(w), b: c.tone(w), flags: K_IMAGE | m.slot << 16 }, 1.0) }
             continue
         }
-        let bold: f32 = if g.face & THICK != 0 { px * 0.028 } else { 0.0 }
-        let wide: f32 = bold + (if pass == 1 { std.f32.max(s.outline * f.s, 0.7) } else if pass == 2 { s.glow * t.spread * k * 0.9 } else { 0.0 })
-        c.put(Item { r, uv: math.Vec4.new(t.u, t.v, t.w, t.h), border: wide, soft: if pass == 2 { wide } else { 0.0 }, a, b: a, flags: K_GLYPH, g: math.Vec4.new(t.spread * k, 0.0, 0.0, 0.0) }, 0.0)
+        let room = t.spread * k
+        let wide = if pass == 2 { std.f32.min(bold + s.glow * room * 0.9, room) } else { kept_within(bold + if pass == 1 { std.f32.max(s.outline * f.s, 0.7) } else { 0.0 }, 0.0, room) }
+        c.put(Item { r, uv: math.Vec4.new(t.u, t.v, t.w, t.h), border: wide, soft: if pass == 2 { wide } else { 0.0 }, a, b: a, flags: K_GLYPH, g: math.Vec4.new(room, 0.0, 0.0, 0.0) }, 0.0)
     }
 }
 

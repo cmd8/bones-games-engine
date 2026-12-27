@@ -637,10 +637,27 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   const rush = () => { if (!chrome()) return fill(); if (!starting || past[0] || !spare.length && !extra.length && !aside.length || performance.now() - seen < 100) return; if (making >= most) return; for (let q; making < most && (q = extra.shift() ?? aside.shift() ?? spare.shift());) q.start?.(); Q.submit([]) }
   // The content of a mapped buffer would make the page wait in the same way.
   const mapped = b => b.mapAsync(1).then(() => calm)
-  // A graphics card that falls behind would pile up frames without end, dozens on a weak one, and answer the player that much later. So no frame begins while
-  // three are unfinished, one drawn and two that wait, enough that the card never stands idle, and the first of them is 40 ms old: at a thousand frames a second
-  // three are always on their way. Frames that still build something at the start are not held back. Nothing here waits: the next picture of the page asks again. Browsers hold back WebGL2 themselves.
-  const flown = [], landed = () => { flown.shift() }, fly = () => { if (D.webgl) return; flown.push(performance.now()); Q.onSubmittedWorkDone().then(landed, landed) }, crowded = () => flown.length > 2 && performance.now() - flown[0] > 40
+  // A graphics card that falls behind would pile up frames without end, dozens on a weak one, and answer the player that much later. So three at most are on their way
+  // once the oldest is 40 ms old. That is all where pictures are short. Dear ones, of 8 ms and more (`dear`), are also spaced: one drawn and one that waits keep the card busy,
+  // and one that was held back begins (`retake`) when a picture is finished, not at the next beat of the screen, or a picture that takes one and a half beats came after one
+  // beat and after two by turns. About once a second, when `readTimers` has the card's clock read, word that one is finished comes a whole picture late on a Mac, and then of
+  // two at once. So where word is overdue by more than a tenth of what a picture takes the next one begins without it, and two never begin at once. What one takes (`cost`)
+  // is the middle of the last five, so that a dear one now and then changes nothing; pictures told of at once share their time.
+  // Frames that still build something at the start are not held back. Browsers hold back WebGL2 themselves.
+  const flown = [], lately = []; let eager = false, cost = 0, ended = 0, went = 0, soonAt = 0, clump = 0, alike = 0
+  const dear = () => cost >= 8, retake = () => { if (!eager || quit) return; eager = false; if (dear()) round(performance.now()) }
+  const landed = () => {
+    const now = performance.now(), took = now - Math.max(flown.shift(), ended); ended = now
+    if (took < .5 && alike) lately[lately.length - 1] = (clump += took) / ++alike; else { lately.push(clump = took); alike = 1; if (lately.length > 5) lately.shift() }
+    cost = [...lately].sort((a, b) => a - b)[lately.length - 1 >> 1]; retake()
+  }
+  const fly = () => { if (D.webgl) return; flown.push(performance.now()); Q.onSubmittedWorkDone().then(landed, landed) }
+  const crowded = () => {
+    const now = performance.now(), n = flown.length; clearTimeout(soonAt); if (!n) return false
+    if (!dear()) return eager = n > 2 && now - flown[0] > 40
+    const ms = n > 2 ? 46 : (n < 2 ? went + cost * .75 : Math.max(ended, flown[0]) + cost * 1.1) - now; if (!(ms > .3)) return false
+    soonAt = setTimeout(retake, Math.min(ms, 46)); return eager = true
+  }
   const show = (cover = loads) => { if (!due) return; due = false; soonest(() => { if (cover) coming = false; else if (!shown) { shown = true; stood = performance.now(); setTimeout(fill, 710) } fill() }); step(steps.has('first picture') ? 'last picture' : 'first picture'); if (!stale) { const E = D.createCommandEncoder(); E.copyTextureToTexture({ texture: T[TEX][1].t }, { texture: glass().getCurrentTexture() }, [W, H]); post(E) } send(); fly() }
   let fence = null, refusals = 0, again = 0; const way = new Map
   // Whether a name stays below the fence: first by its letters, then by what the browser makes of it, which drops tabs, line breaks and
@@ -921,7 +938,7 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   page.on.watch = () => { if (perf) return false; watch().then(measure); return true }
   // Whoever plays with others goes on 20 times a second while the graphics card is busy with something new: they would take a longer silence for a farewell.
   const once = held => { const old = due, bare = !late.length, was = loads; made = short = touched = loads = due = false; inside = true; try { frame() } catch (e) { quit = true; setTimeout(() => threads?.end(), 500) /* a helper that trapped first still says why */; stopped('The game stopped: ' + (e.message || e)); throw e } finally { inside = false; release(false) } ran = true; const left = bare && old && !due; due ||= old; if (!due && !state.frames) veiled = true; if (!held && due) state.frames++; if (quiet < 3) quiet = made || loads || !due ? 0 : quiet + 1; if (held && due) heap++; if (late.length && !above && due) { if (left) show(was); else hang() } if (!held) { if (fresh && !behind) settle(); else show() } send(); if (!framed) { fill(); glass() } }
-  const round = t0 => { seen = performance.now(); if (!ran) step('first frame'); const held = behind && !above; if (starting && !held && quiet > 2) started(true); const idle = !(t0 - began > 45 && talks()); if (link?.hold || idle && (!starting || short) && crowded() && !link?.fast || held && ((quiet > 2 || heap > 19) && idle || soon() || ahead++ > 200)) { missed = held ? t0 : 0; return } if (!held) fit(); began = t0; do once(held); while (!behind && link?.fast && performance.now() - t0 < 14); page.news?.() }, loop = t0 => { if (quit) return; beats(t0); if ((!page.hidden() || quiet < 3) && (starting || behind || link || wants || !holds(t0))) round(t0); requestAnimationFrame(loop) }
+  const round = t0 => { eager = false; seen = performance.now(); if (!ran) step('first frame'); const held = behind && !above; if (starting && !held && quiet > 2) started(true); const idle = !(t0 - began > 45 && talks()); if (link?.hold || idle && (!starting || short) && !link?.fast && crowded() || held && ((quiet > 2 || heap > 19) && idle || soon() || ahead++ > 200)) { missed = held ? t0 : 0; return } if (!held) fit(); went = performance.now(); if (!(t0 < began && began - t0 < 50)) began = t0; do once(held); while (!behind && link?.fast && performance.now() - t0 < 14); page.news?.() }, loop = t0 => { if (quit) return; beats(t0); if ((!page.hidden() || quiet < 3) && (starting || behind || link || wants || !holds(t0))) round(t0); requestAnimationFrame(loop) }
   // Browsers ask nothing of a page that nobody sees, but Chrome and Safari go on asking its workers: `loop` leaves those frames out once the start is over, or a
   // game would play, sound and heat the machine in a hidden tab. A game would stand still while the others in the room wait for it. As long as it talks to somebody
   // it goes on, 20 times a second, by the clock of a worker, which browsers do not slow down. So does its start, for many a game opens its line in the first frame:

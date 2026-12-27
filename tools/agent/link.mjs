@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join, basename, dirname } from 'node:path'
 import { existsSync, mkdirSync, mkdtempSync, openSync, closeSync, readFileSync, statSync, writeFileSync, rmSync, readdirSync, lstatSync, realpathSync } from 'node:fs'
-import { ROOT, Refusal, sleep, alive, killGroup, hasAgent } from './core.mjs'
+import { ROOT, Refusal, sleep, alive, killGroup, hasAgent, mute } from './core.mjs'
 import { chunks } from './script.mjs'
 
 // On Linux `ps` counts the start back from the clock on the wall, and says another second when that clock is set. The kernel's own count since the start of the machine stays.
@@ -120,7 +120,7 @@ export class Link {
   /// Waits as long as the game lives and its start makes progress; `say` hears every 10 s what it waits for. Gives up on a
   /// browser after `timeout`, a little later than web-host.mjs, which knows more, and on a game that has drawn frames for 10 s without opening its link.
   static async open(r, { timeout = PATIENCE + 60000, dead, say = teller({}) } = {}) {
-    if (!r.linked) throw new Refusal(`${r.game} has no link, so it can only be started, filmed and stopped`, 'add engine/agent to it (docs/AGENTS_GUIDE.md, "Make it observable"): Dep "agent", Agent.open() in init, agent.begin after app.begin')
+    if (!r.linked) { const m = mute(r.game); throw new Refusal(`${r.game} has no link, so it can only be started, filmed and stopped${m ? `: ${m[0]}` : ''}`, m?.[1]) }
     for (let t0 = Date.now(), told = t0; ;) {
       if (dead?.() || !alive(r.pid)) throw new Refusal(`${r.game} stopped before it could be reached`, `read its log:\n${reason(r)}`)
       const s = await new Promise(ok => { if (!existsSync(r.sock)) return ok(null); const c = dial(r.sock); c.once('connect', () => ok(c)); c.once('error', () => ok(null)) })
