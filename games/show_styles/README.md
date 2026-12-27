@@ -1,6 +1,6 @@
 # Drawn Worlds
 
-One small world in fourteen hands: the light of the engine and the thirteen drawn looks of [`engine/style`](../../engine/style/README.md#the-drawn-looks).
+One small world in twenty-four hands: the light of the engine and 23 of the 24 looks of [`engine/style`](../../engine/style/README.md#the-drawn-looks), all but `early-console`.
 
 **Play.** W A S D or the left stick walk, Shift runs; left alone, the hero walks a circle. Q and E change the look, 1 to 3 the place: a yard with a pond, a valley with a lake, a hall with lamps.
 
