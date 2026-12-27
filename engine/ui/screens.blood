@@ -146,7 +146,7 @@ pub fn Ui.big_title(mut u: Ui, t: str, size: f32, wide: f32, most: u32) {
     let unit = s.size * share / 60.0
     let still = u.access.reduced_motion
     let glow = k.title_glow * (if k.motion is .Flicker && !still && (u.time * 0.37).sin() > 0.995 { 0.45 } else { 1.0 })
-    u.open("title lines", Area { gap: s.size * share * (if k.title_outline > 0.0 { -0.16 } else { -0.1 }), align: u.nodes[u.top().to_u64()].area.align })
+    u.open("title lines", Area { gap: 0.0, align: u.nodes[u.top().to_u64()].area.align })
     for l in lines {
         u.free(l, Free {
             style: TextStyle { size: s.size * share, glow, glow_color: k.accent.alpha(if k.title_glow > 1.5 { 0.9 } else { 0.55 }), outline: k.title_outline * unit, outline_color: k.edge, ..s }
@@ -158,6 +158,9 @@ pub fn Ui.big_title(mut u: Ui, t: str, size: f32, wide: f32, most: u32) {
             shade_soft: if k.title_drop > 0.0 { 0.0 } else { 9.0 * unit }
             shade_color: if k.stuff is .Plain && k.title_rim == 0.0 && k.title_drop > 0.0 && k.title_outline == 0.0 { k.rim } else { k.edge.alpha(if k.title_drop > 0.0 { 1.0 } else { 0.7 }) }
         })
+        // Lines of large letters stand closer than their boxes, which leave room for rims.
+        let n = u.nodes.len() - 1
+        u.nodes[n].nh -= s.size * share * (if k.title_outline > 0.0 { 0.17 } else { 0.11 })
     }
     u.close()
 }
@@ -445,6 +448,12 @@ pub fn Ui.closing_screen(mut u: Ui, title: str, words: str, stars: Option<u32>, 
     let size: f32 = if narrow { 50.0 } else if low { 50.0 } else { 68.0 }
     let align: Side = if split { .Center } else { .Start }
     u.stack.truncate(1)
+    // Behind all words: what falls for a victory, or dusk after a defeat, in a flat game as well.
+    if won && !u.access.reduced_motion {
+        let n = u.add(Node { id: 0, kind: .Rain, name: "rain", area: Area { anchor: .Fill } }, 0)
+        u.nodes[n].a = std.f32.min(u.states[u.nodes[n].state].age, 4.5)
+    }
+    if !won { let _ = u.add(Node { id: 0, kind: .Group, name: "dusk", area: Area { anchor: .Fill, look: .Veil, appear: true } }, 0) }
     if !split { u.open("results", Area { anchor: if k is .Foot { Anchor.BottomLeft } else { Anchor.Left }, dx: side, dy: if k is .Foot { 36.0 } else { 0.0 }, gap: if low { 12.0 } else { 22.0 }, align: .Some(.Start) }) }
     u.open("results title", Area { anchor: if split { Anchor.Top } else { Anchor.Flow }, dy: if split { if narrow { 34.0 } else if low { 14.0 } else { u.h * 0.06 } } else { 0.0 }, align: .Some(align), gap: 8.0, look: .Dusk, appear: true, max_w: room - 32.0 })
     let age = u.states[u.nodes[u.top().to_u64()].state].age
@@ -452,10 +461,14 @@ pub fn Ui.closing_screen(mut u: Ui, title: str, words: str, stars: Option<u32>, 
     if stars is .Some(count) { u.stars(count, age, if low { 0.8 } else { 1.0 }) }
     if !words.is_empty() { u.veiled_words(words, 19.0) }
     u.close()
-    if won && !u.access.reduced_motion && age < 4.5 { let _ = u.add(Node { id: 0, kind: .Rain, name: "rain", area: Area { anchor: .Fill }, a: age }, 0) }
     // Few things reached stand side by side, large; many in lines.
     let tiles = !narrow && rows.len() > 0 && rows.len() <= 4 && !(k is .Left)
-    let one = Area { anchor: if split { Anchor.Bottom } else { Anchor.Flow }, dy: if split { if low { 14.0 } else { 34.0 } } else { 0.0 }, late: 0.25, appear: true, gap: 14.0, pad: if low { 14.0 } else { 20.0 }, look: .Panel, w: if tiles { Size.Fit } else { Size.Px(std.f32.min(430.0, room - 24.0)) }, max_w: room - 24.0 }
+    // As wide as its buttons need, so that no word touches the cap of a key.
+    let need: f32 = 40.0
+    for i in 0..actions.len() { need = std.f32.max(need, (u.button_room(actions[i], i == 0) * 1.1 + 24.0) * actions.len().to_f32() + 40.0) }
+    // One or two of them share a line with the buttons, so that the panel stays low and the scene large.
+    let flat = tiles && rows.len() <= 2
+    let one = Area { dir: if flat { Dir.Row } else { Dir.Column }, align: if flat { .Some(Side.Center) } else { .None }, anchor: if split { Anchor.Bottom } else { Anchor.Flow }, dy: if split { if low { 14.0 } else { 34.0 } } else { 0.0 }, late: 0.25, appear: true, gap: 14.0, pad: if low { 14.0 } else { 20.0 }, look: .Panel, w: if tiles { Size.Fit } else { Size.Px(std.f32.min(if narrow { 430.0 } else { std.f32.max(430.0, need) }, room - 24.0)) }, max_w: room - 24.0 }
     u.open("results panel", one)
     if tiles {
         u.open("rows", Area { dir: .Row, gap: 34.0, justify: .Center, pad: 6.0, pad_y: .Some(0.0) })
@@ -470,7 +483,7 @@ pub fn Ui.closing_screen(mut u: Ui, title: str, words: str, stars: Option<u32>, 
             u.close()
         }
         u.close()
-        u.rule()
+        if !flat { u.rule() }
     } else if rows.len() > 0 {
         for r in rows {
             u.open("row", Area { dir: .Row, gap: 12.0, pad: 6.0, pad_y: .Some(0.0) })
@@ -485,7 +498,7 @@ pub fn Ui.closing_screen(mut u: Ui, title: str, words: str, stars: Option<u32>, 
     }
     let out: Option<u64> = .None
     u.open("actions", Area { dir: if narrow { Dir.Column } else { Dir.Row }, gap: 12.0 })
-    for i in 0..actions.len() { if u.button_as(actions[i], Button { tone: if i == 0 { Tone.Accent } else { Tone.Normal }, size: if low { 1.0 } else { 1.1 }, w: if narrow { Size.Fit } else { Size.Grow(1.0) }, main: i == 0 }) || i == 0 && u.main { out = .Some(i) } }
+    for i in 0..actions.len() { if u.button_as(actions[i], Button { tone: if i == 0 { Tone.Accent } else { Tone.Normal }, size: if low { 1.0 } else { 1.1 }, w: if narrow { Size.Fit } else if flat { Size.Px(u.button_room(actions[i], i == 0) * 1.1 + 34.0) } else { Size.Grow(1.0) }, main: i == 0 }) || i == 0 && u.main { out = .Some(i) } }
     u.close()
     u.close()
     if !split { u.close() }
@@ -502,8 +515,7 @@ fn Ui.stars(mut u: Ui, count: u32, age: f32, size: f32) {
         let pop = 1.0 + (t * std.f32.PI).sin() * 0.25
         let none = u.theme.edge.alpha(0.55)
         u.open("star", Area { w: .Px(big * 1.25), h: .Px(big * 1.25), dir: .Stack, justify: .Center })
-        u.icon(.Star, big * 1.14, none)
-        if on { u.icon(.Star, big * (0.55 + 0.45 * t) * pop, none.mix(rgb(0xffc933), t)) }
+        if on { u.icon_rimmed(.Star, big * 1.14, none.mix(rgb(0xffc933), t), none, (0.55 + 0.45 * t) * pop * 0.88) } else { u.icon_rimmed(.Star, big * 1.14, u.theme.mark.alpha(0.24), none, 0.75) }
         u.close()
     }
     u.close()

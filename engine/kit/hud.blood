@@ -11,10 +11,7 @@ pub fn Kit.hearts(mut k: Kit, now: u32, most: u32) {
             continue
         }
         // Each in a dark rim, so that a lost one is seen over a bright scene, too.
-        k.ui.open("heart $i", ui.Area { w: .Px(38.0), h: .Px(38.0), dir: .Stack, justify: .Center, align: .Some(.Center) })
-        k.ui.icon(.Heart, 38.0, rim.alpha(if i < now { 0.95 } else { 0.6 }))
-        if i < now { k.ui.icon(.Heart, 29.0, ui.rgb(0xff4d6a)) }
-        k.ui.close()
+        if i < now { k.ui.icon_rimmed(.Heart, 38.0, ui.rgb(0xff4d6a), rim.alpha(0.95), 0.76) } else { k.ui.icon_rimmed(.Heart, 38.0, k.ui.theme.mark.alpha(0.2), rim.alpha(0.6), 0.76) }
     }
     k.ui.close()
 }
