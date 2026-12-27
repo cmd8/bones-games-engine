@@ -378,8 +378,6 @@ The shows of the web site, Bones held at High so that both draw the same.
 
 **Standing still at several sizes**, the same machine and state, Bones in its worker: how many times as many pictures Bones shows, beside the quicker canvas of three.js. Below it 0.6.0, the first try, beside an opaque canvas in `show_worlds`.
 
-<!-- WAITS(Windows: dogfight standing at other sizes, both sides at the same moment) -->
-
 | Game | 1280x720 | 1920x1080 | 2560x1440 | 3840x2160 | 5120x2880 | ms at 3840x2160, Bones / three.js |
 | --- | --- | --- | --- | --- | --- | --- |
 | show_players | 2.16 | 1.64 | 1.32 | 1.22 | 1.18 | 2.83 / 3.44 |
@@ -388,8 +386,13 @@ The shows of the web site, Bones held at High so that both draw the same.
 | show_isle | 3.70 | 2.86 | 2.21 | 1.48 | 1.32 | 1.47 / 2.17 |
 | with 0.6.0 | – | 2.7 | 2.1 | 1.25 | 1.12 | – |
 | show_sprites | 2.07 | 2.09 | 2.11 | 1.96 | 1.36 | 0.52 / 1.02 |
+| dogfight, Bones on the page | – | 2.52 | 2.10 | 1.34 | 1.25 | 4.65 / 6.21 |
 
-The more pixels, the smaller the lead, for then the card decides. In motion at 3840x2160 it is 1.88 times in `show_sprites`, 1.28 in `show_worlds` and 1.19 in `show_players` (one round). `dogfight` at other sizes is left out: its two sides were not at the same moment there.
+The more pixels, the smaller the lead, for then the card decides. `dogfight` stands at one of its four moments here, the same on both sides, three rounds a size; its number is the lower of two, standing still and creeping forward.
+
+In these rows, but for `dogfight`, the page was opened at 1920x1080 and then changed its size. Opened at 3840x2160 the lead there is smaller in `show_isle` (1.36) and `show_sprites` (1.84), and the same within 2 % in the other two.
+
+In motion at 3840x2160, three rounds, it is 1.88 times in `show_sprites`, 1.51 in `dogfight` (4.14 against 6.27 ms, the same ten seconds of flight, Bones on the page), 1.37 in `show_isle`, 1.28 in `show_worlds` and 1.19 in `show_players`.
 
 **On a Mac mini with an M4**, Bones a17a22cc, the last code of 0.7 but for one repair that none of these games meets. Chrome 160, 1920x1080, no limit, three rounds a side (one for `show_isle`), both sides taken at the same moment: *early* is 1.5 s after a game is ready, *settled* 20 s. Milliseconds from picture to picture, **Bones / three.js**; losses are **bold**, less than 8 % is no difference. three.js has its own default canvas, which is its quicker one in every row.
 
@@ -457,6 +460,8 @@ RTX 5080, Windows, a17a22cc, the middle of three visits a side. In each column t
 | show_worlds | **1.25** / 5.78 | **171** / 262 | 540 / **434** |
 | show_isle | **1.14** / 4.43 | **115** / 157 | 360 / **286** |
 | dogfight | **2.01** / 9.61 | **265** / 384 | 774 / 835 |
+
+**Several of the [small scenes](#small-scenes-that-load-one-thing) say "ready" later with Bones** on the RTX 5080: sparks after 1.58 against 0.90 s, panes 1.48 against 0.90, thousands of things of their own 1.31 against 0.98. That is each side's own word and not from a film, so it is measured less well than the table above.
 
 Mac mini M4, Chrome 160 (a17a22cc, the middle of two or three visits):
 
