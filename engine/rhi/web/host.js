@@ -573,7 +573,7 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   // and all belong to the loading there, because pictures stand still meanwhile. Chrome (only it has `userAgentData`) shares them out well by itself and
   // makes them beside the pictures. So it gets all that is needed at once, and the others when the first picture stands, those for later when the game runs.
   const first = [], extra = [], aside = [], spare = [], idle = [], crew = Math.min(16, 2 * (navigator.hardwareConcurrency || 8)), chrome = () => !!navigator.userAgentData && !old, fox = () => /Firefox\//.test(navigator.userAgent) && !old, bare = () => params.get('BONES_WHOLE') !== '1' && (chrome() || fox() && !starting); let making = 0, seen = performance.now(), breath = 0
-  const want = (q, without) => { if (!q.asked) { q.asked = true; if (!without) { if (starting) drawn[+shown].add(q.name); lacking++; q.wait.then(() => { if (!--lacking && fox() && breath < Infinity) breathe(150); queueMicrotask(fill) }) } if (q.start) { (without === 2 ? aside : without ? extra : first).push(q); queueMicrotask(fill) } } return q.wait }
+  const want = (q, without) => { if (!q.asked) { q.asked = true; if (!without) { if (starting) drawn[+shown].add(q.name); lacking++; q.wait.then(() => { if (!--lacking && fox() && breath < Infinity) breathe(150); queueMicrotask(fill) }) } if (q.start) { q.along = without === true && roomy && !past[0] && !D.webgl; (without === 2 ? aside : without ? extra : first).push(q); queueMicrotask(fill) } } return q.wait }
   // What a picture does without waits until the first one stands, two seconds at most, for a game may show none. Work of its own that nothing is drawn from yet, such as
   // the clouds of vfx, and what nobody asked for wait 0.7 s longer: the browser makes shaders of its own when the page takes its cover away, and stood behind ours for 0.2 s.
   // And of these never more than four at once: a flat game has all of the engine's lights and shadows among them, and fifty held up the screen for half a second on a Mac.
@@ -587,8 +587,11 @@ const play = async (wasmUrl, canvas, stopped, page) => {
     breath = Infinity; q.wait.then(() => { const took = performance.now() - from; breathe(quick ? 4 * took : Math.max(150, took)) }); return q }
   // One that is given back before anybody asked for it is not made at all. Nobody waits for it, but draws would for their others: it leaves `last` as well.
   const forget = q => { if (q.asked || !q.start) return; q.start = null; for (const l of [first, extra, spare, idle, q.last ?? []]) { const i = l.indexOf(q); if (i >= 0) l.splice(i, 1) } }
-  const rest = () => { if (fox()) return calmly(); if (!chrome()) return extra.shift() ?? aside.shift() ?? spare.shift() ?? idle.shift(); if (lacking) return; if (extra.length && (shown || !starting || patience)) return extra.shift()
+  const rest = () => { if (fox()) return calmly(); if (!chrome()) return extra.shift() ?? aside.shift() ?? spare.shift() ?? idle.shift(); const i = extra.findIndex(q => q.along); if (i >= 0) return extra.splice(i, 1)[0]; if (lacking) return; if (extra.length && (shown || !starting || patience)) return extra.shift()
     if ((shown || !starting) && performance.now() - stood > 700 || patience && !shown && aside.length) return making < 4 && (aside.shift() ?? spare.shift()) || !starting && making < 2 && idle.shift() }
+  // But what a picture draws and can do without, such as glass, goes to the browser right behind what it needs, where many processors make them side by side: a room full of panes was whole
+  // after 0.97 s and not 1.36, and its first picture came no later (Windows, 16 threads). On a Mac each one more holds up the screen, and with few processors, or slow ones as in a phone, the first picture.
+  const roomy = navigator.userAgentData?.platform !== 'macOS' && !navigator.userAgentData?.mobile && (navigator.hardwareConcurrency || 0) >= 8
   // On a Mac Chrome gets ten at a time: 47 at once held up the screen for as long as 2.5 s, ten for 0.6 s, and the whole picture came just as soon.
   const most = navigator.userAgentData?.platform === 'macOS' ? 10 : Infinity
   // The browser reads them one after the other before it makes them side by side, and the picture waits for the longest: that one goes first.
