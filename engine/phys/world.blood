@@ -82,6 +82,8 @@ const NO_SLEEP: u32 = 4
 const EVENTS: u32 = 8
 const UPRIGHT: u32 = 16
 const JOINTED: u32 = 32
+/// Put somewhere or given another shape since the last step: no contact of it is kept.
+const STALE: u32 = 64
 /// How far apart things may be and still be prepared for, and how deep they rest.
 const SPECULATE: f32 = 0.02
 const SLOP: f32 = 0.002
@@ -142,6 +144,8 @@ pub struct World {
     tight: Vec<Box3> = []
     fat: Vec<Box3> = []
     moved: Vec<bool> = []
+    /// Whether any body is `STALE`; true costs a look at all.
+    stale: bool = false
     free: Vec<u32> = []
 
     statics: Bvh = Bvh {}
@@ -365,6 +369,8 @@ pub fn World.add(mut w: World, d: BodyDesc) -> u32 {
 /// Gives body `i` fresh boxes where it stands and marks it for a new search.
 fn World.place(mut w: World, i: u64) {
     w.moved[i] = true
+    w.flags[i] |= STALE
+    w.stale = true
     if w.shape[i] == NONE {
         w.tight[i] = NOBOX
         w.fat[i] = NOBOX

@@ -59,6 +59,7 @@ const BIG_GAP: f32 = 1.0e15
         w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z
     }
 }
+@inline(always) fn qdot(a: math.Quat, b: math.Quat) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w }
 @inline(always) fn qunit(q: math.Quat) -> math.Quat {
     let l = q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w
     if l < 1.0e-12 { return QI }

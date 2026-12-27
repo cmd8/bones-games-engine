@@ -219,6 +219,8 @@ pub fn World.set_cells(mut w: World, id: u32, rows: [u64], ground: [u8]) {
     if g.rows == w.pool.grids[at].rows && g.ground == w.pool.grids[at].ground { return }
     w.wake_neighbours(id)
     w.pool.grids[at] = move g
+    for i in 0..w.kind.len() { if w.shape[i].to_u64() == s { w.flags[i] |= STALE } }
+    w.stale = true
 }
 /// Gives back the memory of a `grid`, `compound` or `ballast` that no body uses any more; the next shape may get its number.
 /// Worlds that break things up for hours need it. Snapshots taken before no longer fit, and `restore` says so.
