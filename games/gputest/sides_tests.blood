@@ -203,6 +203,43 @@ test "sides: a painter's material shows front sides only when it is told so" {
         assert painted_card(.Front, [turned(), aside.mul(mirrored())]) && !painted_card(.Front, [turned(), aside])
     }
 }
+/// A closed box whose wall towards the camera is green and whose far one is red.
+fn two_walls() -> geo.Mesh {
+    let m = geo.box(math.Vec3.new(1.0, 1.0, 1.0))
+    m.color = Vec.filled(m.vertex_count() * 4, 1.0f32)
+    for i in 0..m.vertex_count() {
+        let near = m.normal_at(i).z > 0.5
+        let far = m.normal_at(i).z < -0.5
+        for (k, x) in [(0u64, if far { 1.0f32 } else { 0.0 }), (1u64, if near { 1.0f32 } else { 0.0 }), (2u64, 0.0f32)] { m.color[i * 4 + k] = x }
+    }
+    m
+}
+test "sides: a closed model that is repainted with its corners elsewhere gets its far sides back" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        for placed in [false, true] {
+            let f = plain()
+            let b = gfx.Batch.new(f)
+            let m = geo.Model { meshes: [two_walls()], materials: [geo.Material { emissive: math.Vec3.splat(0.2) }] }
+            let id = b.add(m)
+            if placed { let _ = b.place(id, [math.Mat4.IDENTITY], []) }
+            for mirror in [false, true] {
+                if mirror {
+                    // The mirror image is inside out: what was the near side of a triangle is its far one.
+                    for i in 0..m.meshes[0].vertex_count() { m.meshes[0].pos[i * 3] = -m.meshes[0].pos[i * 3] }
+                    b.repaint(id, m)
+                }
+                for _ in 0..3u32 {
+                    if !placed { b.push(id, math.Mat4.IDENTITY) }
+                    let px = middle(shoot(mut f, mut b, day(), []))
+                    assert px.g > px.r + 20
+                }
+            }
+            gfx.Batch.free(move b)
+        }
+        assert rhi.take_error() == ""
+    }
+}
 
 /// A box whose near wall is drawn together to a point: through the hole one sees the far sides of the wall behind.
 fn without_near_wall() -> geo.Mesh {
@@ -227,6 +264,39 @@ test "sides: a closed thing that gets a hole by other corners or another mesh sh
             for _ in 0..3 { assert lit(shoot(mut f, mut b, dim(), []), 0, 0) }
             gfx.Batch.free(move b)
         } }
+        assert rhi.take_error() == ""
+    }
+}
+/// A ring as thin as a wire: its coarser meshes are drawn flat, and then one sees through them.
+fn wire(thick: f32) -> geo.Mesh {
+    let (m, round, across) = (geo.Mesh {}, 96u32, 24u32)
+    for i in 0..round { for k in 0..across {
+        let (a, c) = (i.to_f32() / round.to_f32() * 6.2831855, k.to_f32() / across.to_f32() * 6.2831855)
+        let out = math.Vec3.new(a.cos() * c.cos(), c.sin(), a.sin() * c.cos())
+        let _ = m.add(math.Vec3.new(a.cos(), 0.0, a.sin()).add(out.scale(thick)), out, 0.0, 0.0)
+        let (x, y) = ((i + 1) % round * across, (k + 1) % across)
+        m.tri(i * across + k, i * across + y, x + k)
+        m.tri(i * across + y, x + y, x + k)
+    } }
+    m
+}
+test "sides: where the processor draws, each coarser mesh loses its far sides only if nobody sees one" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let f = plain()
+        let b = gfx.Batch.new(f)
+        for m in [wire(0.03), wire(0.2), geo.sphere(1.0, 48)] {
+            let id = b.add_mesh(m, geo.Material {})
+            b.push(id, math.Mat4.IDENTITY)
+            // Until it is looked through: some thousand triangles are more than one picture has time for.
+            for _ in 0..40 { let _ = shoot(mut f, mut b, dim(), []) }
+            let known = b.far_sides_left_out(id)[0]
+            let rough = gfx.rough_levels_of(m)
+            // Only with BONES_GPU=software there are any.
+            assert known[0] && known.len() == if rhi.caps().software { rough.len() + 1 } else { 1 }
+            for i in 1..known.len() { assert known[i] == gfx.leaves_out(rough[i - 1]) }
+        }
+        gfx.Batch.free(move b)
         assert rhi.take_error() == ""
     }
 }

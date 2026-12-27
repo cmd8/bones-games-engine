@@ -222,6 +222,7 @@ pub fn Frame.wear(mut f: Frame, ink: Option<Ink>) needs { rhi.Host } {
         rhi.destroy_group(old.group)
         rhi.destroy_buffer(old.uni)
         rhi.destroy_pipeline(old.pipe)
+        if old.last.id != 0 { rhi.destroy_pipeline(old.last) }
     } else {
         f.chain.effects.push(e)
         f.page = .Some((f.chain.effects.len() - 1).to_u32())

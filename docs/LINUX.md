@@ -78,6 +78,7 @@ All four looked fine on macOS. Keep them in mind when something works there and 
 ## When something is wrong
 
 - `[bones gpu] the GPU has finished nothing for 120 seconds`: the driver stopped. `journalctl -k | grep -E 'Xid|amdgpu|i915'` often says why.
+- A game in the browser says "The GPU was reset": the graphics process died. NVIDIA's driver 620.85 can do that during the first pictures; then the page has already loaded itself anew once, by itself. Load it again.
 - The Vulkan validation layer names most mistakes: install `vulkan-validation-layers` (Ubuntu: `vulkan-validationlayers`), then `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation build/starter`.
   It always reports `VUID-StandaloneSpirv-None-10684` for shaders made by wgpu; that one does no harm we know of.
 

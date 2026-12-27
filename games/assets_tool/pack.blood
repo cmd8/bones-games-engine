@@ -1,7 +1,7 @@
 namespace assets_tool
 
 /// Raise when the compact forms change, so nothing stale comes out of the cache.
-const FORMAT: str = "bones pack 1"
+const FORMAT: str = "bones pack 2"
 const CACHE: str = "build/cache"
 
 /// How one asset is packed: the rules of `pack.rules` that match it, later lines winning.
@@ -98,7 +98,9 @@ fn one(name: str, kind: asset.Kind, path: str, bytes: [u8], files: [gltf.File], 
     if kind == asset.Kind.Model {
         let r = read_model(path, bytes, files)?
         for w in r.warnings { say("warning: $name: $w") }
-        p.add(name, kind, asset.encode_model(r.model, o), [])
+        let m = r.model.clone()
+        m.settle()
+        p.add(name, kind, asset.encode_model(m, o), [])
         return p.finish()
     }
     let needs_list: Vec<str> = if kind == asset.Kind.List { asset.list_names(bytes) } else { [] }

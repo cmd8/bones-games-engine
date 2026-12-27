@@ -434,6 +434,8 @@ fn Writer.primitive(mut w: Writer, m: geo.Model, g: geo.Mesh) -> (str, str) {
     let ix = w.accessor(view, start, "\"componentType\":$comp,\"count\":${g.idx.len()},\"type\":\"SCALAR\"")
     let s = "{\"attributes\":{$a},\"indices\":$ix"
     if m.materials.len() > 0 { s.push(",\"material\":${g.material}") }
+    // What somebody settled about its far sides. Places and triangles are written as they are, so it holds for what is read, too.
+    if g.settled().is_some() { s.push(",\"extras\":{\"verdict\":\"${g.verdict}\"}") }
     if g.morphs.len() > 0 {
         let (targets, names) = (list(), list())
         let weights: Vec<f32> = []

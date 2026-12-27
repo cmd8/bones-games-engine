@@ -113,12 +113,9 @@ fn Batch.join_levels(mut b: Batch, t: Thinning) needs { rhi.Host } {
         let v = packed_soup(l.soup)
         // A closed thing is drawn without its far sides. The coarser mesh is only if it is closed as well.
         let shut = false
-        if q.seamless {
-            let first = places_of(v, [])
-            if seamless(l.soup.tri, first) {
-                shut = outward(l.soup.tri, v, first)
-                if !shut { b.sifts.push(Sift { step: thin.len() + 1, ..Sift.of(t.part, t.stamp, l.soup.tri, v, first) }) }
-            }
+        if q.seamless && !q.front {
+            let pos = places_in(v)
+            shut = b.learn(t.part, thin.len() + 1, l.soup.tri, pos, geo.places_of(pos, []))
         }
         thin.push(Thin { first: behind + order.len().to_u32(), base: ((q.words + corners.len()) / 8).to_u32(), count: l.soup.tri.len().to_u32(), pixel: std.f32.max(l.error, l.shape / LEVELS_OUTLINE), texel: l.shape, shut })
         for x in v { corners.push(x) }
@@ -169,7 +166,7 @@ fn unfolded(w: u32) -> math.Vec3 {
 fn soup_of(corners: [u8], skin: [u8], order: [u8], base: u32, count: u32, pictured: bool) -> fewer.Soup {
     let n = corners.len() / 32
     let held = [word(skin, i) for i in 0..skin.len() / 4]
-    let stands = places_of([word(corners, i) for i in 0..n * 8], held)
+    let stands = geo.places_of([std.f32.from_bits(word(corners, i / 3 * 8 + i % 3)) for i in 0..n * 3], held)
     let place: Vec<u32> = Vec.filled(n, 0u32)
     let first: Vec<u32> = []
     for i in 0..n {
@@ -204,6 +201,8 @@ fn by_place(s: fewer.Soup) -> Vec<u32> {
     for w in 0..s.wpos.len() { let p = s.wpos[w].to_u64(); if first[p] == NONE { first[p] = w.to_u32() } }
     [first[s.wpos[w.to_u64()].to_u64()] for w in s.tri]
 }
+/// The places alone of corners as the card keeps them.
+fn places_in(v: [u32]) -> Vec<f32> { [std.f32.from_bits(v[i / 3 * 8 + i % 3]) for i in 0..v.len() / 8 * 3] }
 /// The corners of a soup as the card keeps them.
 fn packed_soup(s: fewer.Soup) -> Vec<u32> {
     let v: Vec<u32> = Vec.with_capacity(s.wpos.len() * 8)
@@ -224,7 +223,7 @@ pub fn levels_of(m: geo.Mesh) -> Vec<geo.Mesh> {
     let out: Vec<geo.Mesh> = []
     if m.idx.len() == 0 || !levels_suit(m.triangle_count(), m.vertex_count(), geo.Material {}, 0) { return out }
     let v = vertex_words(m)
-    if !seamless(m.idx, places_of(v, [])) { return out }
+    if !geo.seamless(m.idx, geo.places_of(m.pos, [])) { return out }
     let box = m.bounds()
     let centre = box.min.add(box.max).scale(0.5)
     let radius: f32 = 0.0
@@ -280,14 +279,14 @@ test "a closed thing stays closed in every level" {
         ring.tri(i * 24 + k, x + z, x + k)
     } }
     for m in [geo.sphere(1.0, 48), ring] {
-        assert judged_mesh(m)
+        assert leaves_out(m)
         let (corners, order): (Vec<u8>, Vec<u8>) = ([], [])
         for w in vertex_words(m) { for k in 0..4u32 { corners.push(((w >> (k * 8)) & 255).to_u8()) } }
         for i in m.idx { for k in 0..2u32 { order.push(((i >> (k * 8)) & 255).to_u8()) } }
         let c = fewer.Chain.of(soup_of(corners, [], order, 0, m.idx.len().to_u32(), false), 1.4, 1.0)
         let n: u32 = 0
         while !c.over { if c.step(LEVELS_WORK) is .Some(l) {
-            assert judged(l.soup.tri, packed_soup(l.soup))
+            assert leaves_out(geo.Mesh { pos: places_in(packed_soup(l.soup)), idx: l.soup.tri.clone() })
             n += 1
         } }
         assert n >= 3

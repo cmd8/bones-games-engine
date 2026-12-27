@@ -20,10 +20,19 @@ pub struct Cmd {
     held_at: u64 = 0
     /// What `submit` writes into buffers before anything is drawn: numbers that are known only while a pass is recorded. See `sending`.
     pub sends: Vec<Sent> = []
+    /// Parts of passes that draw what they drew before while their words and `stamp` are the same. See `still`.
+    pub stills: Vec<Still> = []
+    /// Whoever leaves out such passes has looked at the words before this one already.
+    pub judged: u64 = 0
     last: Last = Last {}
     /// No pipeline that leaves its depth in the scene was set after this word.
     pub deep_until: u64 = 0
 }
+/// The words from `from` up to `to`, and what they do not tell of what they draw. From 0, where no part of a pass begins, once they were taken out.
+@derive(Copy) pub struct Still { pub from: u64, pub to: u64, pub stamp: u64 }
+/// Says of all that was recorded since word `from`: whenever these words come again with this stamp, and the pass looks through the same view, they draw the very same.
+/// A pass that is nothing else may then be left out by whoever keeps its picture, as `gfx` does with shadow maps.
+pub fn Cmd.still(mut c: Cmd, from: u64, stamp: u64) { c.stills.push(Still { from, to: c.words.len(), stamp }) }
 /// The first `count` of `words` go to the start of `buffer`.
 pub struct Sent { pub buffer: Buffer, pub words: Vec<u32> = [], pub count: u64 = 0 }
 /// Makes room for `n` more words after the `count` that are there.
@@ -62,6 +71,8 @@ pub fn Cmd.new() -> Cmd { Cmd {} }
     c.notes.clear()
     c.casts.clear()
     c.sends.clear()
+    c.stills.clear()
+    c.judged = 0
 }
 /// Takes back what was recorded after word `n`, which has to be the end of a command. `view` stays that of the last pass.
 @inline(never) pub fn Cmd.back_to(mut c: Cmd, n: u64) {
@@ -69,10 +80,28 @@ pub fn Cmd.new() -> Cmd { Cmd {} }
     let kept = c.notes.len()
     while kept > 0 && c.notes[kept - 1].at >= n { kept -= 1 }
     c.notes.truncate(kept)
+    for s in mut c.stills { if s.to > n { s.from = 0 } }
+    c.judged = std.num.min(c.judged, n)
     c.held = [0, 0, 0, 0]
     c.held_at = n
     c.deep_until = std.num.min(c.deep_until, n)
     if n < c.last.from { c.last = Last {} } else if c.last.pipe != 0 && c.last.at >= n { c.last.waits = true }
+}
+/// Takes out the whole passes from word `from` up to `to`, in which nothing was noted, and leaves what was recorded after them as it is.
+@inline(never) pub fn Cmd.cut(mut c: Cmd, from: u64, to: u64) {
+    let (n, by) = (c.words.len(), to - from)
+    for i in to..n { c.words[i - by] = c.words[i] }
+    c.words.truncate(n - by)
+    for x in mut c.notes { if x.at >= to { x.at -= by } }
+    for x in mut c.stills { if x.from >= to {
+        x.from -= by
+        x.to -= by
+    } else if x.from >= from { x.from = 0 } }
+    if c.last.from >= to { c.last.from -= by }
+    if c.last.at >= to { c.last.at -= by }
+    if c.held_at == n { c.held_at = n - by }
+    if c.judged >= to { c.judged -= by }
+    if c.deep_until >= to { c.deep_until -= by } else { c.deep_until = std.num.min(c.deep_until, from) }
 }
 fn put(mut c: Cmd, words: [u32]) {
     let ours = c.held_at == c.words.len()
@@ -343,4 +372,28 @@ test "what stands behind everything is drawn last, but before anything that lets
     e.compute(0)
     e.end()
     assert e.words == [13, 0, 12]
+}
+
+test "passes that are taken out leave the rest where it belongs, one after another" {
+    let c = Cmd.new()
+    let ends: Vec<u64> = [0]
+    for i in 0..4u32 {
+        c.render([], .Some(Depth { view: View { id: i + 1 } }), 0)
+        let from = c.words.len()
+        // The later, the longer.
+        for k in 0..(i * i * 8 + 1) { c.draw(k, 1) }
+        c.still(from, i.to_u64())
+        c.end()
+        ends.push(c.words.len())
+    }
+    let last = c.words[ends[3]..ends[4]].to_vec()
+    c.deep_until = ends[4] - 1
+    c.cut(ends[2], ends[3])
+    c.cut(ends[0], ends[1])
+    c.cut(0, ends[2] - ends[1])
+    assert c.words == last && c.deep_until == last.len() - 1
+    let kept = [s for s in c.stills if s.from > 0]
+    assert kept.len() == 1 && kept[0].stamp == 3 && kept[0].from == 8 && kept[0].to == last.len() - 1
+    c.back_to(0)
+    assert !(c.stills.any { s => s.from > 0 })
 }

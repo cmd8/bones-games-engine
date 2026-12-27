@@ -404,6 +404,15 @@ pub fn encode_model(m: geo.Model, o: Compact) -> Vec<u8> {
         }
         for t in c.morphs { put_keys(mut b, t.mesh, t.step, t.times, t.values, std.num.max(t.values.len() / std.num.max(t.times.len(), 1), 1)) }
     }
+    // Behind everything, where older readers do not look: what is known of the far sides of each mesh. Of the mesh as it is read, for its places are rounded.
+    if m.meshes.any({ g => g.verdict != 0 }) { for g in m.meshes {
+        let one = std.bytes.Bytes.new()
+        put_mesh(mut one, g, o)
+        let r = In { left: std.u64.MAX }
+        let back = r.mesh(one.into_vec()) catch { _ => geo.Mesh {} }
+        let _ = back.settle()
+        b.push_u64_le(back.verdict)
+    } }
     b.into_vec()
 }
 priv fn put_keys(mut b: std.bytes.Bytes, target: u32, step: bool, times: [f32], values: [f32], width: u64) {
@@ -491,6 +500,8 @@ pub fn decode_model(b: [u8], max_bytes: u64) -> geo.Model fails { Error } {
         }
         m.clips.push(c)
     }
+    // Packs made before 0.8 end here.
+    if b.len() - r.at >= m.meshes.len() * 8 { for g in mut m.meshes { g.verdict = r.u32(b)?.to_u64() | r.u32(b)?.to_u64() << 32 } }
     m
 }
 /// A picture on its own, stored the same way as a model's textures.

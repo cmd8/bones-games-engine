@@ -430,6 +430,7 @@ fn Reader.primitive(mut r: Reader, mesh: u64, prim: u64) -> Option<geo.Mesh> fai
     }
     if s.mode > 6 { fail Error { message: "mesh $mesh has mode ${s.mode}; it must be 0 to 6" } }
     let g = geo.Mesh { material: if s.material is .Some(k) { k.to_u32() } else { NO_MATERIAL } }
+    if item(r.root, "meshes", mesh) is .Some(j) && item(j, "primitives", prim) is .Some(p) && p.get_view("extras") is .Some(x) { g.verdict = std.num.parse_u64(text(x, "verdict")) ?? 0 }
     g.pos = r.floats(pos, 3)?
     let n = g.pos.len() / 3
     if n > 0xFFFFFFFE { fail Error { message: "mesh $mesh has too many vertices" } }

@@ -19,7 +19,9 @@ fn shelve(path: str, k: Label) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } 
     let title = if k.name.is_empty() { std.path.file_name(path) ?? "model" } else { k.name.clone() }
     let plain = if k.name.is_empty() { title.replace(".${std.path.extension(path) ?? ""}", "") } else { title }
     let id = asset.slug(plain)
-    let glb = gltf.write(r.model) catch { e => fail Failed { why: "$path: ${e.message}" } }
+    let m = r.model.clone()
+    m.settle()
+    let glb = gltf.write(m) catch { e => fail Failed { why: "$path: ${e.message}" } }
     let words = [asset.slug(t) for t in k.tags.split(",") if !t.trim().is_empty()]
     let l = read_library()?
     l.add(asset.Listing {
