@@ -248,6 +248,9 @@ pub struct Frame {
     /// The sun has shone, and a lamp has thrown a shadow: until then shaders may lack the parts for them.
     sunny: bool = false
     shady: bool = false
+    /// How dark the shadows of lamps are, 0..1: where their part of the shaders comes late, as when a running game lights its first one, they fade in.
+    shade: f32 = 1.0
+    shade_from: f64 = 0.0
     /// There have been more than `FEW` lamps, and something but blackness around the scene.
     listed: bool = false
     skylit: bool = false
@@ -309,6 +312,8 @@ const LAMPS_AT: u64 = 960
 const ROOF_AT: u64 = 2752
 /// The sun's shadow reaches casters this far above a cascade.
 const CASTER_REACH: f32 = 300.0
+/// So many frames after the first a game gets the shaders it will need, though nothing on screen does yet: by then its first picture stands.
+const SETTLED: u32 = 60
 
 pub fn push_mat(mut u: Vec<f32>, m: math.Mat4) { for c in [m.x_axis, m.y_axis, m.z_axis, m.w_axis] { for f in [c.x, c.y, c.z, c.w] { u.push(f) } } }
 fn push4(mut u: Vec<f32>, v: math.Vec3, w: f32) { for f in [v.x, v.y, v.z, w] { u.push(f) } }
@@ -834,7 +839,7 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, given: Camera, env: 
         near = end
     }
     let lit = f.plan_lamps(lights, n, fwd, View.from(vp, camera.eye, 0.0, OF_CAMERA))
-    if !f.shady { f.shady = f.needs("lampshade", lit.any { i => !f.slots[i].light.shaped() }) }
+    f.lamps_shade(lights, n, lit.any { i => !f.slots[i].light.shaped() }, time)
     f.plan_roof(fwd)
     if f.lamps.id == f.no_maps.id && (f.due.any { v => v >= CASCADES }) { f.make_lamps() }
     let marks = f.lay_decals(View.from(vp, camera.eye, (camera.fov * 0.5).tan() / rh.to_f32(), OF_CAMERA), time)
@@ -940,6 +945,22 @@ fn Frame.needs(f: Frame, part: str, has: bool) -> bool needs { rhi.Host } {
     if has { if f.index == 0 { rhi.part(part) } else { rhi.part_gently(part) } } else if f.index == 0 { rhi.part_spared(part) }
     has
 }
+/// The shadows of plain lamps. A game that has such a lamp somewhere, though its first picture did without, gets the shaders for it once it has run for a second, before anybody comes near.
+/// Where a lamp is there sooner, or nobody could know of it, its shadow fades in when all shaders have it: some would show it before others, and all at once.
+fn Frame.lamps_shade(mut f: Frame, lights: [Light], n: u64, lit: bool, time: f64) needs { rhi.Host } {
+    if !f.shady {
+        f.shady = f.needs("lampshade", lit)
+        if f.shady { f.shade = if f.index == 0 || rhi.part_there("lampshade") { 1.0 } else { 0.0 } }
+        let later = f.index == SETTLED && lights[0..n].any { l => l.shadow && !l.shaped() }
+        if later && !lit { rhi.part_gently("lampshade") }
+        f.shade_from = time
+    } else if f.shade < 1.0 {
+        f.shade = darker(f.shade, f.shade > 0.0 || rhi.part_there("lampshade"), (time - f.shade_from).to_f32())
+        f.shade_from = time
+    }
+}
+/// How dark the shadows of lamps are `dt` seconds after they were `shade`: nothing until the shaders are `there`, then all of it after 0.4 s. A clock that stands or goes back stops nothing.
+fn darker(shade: f32, there: bool, dt: f32) -> f32 { if there { std.f32.min(shade + dt.clamp(0.004, 0.1) / 0.4, 1.0) } else { shade } }
 /// The view from above: drawn again every 8 frames, and when the eye has moved on.
 fn Frame.plan_roof(mut f: Frame, fwd: math.Vec3) needs { rhi.Host } {
     let on = f.managed && f.env.roofs > 0.0
@@ -976,7 +997,7 @@ fn Frame.send_lights(f: Frame, lights: [Light], n: u64, lit: [u64]) -> Vec<f32> 
             if shadow.len() == 0 { shadow = Vec.filled(n, 0u64) }
             shadow[s.index] = info.len() / 4 + 1
         }
-        for v in [slot_layer(i).to_f32(), 2.0 * (lamp_fov(s.light) * 0.5).tan() / f.lamp_size.to_f32(), std.f32.max(s.light.range, 0.1), if slot_views(i) == 6 { 1.0f32 } else { 0.0f32 }] { info.push(v) }
+        for v in [slot_layer(i).to_f32(), 2.0 * (lamp_fov(s.light) * 0.5).tan() / f.lamp_size.to_f32(), std.f32.max(s.light.range, 0.1), if round == 0 { f.shade } else if slot_views(i) == 6 { 1.0f32 } else { 0.0f32 }] { info.push(v) }
     } }
     let more: Vec<f32> = []
     let left = MAX_SHAPED

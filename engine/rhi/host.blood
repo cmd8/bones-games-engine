@@ -28,6 +28,7 @@ pub extern service Host {
     fn part_gently(name: [u8]) = "bones_gpu_part_gently";
     fn part_likely(name: [u8], yes: u32) = "bones_gpu_part_likely";
     fn part_there(name: [u8]) -> u32 = "bones_gpu_part_there";
+    fn ready(pipeline: u32) -> u32 = "bones_gpu_ready";
     fn dress(wgsl: [u8]) = "bones_gpu_dress";
     fn layout(entries: [u32]) -> u32 = "bones_gpu_layout";
     fn pipeline_layout(pipeline: u32, index: u32) -> u32 = "bones_gpu_pipeline_layout";

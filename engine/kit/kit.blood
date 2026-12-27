@@ -221,6 +221,9 @@ pub struct Kit {
     left: u32 = 0
     /// Ticks played before the first picture stood.
     early: u32 = 0
+    /// What was pressed before there was anything to see, and whether `loading` hid the last picture.
+    hasty: Vec<app.Event> = []
+    hid: bool = false
     lights: Vec<gfx.Light> = []
     /// Radians the player asked to turn since the last `follow`.
     turn: math.Vec2 = math.Vec2 { x: 0.0, y: 0.0 }
@@ -470,8 +473,9 @@ pub fn Kit.begin(mut k: Kit) -> bool needs { rhi.Host, plat.Plat } {
     }
     if !k.agent.begin(mut k.app) { return false }
     let unseen = k.unseen()
-    // Who presses a key before there is anything to see means the page. What is still held when the picture stands counts from then on.
-    if unseen { k.app.input.forget() }
+    // Who presses a key when the game says that its title is there, but before the picture stands, means the title: it is heard with the first picture.
+    if unseen || k.app.live && !k.at_once() && !k.app.shown && k.hid { k.app.input.keep_back(mut k.hasty) } else if !k.hasty.is_empty() { k.app.input.give_back(mut k.hasty) }
+    k.hid = false
     k.began = std.perf.now_ns()
     if held.drawn() { if k.put_on() && k.dress.worn.is_empty() { k.loading() } }
     if held.takes() && k.wanted.len() > 0 { k.fetch_takes() }
@@ -480,6 +484,7 @@ pub fn Kit.begin(mut k: Kit) -> bool needs { rhi.Host, plat.Plat } {
     k.settings.steer(mut k.quality)
     k.quality.still = k.menu != .Play || k.app.veiled
     let first = k.app.frame <= 1
+    if !first && k.quality.auto && !k.frame.tiers_ready() { k.quality.ready = false }
     k.regrade = k.quality.tick(k.app) || first
     // Before the first picture nobody sees a stop.
     k.spare.begin(if k.at_once() || first { par.Share.ALL } else { k.goal() * if k.quality.still { 0.5 } else { 0.125 } })
