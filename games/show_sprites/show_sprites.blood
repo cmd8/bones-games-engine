@@ -291,13 +291,16 @@ fn shade(mut b: sprite.Batch, m: art.Map, x: f32, y: f32, size: f32, layer: i32)
 }
 
 pub struct Game { k: kit.Kit, files: Files, run: Run, more: Vec<Stray> = [], batch: sprite.Batch, paint: sprite.Painter, camera: sprite.Camera, bot: bool = false, was: (f32, f32, f32, f32), told: str = "", fresh: bool = true, cost: bool = false, cpu_ns: [u64; 2] = [0xffffffff; 2], gpu_ms: [f32; 2] = [1.0e9; 2] }
+/// `library/sounds/frog_croak.sfx`: no words of the kit make a frog.
+const CROAK: str = "sound frog_croak seed 1 gain 0.55\nsaw gain 0.8 freq 105 freq_end 130 attack 0.02 hold 0.16 decay 0.06 band 750 q 4 trem_hz 44 trem 0.9\nsaw at 0.32 gain 0.8 freq 110 freq_end 150 attack 0.02 hold 0.2 decay 0.07 band 900 q 4 trem_hz 44 trem 0.9"
 pub fn init() -> Game needs { rhi.Host, plat.Plat } {
     let k = kit.Kit.open(kit.KitDesc { title: "Last Post", tagline: "Gather $NEED letters and bring them to the last door", assets: "games/show_sprites/assets", theme: "Arcade", sky: false, mouse_look: false, song: .Some(mixer.SongDesc { mood: .Calm, key: 5, seed: 12 }) })
     k.bind("jump", "Jump", app.KEY_SPACE, kit.PAD_A)
     k.bind("strike", "Strike", app.KEY_F, kit.PAD_X)
     k.ready()
     // The names left are the events in the files.
-    for s in [("step", "soft footstep on stone"), ("leap", "short soft whoosh"), ("land", "thud"), ("swing", "whoosh"), ("croak", "frog croak"), ("paw", "very soft footstep on grass"), ("letter", "coin"), ("enough", "powerup"), ("win", "fanfare"), ("bonk", "pop"), ("hurt", "hurt"), ("splash", "splash")] { k.sound(s.0, s.1) }
+    for s in [("step", "soft footstep on stone"), ("leap", "short soft whoosh"), ("land", "thud"), ("swing", "whoosh"), ("paw", "very soft footstep on grass"), ("letter", "coin"), ("enough", "powerup"), ("win", "fanfare"), ("bonk", "pop"), ("hurt", "hurt"), ("splash", "splash")] { k.sound(s.0, s.1) }
+    if mixer.Recipe.parse(CROAK) is .Ok(r) { k.add_sound("croak", r) }
     k.quality.flat()
     let f = Files.ask(k.path(""))
     let b = sprite.Batch.new()
