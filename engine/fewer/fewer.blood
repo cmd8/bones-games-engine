@@ -686,7 +686,7 @@ fn Reducer.off(mut r: Reducer, was: Soup, w: u64) -> f32 {
     let p = was.at(was.wpos[w]).sub(r.mid)
     // `most`: the least that was found, on the surface where that is largest.
     let (most, shape) = (HUGE, HUGE)
-    for k in 0..r.wrong.len() { r.wrong[k] = HUGE }
+    for x in mut r.wrong { x = HUGE }
     // From where the corner went, over the corners that are nearest, to the triangle that is.
     let (here, near) = (to, HUGE)
     for _ in 0..WALK {
@@ -718,7 +718,7 @@ fn Reducer.off(mut r: Reducer, was: Soup, w: u64) -> f32 {
     // Nothing is left there: what was as large as this is gone.
     if most == HUGE {
         let gone = p.distance(r.s.at(to.to_u32()))
-        for k in 0..r.wrong.len() { r.wrong[k] = gone }
+        for x in mut r.wrong { x = gone }
         gone
     } else { shape }
 }
