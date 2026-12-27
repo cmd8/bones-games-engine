@@ -11,7 +11,8 @@ pub struct Game {
     hero: phys.Character
     crowd: nav.Crowd
     foe: u32
-    foe_model: u32
+    ranger: kit.Actor
+    walk: anim.Walker = anim.Walker {}
     chase: bool = true
     sea: u32
     eye: math.Vec3
@@ -36,7 +37,7 @@ pub fn init() -> Game needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
     let (s, look) = (count(app.env("SEED"), 1), count(app.env("LOOK"), 0))
     let w = worlds.Endless.new(seed.Seed.new(s.to_u64()), r)
     let sea = k.batch.add_mesh(geo.box(v3(9000.0, 1.0, 9000.0)), geo.Material { albedo: v3(0.03, 0.085, 0.09), rough: 0.08 })
-    let foe_model = k.batch.add_mesh(geo.box(v3(0.6, 1.8, 0.6)), geo.Material { albedo: v3(0.6, 0.08, 0.05), rough: 0.7 })
+    let ranger = k.actor("ranger", cast.Options { height: 1.8, colours: [("main", v3(0.55, 0.10, 0.05))] })
     // The nearest place of a kind, in a region of a kind, if somebody wants to see one.
     let p = w.nearest(0.0, 0.0, app.env("KIND") ?? "", 12) ?? worlds.Site { kind: 0, i: 0, j: 0, at: v3(0.0, 0.0, 0.0), radius: 10.0, turn: 0.0 }
     if app.env("LAND") is .Some(land) { for q in 0i32..900 {
@@ -69,7 +70,7 @@ pub fn init() -> Game needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
     let body = phys.World.new()
     let hero = body.character(phys.CharacterDesc { pos: v3(eye.x, eye.y - 1.3, eye.z), step: 0.45 })
     let (ways, crowd) = (worlds.Ways.new(worlds.Ways.bake(), 160.0), nav.Crowd.new())
-    let g = Game { k, w, foot: worlds.Footing.new(), ways, body, hero, crowd, foe: nav.NOWHERE, foe_model, sea, eye, look, yaw: std.f32.atan2(eye.x - p.at.x, eye.z - p.at.z), pitch: if look == 0 { 0.03 } else { std.f32.atan2(p.at.y - eye.y + 8.0, far) } }
+    let g = Game { k, w, foot: worlds.Footing.new(), ways, body, hero, crowd, foe: nav.NOWHERE, ranger, sea, eye, look, yaw: std.f32.atan2(eye.x - p.at.x, eye.z - p.at.z), pitch: if look == 0 { 0.03 } else { std.f32.atan2(p.at.y - eye.y + 8.0, far) } }
     let t = now()
     let all = par.Share.whole()
     g.w.follow(mut g.k.batch, g.eye, mut all)
@@ -90,6 +91,14 @@ fn Game.tick(mut g: Game, go: math.Vec3, jump: bool) needs { std.tasks.Tasks } {
     // It begins where there is ground to walk on, near by.
     if g.foe == nav.NOWHERE { for k in 0u32..8 { if g.foe == nav.NOWHERE { g.foe = g.crowd.add(g.ways.mesh, g.hero.pos.add(v3((k.to_f32() * 0.8).sin() * 7.0, 0.0, (k.to_f32() * 0.8).cos() * 7.0)), nav.Body { speed: 6.5 }) } } } else if g.ticks % 30 == 0 && g.chase { g.crowd.go(g.foe, g.hero.pos) }
     g.crowd.tick(g.ways.mesh)
+    if g.foe != nav.NOWHERE {
+        let at = g.crowd.pos(g.foe)
+        let v = g.crowd.velocity(g.foe)
+        let face = if v.length() > 0.1 { v } else { g.hero.pos.sub(at) }
+        let yaw = std.f32.atan2(-face.x, -face.z)
+        g.walk.follow(g.ranger.rig, at, yaw, anim.Style {}, kit.TICK, mut g.ranger.pose, mut g.ranger.world, { _x, _z => at.y })
+        g.ranger.settle(at, yaw)
+    }
     g.eye = v3(g.hero.pos.x, if g.ticks == 1 { g.hero.pos.y + 1.7 } else { g.eye.y + (g.hero.pos.y + 1.7 - g.eye.y) * 0.25 }, g.hero.pos.z)
 }
 fn Game.play(mut g: Game) needs { std.tasks.Tasks } {
@@ -117,7 +126,7 @@ fn Game.draw(mut g: Game) needs { rhi.Host, plat.Plat } {
     g.k.view.fov = 1.0
     if !g.k.drawing() { return }
     g.k.batch.push(g.sea, math.Mat4.from_translation(v3(g.eye.x, -0.55, g.eye.z)))
-    if g.look == 0 && g.foe != nav.NOWHERE { g.k.batch.push(g.foe_model, math.Mat4.from_translation(g.crowd.pos(g.foe).add(v3(0.0, 0.9, 0.0)))) }
+    if g.look == 0 && g.foe != nav.NOWHERE { g.ranger.show(mut g.k, math.Mat4.from_rotation_translation(math.Quat.from_rotation_y(g.walk.yaw), g.walk.at)) }
     g.k.show()
 }
 pub fn frame(mut g: Game) needs { rhi.Host, plat.Plat, std.tasks.Tasks } {

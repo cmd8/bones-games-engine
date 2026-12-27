@@ -7,8 +7,9 @@ import { spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { cpSync, symlinkSync, mkdirSync,mkdtempSync, rmSync, writeFileSync, readFileSync, readdirSync, realpathSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { pathToFileURL } from 'node:url'
 import { dirname, join } from 'node:path'
-import { ROOT, inside, output, settings, game, lock, Session, sleep, exec, mute } from '../core.mjs'
+import { ROOT, inside, output, settings, game, lock, Session, sleep, exec } from '../core.mjs'
 import { unheard } from '../web-start.mjs'
 import { compile, toFile, fromFile, isFile, chunks, EV, PADS, PAD_NUMBERS, padName, KEYS, keyName } from '../script.mjs'
 import { encode, decode, compare, sheet, suspicious, shrink } from '../png.mjs'
@@ -62,57 +63,52 @@ test('ideas map player language to several techniques and respect exclusions', (
   no(() => plan('  '), /empty/)
   no(() => plan('x'.repeat(4097)), /too long/)
 })
-test('before `npm ci` every command works that needs no browser, and the others name it', () => {
+// A game being written, or broken on purpose, must never become a member of the workspace under test.
+function workshop(t, ...games) {
+  const root = mkdtempSync(join(tmpdir(), 'bones-games-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  for (const f of ['tools/bones', 'tools/browser.mjs', 'tools/libs.mjs', 'tools/windows.mjs', 'tools/wasm/held.mjs', 'tools/agent', 'package.json', 'workspace.blood', 'skills/bones/references/gameplay.md', ...games.map(g => 'games/' + g)]) cpSync(join(ROOT, f), join(root, f), { recursive: true })
+  return root
+}
+test('before `npm ci` every command works that needs no browser, and the others name it', t => {
   // A copy outside the checkout, for Node looks for node_modules in every folder above.
-  const dir = mkdtempSync(join(tmpdir(), 'bones-no-npm-')), bones = (...a) => spawnSync(join(dir, 'tools/bones'), a, { encoding: 'utf8', env: { ...process.env, NODE_PATH: '' } })
-  try {
-    for (const f of ['tools/bones', 'tools/browser.mjs', 'tools/libs.mjs', 'tools/windows.mjs', 'tools/wasm/held.mjs', 'tools/agent', 'games/starter', 'games/start_tiles', 'package.json', 'workspace.blood']) cpSync(join(ROOT, f), join(dir, f), { recursive: true })
-    const help = bones('help'); assert.equal(help.status, 0, help.stderr); assert.match(help.stdout, /\n  profile +Measures a game/)
-    const plain = bones('new', 'first_try'); assert.equal(plain.status, 0, plain.stderr); assert.ok(existsSync(join(dir, 'games/first_try/first_try.blood')))
-    const kind = bones('new', 'second_try', '--kind', 'tiles'); assert.equal(kind.status, 0, kind.stderr); assert.ok(existsSync(join(dir, 'games/second_try/second_try.blood')))
-    for (const a of ['screenshot', 'run', 'profile', 'playtest']) { const r = bones(a, 'second_try', '--web'); assert.equal(r.status, 1, a + r.stdout); assert.equal(r.stderr.trim(), 'playwright-core, which drives the browser, is not installed\nDo: npm ci', a) }
-  } finally { rmSync(dir, { recursive: true, force: true }) }
+  const dir = workshop(t, 'starter', 'start_tiles'), bones = (...a) => spawnSync(join(dir, 'tools/bones'), a, { encoding: 'utf8', env: { ...process.env, NODE_PATH: '' } })
+  const help = bones('help'); assert.equal(help.status, 0, help.stderr); assert.match(help.stdout, /\n  profile +Measures a game/)
+  const plain = bones('new', 'first_try'); assert.equal(plain.status, 0, plain.stderr); assert.ok(existsSync(join(dir, 'games/first_try/first_try.blood')))
+  const kind = bones('new', 'second_try', '--kind', 'tiles'); assert.equal(kind.status, 0, kind.stderr); assert.ok(existsSync(join(dir, 'games/second_try/second_try.blood')))
+  for (const a of ['screenshot', 'run', 'profile', 'playtest']) { const r = bones(a, 'second_try', '--web'); assert.equal(r.status, 1, a + r.stdout); assert.equal(r.stderr.trim(), 'playwright-core, which drives the browser, is not installed\nDo: npm ci', a) }
 })
-test('lighting settings in generated scenes leave a bake for the finished layout', () => {
-  const name = 'test_light_' + process.pid, dir = join(ROOT, 'games', name)
-  assert.ok(!existsSync(dir))
-  try {
-    const idea = 'first person, baked lighting, dark interiors, soft shadows, contact shadows, no ambient occlusion'
-    const result = spawnSync(join(ROOT, 'tools/bones'), ['new', name, '--idea', idea], { encoding: 'utf8' })
-    assert.equal(result.status, 0, result.stderr)
-    assert.match(result.stdout, /bones scene bake/)
-    const scene = readFileSync(join(dir, 'assets/ruin.scene'), 'utf8')
-    assert.match(scene, /sun azimuth=292 .* width=3 contact=0.3\n  sky ao=0\n/)
-    assert.doesNotMatch(scene, /bake=|roofs=/)
-  } finally { rmSync(dir, { recursive: true, force: true }) }
+test('lighting settings in generated scenes leave a bake for the finished layout', t => {
+  const root = workshop(t, 'start_first'), name = 'test_light', dir = join(root, 'games', name)
+  const idea = 'first person, baked lighting, dark interiors, soft shadows, contact shadows, no ambient occlusion'
+  const result = spawnSync(join(root, 'tools/bones'), ['new', name, '--idea', idea], { encoding: 'utf8' })
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(result.stdout, /bones scene bake/)
+  const scene = readFileSync(join(dir, 'assets/ruin.scene'), 'utf8')
+  assert.match(scene, /sun azimuth=292 .* width=3 contact=0.3\n  sky ao=0\n/)
+  assert.doesNotMatch(scene, /bake=|roofs=/)
 })
-test('the tiles starter takes only known settings from an idea', () => {
-  const name = 'test_idea_' + process.pid, dir = join(ROOT, 'games', name)
-  assert.ok(!existsSync(dir))
-  try {
-    const idea = 'isometric heavy hits, no camera shake. code_from_prompt()'
-    const result = spawnSync(join(ROOT, 'tools/bones'), ['new', name, '--idea', idea], { encoding: 'utf8' })
-    assert.equal(result.status, 0, result.stderr)
-    assert.match(result.stdout, /from tiles/)
-    assert.match(result.stdout, /Applied .*HIT_STOP = 3/)
-    const source = readFileSync(join(dir, name + '.blood'), 'utf8')
-    assert.match(source, /const HIT_STOP: u32 = 3/)
-    assert.match(source, /const SHAKE: f32 = 0.0/)
-    assert.doesNotMatch(source, /code_from_prompt/)
-  } finally { rmSync(dir, { recursive: true, force: true }) }
+test('the tiles starter takes only known settings from an idea', t => {
+  const root = workshop(t, 'start_tiles'), name = 'test_idea', dir = join(root, 'games', name)
+  const idea = 'isometric heavy hits, no camera shake. code_from_prompt()'
+  const result = spawnSync(join(root, 'tools/bones'), ['new', name, '--idea', idea], { encoding: 'utf8' })
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(result.stdout, /from tiles/)
+  assert.match(result.stdout, /Applied .*HIT_STOP = 3/)
+  const source = readFileSync(join(dir, name + '.blood'), 'utf8')
+  assert.match(source, /const HIT_STOP: u32 = 3/)
+  assert.match(source, /const SHAKE: f32 = 0.0/)
+  assert.doesNotMatch(source, /code_from_prompt/)
 })
-test('explicit kind overrides a suggestion and early and late jump settings are independent', () => {
-  const name = 'test_side_idea_' + process.pid, dir = join(ROOT, 'games', name)
-  assert.ok(!existsSync(dir))
-  try {
-    const result = spawnSync(join(ROOT, 'tools/bones'), ['new', name, '--kind', 'side', '--idea', 'first person game with forgiving jumps, no coyote time, no shake'], { encoding: 'utf8' })
-    assert.equal(result.status, 0, result.stderr)
-    assert.match(result.stdout, /from side/)
-    const source = readFileSync(join(dir, name + '.blood'), 'utf8')
-    assert.match(source, /const COYOTE: f32 = 0\.0$/m)
-    assert.match(source, /const JUMP_BUFFER: f32 = 0\.12$/m)
-    assert.match(source, /const SHAKE: f32 = 0\.0$/m)
-  } finally { rmSync(dir, { recursive: true, force: true }) }
+test('explicit kind overrides a suggestion and early and late jump settings are independent', t => {
+  const root = workshop(t, 'start_side'), name = 'test_side_idea', dir = join(root, 'games', name)
+  const result = spawnSync(join(root, 'tools/bones'), ['new', name, '--kind', 'side', '--idea', 'first person game with forgiving jumps, no coyote time, no shake'], { encoding: 'utf8' })
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(result.stdout, /from side/)
+  const source = readFileSync(join(dir, name + '.blood'), 'utf8')
+  assert.match(source, /const COYOTE: f32 = 0\.0$/m)
+  assert.match(source, /const JUMP_BUFFER: f32 = 0\.12$/m)
+  assert.match(source, /const SHAKE: f32 = 0\.0$/m)
 })
 test('NAME guide is guide NAME, and the browser build is found under every word for it', () => {
   const run = (...w) => { const r = spawnSync(process.execPath, ['tools/bones', ...w], { cwd: ROOT, encoding: 'utf8' }); return { code: r.status, text: r.stdout + r.stderr } }
@@ -122,15 +118,16 @@ test('NAME guide is guide NAME, and the browser build is found under every word 
   assert.equal(run('blubb', 'guide').code, 2); no(() => checked('terrain', { do: 'guide' }), /bones guide terrain/)
   for (const w of ['web', 'build', 'publish', 'html']) { const t = run('guide', w, '--short').text; for (const x of ['bones build GAME --web', 'tools/build-web.sh', 'tools/pack.sh']) assert.ok(t.includes(x), `guide ${w} lacks ${x}`) }
 })
-test('a game that says nothing to tools is refused at once, with the reason, and never waited for', async () => {
+test('a game that says nothing to tools is refused at once, with the reason, and never waited for', async t => {
+  const root = workshop(t, 'starter', 'start_third')
+  const { mute } = await import(pathToFileURL(join(root, 'tools/agent/core.mjs')))
+  const { OPS } = await import(pathToFileURL(join(root, 'tools/agent/ops.mjs')))
   assert.equal(mute('start_third'), null); assert.match(mute('starter')[0], /neither engine\/kit nor engine\/agent/)
-  const g = 'zz_mute', d = join(ROOT, 'games', g); mkdirSync(d, { recursive: true })
-  try {
-    writeFileSync(join(d, 'package.blood'), 'Package { name: "zz_mute" entry: "zz_mute.main" deps: [Dep { name: "kit" }] }'); writeFileSync(join(d, 'zz_mute.blood'), 'namespace zz_mute\n// let k = kit.Kit.open(d)\n')
-    assert.match(mute(g)[0], /lists kit in package.blood, but never calls kit.Kit.open/)
-    for (const op of ['playtest', 'profile']) await assert.rejects(async () => OPS[op].run({}, { game: g }), e => e.refusal && /never calls kit.Kit.open/.test(e.message))
-    writeFileSync(join(d, 'zz_mute.blood'), 'namespace zz_mute\nfn f() { let k = kit.Kit.open(d) }\n'); assert.equal(mute(g), null)
-  } finally { rmSync(d, { recursive: true, force: true }) }
+  const g = 'zz_mute', d = join(root, 'games', g); mkdirSync(d, { recursive: true })
+  writeFileSync(join(d, 'package.blood'), 'Package { name: "zz_mute" entry: "zz_mute.main" deps: [Dep { name: "kit" }] }'); writeFileSync(join(d, 'zz_mute.blood'), 'namespace zz_mute\n// let k = kit.Kit.open(d)\n')
+  assert.match(mute(g)[0], /lists kit in package.blood, but never calls kit.Kit.open/)
+  for (const op of ['playtest', 'profile']) await assert.rejects(async () => OPS[op].run({}, { game: g }), e => e.refusal && /never calls kit.Kit.open/.test(e.message))
+  writeFileSync(join(d, 'zz_mute.blood'), 'namespace zz_mute\nfn f() { let k = kit.Kit.open(d) }\n'); assert.equal(mute(g), null)
   let n = 0; assert.match(await unheard(async () => n += 60, () => false, 30, 5), /draws, but nothing in it has read/)
   let said = false; setTimeout(() => said = true, 60); assert.equal(await unheard(async () => 5, () => said, 20, 5), '')
 })
@@ -326,14 +323,16 @@ test('compiler errors shrink to place, reason and fix', () => {
   assert.match(s, /^games\/hello\/hello\.blood:38:25 type_mismatch: expected `str`, found `u64`\n {4}let sh = rhi\.shader\(3\)\n {4}fix: .*\n {4}takes: fn shader\(wgsl: str\) -> Shader/)
   no(() => create('Bad-Name'), /small letters/); no(() => create('starter'), /taken/); no(() => create('math'), /taken/)
 })
-test('a game without tests is told from one that does not compile, and from a title that no test has', async () => {
-  const n = `no_tests_${process.pid}`, dir = join(ROOT, 'games', n), g = `games/${n}`, ctx = { session: new Session('test-none') }, put = (f, t) => writeFileSync(join(dir, f), t), says = (name, re) => assert.rejects(() => tested(ctx, g, name), e => { assert.ok(e.refusal, e.stack); assert.match(e.message, re); return true })
-  mkdirSync(dir); try {
-    put('package.blood', `Package { name: "${n}" }\n`); put('a.blood', `namespace ${n}\npub fn one() -> u8 { 1 }\n`); const said = await tested(ctx, g); assert.match(said, new RegExp(`^${g} compiles and has no tests yet\\. A first one goes into ${g}/${n}_tests\\.blood:\n`))
-    // What it shows is a test that runs.
-    put(`${n}_tests.blood`, said.split('\n').slice(1).map(l => l.trim()).join('\n') + '\n'); assert.equal(await tested(ctx, g), `ok: 1 tests pass in ${g}`); await says('moon', /^no test of \S+ has "moon" in its title, so none ran\. It has 1:\n {4}two and two make four$/)
-    rmSync(join(dir, `${n}_tests.blood`)); put('a.blood', `namespace ${n}\npub fn one() -> u8 { "one" }\n`); await says(undefined, /^games\/no_tests_\d+ does not compile, .*\n.*type_mismatch.*expected `u8`, found `str`/)
-  } finally { rmSync(dir, { recursive: true, force: true }) }
+test('a game without tests is told from one that does not compile, and from a title that no test has', async t => {
+  const tmp = mkdtempSync(join(tmpdir(), 'bones-no-tests-')), cwd = join(tmp, 'work')
+  t.after(() => rmSync(tmp, { recursive: true, force: true }))
+  const n = `no_tests_${process.pid}`, dir = join(cwd, 'games', n), g = `games/${n}`, ctx = { cwd, env: { BLOOD_DB: join(tmp, 'db') } }, put = (f, t) => writeFileSync(join(dir, f), t), says = (name, re) => assert.rejects(() => tested(ctx, g, name), e => { assert.ok(e.refusal, e.stack); assert.match(e.message, re); return true })
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(cwd, 'workspace.blood'), readFileSync(join(ROOT, 'workspace.blood'), 'utf8').replace(/members: \[.*\]/, 'members: ["games/*"]'))
+  put('package.blood', `Package { name: "${n}" }\n`); put('a.blood', `namespace ${n}\npub fn one() -> u8 { 1 }\n`); const said = await tested(ctx, g); assert.match(said, new RegExp(`^${g} compiles and has no tests yet\\. A first one goes into ${g}/${n}_tests\\.blood:\n`))
+  // What it shows is a test that runs.
+  put(`${n}_tests.blood`, said.split('\n').slice(1).map(l => l.trim()).join('\n') + '\n'); assert.equal(await tested(ctx, g), `ok: 1 tests pass in ${g}`); await says('moon', /^no test of \S+ has "moon" in its title, so none ran\. It has 1:\n {4}two and two make four$/)
+  rmSync(join(dir, `${n}_tests.blood`)); put('a.blood', `namespace ${n}\npub fn one() -> u8 { "one" }\n`); await says(undefined, /^games\/no_tests_\d+ does not compile, .*\n.*type_mismatch.*expected `u8`, found `str`/)
 })
 test('profiles name the worst offender and find regressions', () => {
   const raw = k => ({ names: ['draw', 'inner', 'sim'], slots: { 1: 'opaque' }, rss: 1 << 20, frames: Array.from({ length: 100 }, (_, i) => [i, i * 16000, 5 * k, 10, 1000, 2, 0, 5, [1], [[1, 0, 1000, 1], [0, 0, 4000 * k, 0], [2, 4000, 500, 0]]]) })
@@ -341,9 +340,11 @@ test('profiles name the worst offender and find regressions', () => {
   const key = 'test-' + process.pid; assert.match(regressions(key, a).text, /no baseline/); const f = saveBaseline(key, a); assert.equal(regressions(key, a).bad, 0); assert.match(regressions(key, digest(raw(2))).text, /REGRESSED.*CPU draw 3\.00 -> 7\.00/); rmSync(join(ROOT, f))
 })
 
-test('every folder games/start_KIND is a kind of new game', () => {
+test('every folder games/start_KIND is a kind of new game', async t => {
+  const root = workshop(t, 'start_third', 'start_world')
+  const { create } = await import(pathToFileURL(join(root, 'tools/agent/build.mjs')))
   assert.ok(Object.keys(kinds()).includes('third')); assert.ok(!Object.keys(kinds()).some(k => k.endsWith('_api')), 'what grafts may do is no game'); for (const [k, t] of Object.entries(kinds())) assert.ok(t.length > 10, k); no(() => create('fine_name', 'cooking'), /no kind/)
-  const name = 'zz_new_test', at = join(ROOT, 'games', name)
+  const name = 'zz_new_test', at = join(root, 'games', name)
   try {
     create(name, 'Third-Person'); assert.ok(existsSync(join(at, name + '.blood')) && existsSync(join(at, 'assets/village.scene')))
     for (const f of ['package.blood', name + '.blood']) { const t = readFileSync(join(at, f), 'utf8'); assert.ok(t.includes(name) && !t.includes('start_third'), f) }
