@@ -239,6 +239,27 @@ fn Lane.of_u(l: Lane, u: f32) -> f32 {
     let i = std.num.clamp(x.floor().to_i32(), 0, l.px - 1)
     mix(l.at[i.to_u64()], l.at[i.to_u64() + 1], step(0.0, 1.0, x - i.to_f32()))
 }
+/// The lanes of one row of a pattern, each made when it is first asked for. A pattern asks for the same ones in the same order at every pixel, so the next is mostly at hand.
+struct Row { of: Vec<u64> = [], lanes: Vec<Lane> = [], next: u64 = 0 }
+/// `tile_noise` where `v` is the same along the whole row for this `seed`, `px` and `py`.
+fn Row.noise(mut w: Row, u: f32, v: f32, px: i32, py: i32, seed: u32) -> f32 {
+    let key = (px.to_u64() << 48) | (py.to_u64() << 32) | seed.to_u64()
+    if w.next >= w.lanes.len() || w.of[w.next] != key {
+        w.next = 0
+        while w.next < w.lanes.len() && w.of[w.next] != key { w.next += 1 }
+        if w.next == w.lanes.len() {
+            if w.next == 0 { w.of.clear() }
+            w.of.push(key)
+            w.lanes.push(Lane.of(v, px, py, seed))
+        }
+    }
+    let at = w.next
+    w.next += 1
+    w.lanes[at].of_u(u)
+}
+fn Row.fractal(mut w: Row, u: f32, v: f32, px: i32, py: i32, seed: u32) -> f32 {
+    (w.noise(u, v, px, py, seed) * 8.0 + w.noise(u, v, px * 2, py * 2, seed + 1) * 4.0 + w.noise(u, v, px * 4, py * 4, seed + 2) * 2.0 + w.noise(u, v, px * 8, py * 8, seed + 3)) / 15.0
+}
 fn tile_fractal(u: f32, v: f32, px: i32, py: i32, seed: u32) -> f32 {
     (tile_noise(u, v, px, py, seed) * 8.0 + tile_noise(u, v, px * 2, py * 2, seed + 1) * 4.0 + tile_noise(u, v, px * 4, py * 4, seed + 2) * 2.0 + tile_noise(u, v, px * 8, py * 8, seed + 3)) / 15.0
 }
@@ -333,18 +354,22 @@ pub fn textures(p: Pattern, mut m: geo.Material, n: u32) -> (geo.Image, geo.Imag
     let w = p.wide(n).to_u64()
     let v: Vec<Dab> = Vec.filled(w * n.to_u64(), Dab {})
     par.spread(mut v, w * ROWS) { j, mut out => p.rows(j * ROWS, n, w, mut out) }
-    Woven.of(p, n, v).dye(mut m)
+    Woven.of(p, n, v, srgb_steps()).dye(mut m)
 }
 /// Rows of pixels, from row `from` on.
 fn Pattern.rows(p: Pattern, from: u64, n: u32, wide: u64, mut out: [Dab]) {
     if p is .Daub || p is .Poured || p is .Weathered { return p.stained_rows(from, n, wide, mut out) }
-    for i in 0..out.len() { out[i] = p.dab(((i % wide).to_f32() + 0.5) / wide.to_f32(), ((from + i / wide).to_f32() + 0.5) / n.to_f32()) }
+    let w = Row {}
+    for e in 0..out.len() / wide {
+        w.lanes.clear()
+        for i in 0..wide { out[e * wide + i] = p.dab(mut w, (i.to_f32() + 0.5) / wide.to_f32(), ((from + e).to_f32() + 0.5) / n.to_f32()) }
+    }
 }
 /// A pattern as pixels: what is the same for every material that has it. `rough` is added to the material's own, `metal` is what is left of its metal;
 /// both are as large as the normals.
 struct Woven { p: Pattern, n: u32, albedo: geo.Image, normal: geo.Image, rough: Vec<f32>, metal: Vec<f32>, mean: math.Vec3 }
 /// Patterns that were drawn already, for models that are finished one after another: each is drawn once. `half` is one on its way, row by row.
-pub struct Weaves { all: Vec<Woven> = [], half: Vec<Pattern> = [], n: u32 = 0, rows: Vec<Dab> = [], at: u64 = 0 }
+pub struct Weaves { all: Vec<Woven> = [], half: Vec<Pattern> = [], n: u32 = 0, rows: Vec<Dab> = [], at: u64 = 0, srgb: Vec<geo.Steps> = [] }
 /// Rows of a pattern that one thread draws in a step: as many as `STAIN_STEP`, whose lines they share.
 const ROWS: u64 = 4
 /// Goes on with a pattern that is not there yet, to its end when `whole`. False when it is there.
@@ -358,7 +383,8 @@ fn Weaves.draw(mut w: Weaves, p: Pattern, n: u32, whole: bool) -> bool needs { s
         w.rows = Vec.filled(wide * k, Dab {})
     }
     if w.at == k {
-        w.all.push(Woven.of(p, n, w.rows))
+        if w.srgb.is_empty() { w.srgb.push(srgb_steps()) }
+        w.all.push(Woven.of(p, n, w.rows, w.srgb[0]))
         w.half = []
         w.rows = []
         return false
@@ -383,20 +409,24 @@ fn Woven.dye(w: Woven, mut m: geo.Material) -> (geo.Image, geo.Image, geo.Image)
     m.rough = fmin(top, 1.0)
     (w.albedo.clone(), w.normal.clone(), move orm)
 }
+/// The byte of a colour, as a table: dear to make, so one does for all patterns.
+fn srgb_steps() -> geo.Steps { geo.Steps.new { x => byte(geo.to_srgb(x)) } }
 /// Which way one pixel looks, with its roughness and its metal.
 @derive(Copy) struct Bump { d: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }, r: f32 = 0.0, m: f32 = 0.0 }
-fn Woven.of(p: Pattern, n: u32, v: [Dab]) -> Woven {
+fn Woven.of(p: Pattern, n: u32, v: [Dab], srgb: geo.Steps) -> Woven {
     let (wide, k) = (p.wide(n).to_u64(), n.to_u64())
     let mean = math.Vec3.ZERO
     for q in v { mean = v3(mean.x + unit(q.c.x) / v.len().to_f32(), mean.y + unit(q.c.y) / v.len().to_f32(), mean.z + unit(q.c.z) / v.len().to_f32()) }
     let albedo = geo.Image { w: p.wide(n), h: n, pixels: Vec.with_capacity(wide * k * 4) }
     // Colours in steps of four: nobody sees them between all those spots, and a picture of boards becomes a file of nearly half the size.
     let coarse = p.aged()
-    let srgb = geo.Steps.new { x => {
-        let b = byte(geo.to_srgb(x))
-        if coarse { std.num.min((b.to_u32() + 2) / 4 * 4, 255).to_u8() } else { b }
-    } }
-    for q in v { for b in [srgb.of(q.c.x), srgb.of(q.c.y), srgb.of(q.c.z), 255u8] { albedo.pixels.push(b) } }
+    for q in v {
+        for x in [q.c.x, q.c.y, q.c.z] {
+            let b = srgb.of(x)
+            albedo.pixels.push(if coarse { std.num.min((b.to_u32() + 2) / 4 * 4, 255).to_u8() } else { b })
+        }
+        albedo.pixels.push(255)
+    }
     let s: u64 = if p.halved() && wide > 32 { 2 } else { 1 }
     let (w, h) = (wide / s, k / s)
     let normal = geo.Image { w: w.to_u32(), h: h.to_u32(), srgb: false, pixels: Vec.with_capacity(w * h * 4) }

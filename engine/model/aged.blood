@@ -35,20 +35,20 @@ fn Pattern.wide(p: Pattern, n: u32) -> u32 { if p is .Timber { std.num.max(n / 2
 fn Pattern.halved(p: Pattern) -> bool { p.aged() }
 
 fn tint(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3 { x, y, z } }
-fn Pattern.dab(p: Pattern, u: f32, v: f32) -> Dab {
+fn Pattern.dab(p: Pattern, mut w: Row, u: f32, v: f32) -> Dab {
     match p {
-        .Timber => timber(u, v)
-        .Forged => forged(u, v)
-        .Rusted => rusted(u, v)
-        .Coated => coated(u, v)
-        .Tarnished => tarnished(u, v)
-        .Clay => fired_clay(u, v)
-        .Cloth => woven_cloth(u, v)
-        .Straw => straw(u, v)
-        .Bark => bark(u, v)
-        .Bricks => bricks(u, v)
-        .Mottled => mottled(u, v)
-        .Hide => hide(u, v)
+        .Timber => timber(mut w, u, v)
+        .Forged => forged(mut w, u, v)
+        .Rusted => rusted(mut w, u, v)
+        .Coated => coated(mut w, u, v)
+        .Tarnished => tarnished(mut w, u, v)
+        .Clay => fired_clay(mut w, u, v)
+        .Cloth => woven_cloth(mut w, u, v)
+        .Straw => straw(mut w, u, v)
+        .Bark => bark(mut w, u, v)
+        .Bricks => bricks(mut w, u, v)
+        .Mottled => mottled(mut w, u, v)
+        .Hide => hide(mut w, u, v)
         _ => {
             let (tone, h, r) = p.at(u, v)
             Dab { c: math.Vec3.splat(unit(tone)), h, r }
@@ -66,15 +66,15 @@ fn knot_at(u: f32, t: f32, at: f32, across: f32) -> f32 {
     d = (d - d.round()) * STRIPS
     (d * d * 0.55 + (t - across) * (t - across)).sqrt()
 }
-fn timber(u: f32, v: f32) -> Dab {
+fn timber(mut w: Row, u: f32, v: f32) -> Dab {
     let row = (v * STRIPS).floor()
     let (k, t) = (wrap(row.to_i32(), 8), v * STRIPS - row)
-    let fibre = tile_noise(u, v, 10, 200, 31) - 0.5
+    let fibre = w.noise(u, v, 10, 200, 31) - 0.5
     if k == 7 {
         if t < 0.5 {
             // Rings as the saw left them, with cracks from the heart.
             let x = (u * 4.0 - (u * 4.0).floor()) * 2.0 - 1.0
-            let (y, wave) = (t + 0.45, tile_noise(u, v, 24, 40, 47) - 0.5)
+            let (y, wave) = (t + 0.45, w.noise(u, v, 24, 40, 47) - 0.5)
             let q = (x * x * 0.35 + y * y).sqrt() * 15.0 + wave * 0.7
             let ring = step(0.2, 0.9, q - q.floor())
             let split = 1.0 - step(0.0, 0.03, (x + wave * 0.12 - 0.2 - y * 0.25).abs())
@@ -82,17 +82,17 @@ fn timber(u: f32, v: f32) -> Dab {
             return Dab { c: c.scale(1.0 - split * 0.6), h: -split * 0.002 - ring * 0.0004, r: 0.12 }
         }
         // Along an edge: rubbed pale, with dents that dirt has filled.
-        let rub = tile_noise(u, v, 16, 24, 51) * 0.6 + tile_noise(u, v, 48, 48, 52) * 0.4
+        let rub = w.noise(u, v, 16, 24, 51) * 0.6 + w.noise(u, v, 48, 48, 52) * 0.4
         let pale = step(0.38, 0.62, rub)
         let c = tint(0.62, 0.56, 0.5).mix(tint(1.0, 0.98, 0.93), pale)
         return Dab { c: c.scale(0.96 + fibre * 0.12), h: pale * 0.0012 + fibre * 0.0005, r: 0.06 - pale * 0.08 }
     }
     // A board is a plane through a log that is not quite straight: near the heart its rings run out in long tongues, at the side they are lines.
     let heart = hash3(k, 1, 0, 401) * 0.62
-    let bend = tile_noise(u, (row + 0.5) / STRIPS, 2, 8, 402) - 0.5
-    let depth = 0.12 + (tile_noise(u, (row + 0.5) / STRIPS, 3, 8, 403)) * 0.34
+    let bend = w.noise(u, (row + 0.5) / STRIPS, 2, 8, 402) - 0.5
+    let depth = 0.12 + (w.noise(u, (row + 0.5) / STRIPS, 3, 8, 403)) * 0.34
     let x = t - 0.5 - heart + bend * 0.22
-    let q = (x * x + depth * depth).sqrt() * (9.0 + hash3(k, 2, 0, 404) * 2.0) + (tile_noise(u, v, 6, 40, 405) - 0.5) * 0.5
+    let q = (x * x + depth * depth).sqrt() * (9.0 + hash3(k, 2, 0, 404) * 2.0) + (w.noise(u, v, 6, 40, 405) - 0.5) * 0.5
     let (knot, core) = (0.0f32, 0.0f32)
     if k == 1 || k == 4 || k == 6 {
         let (at, across) = (0.5 + hash3(k, 5, 0, 406) * 0.4, 0.5 + hash3(k, 6, 0, 407) * 0.22)
@@ -106,17 +106,17 @@ fn timber(u: f32, v: f32) -> Dab {
     let f = q - q.floor()
     let late = step(0.25, 0.86, f) * (1.0 - step(0.9, 1.0, f)) * (0.72 + bend * 0.5)
     let pores = step(0.16, 0.42, fibre) * 0.6
-    let cloud = tile_noise(u, v, 4, 16, 408) * 0.65 + tile_noise(u, v, 11, 32, 409) * 0.35 - 0.5
+    let cloud = w.noise(u, v, 4, 16, 408) * 0.65 + w.noise(u, v, 11, 32, 409) * 0.35 - 0.5
     // Cracks along the grain, a few to a pile.
     let split: f32 = 0.0
     if k == 0 || k == 2 || k == 5 || k == 6 {
         let (at, across) = (0.5 + hash3(k, 7, 0, 410) * 0.5, 0.5 + hash3(k, 8, 0, 411) * 0.3)
         let d = u - at
         let along = (d - d.round()).abs()
-        split = (1.0 - step(0.008, 0.022, (t - across - bend * 0.2 - (tile_noise(u, v, 20, 8, 412) - 0.5) * 0.05).abs())) * (1.0 - step(0.05, 0.14, along))
+        split = (1.0 - step(0.008, 0.022, (t - across - bend * 0.2 - (w.noise(u, v, 20, 8, 412) - 0.5) * 0.05).abs())) * (1.0 - step(0.05, 0.14, along))
     }
     let rim = fmin(t, 1.0 - t)
-    let dirt = (1.0 - step(0.0, 0.13, rim + (tile_noise(u, v, 24, 16, 413) - 0.5) * 0.09)) * 0.55
+    let dirt = (1.0 - step(0.0, 0.13, rim + (w.noise(u, v, 24, 16, 413) - 0.5) * 0.09)) * 0.55
     let gap = 1.0 - step(0.010, 0.028, rim)
     let own = hash3(k, 9, 0, 414)
     let c = tint(0.86 + own * 0.09, 0.85 + own * 0.08, 0.84 + own * 0.05)
@@ -130,116 +130,116 @@ fn timber(u: f32, v: f32) -> Dab {
 }
 
 /// Beaten iron: shallow marks of the hammer, mill scale, and rust that has begun.
-fn forged(u: f32, v: f32) -> Dab {
-    let a = tile_cells(u + (tile_noise(u, v, 5, 5, 71) - 0.5) * 0.05, v + (tile_noise(u, v, 5, 5, 72) - 0.5) * 0.05, 8, 73)
+fn forged(mut w: Row, u: f32, v: f32) -> Dab {
+    let a = tile_cells(u + (w.noise(u, v, 5, 5, 71) - 0.5) * 0.05, v + (w.noise(u, v, 5, 5, 72) - 0.5) * 0.05, 8, 73)
     let dent = step(0.0, 0.75, a.0)
-    let (cloud, fine) = (tile_fractal(u, v, 4, 4, 74), tile_noise(u, v, 70, 70, 75) - 0.5)
+    let (cloud, fine) = (w.fractal(u, v, 4, 4, 74), w.noise(u, v, 70, 70, 75) - 0.5)
     let rust = step(0.545, 0.66, cloud + fine * 0.06)
-    let c = math.Vec3.splat(0.5 + dent * 0.13 + fine * 0.10 - (tile_noise(u, v, 9, 9, 76) - 0.5) * 0.16)
+    let c = math.Vec3.splat(0.5 + dent * 0.13 + fine * 0.10 - (w.noise(u, v, 9, 9, 76) - 0.5) * 0.16)
     Dab { c: c.mix(tint(0.86, 0.42, 0.24).scale(0.75 + fine * 0.5), rust * 0.8), h: dent * 0.0032 + fine * 0.0002 + rust * 0.0006, r: rust * 0.32 + (0.5 - dent) * 0.1 + fine * 0.08, m: 1.0 - rust }
 }
 /// Rust through and through: dark and old for the most part, brighter where it is fresh, in crusts.
-fn rusted(u: f32, v: f32) -> Dab {
-    let (wide, near) = (tile_fractal(u, v, 3, 3, 81), tile_fractal(u, v, 11, 11, 82))
-    let fine = tile_noise(u, v, 80, 80, 83) - 0.5
+fn rusted(mut w: Row, u: f32, v: f32) -> Dab {
+    let (wide, near) = (w.fractal(u, v, 3, 3, 81), w.fractal(u, v, 11, 11, 82))
+    let fine = w.noise(u, v, 80, 80, 83) - 0.5
     let old = step(0.36, 0.56, wide * 0.62 + near * 0.38)
     let fresh = step(0.55, 0.74, near * 0.75 + wide * 0.2 + fine * 0.22 + 0.02)
-    let bare = step(0.60, 0.68, tile_fractal(u, v, 5, 5, 84) + fine * 0.05)
+    let bare = step(0.60, 0.68, w.fractal(u, v, 5, 5, 84) + fine * 0.05)
     let c = tint(0.24, 0.24, 0.27).mix(tint(0.52, 0.42, 0.38), old).mix(tint(0.86, 0.66, 0.46), fresh * 0.42).mix(tint(0.30, 0.42, 0.56), bare * 0.55)
     Dab { c: c.scale(1.0 + fine * 0.34), h: (near - 0.5) * 0.007 + fine * 0.0006 - bare * 0.002, r: 0.04 - bare * 0.22 }
 }
 /// Paint that has been touched for years: hardly any relief, dull and shiny places, scuffs and a few chips.
-fn coated(u: f32, v: f32) -> Dab {
-    let (cloud, fine) = (tile_fractal(u, v, 3, 3, 91) - 0.5, tile_noise(u, v, 60, 60, 92) - 0.5)
+fn coated(mut w: Row, u: f32, v: f32) -> Dab {
+    let (cloud, fine) = (w.fractal(u, v, 3, 3, 91) - 0.5, w.noise(u, v, 60, 60, 92) - 0.5)
     let a = tile_cells(u, v, 13, 93)
-    let torn = tile_noise(u, v, 40, 40, 94) - 0.5
+    let torn = w.noise(u, v, 40, 40, 94) - 0.5
     // Only every fourth or so has a chip, and none is round.
-    let some = step(0.66, 0.72, tile_noise(u, v, 6, 6, 95))
+    let some = step(0.66, 0.72, w.noise(u, v, 6, 6, 95))
     let chip = (1.0 - step(0.10, 0.14, a.0 + torn * 0.34)) * some
-    let scuff = step(0.62, 0.78, tile_noise(u, v, 5, 70, 96) * 0.6 + tile_noise(u, v, 4, 5, 97) * 0.5)
+    let scuff = step(0.62, 0.78, w.noise(u, v, 5, 70, 96) * 0.6 + w.noise(u, v, 4, 5, 97) * 0.5)
     let c = math.Vec3.ONE.scale(0.90 + cloud * 0.22 + fine * 0.02).mul(math.Vec3.ONE.mix(tint(0.88, 0.84, 0.78), step(0.05, 0.3, -cloud)))
     c = c.scale(1.0 + scuff * 0.07).mix(tint(0.34, 0.29, 0.25), chip * 0.85)
     Dab { c, h: -chip * 0.0012 + cloud * 0.0006, r: cloud * -0.22 + scuff * 0.14 + chip * 0.35 }
 }
 /// Bright metals after years: fine lines, dull clouds, finger marks, a scratch here and there.
-fn tarnished(u: f32, v: f32) -> Dab {
-    let f = tile_noise(u, v, 3, 128, 3) * 0.6 + tile_noise(u, v, 7, 101, 4) * 0.4 - 0.5
-    let (cloud, near) = (tile_fractal(u, v, 3, 3, 5) - 0.5, tile_fractal(u, v, 9, 9, 6) - 0.5)
+fn tarnished(mut w: Row, u: f32, v: f32) -> Dab {
+    let f = w.noise(u, v, 3, 128, 3) * 0.6 + w.noise(u, v, 7, 101, 4) * 0.4 - 0.5
+    let (cloud, near) = (w.fractal(u, v, 3, 3, 5) - 0.5, w.fractal(u, v, 9, 9, 6) - 0.5)
     let dull = step(-0.02, 0.2, cloud + near * 0.5)
-    let line = (tile_noise(u, v, 3, 6, 7) - 0.5).abs()
-    let scratch = (1.0 - step(0.0, 0.008, line)) * step(0.5, 0.7, tile_noise(u, v, 9, 5, 8))
+    let line = (w.noise(u, v, 3, 6, 7) - 0.5).abs()
+    let scratch = (1.0 - step(0.0, 0.008, line)) * step(0.5, 0.7, w.noise(u, v, 9, 5, 8))
     let c = math.Vec3.ONE.scale(0.95 + f * 0.05).mix(tint(0.58, 0.50, 0.42), dull * 0.62).scale(1.0 + scratch * 0.05)
     Dab { c, h: near * 0.0005, r: f * 0.08 + dull * 0.2 + near * 0.16 - scratch * 0.08 }
 }
 /// Fired clay: the potter's fingers round it, smoke from the kiln, and lime that water left.
-fn fired_clay(u: f32, v: f32) -> Dab {
-    let turn = tile_noise(u, v, 34, 2, 101) * 0.6 + tile_noise(u, v, 90, 3, 102) * 0.4 - 0.5
-    let (cloud, fine) = (tile_fractal(u, v, 3, 3, 103) - 0.5, tile_noise(u, v, 75, 75, 104) - 0.5)
-    let lime = step(0.06, 0.24, tile_fractal(u, v, 4, 4, 105) - 0.5 + fine * 0.08)
+fn fired_clay(mut w: Row, u: f32, v: f32) -> Dab {
+    let turn = w.noise(u, v, 34, 2, 101) * 0.6 + w.noise(u, v, 90, 3, 102) * 0.4 - 0.5
+    let (cloud, fine) = (w.fractal(u, v, 3, 3, 103) - 0.5, w.noise(u, v, 75, 75, 104) - 0.5)
+    let lime = step(0.06, 0.24, w.fractal(u, v, 4, 4, 105) - 0.5 + fine * 0.08)
     let c = tint(0.76, 0.74, 0.72).scale(1.0 + turn * 0.12 + fine * 0.10).mul(math.Vec3.ONE.mix(tint(0.62, 0.56, 0.52), step(0.02, 0.24, cloud)))
     Dab { c: c.mix(tint(0.92, 1.0, 1.0), lime * 0.42), h: turn * 0.0009 + fine * 0.0001, r: lime * 0.06 - cloud * 0.1 }
 }
 /// Cloth that was washed and sat on: threads of uneven thickness, faded places, soft creases.
-fn woven_cloth(u: f32, v: f32) -> Dab {
+fn woven_cloth(mut w: Row, u: f32, v: f32) -> Dab {
     let (x, y) = (u * 64.0, v * 64.0)
     let over = (x.floor().to_i32() + y.floor().to_i32()) % 2 == 0
     let thread = if over { 0.5f32 } else { -0.5f32 }
-    let slub = tile_noise(u, v, 7, 128, 111) + tile_noise(u, v, 128, 7, 112) - 1.0
-    let (fade, near) = (tile_fractal(u, v, 2, 2, 113) - 0.5, tile_fractal(u, v, 6, 6, 114) - 0.5)
-    let w = tile_noise(u + (near * 0.08), v, 3, 3, 115) - 0.5
-    let fold = 1.0 - step(0.0, 0.2, w.abs())
+    let slub = w.noise(u, v, 7, 128, 111) + w.noise(u, v, 128, 7, 112) - 1.0
+    let (fade, near) = (w.fractal(u, v, 2, 2, 113) - 0.5, w.fractal(u, v, 6, 6, 114) - 0.5)
+    let bent = tile_noise(u + (near * 0.08), v, 3, 3, 115) - 0.5
+    let fold = 1.0 - step(0.0, 0.2, bent.abs())
     let c = tint(0.86, 0.86, 0.86).scale(1.0 + thread * 0.07 + slub * 0.16 - fold * 0.05).mix(tint(1.0, 1.0, 0.97), step(0.0, 0.22, fade) * 0.4).mul(math.Vec3.ONE.mix(tint(0.82, 0.78, 0.71), step(0.04, 0.3, -fade)))
     Dab { c, h: fold * 0.0025 + near * 0.004 + thread * 0.0003 + slub * 0.0004, r: 0.0 }
 }
 /// Reed or straw, laid in courses, weathered to grey; u runs along the stalks.
-fn straw(u: f32, v: f32) -> Dab {
-    let ragged = tile_noise(u, v, 2, 96, 121) * 0.34 + tile_noise(u, v, 2, 22, 122) * 0.22 + tile_noise(u, v, 2, 5, 126) * 0.3
+fn straw(mut w: Row, u: f32, v: f32) -> Dab {
+    let ragged = w.noise(u, v, 2, 96, 121) * 0.34 + w.noise(u, v, 2, 22, 122) * 0.22 + w.noise(u, v, 2, 5, 126) * 0.3
     let q = u * 2.0 + ragged
     let course = q - q.floor()
-    let stalk = tile_noise(u, v, 6, 120, 123) * 0.6 + tile_noise(u, v, 10, 53, 124) * 0.4 - 0.5
-    let cloud = tile_fractal(u, v, 3, 3, 125) - 0.5
+    let stalk = w.noise(u, v, 6, 120, 123) * 0.6 + w.noise(u, v, 10, 53, 124) * 0.4 - 0.5
+    let cloud = w.fractal(u, v, 3, 3, 125) - 0.5
     let shade = step(0.0, 0.3, course)
     let c = tint(0.74, 0.73, 0.71).scale(1.0 + stalk * 1.15 + course * 0.08).mix(tint(0.52, 0.56, 0.62), step(-0.08, 0.22, cloud) * 0.7).mul(math.Vec3.ONE.mix(tint(0.80, 0.76, 0.70), step(0.0, 0.25, -cloud)))
     Dab { c: c.scale(0.64 + 0.36 * shade), h: stalk * 0.009 + (1.0 - course) * 0.003, r: 0.0 }
 }
 /// Bark: deep furrows along the trunk, plates between them, lichen.
-fn bark(u: f32, v: f32) -> Dab {
-    let sway = (tile_noise(u, v, 4, 4, 131) - 0.5) * 0.12
+fn bark(mut w: Row, u: f32, v: f32) -> Dab {
+    let sway = (w.noise(u, v, 4, 4, 131) - 0.5) * 0.12
     let a = (tile_noise(u, v + sway, 3, 14, 132) - 0.5).abs() * 2.0
     let b = (tile_noise(u + 0.37, v + sway, 7, 26, 133) - 0.5).abs() * 2.0
-    let (plate, fine) = (step(0.03, 0.42, fmin(a, b * 1.3)), tile_noise(u, v, 24, 90, 134) - 0.5)
-    let lichen = step(0.56, 0.68, tile_fractal(u, v, 4, 4, 135)) * plate
+    let (plate, fine) = (step(0.03, 0.42, fmin(a, b * 1.3)), w.noise(u, v, 24, 90, 134) - 0.5)
+    let lichen = step(0.56, 0.68, w.fractal(u, v, 4, 4, 135)) * plate
     let c = tint(0.34, 0.31, 0.30).mix(tint(0.82, 0.80, 0.78), plate).scale(1.0 + fine * 0.35).mix(tint(0.80, 1.0, 0.86), lichen * 0.4)
     Dab { c, h: plate * 0.022 + fine * 0.002, r: 0.0 }
 }
 /// Bricks of many fires in pale mortar; four in a row, twelve rows.
-fn bricks(u: f32, v: f32) -> Dab {
+fn bricks(mut w: Row, u: f32, v: f32) -> Dab {
     let r = (v * 12.0).floor()
     let x = u * 4.0 + if r.to_i32() % 2 == 0 { 0.0 } else { 0.5 }
     let (fx, fy) = (x - x.floor(), v * 12.0 - r)
     let (i, j) = (wrap(x.floor().to_i32(), 4), wrap(r.to_i32(), 12))
-    let (rough, near) = (tile_noise(u, v, 48, 48, 2) - 0.5, tile_fractal(u, v, 14, 14, 9) - 0.5)
+    let (rough, near) = (w.noise(u, v, 48, 48, 2) - 0.5, w.fractal(u, v, 14, 14, 9) - 0.5)
     let lean = hash3(i, j, 2, 141) * 0.05
     let rim = fmin(fmin(fx, 1.0 - fx) * 3.0, fmin(fy + lean * (fx - 0.5), 1.0 - fy))
     let face = step(0.05, 0.15, rim + rough * 0.12)
     let (fire, tone) = (hash3(i, j, 4, 8) * 0.5 + 0.5, hash3(i, j, 5, 142))
     let c = tint(0.25, 0.115, 0.085).mix(tint(0.52, 0.215, 0.12), fire).scale(1.0 + tone * 0.22 + near * 0.7)
-    let bloom = step(0.08, 0.26, tile_fractal(u, v, 5, 5, 143) - 0.5)
+    let bloom = step(0.08, 0.26, w.fractal(u, v, 5, 5, 143) - 0.5)
     c = c.mix(tint(0.60, 0.50, 0.42), bloom * 0.28)
     let joint = tint(0.50, 0.44, 0.37).scale(0.9 + near * 0.7 + rough * 0.3)
     Dab { c: joint.mix(c, face), h: face * (0.008 + tone * 0.0015) + near * 0.004 + rough * 0.001, r: 0.0 }
 }
 /// Wax, bone, bread, paper: no relief to speak of, only places that differ a little.
-fn mottled(u: f32, v: f32) -> Dab {
-    let (cloud, near, fine) = (tile_fractal(u, v, 3, 3, 151) - 0.5, tile_fractal(u, v, 12, 12, 152) - 0.5, tile_noise(u, v, 64, 64, 153) - 0.5)
+fn mottled(mut w: Row, u: f32, v: f32) -> Dab {
+    let (cloud, near, fine) = (w.fractal(u, v, 3, 3, 151) - 0.5, w.fractal(u, v, 12, 12, 152) - 0.5, w.noise(u, v, 64, 64, 153) - 0.5)
     let c = math.Vec3.ONE.scale(0.9 + near * 0.12 + fine * 0.04).mul(math.Vec3.ONE.mix(tint(0.80, 0.70, 0.58), step(-0.06, 0.26, cloud) * 0.7))
     Dab { c, h: near * 0.0022 + fine * 0.0002, r: cloud * 0.16 + fine * 0.05 }
 }
 /// Leather: fine grain, creases, dark where it is greasy and pale where it is rubbed.
-fn hide(u: f32, v: f32) -> Dab {
+fn hide(mut w: Row, u: f32, v: f32) -> Dab {
     let c = tile_cells(u, v, 34, 3)
     let e = step(0.0, 0.3, c.1 - c.0)
-    let (cloud, near) = (tile_fractal(u, v, 3, 3, 161) - 0.5, tile_fractal(u, v, 9, 9, 162) - 0.5)
+    let (cloud, near) = (w.fractal(u, v, 3, 3, 161) - 0.5, w.fractal(u, v, 9, 9, 162) - 0.5)
     let crease = 1.0 - step(0.0, 0.05, (tile_noise(u + near * 0.1, v, 4, 6, 163) - 0.5).abs())
     let k = tint(0.74, 0.72, 0.70).scale(0.88 + e * 0.12 + near * 0.3 - crease * 0.25).mix(tint(1.0, 0.96, 0.88), step(0.05, 0.28, cloud) * 0.5).mul(math.Vec3.ONE.mix(tint(0.62, 0.56, 0.52), step(0.05, 0.28, -cloud)))
     Dab { c: k, h: e * 0.0018 - crease * 0.003 + near * 0.003, r: (1.0 - e) * 0.1 + cloud * 0.2 + crease * 0.1 }
