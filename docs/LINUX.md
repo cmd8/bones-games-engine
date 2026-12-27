@@ -58,6 +58,8 @@ A machine with two cards uses the fast one. To force one, name its driver file:
 - `tools/browser.mjs` passes `--enable-unsafe-webgpu --ignore-gpu-blocklist --enable-features=Vulkan --use-angle=vulkan --disable-vulkan-surface`.
   With an Intel and an NVIDIA card in one machine it also gives Chromium only the NVIDIA driver (`VK_DRIVER_FILES`), or frames fail with
   `Requested allocation size … is smaller than the image requires`.
+- With NVIDIA's driver 620.85.02 a first visit could end with "the GPU went away", and the page said "The GPU was reset". It is a race in the driver, while the browser makes its very first pipelines. Since 0.7.0 a game makes those
+  so that we no longer meet it: 0 of 230 starts, 3 of about 160 before. If you see it all the same, reload the page.
 - Chrome on Linux may keep WebGPU switched off for players: `chrome://flags/#enable-unsafe-webgpu`.
 
 ## Four things Vulkan does not forgive
