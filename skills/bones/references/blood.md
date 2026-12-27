@@ -24,6 +24,7 @@ Read this screen before your first line; each row is a mistake that agents made.
 | `import`, `use` | full names, `math.Vec3`; packages stand in `package.blood` |
 | a field's default from `app.env` or a tuple, `at: (f32, f32) = (0.0, 1.0)` | refused, and the message (`field_default`) points at every place that uses the struct. Set it where you make the struct |
 | `console.log`, `getenv` anywhere | `app.log` and `app.env` want `needs { plat.Plat }` on the function **and all its callers**. Without: `g.k.app.log("hit $n")` where the game is `mut`; read settings in `init` and keep them in a field |
+| `eprintln(x)`, `println`, `print` anywhere | not a free function (`unbound_name`), and a browser shows it to nobody: in a game `app.log`. In a program for the command line `fn main() { provide { std.sys.Host } { std.sys.Stdio.eprintln("hit $n") } }` |
 
 A build looks only at what `main` reaches, `tools/bones check my_game` at everything. The result of a function is its last line, without `return`.
 

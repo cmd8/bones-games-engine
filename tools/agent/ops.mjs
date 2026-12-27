@@ -22,7 +22,7 @@ import { WORDS } from './words.mjs'
 import { PUPPET } from './puppet.mjs'
 import { preflight } from './preflight.mjs'
 import { isWorld, serverOf, crowd } from './world.mjs'
-import { guide } from './guide.mjs'
+import { guide, hasGuide } from './guide.mjs'
 import { advice, ideaArg, plan, sceneSettings, settingsFor } from './gameplay.mjs'
 import { digest, report, trace, regressions, saveBaseline } from './profile.mjs'
 import * as browser from './profile-web.mjs'
@@ -147,7 +147,7 @@ export const OPS = {
   } },
   test: { about: 'Runs the tests of one package, or of all.', args: { package: { type: 'string', pos: 0, about: 'engine/NAME, games/NAME or just NAME' }, name: { type: 'string', about: 'only tests whose title contains this' } }, run: async (ctx, a) => ({ text: await blood.test(ctx, a.package && pkg(a.package), a.name) }) },
   lint: { about: 'Style and correctness advice for our own files.', args: { package: { type: 'string', pos: 0, about: 'engine/NAME, games/NAME or just NAME' } }, run: async (ctx, a) => ({ text: await blood.lint(ctx, a.package && pkg(a.package)) }) },
-  build: { about: 'Builds a game natively or for the browser, into this session\'s folder.', args: { game: GAME, web: WEB }, run: async (ctx, a) => { const p = await blood.build(ctx, a.game, a.web); return { text: `built ${rel(p)}${a.web ? `/ (index.html, host.js, game.wasm; serve the folder over http)\nplayers have WebGPU; a plainly started headless browser has not, and draws a smaller, plainer picture on the processor: no reason to change the game. What players see: bones screenshot ${a.game} --web, or launch() of tools/browser.mjs in a script of yours` : ''}` } } },
+  build: { about: 'Builds a game natively or, with web, for the browser, into this session\'s folder. To publish it: guide browser.', args: { game: GAME, web: WEB }, run: async (ctx, a) => { const p = await blood.build(ctx, a.game, a.web); return { text: `built ${rel(p)}${a.web ? `/ (index.html, host.js, game.wasm; serve the folder over http)\nplayers have WebGPU; a plainly started headless browser has not, and draws a smaller, plainer picture on the processor: no reason to change the game. What players see: bones screenshot ${a.game} --web, or launch() of tools/browser.mjs in a script of yours` : ''}` } } },
   screenshot: {
     about: 'Builds a game, optionally plays input, and returns a picture. Reports refused shaders (also those that only a browser refuses) at their line, GPU errors, what the engine could not take of scenes, recipes and names, and black or flat pictures. Always starts fresh; to film the running game use look.',
     args: { game: GAME, frame: { type: 'number', about: 'frame to film, 60 per second; default 60, or just after the input' }, play: PLAY, script: SCRIPT, size: SIZE, web: WEB, env: ENV, camera: { type: 'string', about: 'free camera "eyeX,eyeY,eyeZ,targetX,targetY,targetZ"' }, out: OUT },
@@ -282,7 +282,7 @@ export function checked(name, args, loose) {
     if (loose && s.type === 'number' && typeof x === 'string' && x.trim() !== '' && Number.isFinite(Number(x))) x = Number(x)
     if (typeof x !== s.type || s.type === 'number' && !Number.isFinite(x) || Array.isArray(x)) throw new Refusal(`"${k}" of ${name} must be a ${s.type}, not ${JSON.stringify(v)?.slice(0, 60)}`, usage)
     if (s.type === 'string' && (x.length > 20000 || x.includes('\0'))) throw new Refusal(`"${k}" is too long or holds a zero byte`)
-    if (s.choices && !s.choices.includes(x)) throw new Refusal(`"${k}" of ${name} must be one of ${s.choices.join(', ')}, not "${x}"`)
+    if (s.choices && !s.choices.includes(x)) throw new Refusal(`"${k}" of ${name} must be one of ${s.choices.join(', ')}, not "${x}"`, x === 'guide' && hasGuide(name) ? `the guide is the tool guide with the topic "${name}": bones guide ${name}` : undefined)
     out[k] = x
   }
   for (const [k, s] of Object.entries(op.args)) if (s.required && out[k] === undefined) throw new Refusal(`${name} needs "${k}": ${s.about.split('\n')[0]}`, usage)

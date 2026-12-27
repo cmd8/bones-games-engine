@@ -113,6 +113,14 @@ test('explicit kind overrides a suggestion and early and late jump settings are 
     assert.match(source, /const SHAKE: f32 = 0\.0$/m)
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
+test('NAME guide is guide NAME, and the browser build is found under every word for it', () => {
+  const run = (...w) => { const r = spawnSync(process.execPath, ['tools/bones', ...w], { cwd: ROOT, encoding: 'utf8' }); return { code: r.status, text: r.stdout + r.stderr } }
+  for (const [name, head] of [['terrain', /^terrain\n/], ['character', /^characters\n/], ['vfx', /^effects\n/], ['kit', /^start\n/], ['build', /^browser\n/]]) { const r = run(name, 'guide'); assert.equal(r.code, 0, `${name}: ${r.text.slice(0, 200)}`); assert.match(r.text, head) }
+  // A guide of its own stays, and a command without one explains itself.
+  assert.match(run('model', 'guide').text, /^A recipe is text/); assert.match(run('font', 'guide').text, /^bones font DO/)
+  assert.equal(run('blubb', 'guide').code, 2); no(() => checked('terrain', { do: 'guide' }), /bones guide terrain/)
+  for (const w of ['web', 'build', 'publish', 'html']) { const t = run('guide', w, '--short').text; for (const x of ['bones build GAME --web', 'tools/build-web.sh', 'tools/pack.sh']) assert.ok(t.includes(x), `guide ${w} lacks ${x}`) }
+})
 test('input text compiles to frames', () => {
   const a = compile('hold W+Shift 2s, press Space, look left 90 30f')
   assert.deepEqual(a.events.slice(0, 5).map(e => [e.t, e.kind, e.code]), [[0, 1, 26], [0, 1, 225], [120, 2, 26], [120, 2, 225], [120, 1, 44]])

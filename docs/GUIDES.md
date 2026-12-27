@@ -339,7 +339,10 @@ Measure only while the machine is quiet; the report says when it is not.
 
 ## browser
 packages: rhi, plat
-about: what the web build needs
+about: building for the browser, publishing, and what the web build needs
+**To build it**: `bones build GAME --web` names the folder it made: `index.html`, `host.js`, `game.wasm` and the game's assets. Never call the compiler for it. In a checkout
+`tools/build-web.sh GAME` always writes to `build/web/GAME`; look at it with `python3 -m http.server -d build/web/GAME 8000`, for a file opened by a double click may not load wasm.
+**To publish it**: `tools/pack.sh GAME "Title"` makes `build/release/GAME`: a program for this machine, and a zip of the page for any host of plain files (itch.io, GitHub Pages).
 `bones screenshot GAME --web` builds and films the browser version and fails on any GPU error. Browsers allow 8 storage buffers per stage and 4 bind groups, want
 `(a & b) << c` with its parentheses, and may run only one thread, on hosts like GitHub Pages always so on a first visit: keep loading light.
 
