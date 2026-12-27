@@ -529,6 +529,8 @@ fn Level.rebuild(mut l: Level, mut k: Kit) needs { rhi.Host, plat.Plat, std.task
     l.built = .Some(b)
     l.owed = false
     l.builds += 1
+    let front = l.camera("title")
+    if front.is_some() || l.builds > 1 { k.front = front }
     l.editor = .Some(e)
     app.log("level: ${kept.len()} things, $made built, ${(std.perf.now_ns() - t0) / 1000000} ms (ground ${(t1 - t0) / 1000000}, models ${(t2 - t1) / 1000000}, things ${(t3 - t2) / 1000000}, ways ${(std.perf.now_ns() - t3) / 1000000})")
 }

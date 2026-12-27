@@ -19,6 +19,8 @@ pub struct Hero {
     /// How it was drawn a tick ago: metres below the body, radians.
     sag: f32 = 0.0
     looked: f32 = 0.0
+    /// Radians that it is drawn turned to the camera, on the title and at the end.
+    posed: f32 = 0.0
     acts: Vec<Act> = []
     act: u64 = 0
     /// Moves out of files that are still on their way: their names, their numbers in the kit, and whether they stay.
@@ -391,13 +393,14 @@ fn Hero.shown(h: Hero, alpha: f32) -> math.Vec3 { h.at(alpha).add(math.Vec3.new(
 /// Its feet and facing as drawn between the last two ticks: the space of `look.joint`. Call it after `draw`.
 pub fn Hero.stand(h: Hero, alpha: f32) -> math.Mat4 {
     let yaw = if h.look.ease < 1.0 { h.looked + seq.wrap(h.face.yaw - h.looked) * h.look.ease } else { h.face.yaw }
-    math.Mat4.from_rotation_translation(math.Quat.from_rotation_y(yaw), h.shown(alpha))
+    math.Mat4.from_rotation_translation(math.Quat.from_rotation_y(yaw + h.posed), h.shown(alpha))
 }
 pub fn Hero.draw(mut h: Hero, mut k: Kit) {
     if h.awaits.len() > 0 { h.take_up(k) }
     if h.hidden { return }
     h.look.ease = k.ease()
     if k.rig.desc.radius > 0.0 && h.holds(h.at(k.alpha()), k.view.eye) { return }
+    h.posed = k.posed(h.at(k.alpha()))
     let at = h.stand(k.alpha())
     k.heroes += 1
     k.batch.thing(k.heroes)
@@ -416,7 +419,9 @@ pub fn Hero.subject(h: Hero, alpha: f32) -> seq.Subject {
 /// Points the kit's camera at the hero, kept out of walls. Call after the ticks.
 pub fn Hero.film(h: Hero, mut k: Kit, w: phys.World) {
     let skip = h.body.body
+    k.poser = true
     k.follow([h.subject(k.alpha())], { from, dir, max => w.ray(from, dir, max, phys.Filter { skip, movers: false }) })
+    k.poser = false
     k.agent.player(h.body.pos, h.yaw)
 }
 /// True in the tick in which a foot comes down hard enough to hear, while it walks or runs.

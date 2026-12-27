@@ -782,3 +782,40 @@ test "a game that names no theme gets one that suits it, always the same" {
     for l in WEARS.lines() { if !l.is_empty() { assert ui.Theme.named(l.split(" ")[0]).is_some() } }
     for l in FITS.lines() { if !l.is_empty() { for w in l.split(" ").slice(1, l.split(" ").len()) { assert ui.Theme.named(w).is_some() } } }
 }
+
+/// A person on a plain, and the camera of the round behind them.
+fn on_a_plain() -> (seq.Subject, seq.View) { (seq.Subject { pos: math.Vec3.new(0.0, 0.0, 17.0) }, seq.View.look(math.Vec3.new(0.0, 2.0, 21.0), math.Vec3.new(0.0, 1.0, 17.0), 0.7)) }
+fn chosen(turns: bool, first: bool, all: [gfx.Stands]) -> Stage {
+    let (who, v) = on_a_plain()
+    choose(who, turns, first, all, .None, v, 3.0, 1.78, 0.36, 0.0, { _f, _d, _m => .None })
+}
+test "the title looks at what stands in the place, and at the hero's face where nothing does" {
+    let mill = gfx.Stands { at: math.Vec3.new(-4.0, 4.0, -10.0), radius: 5.0 }
+    // Alone it stands before the face of the hero, and a hero that cannot turn as well.
+    assert chosen(true, false, []).turn.abs() < 0.6 && chosen(false, false, []).turn.abs() < 0.6
+    // A mill ahead of the hero: the camera goes behind them, and the mill is wholly in the picture and beside them.
+    let s = chosen(true, false, [mill])
+    let (who, _) = on_a_plain()
+    let see = s.view(who, 3.0 / s.near, 0.7, 1.78, 0.36, 0.0)
+    let (p, h) = (see.project(mill.at, 1.78), see.project(who.at(0.5), 1.78))
+    assert s.turn.abs() > 1.5 && p.z > 0.0 && p.x.abs() < 0.9 && p.y.abs() < 0.9 && (p.x - h.x).abs() > 0.1
+    // The same game has the same title, always.
+    for _ in 0..3 { assert chosen(true, false, [mill]) == s }
+    // Trees, of which there are many, and the ground change nothing.
+    let ground = gfx.Stands { at: math.Vec3.ZERO, radius: 120.0 }
+    assert chosen(true, false, [ground]) == chosen(true, false, [])
+    // In first person it looks round: to the mill at the right, but not for nothing.
+    assert chosen(false, true, []).turn == 0.0
+    assert chosen(false, true, [gfx.Stands { at: math.Vec3.new(17.0, 3.0, 4.0), radius: 4.0 }]).turn < 0.0
+}
+fn stands(x: f32, y: f32) -> Vec<gfx.Stands> { [gfx.Stands { at: math.Vec3.new(x, y, 0.0), radius: 2.5 }] }
+test "a landmark counts when it is seen: not cut off, not behind something, and nothing stands before the lens" {
+    let v = seq.View.look(math.Vec3.new(0.0, 2.0, 20.0), math.Vec3.new(0.0, 2.0, 0.0), 0.7)
+    let open = worth_of(v, .None, 1.78, 0.0, stands(3.0, 3.0), { _f, _d, _m => .None })
+    assert open.0 > 0.4 && open.1 == 0.0
+    assert worth_of(v, .None, 1.78, 0.0, stands(3.0, 9.5), { _f, _d, _m => .None }).0 < open.0 * 0.3
+    assert worth_of(v, .None, 1.78, 0.0, stands(30.0, 3.0), { _f, _d, _m => .None }).0 == 0.0
+    let wall = geo.Hit { t: 5.0, pos: math.Vec3.ZERO, nrm: math.Vec3.Z }
+    assert worth_of(v, .None, 1.78, 0.0, stands(3.0, 3.0), { _f, _d, m => if m > 5.0 { .Some(wall) } else { .None } }).0 == 0.0
+    assert worth_of(v, .None, 1.78, 0.0, [gfx.Stands { at: math.Vec3.new(0.0, 2.0, 19.0), radius: 2.0 }], { _f, _d, _m => .None }).1 == 1.0
+}

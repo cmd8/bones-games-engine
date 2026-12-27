@@ -10,8 +10,6 @@ Report of the piece `screens` of `look-and-ease.md`, branch `v08/screens`. Fault
 - Not run on this PC after the last changes, by agreement: `letters` (failed, then mended: see below), `size`, `web-host`, `ui_demo`, `kit`. The last pass of `ui_demo` and `kit` (177 of 177 together with `ui`) was before the last edits of `engine/ui/screens.blood` and before `ground` and `pipe-order`. `ui` alone ran again at the end.
 - `docs` ran without the graphics card. What it draws, and the light turned in a running game, needs another system.
 - `tools/bones look at` reviewed nothing: it steers a native game through a socket that Windows games do not have (`docs/WINDOWS.md`). My contrast figures come from the colours of the themes and the tests of `ui`, not from that tool. Somebody on another system should run it over the themes.
-- **The title camera looks for the hero's face, not for the best of the place.** In `start_third` the street with the mill, and in `start_race` the gate with the rivals, stood in the old title and are out of the new one. The hero gains, the place loses. Better would be a view that holds both; `kit/wear.blood` weighs the sun and the side of the hero and knows nothing yet of what stands behind.
-- With several players on one screen (`start_split`) the title camera is not placed anew: the hero is still seen from behind.
 - `start_top` shows its hero from above and behind: the fixed camera of the game itself.
 - With keys or a pad the first "down" only shows where the focus is, so "down, Enter" on the title starts the game. Bones 0.7 does the same; I left it.
 - A game that draws its own counters on the title gets the title over them. `show_pixels` did; it leaves them away there now. Other people's games may need the same line, see the guide below.
@@ -21,6 +19,31 @@ Report of the piece `screens` of `look-and-ease.md`, branch `v08/screens`. Fault
 - `show_styles` has a dense comparing interface of its own. It only takes the letters and colours; its order is unchanged.
 - The kit picks a theme by words, camera, art style and light. A game about something it has no word for gets a fitting colour, not a fitting subject. One line in the console says which theme and how to change it.
 - Judged by one pair of eyes, mine. No strangers have seen pictures of the new screens yet.
+
+## The title camera keeps the place
+
+![Eight titles: before above, now below](pictures/title-camera.jpg)
+
+Faults first:
+
+- Two of the eight are not better, only the same. `start_first` keeps its view: where the player looks first is what its maker built the temple for, and every other view I tried was worse. `start_world` sets its own camera on the title, and the kit leaves it alone.
+- `start_boat` gains little: the lighthouse is clearer above the title, but still partly behind trees. The kit cannot know that: trees of a `Country` stop no ray, only the ground does.
+- The kit knows no names. It goes by size, by how many there are of a kind, and by bones. A small thing that matters, such as a key on a table, counts for little. That is what the maker's word is for.
+- What stands in the place is known when it was drawn once. The first picture of a program on the desktop is therefore still that of the round's camera, for one frame; a browser does not show it. Models that `Kit.model` finishes later are not weighed.
+- Several players on one screen: the title is one picture with the first of them from the front. The end of a round with two or more keeps their parts of the window as they were.
+- Not seen in a browser since this change. `size` was not measured with it: the choice is some 170 lines more in every game with the kit.
+- Not run here after it: `ui`, `ui_demo`, the rest of `kit`, `web-host`, `letters`.
+
+What it does, once for each title and end:
+
+- 32 views: sixteen directions, each low and close, and higher and farther. In first person sixteen directions from the eye.
+- For the view: large things, those alone of their kind, people; wholly in the frame, beside the hero and the words, not behind something; light from the side. Against it: something large before the lens or before the hero, walls, and far from the front for whoever cannot turn.
+- **A person turns.** `start_third` starts with the hero looking at the village, so every view of their face had the village behind the camera. Now a `Hero` is drawn turned to the camera on the title and at the end. Only the drawing: `yaw`, body and game stay as they are.
+- The maker's word: `entity title at=6,3,9` with `camera target=0,2,0 fov=45` in the scene, or `k.front` in code.
+- Cost: 0.02 to 0.95 ms in the eight games (`start_split` the most, with 227 things). Nothing is left to chance: `start_third`, `start_split` and `start_race` gave the same picture twice, to the last pixel.
+- Run: `check`, `lint`, `docs` without drawing, and in `kit` the two new tests with the one for cameras of a scene. Looked at: title and end of the eight, titles of `start_coop`, `start_party`, `start_platform`, `start_flight`, `show_isle`, two of them on a phone, the settings over the title of `start_split`, and a scene with an entity `title`.
+
+If only one rule could stay: weigh what is alone of its kind and wholly in the frame, and let the hero turn.
 
 ## What a stranger would have called unfinished (Bones 0.7)
 
