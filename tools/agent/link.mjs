@@ -19,7 +19,9 @@ export const wholeLog = r => { try { const b = readFileSync(r.log), n = 6 << 20;
 export const readLog = (r, n = 12) => { try { return readFileSync(r.log, 'utf8').trimEnd().split('\n').slice(-n).join('\n') } catch { return '' } }
 
 /// Traps whose own words do not say what to change in the game: how they read, and what to do. One line more for each that somebody met.
-const TRAPS = [[/^blood trap: bounds_check in ui:ui\.\S+ at \S+: index \d+ out of bounds for len 0/m, 'the interface was called in a picture that is not drawn. In `frame` put all that calls `k.ui` (hud, captions, buttons) behind `if !g.k.drawing() { return }`. A page over the round: `g.k.lay_aside(true)`, then draw it while `g.k.aside`']]
+const TRAPS = [[/^blood trap: bounds_check in ui:ui\.\S+ at \S+: index \d+ out of bounds for len 0/m, 'the interface was called in a picture that is not drawn. In `frame` put all that calls `k.ui` (hud, captions, buttons) behind `if !g.k.drawing() { return }`. A page over the round: `g.k.lay_aside(true)`, then draw it while `g.k.aside`'],
+  // A browser says no more than this word, not even where.
+  [/(^|error:? |stopped: )(RuntimeError: )?unreachable$/m, 'the game trapped, for instance at an index past the end or a number too large, and a browser does not say where. Play the same natively, which names the file and the line: `tools/bones screenshot GAME --play "..."`. If only the browser stops: its files come later there, so what they fill is still empty in the first pictures. Read and draw it, the score and the map too, only `if g.level.ready`']]
 /// What to do about the trap in a log, or ''.
 export const remedy = log => TRAPS.find(([re]) => re.test(log))?.[1] ?? ''
 /// The lines of a log that explain why a game ended, else its last ones, and what to do about a trap that is known.

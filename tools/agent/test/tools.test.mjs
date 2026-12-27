@@ -174,6 +174,8 @@ test('a press on the closing screen, which tools leave out, is told with the way
 })
 test('a known trap says what to change in the game', () => {
   const trap = 'blood trap: bounds_check in ui:ui.Ui.add at engine/ui/kit.blood:585: index 0 out of bounds for len 0'; assert.match(remedy(`loading\n${trap}\nbye`), /behind `if !g\.k\.drawing\(\) \{ return \}`/); assert.equal(remedy('blood trap: bounds_check in my_game:my_game.step at x.blood:5: index 3 out of bounds for len 3'), '')
+  for (const l of ['page error: unreachable', '+2668ms error unreachable', 'The game stopped: unreachable', 'page error: RuntimeError: unreachable']) assert.match(remedy(`loading\n${l}\nbye`), /Play the same natively[^]*`if g\.level\.ready`/, l)
+  assert.equal(remedy('the tower is unreachable from here'), ''); assert.equal(remedy('blood trap: unreachable in my_game:my_game.step at x.blood:5'), '')
 })
 test('settings go into the address of the page that --keys visits', () => {
   assert.equal(address({ game: 'agent_demo', env: { BUG: 'dead' } }), 'BUG=dead'); assert.equal(address({ game: 'agent_demo' }), ''); assert.equal(address({ folder: true, game: '/x', env: { START: 'a b' } }), 'START=a+b'); no(() => address({ game: 'agent_demo', env: { BUGG: '1' } }), /reads no setting named BUGG/)

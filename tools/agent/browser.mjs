@@ -1,6 +1,6 @@
 // The browser half of a playtest. The simulation is the same to the bit in a native and in a browser build, so the browser
 // is not explored again: it repeats what was played natively and must end up in the same states at every step.
-import { start, Link, Runs, forget, wholeLog } from './link.mjs'
+import { start, Link, Runs, forget, wholeLog, remedy } from './link.mjs'
 import { troubles } from './shaders.mjs'
 import { mistakes, problems } from './told.mjs'
 import { EV, compile, KEYS, chunks, keyName, shown } from './script.mjs'
@@ -44,7 +44,7 @@ export async function browse(w, best, keys, pads) {
   if (far) { if (!off) w.report('browser differs', `the best run goes another way: ${far.text}`, { events: best.events, t: far.t }, 'look for clocks, unseeded random numbers and what depends on when files arrive', null, true) } else facts.push(`the best run ends in the same state there`)
   const both = `${there.log}\n${b.log}`, log = [...troubles(both, w.game), ...both.split('\n')], first = re => log.find(l => re.test(l))?.slice(0, 900)
   if (there.gpu + b.gpu) w.report('GPU error', `in the browser: ${there.gpu + b.gpu} errors: ${first(/shader refused|\[bones gpu\]|gpu error/i) ?? 'see the log'}`, { events: best.events, t: best.t }, 'the message names the call; browsers check more than native drivers', null, true)
-  else if (there.errors + b.errors) w.report('page error', `${there.errors + b.errors} errors in the page: ${first(/page error|error/i) ?? 'see the log'}`, { events: best.events, t: best.t }, 'the message is the browser\'s own', null, true)
+  else if (there.errors + b.errors) w.report('page error', `${there.errors + b.errors} errors in the page: ${first(/page error|error/i) ?? 'see the log'}`, { events: best.events, t: best.t }, remedy(both) || 'the message is the browser\'s own', null, true)
   else facts.push('no page or GPU errors'); return facts.join(', ')
 }
 
@@ -112,7 +112,7 @@ async function delivered(ctx, a) {
       const mode = a.quick || r.preview ? 'QUICK, DO NOT SHIP' : a.folder ? 'folder' : 'delivery'
       const first = r.first === undefined ? 'no picture' : 'first picture ' + r.first + ' ms (' + Math.round(start - began + r.first) + ' ms with build and browser)'
       const report = [`${ok ? 'PASS' : 'FAIL'} ${mode} ${a.game}: ${first}${query && ', ?' + query}, ${steps.length} step${steps.length === 1 ? '' : 's'}, ${r.errors} errors, ${r.warnings} warnings, ${r.gpu} GPU errors, ${r.outside} outside`, r.issue, 'console: ' + rel(r.file)]
-      const wrong = mistakes(existsSync(r.file) ? readFileSync(r.file, 'utf8') : ''); if (ok && wrong.size) report[0] = report[0].replace('PASS', 'FAIL')
+      const said = existsSync(r.file) ? readFileSync(r.file, 'utf8') : '', wrong = mistakes(said), cure = r.errors ? remedy(said) : ''; if (ok && wrong.size) report[0] = report[0].replace('PASS', 'FAIL'); if (cure) report.splice(2, 0, 'That is: ' + cure)
       return { ok: ok && !wrong.size, text: report.filter(Boolean).join('\n') + problems(wrong), images: r.images }
     } finally { ctx.signal?.removeEventListener('abort', stop); link.close() }
   }, { signal: ctx.signal })
