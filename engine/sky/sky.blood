@@ -402,6 +402,16 @@ fn slide(speed: f32, moved: f64, time: f64, seed: u32, axis: u32, period: f64) -
 /// How much a layer closes the sky, 0..1, and how thick it is on the whole.
 fn CloudLayer.closes(l: CloudLayer) -> f32 { std.f32.smoothstep(0.35, 0.95, l.cover) * std.f32.min(l.density * l.height / 500.0, 1.0) }
 
+/// How much more light of the sky falls on things than the sky itself shows, by day, at a low sun and after it has set, and how much more light the moon gives them. Added up.
+const SHADE_DAY: f32 = 0.15
+const SHADE_LOW: f32 = 0.6
+const SHADE_DUSK: f32 = 1.9
+const MOON_MORE: f32 = 2.4
+/// And that of the sky under a moon, so that what is turned away from it is not black.
+const SHADE_MOON: f32 = 1.6
+/// At night the sky is drawn darker by this share and the land keeps its light, or a moonlit sky looks like noon.
+const NIGHT_SKY: f32 = 0.55
+
 /// Colours of the light for a view: what `gfx` needs to light the scene like this sky. Also usable without a GPU.
 struct Light { key: math.Vec3, key_e: math.Vec3, moon_e: math.Vec3, up: math.Vec3, down: math.Vec3, under: math.Vec3, shut: f32, closed: f32, env: gfx.Environment }
 fn Air.light(mut a: Air, d: SkyDesc, v: View, flash: Flash) -> Light {
@@ -415,7 +425,11 @@ fn Air.light(mut a: Air, d: SkyDesc, v: View, flash: Flash) -> Light {
     let moon_up = std.f32.smoothstep(-0.02, 0.10, moon.y) * v.heavens.moon_lit
     let moon_e = d.moon_light.scale(moon_up * std.f32.smoothstep(0.02, -0.14, sun.y))
     let key_e = if sun.y > -0.105 { d.sun_light } else { d.moon_light.scale(moon_up * night) }
-    let direct = sunlight(y, key.y, w.haze).mul(key_e)
+    // What makes a dark hour playable, see `Weather.black`.
+    let kind = 1.0 - w.black.clamp(0.0, 1.0)
+    let low_sun = kind * std.f32.smoothstep(0.52, 0.07, sun.y)
+    let dusk = kind * std.f32.smoothstep(0.05, -0.10, sun.y)
+    let direct = sunlight(y, key.y, w.haze).mul(key_e).scale(1.0 + MOON_MORE * kind * night)
     let glow = math.Vec3.new(0.0026, 0.0038, 0.0062)
     let of = Around { y, haze: w.haze, sun, moon, sun_e: d.sun_light, moon_e }
     a.look(of)
@@ -442,6 +456,7 @@ fn Air.light(mut a: Air, d: SkyDesc, v: View, flash: Flash) -> Light {
     // Lit fog around the eye dazzles.
     seen += luma(direct) * std.f32.min(w.fog * 200.0, 1.0) * 0.22 * below
     let exposure = std.f32.clamp(std.f32.pow(1.9 / std.f32.max(seen, 0.0001), 0.42), 0.8, 9.0)
+    let lift = 1.0 + NIGHT_SKY * kind * std.f32.smoothstep(-0.04, -0.2, sun.y)
     Light {
         key
         key_e
@@ -451,7 +466,7 @@ fn Air.light(mut a: Air, d: SkyDesc, v: View, flash: Flash) -> Light {
         under: grey.add(burst)
         shut
         closed: std.f32.max(shut, std.f32.min(w.low.cover + w.mid.cover * 0.5, 1.0) * 0.55)
-        env: gfx.Environment { sun_dir: key, sun_color: direct, zenith, horizon, ground, fog_density: w.fog, fog_falloff: w.fog_falloff, fog_base: w.fog_base, wind: w.wind, gust: w.gust, exposure: lerp(1.0, exposure, d.adapt) }
+        env: gfx.Environment { sun_dir: key, sun_color: direct.scale(lift), zenith, horizon, ground, fog_density: w.fog, fog_falloff: w.fog_falloff, fog_base: w.fog_base, wind: w.wind, gust: w.gust, skylight: (1.0 + SHADE_DAY * kind + SHADE_LOW * low_sun + SHADE_DUSK * dusk + SHADE_MOON * kind * night * moon_up) * lift, sun_width: 1.2 + 1.1 * low_sun, exposure: lerp(1.0, exposure, d.adapt) / lift }
     }
 }
 /// Brings `mean` up to date. Working it out takes 2000 looks into the air, so while only the height changes it lies between two rungs of a ladder,

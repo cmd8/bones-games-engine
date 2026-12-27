@@ -46,6 +46,8 @@ block sun role=sun doc="The sun or moon."
   field color color default=#fff0dc
   field contact number unit=m range=0..5 default=0 doc="Small shadows where things touch, up to this far."
 block sky doc="Air and exposure."
+  field look choice of=none,fair,spring,golden_hour,dawn,blue_hour,moonlit,night,misty_night,dark_night,overcast,rain,rainy_dusk,storm,snowfall,winter,mist,autumn,tropical,desert,dust,noir default=none doc="Hour, weather and colours under one name, in place of the height of the sun. With none the sun block and KitDesc decide."
+  field black number range=0..1 default=0 doc="Nights and low suns are lit so that one can still see: 1 leaves that out, for a dark that is meant."
   field zenith color default=#7aa3e6 doc="Like horizon, ground, fog and exposure only where the game draws no weather: KitDesc.sky off. Else KitDesc.weather makes them."
   field horizon color default=#ccdbf2
   field ground color default=#69645d

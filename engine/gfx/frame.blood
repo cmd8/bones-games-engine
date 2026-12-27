@@ -55,6 +55,8 @@ pub const MAX_LIGHTS: u64 = 4096
     pub wetness: f32 = 0.0
     /// Apparent width of the sun in degrees. Wider means softer shadows; the real sun is 0.53.
     pub sun_width: f32 = 1.2
+    /// Times the light that the sky gives to surfaces; the sky itself, its reflections and the fog stay as they are. Above 1 shade is easier to see into.
+    pub skylight: f32 = 1.0
     /// How much of the sky's light roofs keep out of rooms, 0..1, for games without a GI volume; 0.9 suits houses.
     /// Everything within 32 m that is drawn into the views of `Frame.shadows` counts as a roof.
     pub roofs: f32 = 0.0
@@ -99,6 +101,10 @@ pub const MAX_LIGHTS: u64 = 4096
     pub groups: u32 = 0
     /// Contact shadows, see `Environment.contact`: metres towards the lamp, 0 off.
     pub contact: f32 = 0.0
+    /// What is nearer than this many metres throws no shadow: the top of the lamp's own post, or it stands in a round black shadow of itself.
+    pub near: f32 = 0.05
+    /// Lights the mist around it too, with `engine/sky`. A plain point light may leave that out, so that nobody sees where it hangs.
+    pub hazy: bool = true
 }
 /// An upright box turned by `yaw` about +Y: at most 60 m wide, its middle at most 15 m from the light on each axis.
 @derive(Copy) pub struct Room { pub centre: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }, pub half: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }, pub yaw: f32 = 0.0 }
@@ -950,7 +956,7 @@ fn Frame.plan_roof(mut f: Frame, fwd: math.Vec3) needs { rhi.Host } {
         }
     }
     let shown = on && f.roof_drawn != 0
-    rhi.write_f32(f.uni, ROOF_AT, [f.roof.x, f.roof.z, 1.0 / ROOF_SIZE, f.roof.y + ROOF_REACH, 0.5 / ROOF_REACH, if shown { f.env.roofs.clamp(0.0, 1.0) } else { 0.0 }, 0.0, 0.0])
+    rhi.write_f32(f.uni, ROOF_AT, [f.roof.x, f.roof.z, 1.0 / ROOF_SIZE, f.roof.y + ROOF_REACH, 0.5 / ROOF_REACH, if shown { f.env.roofs.clamp(0.0, 1.0) } else { 0.0 }, std.f32.max(f.env.skylight, 0.0) - 1.0, 0.0])
 }
 /// Plain lights with shadows go first, in slot order, so a shader finds a light's shadow by its index; then the other plain ones,
 /// then those of `shaped.blood`, which carry the number of their shadow.
@@ -1007,7 +1013,7 @@ fn spot_kind(g: Light) -> f32 {
 }
 fn push_light(mut l: Vec<f32>, g: Light) {
     push4(mut l, g.pos, std.f32.max(g.range, 0.01))
-    push4(mut l, g.color, if g.spot { spot_kind(g) } else { 0.0 })
+    push4(mut l, g.color, if g.spot { spot_kind(g) } else if g.hazy { 0.0 } else { -1.0 })
     let (dir, cone) = if g.spot { (g.dir.normalize_or_zero(), g.angle.cos()) } else { pack_room(g) }
     push4(mut l, dir, cone)
 }

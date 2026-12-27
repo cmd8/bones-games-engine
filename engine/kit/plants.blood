@@ -50,6 +50,7 @@ fn sowing(f: scene.Flat, s: scene.Schemas, size: f32, trails: [Trail]) -> Sowing
         let round: Vec<foliage.Clearing> = if whole { [] } else { [foliage.Clearing { x: at.x, z: at.z, radius: reach }] }
         let (tall, thick) = (s.num(b, "size"), s.num(b, "thick"))
         seed = seed * 31 % 1000003 + s.num(b, "seed").to_u32()
+        if s.num(b, "clear") > 0.0 { o.plan.clearings.push(foliage.Clearing { x: at.x, z: at.z, radius: s.num(b, "clear") }) }
         let (kinds, say) = (kinds_in(b.raw("kinds")), b.raw("say"))
         if kinds.is_empty() && say.trim().is_empty() { o.wrong.push("${i.name}: plants need kinds or say: plants kinds=\"oak 2, birch, fern\"") }
         let shares: Vec<foliage.Share> = []

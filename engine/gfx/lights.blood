@@ -148,7 +148,7 @@ fn weight_for(l: Light, eye: math.Vec3, fwd: math.Vec3) -> f32 {
 fn lamp_view(l: Light, view: u32) -> math.Mat4 {
     let dir = lamp_way(l, view)
     let up = if dir.y.abs() > 0.9 { math.Vec3.Z } else { math.Vec3.Y }
-    math.Mat4.perspective_rh_zo(lamp_fov(l), 1.0, 0.05, std.f32.max(l.range, 0.1)).mul(math.Mat4.look_to_rh(l.pos, dir, up))
+    math.Mat4.perspective_rh_zo(lamp_fov(l), 1.0, l.near.clamp(0.01, l.range.max(0.1) * 0.5), std.f32.max(l.range, 0.1)).mul(math.Mat4.look_to_rh(l.pos, dir, up))
 }
 fn lamp_way(l: Light, view: u32) -> math.Vec3 {
     let faces: [math.Vec3; 6] = [math.Vec3.X, math.Vec3.NEG_X, math.Vec3.Y, math.Vec3.NEG_Y, math.Vec3.Z, math.Vec3.NEG_Z]

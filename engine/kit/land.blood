@@ -74,7 +74,11 @@ fn part_paths(m: geo.Mesh, trails: [Trail], ragged: f32 = 0.7) -> (geo.Mesh, geo
     let off: Vec<f32> = Vec.filled(m.vertex_count(), 1.0e9)
     for i in 0..off.len() {
         let p = m.at(i)
-        for t in trails { off[i] = off[i].min(t.off(p) + (noise(p.x * 1.3, p.z * 1.3, 79) - 0.5) * ragged - t.width * 0.425 - 0.175) }
+        for t in trails {
+            let d = t.off(p) - t.width * 0.425 - 0.175
+            // The ragged edge lies within a metre; farther away its noise changes nothing.
+            off[i] = off[i].min(if d > 1.0 + ragged { d } else { d + (noise(p.x * 1.3, p.z * 1.3, 79) - 0.5) * ragged })
+        }
     }
     (one_side(m, off, 1.0), one_side(m, off, -1.0))
 }
@@ -83,6 +87,18 @@ fn one_side(m: geo.Mesh, off: [f32], side: f32) -> geo.Mesh {
     let o = geo.Mesh { name: m.name.clone(), material: m.material }
     let kept: Vec<u32> = Vec.filled(off.len(), NONE)
     for t in 0..m.idx.len() / 3 {
+        // Most triangles lie wholly on one side.
+        let here: u32 = 0
+        for k in 0..3u64 { if off[m.idx[t * 3 + k].to_u64()] * side >= 0.0 { here += 1 } }
+        if here == 0 { continue }
+        if here == 3 {
+            for k in 0..3u64 {
+                let i = m.idx[t * 3 + k].to_u64()
+                if kept[i] == NONE { kept[i] = cut_at(mut o, m, i, i, 0.0) }
+                o.idx.push(kept[i])
+            }
+            continue
+        }
         let ring: Vec<u32> = []
         for k in 0..3u64 {
             let (i, j) = (m.idx[t * 3 + k].to_u64(), m.idx[t * 3 + (k + 1) % 3].to_u64())
