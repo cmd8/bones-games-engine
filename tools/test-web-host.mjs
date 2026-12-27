@@ -245,11 +245,11 @@ const cases = {
   // Half of a shader for later may be given back: the other half is drawn with all the same.
   'a pipeline that is given back before anybody asked for it is not made': async p => p.evaluate(async () => {
     Object.defineProperty(navigator, 'userAgentData', { value: { platform: 'Linux' }, configurable: true }); await until(() => !bones.busy())
-    const D = bones.device, real = D.createComputePipelineAsync, order = [], go = []; D.createComputePipelineAsync = d => { const n = order.push(d.compute.entryPoint); return (n > 4 ? Promise.resolve() : new Promise(r => { go.push(r) })).then(() => real.call(D, d)) }
+    const D = bones.device, real = D.createComputePipelineAsync, order = [], go = []; let free = false; D.createComputePipelineAsync = d => { order.push(d.compute.entryPoint); return (free ? Promise.resolve() : new Promise(r => { go.push(r) })).then(() => real.call(D, d)) }
     const T = n => '@group(0) @binding(0) var<storage, read_write> v: array<u32>;' + [1, 2, 3, 4].map(i => `@compute @workgroup_size(1) fn ${n}${i}() { v[0] += ${i}u; }`).join('\n'), l = H.bones_gpu_layout(...words(400, [0, 4, 1, 0, 0, 0])), shader = t => H.bones_gpu_shader(...text(1000, t)), make = (s, n) => H.bones_gpu_compute_pipeline(s, ...words(400, [l]), ...text(200, n))
     const b = H.bones_gpu_buffer(16, 140), g = H.bones_gpu_group(l, ...words(800, [0, 0, b, 0, 0])), run = q => H.bones_gpu_submit(...words(400, [13, 0, 2, q, 3, 0, g, 0, 14, 1, 1, 1, 12])), a = shader(T('a')), w = shader(T('w')), c = shader('//#later\n' + T('c'))
-    for (const n of ['w1', 'w2', 'w3', 'w4']) make(w, n); await until(() => go.length === 4) // four at a time, so the others wait
-    const c1 = make(c, 'c1'); for (const q of [make(a, 'a1'), make(c, 'c2')]) H.bones_gpu_destroy(8, q); for (const f of go) f(); await until(() => order.length > 4)
+    for (const n of ['w1', 'w2', 'w3', 'w4']) make(w, n); await until(() => go.length); await tick(100) // a few at a time, so the others wait
+    const c1 = make(c, 'c1'); for (const q of [make(a, 'a1'), make(c, 'c2')]) H.bones_gpu_destroy(8, q); free = true; for (const f of go) f(); await until(() => order.length > 4)
     run(c1); let n = 0; for (let i = 0; i < 100 && !n; i++) { await tick(20); const k = H.bones_gpu_read(b, 0, 4); while (!H.bones_gpu_read_poll(k, 0, 600, 4)) await tick(5); n = new Uint32Array(M.buffer, 600, 1)[0] } D.createComputePipelineAsync = real; return errors() === 0 && order.join() === 'w1,w2,w3,w4,c1' && n === 1 || [order.join(), n, bones.text()].join(' ') }),
   'parts of a shader wait until somebody asks for more': async p => p.evaluate(async () => {
     // Comments that only begin like a mark take nothing with them.
