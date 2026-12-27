@@ -15,6 +15,7 @@ const PLACES = {
   'workspace.blood': ['toolchain: "@"'],
   'README.md': ['sh install.sh --version @', '`workspace.blood` names Blood @,', '`blood toolchain install @`', 'if @ is your default', '`blood toolchain use @`'],
   'engine/p256/README.md': ['`tls` of Blood @'],
+  'docs/WINDOWS.md': ['- Blood @, the Windows archive of its [release]'],
   '.github/workflows/check.yml': GITHUB,
   '.github/actions/organ/action.yml': GITHUB,
 }
