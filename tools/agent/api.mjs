@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT, Refusal, rel, summary } from './core.mjs'
-import { SMALL, circles, slip, stem } from './search.mjs'
+import { SMALL, circles, stem } from './search.mjs'
 import { libs } from '../libs.mjs'
 
 /// The next place after a string or comment that begins at `i`, or `i` when none does.
@@ -104,7 +104,7 @@ function uses(text, into) {
 let read
 /// The engine, its organs and the libraries, by the name that stands before their names in code: { NAME: { name, folders, about, items } }.
 export function all() {
-  if (read) return read; const by = {}, games = new Map(), engine = new Map(), lines = []
+  if (read) return read; const by = Object.create(null), games = new Map(), engine = new Map(), guides = new Map()
   const add = (name, folder, items, lib) => { const p = by[name] ??= { name, folders: [], items: [], lib }; if (!p.folders.includes(folder)) p.folders.push(folder); p.items.push(...items) }
   for (const top of ['engine', 'organs']) for (const f of walk(join(ROOT, top), '.blood')) {
     if (/(_tests|[/\\]package)\.blood$/.test(f)) continue; const t = textOf(f), file = rel(f), folder = file.split(/[/\\]/).slice(0, 2).join('/'), p = parse(t), [name, ...part] = p.ns.split('.'); if (!name) continue
@@ -112,12 +112,12 @@ export function all() {
     if (!engine.has(folder)) engine.set(folder, new Map()); uses(t, engine.get(folder))
   }
   for (const l of libs(ROOT)) if (l.here && !by[l.name]) for (const f of walk(l.dir, '.blood')) { if (/(_tests|[/\\]package)\.blood$/.test(f)) continue; const p = parse(textOf(f)), [name, ...part] = p.ns.split('.'); if (name !== l.name) continue; for (const x of p.items) { x.pkg = name; x.file = `library ${name}`; if (part.length) { x.sub = part.join('.') + '.'; x.name = x.sub + x.name } } add(name, 'library ' + name, p.items, true) }
-  const own = readdirSync(join(ROOT, 'games')).filter(g => !TESTS.test(g)).flatMap(g => walk(join(ROOT, 'games', g), '.blood')).filter(f => !f.endsWith('_tests.blood')).map(f => [rel(f), textOf(f)]), games_of = end => own.filter(([f]) => f.endsWith(end))
-  for (const [f, t] of own) if (!/[/\\]package\.blood$/.test(f)) { uses(t, games); lines.push([f, t]) }
+  const own = readdirSync(join(ROOT, 'games')).filter(g => !TESTS.test(g)).flatMap(g => walk(join(ROOT, 'games', g), '.blood')).filter(f => !f.endsWith('_tests.blood') || /[/\\]start(?:er|_\w+)[/\\]/.test(f)).map(f => [rel(f), textOf(f)]), games_of = end => own.filter(([f]) => f.endsWith(end))
+  for (const [f, t] of own) if (!/[/\\]package\.blood$/.test(f)) uses(t, f.endsWith('_tests.blood') ? guides : games)
   const deps = {}; for (const [, t] of games_of('package.blood')) for (const m of t.matchAll(/Dep \{ name: "(\w+)"[^}]*\}/g)) { const d = deps[m[1]] ??= {}; d[m[0]] = (d[m[0]] ?? 0) + 1 }
-  const guides = new Map(); for (const f of [join(ROOT, 'docs'), join(ROOT, 'skills'), join(ROOT, 'engine'), join(ROOT, 'organs')].flatMap(d => walk(d, '.md'))) uses(textOf(f), guides)
+  for (const f of [join(ROOT, 'docs'), join(ROOT, 'skills'), join(ROOT, 'engine'), join(ROOT, 'organs')].flatMap(d => walk(d, '.md'))) uses(textOf(f), guides)
   for (const p of Object.values(by)) weigh(p, games, guides, engine)
-  return read = { by, lines, deps }
+  return read = { by, deps }
 }
 /// How often games use each name, and which names only other packages of the engine use so far.
 function weigh(p, games, guides, engine) {
@@ -175,6 +175,7 @@ function groups(items) {
   if (free.length) out.push({ title: 'Functions', items: free.sort((a, b) => b.use - a.use) }); const rest = [...types.values()].filter(x => !done.has(x.name)).sort((a, b) => b.use - a.use); if (rest.length) out.push({ title: 'More types', items: rest }); if (consts.length) out.push({ title: 'Constants', items: consts }); return out
 }
 /// As much as fits one reading, in characters.
+const dependency = p => Object.entries(read.deps[p.folders[0].split('/')[1]] ?? {}).sort((a, b) => b[1] - a[1])[0]?.[0] ?? (p.lib ? `Dep { name: "${p.name}", source: .Blood }` : `Dep { name: "${p.folders[0].split('/')[1]}" }`)
 const PAGE = 20000
 const line = p => p.lib ? `a library of Blood that Bones uses` : p.folders.map(f => summary(f)).join('\n  and ')
 export function list(p, every, most = PAGE) {
@@ -182,7 +183,7 @@ export function list(p, every, most = PAGE) {
   // What games use most is told most fully. Signatures of all come before the comments of any.
   const by = [...mine].sort((a, b) => b.use - a.use); let short = 0
   for (const to of [2, 3]) for (const x of by) if (level.get(x) === to - 1) { const more = row(x, to).length + 3 - row(x, to - 1).length; if (every || size + more <= most) { level.set(x, to); size += more } else short++ }
-  const dep = Object.entries(read.deps[p.folders[0].split('/')[1]] ?? {}).sort((a, b) => b[1] - a[1])[0]?.[0] ?? (p.lib ? `Dep { name: "${p.name}", source: .Blood }` : `Dep { name: "${p.folders[0].split('/')[1]}" }`)
+  const dep = dependency(p)
   const out = [`${p.name}: ${line(p)}`, `In package.blood: ${dep}. ${p.lib ? '' : `By example: ${p.name === 'kit' ? 'skills/bones/references/drive.md, one whole small game in the order of its calls; ' : ''}bones guide ${p.folders[0].split('/')[1]}. `}In full: bones api ${p.name}.NAME …`, `.f(x) is called on a value of the type above it; T.f(x), f(x), T {} from outside are ${p.name}.T.f(x), ${p.name}.f(x), ${p.name}.T {}.${/\[[RPT]+\]$/m.test(all.flatMap(g => g.items).filter(x => x.kind === 'fn').map(x => call(x)).join('\n')) ? ' [RPT]: whoever calls it says needs { rhi.Host, plat.Plat, std.tasks.Tasks }.' : ''}`]
   if (short) out.push(`To fit one reading the comments of ${short} less used names are left out: ask for them by name, or for all with --all.`)
   for (const g of all) {
@@ -211,15 +212,105 @@ function meant(name) {
 }
 const clean = name => name.replace(/\(.*$/, '').replace(/^\.+|[.\s]+$/g, '')
 const own = l => l.some(x => !all().by[x.pkg].lib) ? l.filter(x => !all().by[x.pkg].lib) : l
-/// A line of a game or a starter that uses it, when the name can mean nothing else.
-function example(x) {
-  const { by, lines } = all(), n = last(x.name), o = ownerOf(x), method = o && x.sig.includes(`(${''}`) && call(x).startsWith('.')
-  if (x.kind !== 'fn') { if (x.kind !== 'struct') return '' }
-  else if (method && Object.values(by).some(p => p.items.some(y => y !== x && last(y.name) === n && y.kind === 'fn'))) return ''
-  const want = x.kind === 'struct' ? `${x.pkg}.${x.name} {` : method ? `.${n}(` : `${x.pkg}.${x.name}(`, hits = []
-  for (const [f, t] of lines) { const i = t.indexOf(want); if (i < 0 || /\w/.test(t[i - 1] ?? '') && !method) continue; let l = t.slice(t.lastIndexOf('\n', i) + 1, (t.indexOf('\n', i) + 1 || t.length + 1) - 1).trim(); if (l.startsWith('//')) continue; if (l.endsWith('{')) l = flat(t.slice(i, close(t, i + want.length - 1))); hits.push([l.length > 200 ? 9999 + l.length : /recipes|start/.test(f) ? l.length : 300 + l.length, l]) }
-  if (!hits.length) return ''; const l = hits.sort((a, b) => a[0] - b[0])[0][1]; if (l.length <= 200) return l
-  const i = l.indexOf(want), end = close(l, i + want.length - 1), from = method ? i - /[\w.]*$/.exec(l.slice(0, i))[0].length : i; return end - from <= 400 ? `… ${l.slice(from, end)} …` : ''
+const note = {
+  'kit.TICK': 'Seconds in one fixed simulation step, 1/60',
+  'kit.Actor.new': 'Build a clothed figure for drawing in this batch',
+  'kit.Actor.draw': 'Draw the figure at a world transform',
+  'kit.Country.new': 'Prepare terrain from a map for the game',
+  'kit.Film.seconds': 'Return the duration of the first sequence, or zero for an empty film',
+  'kit.Hero.draw': 'Add the hero to the current frame',
+  'kit.Ride.draw': 'Draw the car with its current wheel positions',
+  'kit.Menu': 'Which menu or playing state the game is in',
+  'kit.Goal': 'A destination with a name and a world position',
+  'kit.Split': 'Set how local players share the screen and where the dividers go',
+  'kit.Kit.add_sound': 'Register a mixer recipe to play later by name',
+  'kit.Kit.play': 'Play a registered sound with custom mixer settings',
+  'kit.Kit.add_effect': 'Register a particle effect to start later by name',
+  'kit.Kit.burst_as': 'Start a named effect at a place and return its playback handle',
+  'kit.Kit.cast_shadows': 'Draw the shadow passes for the frame',
+  'kit.Kit.just_left': 'Return the local players who left this frame',
+  'kit.Kit.hud_end': 'Finish drawing in a single player’s part of the screen',
+  'kit.Level.hit': 'Strike breakable scenery in a direction with energy in joules',
+  'kit.Level.ignite': 'Set fire to flammable pieces within the radius',
+  'kit.Level.douse': 'Put out burning pieces within the radius',
+  'kit.Pools.new': 'Prepare water rendering for this frame layout',
+  'kit.Pools.equip': 'Create the water pipeline if it is missing',
+  'kit.Voxels.new': 'Prepare a block world and its renderer',
+  'kit.Voxels.solids': 'Draw opaque blocks during the solid pass',
+  'kit.Voxels.late': 'Draw the blocks that belong in the late pass',
+  'kit.Wrecks.new': 'Prepare destructible scenery in the physics world',
+  'kit.Wrecks.after': 'Update debris and fire after the physics step',
+  'kit.Kit': 'Run the frame loop, input, camera, sound and menus through one Kit per game',
+  'kit.Kit.open': 'Open the window, menus, camera and sound before binding controls',
+  'kit.Kit.playing': 'True during a round while no menu is open',
+  'kit.Hero.step': 'Move for one tick along a vector of length at most 1 (for a side view use only X)',
+  'kit.Hero.new': 'Add a walking person to the physics world at pos facing yaw radians',
+  'kit.Ride.step': 'Drive for one tick against the surfaces in the world',
+  'kit.Ride.new': 'Build a car with its wheels and paint ready to draw',
+  'kit.Ride.reset': 'Return the car to its initial pose with the engine and wheels reset',
+  'kit.Chaser.new': 'Make a pursuer in the level at pos, with dimensions in metres',
+  'sprite.Tiles.walkable': 'Can a walker enter this cell of the map?',
+  'kit.Level.take': 'Take pickups within reach in metres and return their names, values and positions',
+  'app.App.log': 'Queue a line for the terminal or browser console at the end of this frame',
+}
+const usesOf = x => all().by[x.pkg].items.filter(y => y !== x && !y.inside && (x.kind === 'fn' && ownerOf(x) ? ownerOf(y) === ownerOf(x) : ownerOf(y) === x.name || y.sig.includes(last(x.name)))).sort((a, b) => (a.part !== x.part) - (b.part !== x.part) || b.use - a.use)
+const qualified = x => x.name.startsWith(x.pkg + '.') ? x.name : x.pkg + '.' + x.name
+function description(x, context) {
+  const words = last(x.name).replaceAll('_', ' ').toLowerCase()
+  if (x.kind === 'const') {
+    if (x.name.startsWith('PAD_')) return 'Use this gamepad button in Kit.bind'
+    if (x.name.startsWith('KEY_')) return 'Use this key code in a keyboard binding'
+    return 'The ' + words + ' constant in ' + context
+  }
+  if (x.kind === 'fn') {
+    if (words === 'new') return 'Create a ' + ownerOf(x) + ' with these initial values'
+    return words + ' (' + context + ')'
+  }
+  return 'The ' + x.kind + ' for ' + words + ' in ' + context
+}
+export const readField = f => 'let _ = value.' + f.name
+function short(x, query) {
+  const name = qualified(x), part = last(clean(query)).toLowerCase()
+  const f = last(x.name).toLowerCase() !== part && x.fields.find(f => f.pub && f.name?.toLowerCase() === part)
+  const sig = f ? field(f) : x.kind === 'const' ? 'const ' + constant(x, 80) : x.sig.replace(/^pub /, '')
+  const doc = f ? f.doc || (x.kind === 'enum' ? 'One of the choices for ' : 'The ' + f.name.replaceAll('_', ' ') + ' of ') + name : note[name] || x.doc
+  const context = x.part || ownerOf(x) || x.pkg
+  const what = doc ? first(doc, 210).split(/(?<=[.?!]) (?=[A-Z`])/)[0].replace(/\.$/, '') : description(x, context)
+  const near = new Set()
+  for (const [, pkg, type] of sig.matchAll(/(?<![\w.])(?:([a-z]\w*)\.)?([A-Z]\w*)/g)) {
+    const p = pkg ?? x.pkg
+    if (p + '.' + type !== name && all().by[p]?.items.some(y => y.name === type)) near.add(p + '.' + type)
+  }
+  for (const y of usesOf(x).slice(0, 5)) near.add(qualified(y))
+  const fields = x.fields.filter(f => f.pub).map(f => f.name)
+  if (f) near.add(name)
+  if (!f && fields.length) for (const n of fields.slice(0, 5)) near.add(name + '.' + n)
+  const e = f && x.kind === 'struct' ? { code: readField(f) } : sample(x, f)
+  const out = ['# ' + name + (f ? '.' + f.name : ''), sig, what.replace(/^[a-z]/, c => c.toUpperCase()) + (/[?!…]$/.test(what) ? '' : '.'), (e.entry ? 'Program entry point. Check: ' : 'Example: ') + e.code]
+  if (!near.size) near.add(x.pkg)
+  out.push('Near: ' + [...near].slice(0, 7).join(', '))
+  out.push('More: bones api ' + name + ' --more')
+  return out.join('\n')
+}
+
+/// A map by type, with the methods most used in games. The full index is
+/// still available even for a package with thousands of names.
+function mapOf(p) {
+  const out = [p.name + ': ' + line(p), dependency(p), 'Ask for ' + p.name + '.NAME, or bones api ' + p.name + ' --more for signatures, --all for every comment.']
+  if (p.name === 'kit') out.push(
+    'A game: bones guide third. Order: Kit.open, bind, ready, begin, tick, drawing, show.',
+    'View and light: KitDesc.camera, KitDesc.sun. Controls: Kit.bind, Kit.move_stick, Kit.move_world.',
+    'Sound: Kit.sound, Kit.hear. Feedback: Kit.caption, Kit.burst. End: Kit.ended, Kit.over.'
+  )
+  for (const g of groups(p.items.filter(x => !x.inside))) {
+    const head = g.items[0], rest = g.items.filter(x => x.name !== g.title).sort((a, b) => b.use - a.use)
+    const names = rest.slice(0, 8).map(x => ownerOf(x) === g.title ? '.' + last(x.name) : x.name).join(', ')
+    const doc = note[qualified(head)] ?? head.doc
+    const row = g.title + (g.title === head.name && doc ? ' — ' + first(doc, 70) : '') + (names ? '\n  ' + names : '')
+    if (out.join('\n').length + row.length > 3300) { out.push('Other types and calls: bones api ' + p.name + ' --more'); break }
+    out.push(row)
+  }
+  return out.join('\n')
 }
 /// What stands in a signature or a field, of any package: choices of an enum, fields of a small struct.
 function beside(x, texts) {
@@ -237,48 +328,185 @@ function full(x) {
     const fns = groups(p.items).find(g => g.items[0] === x)?.items.filter(y => y.kind === 'fn' && !y.inside) ?? []; if (fns.length) out.push('With it:', ...fns.map(y => '  ' + row(y, fns.length > 60 && !y.use ? 2 : 3)))
   }
   const near = beside(x, x.kind === 'fn' ? [x.sig.slice(4)] : x.fields.filter(f => f.pub).map(f => f.type ?? f.text)); if (near.length) out.push(...near)
-  const e = example(x); if (e) out.push(`In a game: ${e}`); return out.join('\n')
+  const e = sample(x); out.push(e.entry ? 'Program entry point. Check: ' + e.code : 'In a game: ' + e.code); return out.join('\n')
 }
 
 // Finding by what a thing does
 const ALIKE = circles(['jump leap hop', 'hurt damage hit harm', 'save store keep load slot', 'score points counter count results', 'follow chase track pursue', 'menu screen title pause page', 'sound noise hear audio', 'song music', 'light lamp sun torch', 'button key press control', 'press pressed hit held down', 'place position point at', 'open load read', 'text words label write letters', 'picture image texture', 'speed fast velocity', 'collide collision hit touch overlap', 'random seed dice chance', 'timer clock countdown seconds', 'person character people human actor hero npc', 'camera view look film', 'shake rumble', 'spawn create make add', 'delete remove clear destroy', 'path way route find walk', 'health hearts lives life bar', 'explosion blast burst boom', 'move walk run step', 'dark night shadow', 'ground land terrain height', 'win over end finish', 'car vehicle ride drive', 'talk dialogue say speak conversation', 'mouse pointer cursor click', 'gamepad pad controller', 'multiplayer online net together players', 'tile tiles map grid', 'animation clip pose', 'colour color tint', 'door gate slide', 'smoke fire particles effect', 'grass plants trees foliage', 'block voxel cell cube', 'pick pickup take collect', 'turn rotate spin yaw angle', 'big scale size grow', 'fall gravity drop', 'raycast ray cast line', 'draw paint canvas', 'screen interface canvas ui hud', 'high height tall', 'overlap touch inside contains boxes', 'pause stop', 'language languages translate', 'settings options choices', 'level scene world', 'enemy monster chaser foe', 'sprite picture frame', 'friends invite lobby', 'countdown timer cooldown', 'throw push shove impulse', 'weather rain snow fog', 'wait after later timer', 'inventory slot bag', 'quest facts', 'checkpoint goal gate'].map(l => l.split(' ')))
+// Phrases that the public names alone cannot distinguish, such as a
+// camera shake and a gamepad shake. Search them as part of the name.
+const purpose = {
+  'logic.save': 'save progress slot checkpoint',
+  'kit.KitDesc': 'change time of day sun height daylight first person camera orbit view bird eye overhead',
+  'kit.Chaser.step': 'enemy follows player pursue',
+  'kit.Kit.pointer': 'aim with mouse click screen ray',
+  'seq.Shake.add': 'shake the camera',
+  'sprite.Tiles.cell_at': 'detect click on square grid cell',
+  'app.App.log': 'print to browser console log',
+  'kit.Hero.step': 'lock movement to one axis side walk jump',
+  'kit.Kit.ended': 'end finish round win lose',
+  'kit.Kit.hear': 'play sound bell coin after pickup',
+  'kit.Ride.step': 'steer drive car accelerate brake',
+  'kit.Voxels.dig': 'remove dig block',
+  'kit.Level.take': 'collect pick up coins',
+  'logic.Timer.of': 'time limit countdown',
+  'logic.Actions.pressed': 'key was pressed once',
+  'ui.Canvas.rect': 'draw rectangle',
+  'ui.Ui.scene_text': 'text on screen during play',
+}
 const pieces = t => t.replace(/([a-z\d])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(stem)
 let index
 function find(text, limit = 12, among) {
   const words = [...new Set(text.toLowerCase().split(/[^a-z0-9]+/).filter(w => w && !SMALL.has(w) && !/^(how|does|do|there|add|when|player|game|show|or|all|check|if|me|every|one|let|off|its|his|her|their|not|am)$/.test(w)).map(stem))], ask = words.length ? words : pieces(text); if (!ask.length) return []
-  index ??= Object.values(all().by).filter(p => !p.lib).flatMap(p => p.items.filter(x => !x.inside).map(x => ({ x, name: new Set(pieces(last(x.name))), owner: new Set(pieces(`${ownerOf(x)} ${x.pkg}`)), doc: new Set(pieces(first(x.doc, 400))), sig: new Set(pieces(x.kind === 'fn' ? x.sig.slice(x.sig.indexOf('(')) : x.fields.filter(f => f.pub).map(f => f.name ?? '').join(' '))), more: new Set(pieces(`${x.doc} ${x.fields.map(f => f.doc).join(' ')}`)) })))
+  index ??= Object.values(all().by).filter(p => !p.lib).flatMap(p => p.items.filter(x => !x.inside).map(x => ({ x, name: new Set(pieces(last(x.name) + ' ' + (purpose[qualified(x)] ?? ''))), owner: new Set(pieces(`${ownerOf(x)} ${x.pkg}`)), doc: new Set(pieces(first(x.doc, 400))), sig: new Set(pieces(x.kind === 'fn' ? x.sig.slice(x.sig.indexOf('(')) : x.fields.filter(f => f.pub).map(f => f.name ?? '').join(' '))), more: new Set(pieces(`${x.doc} ${x.fields.map(f => f.doc).join(' ')}`)) })))
   const worth = (e, k) => e.name.has(k) ? 8 : e.owner.has(k) ? 4 : e.doc.has(k) ? 4 : e.sig.has(k) ? 3 : e.more.has(k) ? 1.5 : 0, score = new Map(), met = new Map(), same = new Map()
   for (const k of ask) { const near = [...(ALIKE.get(k) ?? [])].filter(x => x !== k), got = index.map(e => [e, Math.max(worth(e, k), ...near.map(n => 0.55 * worth(e, n)))]).filter(([, s]) => s > 0); for (const [e, s] of got) { score.set(e, (score.get(e) ?? 0) + s * Math.log(1 + index.length / got.length)); met.set(e, (met.get(e) ?? 0) + 1) } }
   // All words of a wish count for more than one of them many times; and what games use comes before what nobody has tried.
   return [...score].filter(([e]) => !among || among.includes(e.x)).map(([e, s]) => [e.x, s * (0.35 + 0.65 * met.get(e) / ask.length) * (1 + Math.min(e.x.games, 12) / 16) * (e.x.pkg === 'kit' ? 1.35 : e.x.kind === 'fn' && !ownerOf(e.x) ? 1.25 : 1)]).sort((a, b) => b[1] - a[1]).filter(([x]) => (same.set(last(x.name), (same.get(last(x.name)) ?? 0) + 1).get(last(x.name)) <= 3)).slice(0, limit).map(([x]) => x)
 }
 const told = x => { const r = x.kind === 'fn' ? row(x, 3, '', true) : row(x, x.kind === 'enum' || x.kind === 'const' ? 3 : 2).split('\n')[0] + (x.doc && x.kind !== 'enum' && x.kind !== 'const' ? '  // ' + first(x.doc) : ''); return `${x.pkg}.${r}` }
-/// The names most like one that does not exist: of the package or type that was named, else of all.
+/// Edit distance, counting adjacent letters in the wrong order as one slip.
+function distance(a, b) {
+  let prior, row = [...Array(b.length + 1).keys()]
+  for (let i = 0; i < a.length; i++) {
+    const next = [i + 1]
+    for (let j = 0; j < b.length; j++) {
+      let d = Math.min(row[j + 1] + 1, next[j] + 1, row[j] + (a[i] !== b[j]))
+      if (i && j && a[i] === b[j - 1] && a[i - 1] === b[j]) d = Math.min(d, prior[j - 1] + 1)
+      next.push(d)
+    }
+    prior = row
+    row = next
+  }
+  return row[b.length]
+}
+/// Prefer a correction on the same type, then the same package. If the
+/// package or type itself is misspelled the rest of the name still counts.
 function likely(name) {
-  const c = clean(name), n = last(c).toLowerCase(), parts = c.split('.'), { by } = all(), every = Object.values(by).filter(p => !p.lib).flatMap(p => p.items).filter(x => !x.inside), of = parts.at(-2), inOwner = every.filter(x => ownerOf(x) === of && (parts.length < 3 || x.pkg === parts[0])), items = inOwner.length ? inOwner : by[parts[0]] && parts.length > 1 ? by[parts[0]].items : every
-  const like = x => { const l = last(x.name).toLowerCase(); return l === n ? 9 : slip(l, n) ? 6 : n.length > 3 && l.includes(n) || l.length > 3 && n.includes(l) ? 4 : 0 }, near = l => l.map(x => [x, like(x)]).filter(([, s]) => s).sort((a, b) => b[1] - a[1] || b[0].use - a[0].use).map(([x]) => x), wish = c.replace(/[._]/g, ' ')
-  return [...new Set([...near(items).slice(0, 5), ...find(last(c).replace(/_/g, ' '), 3, items), ...(items === every ? [] : near(every).slice(0, 2)), ...find(wish, 3)])].slice(0, 6)
+  const parts = clean(name).toLowerCase().split('.'), n = parts.pop().slice(0, 128), owner = parts.at(-1)
+  const pkg = parts.length > 1 ? parts[0] : undefined
+  const ranked = []
+  for (const p of Object.values(all().by)) {
+    if (p.lib && p.name !== (pkg ?? owner)) continue
+    if (!owner) ranked.push([{ use: Infinity }, distance(p.name, n), p.name])
+    for (const x of p.items) {
+      const t = last(x.name).toLowerCase()
+      if (owner === t && (!pkg || pkg === x.pkg)) {
+        for (const f of x.fields) if (f.pub && f.name) ranked.push([x, distance(f.name.toLowerCase(), n), qualified(x) + '.' + field(f)])
+      }
+      const where = !owner || ownerOf(x).toLowerCase() === owner || !pkg && p.name === owner ? 0 : 3
+      const d = t.length > 2 && n.startsWith(t) ? Math.min(2, n.length - t.length) : distance(t, n)
+      ranked.push([x, d + where + (pkg && x.pkg !== pkg ? 4 : 0)])
+    }
+  }
+  return ranked.sort((a, b) => a[1] - b[1] || b[0].use - a[0].use).slice(0, 3).map(([x, , label]) => label ?? told(x))
 }
 const packs = () => Object.values(all().by).filter(p => !p.lib).sort((a, b) => b.items.reduce((s, x) => s + (x.games > 0), 0) - a.items.reduce((s, x) => s + (x.games > 0), 0))
-/// What `bones api` prints for some words: packages as lists, names in full.
-export function api(names = [], every = false) {
+/// The programmatic index retains full entries by default. The CLI and MCP
+/// request the map or the short answer unless given --more or --all.
+export function api(names = [], every = false, more = true) {
   const { by } = all()
+  if (!names.length && !more && !every) return 'Ask for a map with bones api kit, a call with bones api kit.Hero.step or a search with bones api --find WORDS. Descriptions: bones api --more.\n' + packs().map(p => p.name).join(', ')
   if (!names.length) return `Packages, those that games use most first. What one offers: bones api kit; a name in full: bones api kit.KitDesc Ui.title_screen; a name by what it does: bones api --find draw a line\n${packs().map(p => `  ${p.name.padEnd(10)} ${first(line(p).split('\n')[0], 100)}`).join('\n')}\nLibraries of Blood: ${Object.values(by).filter(p => p.lib).map(p => p.name).join(', ')}; its standard library: tools/blood guide std`
   const out = [], bad = []
   for (const n of names) {
     const folder = n.replace(/^(engine|organs)\//, ''), p = by[n.toLowerCase()] ?? Object.values(by).find(p => p.folders.some(f => f.split('/')[1] === folder))
-    if (p) { out.push(list(p, every)); continue }
+    if (p) { out.push(more || every ? list(p, every) : mapOf(p)); continue }
     const hit = meant(n); if (!hit.length) { bad.push(n); continue }
-    if (hit.length > 3) out.push(`${n} is the name of ${hit.length} things; ask for one of them:\n${hit.sort((a, b) => b.use - a.use).slice(0, 20).map(x => '  ' + told(x)).join('\n')}`); else out.push(...hit.map(full))
+    if (hit.length > 3) out.push(`${n} is the name of ${hit.length} things; ask for one of them:\n${hit.sort((a, b) => b.use - a.use).slice(0, 20).map(x => '  ' + told(x)).join('\n')}`); else out.push(...hit.map(x => more || every ? full(x) : short(x, n)))
   }
-  for (const n of bad) { const l = likely(n), std = /^std\b/.test(n); const why = `there is no public name "${n}"`, todo = std ? 'for the standard library: tools/blood guide std' : l.length ? `take one of these, or: bones api --find WORDS\n${l.map(x => '  ' + told(x)).join('\n')}` : 'look for it by what it does: bones api --find WORDS; or list a package: bones api kit'; if (!out.length && bad.length === 1) throw new Refusal(why, todo); out.push(`${why}\nDo: ${todo}`) }
+  for (const n of bad) {
+    const why = `there is no public name "${n}"`
+    const std = /^std\b/.test(n) ? 'for the standard library: tools/blood guide std. ' : ''
+    const todo = std + 'take one of these, or: bones api --find WORDS\n  ' + likely(n).join('\n  ')
+    if (!out.length && bad.length === 1) throw new Refusal(why, todo)
+    out.push(`${why}\nDo: ${todo}`)
+  }
   return out.join('\n\n')
 }
 /// Names that fit a wish in plain words.
-export function finds(text) { const l = find(text); if (!l.length) throw new Refusal(`nothing fits "${text}"`, 'try other words for what it does, or list a package: bones api kit'); return l.map(told).join('\n') + '\nIn full: bones api NAME' }
+export function finds(text, limit) { const l = find(text, limit); if (!l.length) throw new Refusal(`nothing fits "${text}"`, 'try other words for what it does, or list a package: bones api kit'); return l.map(told).join('\n') + '\nExample: bones api NAME' }
 /// The operation of `tools/bones` and of the MCP server.
 export const apiOp = {
-  about: 'What the engine offers to code: "api kit" lists all of a package (types, fields, defaults, functions), "api kit.KitDesc Ui.title_screen" tells names in full, "api --find WORDS" finds a name by what it does. Made from the source at this moment. Never search engine/ for a signature.',
-  args: { names: { type: 'string', pos: 0, rest: true, about: 'packages or names, with spaces between; nothing lists the packages' }, find: { type: 'string', many: true, about: 'what it should do, in plain words, such as: draw a line' }, all: { type: 'boolean', about: 'the whole list with every comment, and what so far only the engine itself uses' } },
-  run: (ctx, a) => { if (a.find !== undefined) return { text: finds([a.find, a.names ?? ''].join(' ').slice(0, 300)) }; return { text: api((a.names ?? '').split(/[\s,]+/).filter(Boolean).slice(0, 20), a.all) } }
+  about: 'A map (api kit), a signature and call (api kit.Hero.step), or a search by purpose (api --find "shake the camera"). Use --more for fields and related calls, --all for the whole package.',
+  args: { names: { type: 'string', pos: 0, rest: true, about: 'packages or names, with spaces between; nothing lists the packages' }, find: { type: 'string', many: true, about: 'what it should do, in plain words, such as: draw a line' }, more: { type: 'boolean', about: 'show related fields, defaults, methods and comments' }, all: { type: 'boolean', about: 'the whole list with every comment, and what so far only the engine itself uses' } },
+  run: (ctx, a) => { if (a.find !== undefined) return { text: finds([a.find, a.names ?? ''].join(' ').slice(0, 300), a.more || a.all ? 12 : 6) }; return { text: api((a.names ?? '').split(/[\s,]+/).filter(Boolean).slice(0, 20), a.all, !!a.more) } }
+}
+// A call in the scope of the signature. These same expressions go in the
+// compiler test, including names that no shipped game has used yet.
+const examples = {
+  'graft.Shelf.new': 'graft.Shelf.new<A>(game, root)',
+  'seq.Shake.add': 's.add(0.5)',
+  'kit.KitDesc': 'kit.KitDesc { title: "Ridge", sun: 18.0, camera: "orbit distance 6" }',
+  'kit.Kit.open': 'kit.Kit.open(kit.KitDesc { title: "Ridge" })',
+  'kit.Kit.bind': 'k.bind("jump", "Jump", app.KEY_SPACE, kit.PAD_A)',
+  'kit.Kit.caption': 'k.caption("3 left")',
+  'kit.Kit.ended': 'k.ended("Home", "All gates passed", true, [])',
+  'kit.Kit.over': 'k.over("Home", 3, [])',
+  'kit.Kit.sound': 'k.sound("gate", "soft bright bell")',
+  'kit.Kit.hear': 'k.hear("gate")',
+  'kit.Kit.hear_at': 'k.hear_at("gate", pos)',
+  'kit.Level.open': 'kit.Level.open(k, "world")',
+  'kit.Level.take': 'l.take(who, 0.8)',
+  'kit.Hero.step': 'h.step(mut w, go, true, jump, true)',
+  'kit.Hero.new': 'kit.Hero.new(mut k, mut w, anim.HumanDesc {}, pos, 0.0)',
+  'kit.Chaser.step': 'c.step(mut l, goal, 3.5)',
+  'kit.Ride.step': 'r.step(w, vehicle.Drive { throttle: 0.8, steer: -0.2 })',
+  'vehicle.Drive': 'vehicle.Drive { throttle: 0.8, steer: -0.2 }',
+  'sprite.Camera': 'sprite.Camera { min_w: 288.0, min_h: 162.0, glide: true }',
+  'sprite.Sky': 'sprite.Sky { open: ui.rgb(0xffdfbd) }',
+  'app.App.log': 'a.log("jump")',
+  'ui.Ui.title_screen': 'u.title_screen("Ridge", "Beat the clock", ["Play", "Quit"], "")',
+  'geo.Material': 'geo.Material { albedo: math.Vec3.new(0.8, 0.5, 0.2), rough: 0.4 }',
+  'math.Vec3': 'math.Vec3.new(0.0, 1.0, 0.0)',
+}
+// These parameter types are absent from the public index. Use a real
+// caller as the scope. The test finds the line there and checks that file.
+const callers = {
+  'cast.Drape.tick': ['engine/figure/actor.blood', 'd.tick(a.cast.rig, mut a.world, at, a.time, dt, skirt)'],
+  'tester.Seat.sit': ['games/show_players/table.blood', 'p.seat.sit(t.model, "near", t.seed, 1280.0, 720.0)'],
+  'tester.Seat.rise': ['games/show_players/table.blood', 'p.seat.rise(p.body)'],
+  'tester.Body.ready': ['games/show_players/table.blood', 'p.body.ready({ q => .Ok(s.ask(q)) }, mut p.seat, false)?'],
+  'tester.Team.tell': ['games/show_players/table.blood', 't.team.tell(mut p.seat, p.body, told, if last { "the time of this round is up" } else { "" })'],
+}
+// The wrapper supplies the values named in the example. The caller sees just
+// the expression, except where a declaration itself shows how a type is used.
+export function sample(x, variant) {
+  const name = qualified(x), given = examples[name]
+  if (x.kind === 'fn') {
+    if (last(x.name) === 'main') return { code: 'tools/blood check ' + x.file, entry: x.file }
+    if (callers[name]) return { code: callers[name][1], caller: callers[name][0] }
+    const s = x.sig, at = s.indexOf('('), end = close(s, at), tail = s.slice(end)
+    // Parameter names are the only words followed by a colon here. Ignore
+    // braces in default expressions and commas inside callback types.
+    const args = [...s.slice(at + 1, end - 1).matchAll(/(?:^|,)\s*((?:mut |move )?\w+)\s*:/g)].map(m => m[1])
+    const method = call(x).startsWith('.') && !args[0]?.startsWith('move ')
+    const what = method ? args.shift().replace(/^mut /, '') + '.' + last(x.name) : name
+    const code = given ?? what + '(' + args.join(', ') + ')' + (/\bfails\b/.test(tail) ? '?' : '')
+    return { code, scope: s.slice(s.indexOf('fn ') + 3 + x.name.length - (x.sub?.length ?? 0)) }
+  }
+  if (x.kind === 'const') return { code: 'let _ = ' + name, scope: '()' }
+  if (x.kind === 'trait') return { code: 'fn use_it<T: ' + name + '>(x: T) {}' }
+  if (x.kind === 'bundle' || x.kind === 'layer') return { code: 'pub bundle Services = { ' + name + ' }' }
+  if (x.kind === 'service') return { code: 'fn use_it() needs { ' + name + ' } {}' }
+  const generic = x.sig.slice(x.sig.indexOf(last(x.name)) + last(x.name).length)
+  if (generic) {
+    const params = [...generic.matchAll(/[<,]\s*(\w+)/g)].map(m => m[1])
+    const bounds = generic.replace(/(?<![\w.])([A-Z]\w*)/g, word => all().by[x.pkg].items.some(t => t.kind === 'trait' && t.name === word) ? x.pkg + '.' + word : word)
+    return { code: 'fn use_it' + bounds + '(value: ' + name + '<' + params.join(', ') + '>) {}' }
+  }
+  if (given) return { code: given, scope: '() -> ' + name }
+  if (x.kind === 'enum') {
+    const simple = variant && variant.name === variant.text ? variant : x.fields.find(f => f.text === f.name)
+    if (simple) return { code: name + '.' + simple.name, scope: '() -> ' + name }
+  }
+  if (x.kind === 'struct' && x.fields.some(f => !f.pub)) {
+    const make = all().by[x.pkg].items.find(y => y.kind === 'fn' && (y.name === x.name + '.new' || y.name === x.name + '.open'))
+    if (make) return sample(make)
+  }
+  if (x.kind === 'struct' && x.fields.every(f => f.pub)) {
+    const need = x.fields.filter(f => f.def === undefined)
+    if (need.length <= 6) return { code: name + (need.length ? ' { ' + need.map(f => f.name).join(', ') + ' }' : ' {}'), scope: '(' + need.map(f => 'move ' + f.name + ': ' + f.type).join(', ') + ') -> ' + name }
+  }
+  return { code: 'fn use_it(value: ' + name + ') {}' }
 }

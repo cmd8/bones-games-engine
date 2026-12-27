@@ -1,12 +1,18 @@
 #!/bin/sh
 # tools/build-web.sh GAME [DIR]: builds games/GAME for the browser into DIR (build/web/GAME).
+# tools/build-web.sh GAME --quick [--threads]: a local preview only, always in build/try/GAME.
 # game.wasm runs everywhere. game.threads.wasm is the same game for several threads, for pages that may share memory
 # (docs/WEB_THREADS.md); a game without parallel work has none. BONES_THREADS=0 leaves it out, which halves the time to build.
 # BONES_AGENT=1 keeps the tool link, for pages driven by BONES_LINK. tools/bones sets it for its own builds.
 # BONES_KEEP_NAMES=1 keeps the names of functions in both, for tools/profile-cpu.mjs.
 set -eu
 g=${1:-}; case $g in "" | *[!a-z0-9_]*) echo "a game name has small letters, digits and _" >&2; exit 2 ;; esac
-cd "$(dirname "$0")/.."; o=${2:-build/web/$g}; mkdir -p "$o" build/web; t=$o/game.threads.wasm; rm -f "$t"
+cd "$(dirname "$0")/.."
+if [ "${2:-}" = --quick ]; then
+  case "$#:${3:-}" in 2:|3:--threads) exec node tools/wasm/quick.mjs "$@" ;; *) echo "usage: tools/build-web.sh GAME --quick [--threads]" >&2; exit 2 ;; esac
+fi
+[ "$#" -le 2 ] || { echo "usage: tools/build-web.sh GAME [DIR] or GAME --quick [--threads]" >&2; exit 2; }
+o=${2:-build/web/$g}; mkdir -p "$o" build/web; t=$o/game.threads.wasm; rm -f "$t"
 BONES_SOUGHT="$PWD/build/web/sought.$$"; export BONES_SOUGHT
 # Whatever step fails, no old game stays where the new one should be.
 trap 'r=$?; [ "$r" -eq 0 ] || rm -f "$o/game.wasm" "$t"; rm -f "$BONES_SOUGHT"' EXIT; trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
@@ -48,5 +54,5 @@ node tools/web-styles.mjs "$g" "$o"
 [ -n "${BONES_COMMENTS:-}" ] || node tools/wasm/lean.mjs --page "$o"
 node tools/web-version.mjs "$o" # last, for it counts what the lines above wrote
 chmod -R u+rwX,go+rX "$o" # programs in Blood write files for their own user only; a web server is often another
-echo "$o ($(wc -c < "$o/game.wasm" | tr -d ' ') bytes of wasm$([ ! -f "$t" ] || echo ", and with threads"))"
+echo "DELIVERY: $o ($(wc -c < "$o/game.wasm" | tr -d ' ') bytes of wasm$([ ! -f "$t" ] || echo ", and with threads"))"
 echo "Players have WebGPU; a plainly started headless browser has not, and draws a smaller, plainer picture on the processor: no reason to change the game. What players see: tools/bones screenshot $g --web"
