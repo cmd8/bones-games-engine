@@ -421,7 +421,10 @@ const TOWN_FADE: str = """
 struct Part { @location(0) c: vec4f, @builtin(sample_mask) mask: u32 };
 /// Covers a share of the samples; a negative fade covers exactly the others.
 @fragment fn fs_fade(i: V, @builtin(front_facing) front: bool) -> Part {
-  let n = u32(clamp(abs(i.fade) * 4.0 + bones_noise(i.p.xy), 0.0, 4.0)); let mask = (1u << n) - 1u;
+  let n = u32(clamp(abs(i.fade) * 4.0 + bones_noise(i.p.xy), 0.0, 4.0)); var mask = (1u << n) - 1u;
+//#single
+  mask = select(0u, 15u, bones_noise(i.p.xy) < abs(i.fade));
+//#end
   return Part(look(i, front), select(mask, ~mask & 15u, i.fade < 0.0));
 }
 """
