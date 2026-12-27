@@ -407,7 +407,7 @@ fn Weaves.dye(mut w: Weaves, p: Pattern, n: u32, mut m: geo.Material) -> (geo.Im
     w.all[i].dye(mut m)
 }
 /// Three textures of a model, from `at` on, that are a pattern in the colours of a material as rough as `rough`. Models share few patterns, and their pixels are most of a
-/// small model: one that is kept for the next visit goes without them (`undyed`), beside each pattern once (`Weaves.since`), and gets them back to the bit (`Weaves.dye_again`).
+/// small model: one that is kept for the next visit goes without them (`undyed`), beside each pattern once (`Weaves.patterns`), and gets them back to the bit (`Weaves.dye_again`).
 @derive(Copy, kept.Data) pub struct Dyed { at: u32, p: Pattern, n: u32, rough: f32 }
 /// The textures of a model without the pixels that `Weaves.dye_again` brings back.
 pub fn undyed(textures: [geo.Image], dyed: [Dyed]) -> Vec<geo.Image> {
@@ -419,9 +419,8 @@ pub fn undyed(textures: [geo.Image], dyed: [Dyed]) -> Vec<geo.Image> {
 fn pattern_key(p: Pattern, n: u32) -> kept.Key { kept.key("pattern").bytes(kept.write(p)).number(n.to_u64()) }
 pub fn Dyed.key(d: Dyed) -> kept.Key { pattern_key(d.p, d.n) }
 pub fn Woven.key(w: Woven) -> kept.Key { pattern_key(w.p, w.n) }
-/// The patterns that are here, in the order in which they came, from number `from` on.
-pub fn Weaves.since(w: Weaves, from: u64) -> Vec<Woven> { w.all[from..].to_vec() }
-pub fn Weaves.count(w: Weaves) -> u64 { w.all.len() }
+/// The patterns that are here, in the order in which they came.
+pub fn Weaves.patterns(move w: Weaves) -> Vec<Woven> { w.all }
 pub fn Weaves.has(w: Weaves, d: Dyed) -> bool { w.all.any({ q => q.p == d.p && q.n == d.n }) }
 /// Adds a pattern from an earlier visit.
 pub fn Weaves.put(mut w: Weaves, move q: Woven) { w.all.push(move q) }

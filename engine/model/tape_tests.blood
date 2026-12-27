@@ -61,16 +61,16 @@ test "a model kept without its patterns gets them back to the bit, from a store 
         let (first, stored) = (Weaves {}, Weaves {})
         let m = bare.clone()
         first.dye_again(mut m, a.dyed)
-        for w in first.since(1) { if kept.read<Woven>(kept.write(w)) is .Some(q) {
+        let all = first.clone().patterns()
+        for w in all[1..] { if kept.read<Woven>(kept.write(w)) is .Some(q) {
             assert a.dyed.any({ d => d.key() == q.key() })
             stored.put(q)
         } }
-        assert stored.count() + 1 == first.count()
-        let all = first.count()
+        assert stored.clone().patterns().len() + 1 == all.len()
         for w in [first, stored, Weaves {}] {
             let (woven, n) = (w.clone(), bare.clone())
             woven.dye_again(mut n, a.dyed)
-            assert kept.write(n) == kept.write(a.model) && woven.count() == all
+            assert kept.write(n) == kept.write(a.model) && woven.patterns().len() == all.len()
         }
     }
 }
