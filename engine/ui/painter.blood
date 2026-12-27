@@ -291,7 +291,8 @@ fn Painter.resize(mut p: Painter, w: f32, h: f32) needs { rhi.Host } {
 }
 fn Painter.upload(mut p: Painter, mut c: Canvas, mut cmd: rhi.Cmd) needs { rhi.Host } {
     if c.fonts.arrive() { c.forget() }
-    if c.w != p.w || c.h != p.h { p.resize(c.w, c.h) }
+    // The first frosted panel gets the levels before its capture. Plain canvases need only a legal binding.
+    if (c.w != p.w || c.h != p.h) && (!c.panes.is_empty() || !p.levels.is_empty()) { p.resize(c.w, c.h) }
     if c.n > p.item_cap {
         rhi.destroy_buffer(p.items)
         p.item_cap = c.n * 2
@@ -317,7 +318,7 @@ fn Painter.upload(mut p: Painter, mut c: Canvas, mut cmd: rhi.Cmd) needs { rhi.H
             rhi.Bind.sampler(3, p.smooth),
             rhi.Bind.texture(4, p.glyphs),
             rhi.Bind.texture(5, p.pictures),
-            rhi.Bind.texture(6, p.levels[1]),
+            rhi.Bind.texture(6, if p.levels.is_empty() { p.blank } else { p.levels[1] }),
             rhi.Bind.view(7, p.user[0]),
             rhi.Bind.view(8, p.user[1]),
             rhi.Bind.view(9, p.user[2]),
