@@ -116,6 +116,9 @@ pub struct Kit {
     pub ao: f32 = 0.7
     /// Adds vertices where baked shade changes within a face.
     pub refine: bool = true
+    /// The most triangles that `refine` may bring the whole model to: where shade needs more, only the edges where one sees it most are cut. 0 sets no
+    /// limit. It takes nothing away from a shape that has more by itself.
+    pub most: u32 = 0
     /// The model stands on ground at its lowest point, which shades its underside.
     pub ground: bool = true
     /// Pixels a side of pattern textures; 0 makes none. Prints keep their own size.

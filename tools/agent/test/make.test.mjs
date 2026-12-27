@@ -186,6 +186,12 @@ test('an exported model keeps what the recipe calls its parts, and says so', asy
   const back = await tool('model', { do: 'export', what: file, list: true }); assert.ok(!back.bad, back.text); assert.deepEqual(rows(back.text), rows(told.text))
   // Joined, as games that never touch a part want it, there is a mesh for each material and no part.
   const few = await tool('model', { do: 'export', what, list: true, joined: true }); assert.ok(!few.bad, few.text); assert.deepEqual(rows(few.text).filter(r => r[0] === 'knob'), [])
+  // A part that is named stays a node; shade that cuts nothing gives the triangles of the shape; a number is kept to, or there is no file; the turn is told, and may be left.
+  const door = await tool('model', { do: 'export', what, list: true, parts: 'door', shade: 'corners' }), leaf = rows(door.text).filter(r => r[0] !== 'shed'); assert.ok(!door.bad, door.text); assert.deepEqual(leaf[0].slice(0, 2), ['door', '0.4 0.5 0.52']); assert.ok(!leaf.some(r => r[0] === 'house'), door.text)
+  assert.doesNotMatch(door.text, /cuts for the baked shade/); assert.match(told.text, /\d+ of the triangles are cuts for the baked shade[\s\S]*top node is turned by 180 degrees/)
+  const shape = +/^(\d+) triangles/.exec(door.text)[1], full = +/^(\d+) triangles/.exec(told.text)[1], some = await tool('model', { do: 'export', what, list: true, most: shape + 20 }), none = await tool('model', { do: 'export', what, save: 'build/make-test/none.glb', most: shape - 1 })
+  assert.ok(full > shape + 20 && +/^(\d+) triangles/.exec(some.text)[1] <= shape + 20, some.text); assert.ok(none.bad); assert.match(none.text, /no file: the shape alone has \d+ triangles[\s\S]*--lods 0\.9/); assert.ok(!existsSync(join(dir, 'none.glb')))
+  assert.deepEqual(rows((await tool('model', { do: 'export', what, list: true, unturned: true })).text).find(r => r[0] === 'door')[1], '-0.4 0.5 -0.52'); assert.match((await tool('model', { do: 'export', what, list: true, parts: 'dor' })).text, /no part or group is called `dor`; did you mean `door`/)
   for (const [a, re] of [[{ do: 'look', what, list: true }, /takes no --list/], [{ do: 'export', what: 'build/make-test/none.glb', list: true }, /there is no file/], [{ do: 'export', what, save: 'build/make-test/shed.obj', joined: true }, /need a \.glb/]]) { const r = await tool('model', a); assert.ok(r.bad); assert.match(r.text, re) }
 })
 test('a scene is checked, edited, and the edit taken back', async () => {

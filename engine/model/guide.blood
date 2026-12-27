@@ -285,7 +285,7 @@ const GUIDE_PROMISES: str = """
 how much. The model itself is the same with and without, also in a game. Write down what you were asked for; it holds when somebody changes the recipe later.
   must model.height < 2                    metres, on the model as it stands at the end; the line may stand anywhere
   must 0.42 < seat.top < 0.48              < > <= >= == !=, with sums and params: must seat.top == h+0.02. == lets 1 mm or a thousandth pass
-  must model.triangles < 3000
+  must model.triangles < 3000              the shape's; an exported file keeps to a number with --most 3000
   must gap(lid,body) > 0.002               the shortest way between two parts; below 0 it is how deep they are in each other
   must leg on ground | must lamp on table  they touch, on whatever side
   must open clear                          the clip `open` runs into nothing, not even as little as check lets pass
@@ -308,5 +308,11 @@ Materials are called as you name them: material trim brass gives trim, mat=paint
 uses is not in the file, and one that differs from another in nothing goes by the first of the two.
 Files face +Z and recipes -Z, so x and z change their sign in the file; --list shows the file.
   --joined    one mesh for each material instead, names only of what a clip moves: fewer meshes to draw, for a model nobody takes apart
+  --parts lid,handle   as --joined, but these parts and groups are nodes, each one mesh for each of its materials with all that rides on it
   --light     the same with few bytes, for a file that a game ships     --lods 1,0.4,0.1     --atlas
+Baked shade cuts flat faces where it changes within them, so a file has more triangles than `look` says; the export tells how many.
+  --most 20000      never more than so many: shade gets what the shape leaves of them, and a shape that has more by itself is refused
+  --shade corners   cuts none: a box with bevel=0 has its 12 triangles     --shade none   no baked shade, for a program with its own
+  --unturned        the top node is turned by 180 degrees around Y, because files face +Z; this leaves it, so places are those of the recipe and
+                    the model faces -Z. Not for files that Bones loads: it turns every one back
 """
