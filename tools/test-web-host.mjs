@@ -108,6 +108,12 @@ const cases = {
       if (off(rough, n) > .02 || Math.abs(rough.length * n / 400 - 1) > .03) bad.push(`${hz}: uneven beat, ${rough.length}, ${off(rough, n)}`); if (gaps.some(x => x < n - .5)) bad.push(`${hz}: too soon after a beat that was missed`); const longer = gaps.filter(x => x > n + .5).length / gaps.length; if (longer > .23) bad.push(`${hz}: ${longer} wait for a beat that was missed`); if (Math.abs(beat * hz / 1000 - 1) > .1) bad.push(`${hz}: a beat of ${beat} ms`) }
     // The window goes to another screen while pictures are held: within a third of a second they are even again, and never fewer than 60.
     for (const [hz, n] of [[120, 2], [60, 1], [120, 2], [90, 1], [144, 2], [75, 1], [165, 2]]) { play(Math.ceil(hz / 3), hz, 17.4); const l = play(200, hz, 17.4); if (off(l, n)) bad.push(`to ${hz}: ${off(l, n)}`) }
+    // No screen at all: called again at once where nothing was drawn, and 5 ms later after a picture. That is no beat of 200 Hz, and every picture is drawn, eight calls later. A screen of 120 Hz after it is one again.
+    const free = (n, aim) => { at.length = 0; for (const end = t + n * 5; t < end;) { const was = at.length; H.bones_plat_pace(aim); turn(0); t += at.length > was ? 5 : .02 } return at.length }
+    free(40, 0); const none = free(400, 17.4); if (none < 380) bad.push(`no screen: ${none} pictures of 400`); play(40, 120, 17.4); const then = play(200, 120, 17.4); if (off(then, 2)) bad.push(`120 after no screen: ${off(then, 2)}`)
+    // A stall of 300 ms, and then four calls at once: at 60 Hz each is a picture, at 120 the first alone, as ever.
+    for (const [hz, n] of [[60, 1], [120, 2], [144, 2], [240, 4]]) { play(100, hz, 17.4); at.length = 0; t += 300; for (let i = 0; i < 4; i++) { H.bones_plat_pace(17.4); turn(0) } if (at.length !== (n > 1 ? 1 : 4)) bad.push(`${hz}: ${at.length} pictures of four calls at once`); const l = play(200, hz, 17.4); if (off(l, n)) bad.push(`${hz} after a stall: ${off(l, n)}`) }
+    play(100, 240, 17.4); const fast = play(500, 500, 17.4); if (fast.some(x => x < 6.5)) bad.push(`500: a picture after ${Math.min(...fast)} beats`)
     window.requestAnimationFrame = real; for (const f of next) real(f); return bad.join('; ') || true }),
   'the game waits while a new pipeline is made': async p => p.evaluate(async () => {
     const Q = bones.device.queue; let done, asked = 0; Q.onSubmittedWorkDone = () => { if (!bones.busy()) return Promise.resolve(); asked++; return new Promise(r => { done = r }) }

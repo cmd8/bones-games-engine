@@ -21,6 +21,7 @@
 
 ### Fixed
 - `rhi`: in a browser, a game that the graphics card cannot draw at the full pace of the screen comes at even steps, and answers sooner. Before, a picture that took one and a half beats of the screen came after one beat and after two by turns. In Chrome on a Mac such a game no longer stops for a picture about once a second.
+- `rhi`: in a browser that waits for no screen, as in a benchmark, a game whose pictures took 5 to 7 ms could wait for every second beat of a screen that is not there, and drew half as many for seconds. On a screen nothing changes.
 - A machine without a graphics card that needs a second for a picture draws fewer pixels after five pictures instead of eleven.
 - `gfx`: a small mesh that is folded through itself, such as the coarsest level of a cloth, is not taken for a closed one any more, and where the processor draws a coarser mesh is asked for itself: both lost sides that one could see.
 - `gfx`: the far pictures of a model that is hidden keep its shadow, as the model itself does, and those of a model with `casts: false` cast none. `Batch.add_levels` with far pictures as large as the model's own maps no longer fails with "conflicting usages".
