@@ -56,6 +56,7 @@ tools/bones stop
 
 Input is text, one step after another: `wait 1s`, `hold W+Shift 2s`, `press Space`, `look left 90 0.5s`, `click left 640 360`, `tap 200 600`, `type "text"`,
 `3x(press E, wait 0.5s)`. Overlap with `down W, wait 1s, press Space, up W`.
+[All keys](../../../engine/input/README.md), by their words here and their constants in code: letters and digits, `Shift` is `app.KEY_LSHIFT`.
 
 ## Reading a playtest
 

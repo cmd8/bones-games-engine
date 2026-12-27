@@ -9,7 +9,7 @@ import { cpSync, symlinkSync, mkdirSync,mkdtempSync, rmSync, writeFileSync, read
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { ROOT, inside, output, settings, game, lock, Session, sleep, exec } from '../core.mjs'
-import { compile, toFile, fromFile, isFile, chunks, EV, PADS, PAD_NUMBERS, padName } from '../script.mjs'
+import { compile, toFile, fromFile, isFile, chunks, EV, PADS, PAD_NUMBERS, padName, KEYS, keyName } from '../script.mjs'
 import { encode, decode, compare, sheet, suspicious, shrink } from '../png.mjs'
 import { items, search, signature } from '../docs.mjs'
 import { plan, techniques } from '../gameplay.mjs'
@@ -377,4 +377,11 @@ test('the copy of P-256 is what the tls of the locked Blood has, and a change in
 test('a model that is missing, white or without bones is a problem; a remark about one is not', () => {
   for (const l of ['asset: hero.fbx: the FBX is cut short', 'asset: a/hero.FBX: "a/hero.FBX" was not found below the assets folder', 'asset: hero.fbx: warning: texture "skin.png" was not found beside the model', 'asset: crate.fbx: the model has no skeleton', 'mistake: level: a.fbx cannot be read: it is empty']) assert.match(l, TROUBLE)
   for (const l of ['asset: textures/skin.png: "textures/skin.png" was not found below the assets folder', 'asset: hero.fbx: warning: some points follow more than 4 bones', 'level: a.fbx: mesh "x" is shown subdivided']) assert.doesNotMatch(l, TROUBLE)
+})
+test('every key has one name in the code, one in scripts, and both stand in one table', () => {
+  const code = new Map([...readFileSync(join(ROOT, 'engine/input/input.blood'), 'utf8').matchAll(/^pub const KEY_(\w+): u32 = (\d+)$/gm)].map(m => [m[1], +m[2]])), paper = readFileSync(join(ROOT, 'engine/input/README.md'), 'utf8')
+  const row = (from, to) => Array.from({ length: to.charCodeAt() - from.charCodeAt() + 1 }, (_, i) => String.fromCharCode(from.charCodeAt() + i)), runs = [...row('A', 'Z'), ...row('0', '9'), ...Array.from({ length: 12 }, (_, i) => `F${i + 1}`)]
+  for (const k of runs) assert.equal(code.get(k), KEYS[k.toLowerCase()], k)
+  for (const [k, n] of code) { const word = keyName(n).toLowerCase(); assert.equal(KEYS[word], n, `scripts have no word for KEY_${k}`); if (!runs.includes(k)) { assert.ok(paper.includes(`KEY_${k}\``), `KEY_${k} is not in the table`); assert.ok(paper.toLowerCase().includes(`\`${word}\``), `${word} is not in the table`) } }
+  assert.equal(new Set(code.values()).size, code.size); for (const n of new Set(Object.values(KEYS))) assert.ok([...code.values()].includes(n), `no constant for ${keyName(n)}`)
 })

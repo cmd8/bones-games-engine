@@ -1,4 +1,5 @@
 ### Added
+- `app`: a constant for every letter, digit and function key, `KEY_B` and `KEY_P` too, for Shift, Ctrl, Alt and Command on both sides, and for Insert, Delete, Home, End and the page keys; scripts of `bones play` know them by the same words. One table has them all: `engine/input/README.md`.
 - `bones model export`: `--most 20000` keeps a file to a number of triangles, or says what to do; `--shade corners` cuts no flat face for the baked shade, so that a box has its 12 triangles, and `--shade none` bakes none; `--parts lid,handle` makes these parts nodes with one mesh for each material and joins the rest; `--unturned` leaves the top node unturned. `model.Bake.most` is the same limit in Blood.
 - Model recipes: `sides=` on a ball, from 8 (coarse) up; it was refused, with a hint at `slices=`, which cuts across for a bend and makes nothing rounder. The sides of a torus' tube, `ring=`, stand in the guide now.
 

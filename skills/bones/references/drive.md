@@ -109,6 +109,7 @@ pub fn frame(mut g: Game) needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
 ```
 
 ## What is asked most
+- **Keys** are `app.KEY_P`, `app.KEY_7`, `app.KEY_F1`, `app.KEY_LSHIFT`, `app.KEY_UP` and so on: [the table](../../../engine/input/README.md).
 - **The console.** `app.log(line)`, or `g.k.app.log(line)` where there is no `needs { plat.Plat }`, writes to the terminal, and in a browser to the page's console, from a worker too. A line now and then costs nothing; for a state that a tester reads, one line in ten pictures is plenty. `app.mistake(line)` says that something in the game is wrong: `check`, `playtest` and `screenshot` report it.
 - **Chance.** Only `logic.Rng.new(k.seed, "a name for this use")`, never the clock. Tools get 1, players another number each time.
 - **Quality** climbs by itself while the picture is calm. `k.settings.quality = 1` after `ready` holds a step (0 low to 3 ultra), `k.quality.most = 1` lets it climb no further, `k.quality.pick([20.0, 40.0, 60.0, 80.0])` is a number for each step. Rules never ask for it.
