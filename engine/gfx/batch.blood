@@ -305,8 +305,11 @@ struct Part {
     material: u32
     shelf: u64
     hidden: bool = false
-    /// Solid, rigid and without an edge, and with something solid behind every triangle: see closed.blood. The second is known a little later than the first.
+    /// Solid, rigid and without an edge, and with something solid behind every triangle: see closed.blood. The second may be known a little later than the first.
     seamless: bool = false
+    /// Sums of the places of its corners and of its triangles, if it was seamless when it came. Without the first nothing is asked of it again.
+    places: u64 = 0
+    order: u64 = 0
     /// Whether one of the copies pushed in this frame is a mirror image.
     mirrored: bool = false
     shut: bool = false
@@ -394,10 +397,13 @@ pub struct Batch {
     /// What else each model holds, and what removed ones left to be used again.
     owned: Vec<Own> = []
     spare_models: Vec<u32> = []
-    /// Meshes that still have to be looked through, see `Batch.sift`.
-    sifts: Vec<Sift> = []
-    /// Frames in which that went on.
-    sifted: u32 = 0
+    /// Meshes that still have to be looked through, see `Batch.look_on`; whether they are in their order, how much each picture does, and pictures in which that went on.
+    waits: Vec<Wait> = []
+    waits_sorted: bool = false
+    looks: u64 = 0
+    looked: u32 = 0
+    /// What was found out beforehand, by the sums of the meshes, see `Batch.know`.
+    known: Map<u64, bool> = Map.new()
     spare_parts: Vec<u32> = []
     spare_rows: Vec<(u32, u32)> = []
     spare_bones: Vec<(u32, u32)> = []
@@ -1001,24 +1007,6 @@ pub fn Batch.repaint(mut b: Batch, model: u32, m: geo.Model) needs { rhi.Host } 
     b.wear(all)
     b.look_again(all, m)
 }
-/// Whether something is closed was asked of its old corners. Until it is asked again its far sides are drawn.
-fn Batch.look_again(mut b: Batch, all: [(u32, u32, Vec<u32>)], m: geo.Model) {
-    let order: Vec<u64> = if m.nodes.len() == 0 { [i for i in 0..m.meshes.len()] } else { [n.mesh.to_u64() for n in m.nodes if n.mesh >= 0] }
-    let asked = false
-    for i in 0..all.len() {
-        let p = all[i].1.to_u64()
-        // Of what did not take the new corners the old answer holds.
-        if !b.parts[p].seamless || b.parts[p].stamp != b.changed { continue }
-        asked = true
-        b.parts[p].shut = false
-        for t in 0..b.parts[p].thin.len() { b.parts[p].thin[t].shut = false }
-        let first = places_of(all[i].2, [])
-        let idx = m.meshes[order[i]].idx
-        b.parts[p].seamless = idx.len() == b.parts[p].count.to_u64() && seamless(idx, first)
-        if b.parts[p].seamless { b.sifts.push(Sift.of(p.to_u32(), b.parts[p].stamp, idx, all[i].2, first)) }
-    }
-    if asked { for s in 0..b.sheets.len() { b.shut_rows(s) } }
-}
 /// The parts of a model that change with it: whose, which, and their corners in words.
 fn Batch.painted(b: Batch, model: u32, m: geo.Model) -> Vec<(u32, u32, Vec<u32>)> {
     let parts = b.models[model.to_u64()].clone()
@@ -1036,6 +1024,7 @@ fn Batch.wear(mut b: Batch, all: [(u32, u32, Vec<u32>)]) needs { rhi.Host } {
         b.drop_outline(p)
         // Its corners may lie elsewhere now.
         b.drop_heaps(p)
+        b.moved(p, v, b.changed)
         rhi.write_u32(b.parts[p].vb, b.parts[p].base.to_u64() * 32, v)
         b.parts[p].stamp = b.changed
     }
@@ -1118,13 +1107,12 @@ fn Batch.part(mut b: Batch, m: geo.Mesh, mats: [geo.Material], shelves: [(u64, b
     let front = look == 0 && k.sides is .Front && !k.double_sided && local.determinant() > 0.0
     if front { b.prepare_front(kind, if living { LIVING } else if rich { COATED } else if bare { BARE } else { PLAIN }, paint, written) }
     let morph = if kind == BENT { b.keep_morphs(m) } else { NONE }
-    let first = if look == 0 && kind != BENT { places_of(v, joints) } else { [] }
+    let first = if look == 0 && kind != BENT { geo.places_of(m.pos, joints) } else { [] }
     let order: Vec<u32> = if look == 0 && k.casts && kind != BENT { outline_of(if heaped { sorted } else { m.idx }, first) ?? [] } else { [] }
-    let tight = look == 0 && kind == RIGID && local.determinant() > 0.0 && seamless(m.idx, first)
+    let tight = look == 0 && kind == RIGID && local.determinant() > 0.0 && geo.seamless(m.idx, first)
     let (thin, more): (Vec<Thin>, Vec<u32>) = ([], [])
     if rhi.caps().software && look < 2 { for q in thinned(m, centre, shelves[which].0 != 0) {
-        tight = tight && seamless(q.0, first)
-        thin.push(Thin { first: (m.idx.len() + more.len()).to_u32(), count: q.0.len().to_u32(), pixel: q.1 / THIN_PIXELS, texel: q.1 / THIN_PIXELS * CASTING, shut: true })
+        thin.push(Thin { first: (m.idx.len() + more.len()).to_u32(), count: q.0.len().to_u32(), pixel: q.1 / THIN_PIXELS, texel: q.1 / THIN_PIXELS * CASTING, shut: false })
         for i in q.0 { more.push(i) }
     } }
     let whole = m.idx.clone()
@@ -1137,7 +1125,17 @@ fn Batch.part(mut b: Batch, m: geo.Mesh, mats: [geo.Material], shelves: [(u64, b
     let part = Part { vb: if paged { rhi.Buffer {} } else { rhi.buffer_u32(v, if level { rhi.BUF_VERTEX | rhi.BUF_COPY_SRC } else { rhi.BUF_VERTEX }) }, asked: !level, words: v.len(), skin, ib, outline, count: m.idx.len().to_u32(), short, look, casts: k.casts, material: base + which.to_u32(), shelf: shelves[which].0, local, centre, radius, half: if n == 0 { math.Vec3.ZERO } else { box.max.sub(box.min).scale(0.5) }, glass, pane, vertices: n.to_u32(), heaped, heap_ib: if heaped { index_buffer(sorted, short, level) } else { rhi.Buffer {} }, thin, each: thin.len() > 0, stamp: b.changed + 1, kind, morph, lit: k.emissive_tex < 0 && std.num.max(k.emissive.x, std.num.max(k.emissive.y, k.emissive.z)) >= 0.5, paint, ink: paint && k.contour > 0.0, living: living || written, rich, bare, seamless: tight, front, home: is_identity(local) }
     if paged { b.settle(mut part, v, m.idx, order) }
     let id = b.keep_part(part)
-    if tight { if outward(m.idx, v, first) { b.parts[id.to_u64()].shut = true } else { b.sifts.push(Sift.of(id, b.parts[id.to_u64()].stamp, m.idx, v, first)) } }
+    // What shows its front only needs no verdict.
+    if tight && !front {
+        b.parts[id.to_u64()].places = geo.sum_of(m.pos, [])
+        b.parts[id.to_u64()].order = geo.sum_of([], m.idx)
+        b.parts[id.to_u64()].shut = b.told(m) ?? b.learn(id, 0, m.idx, m.pos, first)
+        for i in 0..b.parts[id.to_u64()].thin.len() {
+            let t = b.parts[id.to_u64()].thin[i]
+            let from = t.first.to_u64() - m.idx.len()
+            b.parts[id.to_u64()].thin[i].shut = b.learn(id, i + 1, more[from..from + t.count.to_u64()], m.pos, first)
+        }
+    }
     if heaped {
         while b.heaps.len() <= id.to_u64() { b.heaps.push([]) }
         b.heaps[id.to_u64()] = heaps
@@ -1774,7 +1772,7 @@ pub fn Batch.upload(mut b: Batch) needs { rhi.Host } {
     for p in 0..b.parts.len() { if b.parts[p].ladder == NONE && start[p + 1] > start[p] { b.lots[0].add_run(p.to_u32(), b.parts[p], start[p], start[p + 1] - start[p], balls, b.grouped) } }
     if direct { b.balls = balls }
     b.stand_pushed(mut b.lots[0])
-    b.sift()
+    b.look_on()
     if n > b.lots[0].room || b.lots[0].room == 0 {
         if b.lots[0].room > 0 { rhi.destroy_buffer(b.lots[0].buf) }
         b.lots[0].room = std.num.max(n * 2, 16)

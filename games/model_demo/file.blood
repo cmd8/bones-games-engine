@@ -80,6 +80,8 @@ pub fn file_of(move m: geo.Model, ratios: str, atlas: str, told: Option<style.Ar
         if side > 0 { t = model.atlas(t, std.num.max(std.num.clamp(side, 64, 4096) >> i.to_u32(), 64)) }
         if side > 0 { gltf.within_white(mut t) } else { gltf.prune(mut t) }
         gltf.turn(mut t)
+        // So that whoever draws it need not find out which far sides nobody sees.
+        t.settle()
         sent.push(t)
     }
     let bytes = try { if sent.len() == 1 { gltf.write(sent[0], light, true)? } else { gltf.write_lods(sent, light, true)? } } catch { e => return Filed { text: "cannot be written: ${e.message}", model: m } }

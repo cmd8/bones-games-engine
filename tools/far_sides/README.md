@@ -8,6 +8,8 @@ tools/test.sh far-sides                                              # everythin
 tools/blood build far_sides.main --release -o build/far_sides
 build/far_sides --rays 20000 games/my_game/assets/chair.txt          # one recipe or .glb
 build/far_sides --levels figures creatures                           # the coarser meshes that gfx makes by itself
+build/far_sides --baked figures                                      # with the verdict that a mesh gets when a game is built
+build/far_sides --rough figures                                      # the coarser ones where the processor draws
 build/far_sides --all gustling                                       # also what is drawn with its far sides anyway
 ```
 `WRONG`: drawn without far sides although one can be seen; the exit code is 1. `kept`: a far side can be seen, and is drawn. Sets are `shapes`, `vehicles`, `houses`, `figures` and `creatures`.

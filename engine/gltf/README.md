@@ -15,6 +15,8 @@ let hills = gltf.read_heights(png, 2.0, 0.0, 300.0)?           // cell size, hei
 **Names**: nodes and meshes keep theirs, materials those in `geo.Model.material_names`. A node whose mesh has several materials comes in as a node and children `NAME part 2`, …, and goes out as one mesh again.
 `gltf.outline(glb, [])` prints the tree with pivots in the file's own metres, triangles and materials: `bones model export FILE.glb --list`.
 
+**Far sides**: a mesh that was settled (`geo.Mesh.settle`) has its verdict in the `extras` of its primitive, as `"verdict": "NUMBER"`, and `read` gives it back. Other programs pass over it, and one that moves a corner makes it void. `bones model export` and `tools/assets.sh` settle what they write.
+
 **A whole stage** in one file: `gltf.Stage` takes things by `node(name, parent, local)`, models by `show(id, model, name, parent, local, tint)` and lamps by `light(...)`, and `write()` gives the .glb. A model that stands ten times is in the file once, in another tint its corners are, and equal materials and pictures are one.
 `kit.Level.hand_over` fills it from a scene, which is `bones scene export`. `gltf.write_lit(m, lights)` writes the lights of any model as KHR_lights_punctual, and `read` gives those of a file in `Import.lights`: points, spots and suns.
 

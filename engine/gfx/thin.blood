@@ -84,6 +84,12 @@ fn thinned(m: geo.Mesh, middle: math.Vec3, pictured: bool) -> Vec<(Vec<u32>, f32
     }
     out
 }
+/// The coarser meshes that a mesh gets where the processor draws, places and triangles alone. For tools that judge them.
+pub fn rough_levels_of(m: geo.Mesh) -> Vec<geo.Mesh> {
+    if m.vertex_count() == 0 { return [] }
+    let box = m.bounds()
+    [geo.Mesh { name: "a rough level of ${m.name}", pos: m.pos.clone(), idx: q.0.clone() } for q in thinned(m, box.min.add(box.max).scale(0.5), false)]
+}
 /// Which of a part's meshes a view shows of a copy of this radius, with its near side `near` before its middle: 0 for the whole one, otherwise one more than its place in `thin`.
 fn Part.step(p: Part, v: View, at: math.Vec3, near: f32, radius: f32, detail: f32) -> u64 {
     let grow = detail * p.radius / std.f32.max(radius, 0.000001)
