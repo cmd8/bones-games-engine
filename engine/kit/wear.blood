@@ -1,0 +1,249 @@
+namespace kit
+
+// What a game wears when it says nothing, and what its title and closing screen show of it.
+
+/// For each theme how often it is taken without a reason, and words that speak for it. A word with `*` also stands for all that begin with it.
+const WEARS: str = """
+Midnight 4 night moon moonlit star stars dream* ghost* witch* wizard* magic* spell* sleep* owl* lantern* comet* vampire* haunt* crystal* fairy*
+Parchment 3 king* queen* quest* sword* dragon* knight* crypt* dungeon* rogue* tale* legend* map maps treasure* scroll* temple* tomb* empire* ruin* relic*
+Redline 0 race* racing rally* drift* kart* lap laps speed* turbo track* motor* car cars driv* bike* grand
+Meadow 6 garden* meadow* sheep* bee bees flower* bunny rabbit* petal* spring* farm* frog* duck* goat* clover* nest* bird* hop* picnic* puppy kitten*
+Relay 0 space* rocket* robot* orbit* laser* lab signal* cyber* alien* planet* galaxy ship* reactor* drone* station* satellite* asteroid*
+Lagoon 5 sea seas ocean* island* isle* boat* fish* beach* wave waves surf* water* reef* diver* sail* harbour* harbor* pirate* bubble* summer
+Timber 6 forest* wood* village* camp* cabin* axe viking* fox foxes bear bears mill* hunt* river* mountain* lodge* tavern* stone* barn* log logs orchard* mine* miner*
+Brass 3 clock* steam* train* castle* tower* manor* engine* gear* detective* mystery* museum* factory* airship* opera* jewel* gold* guest* rail*
+Neon 0 neon* synth* city cities club* disco* night* beat* rhythm* hacker* arcade* street* glow* pulse*
+Chalk 4 school* math* word* puzzle* draw* sketch* learn* spell* number* quiz* class* letter* teach* count* chess*
+Blocks 5 block* brick* toy* stack* build* tower* cube* box boxes marble* ball balls bounce* tumble* town* tiny
+Comic 5 hero* punch* monster* zombie* cat cats jump* smash* boss* fight* bomb* crash* slime* robber* burger* pizza* panic* jell*
+Arcade 2 pixel* retro* invader* maze* snake* level* coin* score* tile* grid* bit bits
+Plain 5 golf* tennis* football* soccer* match* sport* bowl* pool park* bridge* traffic* flight* fly* shoot* target* line lines gravity hill*
+"""
+/// Which themes a face of letters or an art style goes with, the best first.
+const FITS: str = """
+comic Comic Chalk Arcade
+comic-ink Comic
+paper Timber Meadow Chalk
+cut-paper Meadow Timber
+block Blocks Plain Arcade
+low-poly Blocks Plain
+stencil Plain Timber
+carved Parchment Timber Brass
+racing Redline
+bubble Meadow Lagoon Blocks
+future Relay Neon
+starry Midnight
+timber Timber Parchment
+brass Brass
+tube Neon
+chalk Chalk
+toy Blocks Comic
+pixel5 Arcade
+pixel8 Arcade
+early-console Arcade
+old-phone Arcade
+old-rpg Arcade
+one-bit Arcade
+terminal Relay
+typewriter Parchment
+seven Relay Neon
+fourteen Relay Neon
+pencil Chalk Parchment
+ink-wash Parchment
+woodcut Parchment
+old-film Brass
+vaporwave Neon
+glow-grid Neon
+halftone Comic
+cel Comic
+night-vision Relay
+"""
+/// Whether `word` is among `said`, each with what the `*` at its end lets stand for it.
+fn speaks(said: [str], word: str) -> bool {
+    for s in said { if s == word || s.ends_with("*") && word.starts_with(s[0..s.len() - 1]) { return true } }
+    false
+}
+/// The theme for a game that names none: from its words, letters, camera, art style and light, and always the same for the same game. `ui.themes()` has them all.
+pub fn theme_of(d: KitDesc) -> str {
+    let words: Vec<str> = []
+    let now = ""
+    let text = "${d.title} ${d.tagline} "
+    // A game of the engine's starters or one in a folder of its own: the name of the folder speaks, too.
+    for p in d.assets.split("/") { if p != "games" && p != "assets" { text.push("${p.replace("_", " ")} ") } }
+    let seed: u64 = 7
+    for c in text.chars() {
+        let low = if c >= 65 && c <= 90 { c + 32 } else { c }
+        seed = (seed * 31 + low.to_u64()) % 1000003
+        if low >= 97 && low <= 122 { now.push("abcdefghijklmnopqrstuvwxyz"[(low - 97).to_u64()..(low - 96).to_u64()]) } else if !now.is_empty() {
+            words.push(now)
+            now = ""
+        }
+    }
+    let art: str = d.style.split(" ")[0].clone()
+    let kind: str = d.camera.split(" ")[0].clone()
+    let (best, most) = ("Midnight", -1.0f32)
+    let n: u64 = 0
+    for l in WEARS.lines() {
+        if l.is_empty() { continue }
+        let f = l.split(" ")
+        let name = f[0].clone()
+        n += 1
+        let x = (std.num.parse_f64(f[1]) ?? 0.0).to_f32() * 0.15
+        let hits: f32 = 0.0
+        for w in words { if speaks(f[2..f.len()], w) { hits += 1.0 } }
+        x += std.f32.min(hits, 3.0) * 1.6
+        for g in FITS.lines() {
+            let q = g.split(" ")
+            if q.len() < 2 { continue }
+            for i in 1..q.len() { if q[i] == name { if q[0] == d.letters { x += 5.0 - i.to_f32() * 0.9 } else if q[0] == art { x += 4.4 - i.to_f32() * 0.9 } } }
+        }
+        if name == d.letters { x += 6.0 }
+        // Light: low suns and nights are for dark and gold, high ones for bright colours. Flat games have no sun to go by.
+        if d.sky {
+            if d.sun < 3.0 { x += if name == "Midnight" { 2.2 } else if name == "Neon" { 1.6 } else if name == "Brass" { 0.8 } else { 0.0 } } else if d.sun < 16.0 { x += if name == "Midnight" { 1.0 } else if name == "Brass" || name == "Timber" { 0.8 } else { 0.0 } } else if d.sun > 32.0 { x += if name == "Meadow" || name == "Lagoon" || name == "Comic" { 0.35 } else { 0.0 } }
+        } else { x += if name == "Arcade" || name == "Comic" || name == "Blocks" || name == "Chalk" { 0.5 } else { 0.0 } }
+        x += if kind == "chase" && name == "Redline" { 1.3 } else if kind == "first" && (name == "Plain" || name == "Parchment") { 0.5 } else if kind == "side" && (name == "Comic" || name == "Meadow") { 0.5 } else if kind == "fly" && (name == "Plain" || name == "Relay") { 0.6 } else { 0.0 }
+        // What is left is chance, the same for every start.
+        x += ((seed * (n * 7919 + 13)) % 997).to_f32() / 997.0 * 0.75
+        if x > most {
+            most = x
+            best = name
+        }
+    }
+    best
+}
+/// The theme that `KitDesc.theme` asks for, or the one that suits the game.
+fn Kit.fit_theme(mut k: Kit) needs { plat.Plat } {
+    k.fitted_sun = k.desc.sun
+    k.fitted_to = k.desc.theme.clone()
+    let name = if k.desc.theme.is_empty() { theme_of(k.desc) } else { k.desc.theme.clone() }
+    let own = ui.Theme {}
+    if ui.Theme.named(name) is .Some(t) { own = t } else if name.contains("\n") {
+        match ui.Theme.parse(name) {
+            .Ok(t) => { own = t }
+            .Err(why) => { app.mistake(why) }
+        }
+    } else { app.mistake("theme: there is no \"$name\"; there are ${theme_names()}, `old` before one of the first six for how Bones 0.7 drew it, or the lines of a `ui.Theme.text()`") }
+    let chosen = k.settings.theme != k.home
+    k.home = 0
+    let all = ui.themes()
+    for i in 0..all.len() { if all[i].name == own.name { k.home = i } }
+    // What the player chose stays.
+    if !chosen { k.settings.theme = k.home }
+    k.own = own
+}
+fn theme_names() -> str { std.text.join([t.name.clone() for t in ui.themes()], ", ") }
+/// Once the light of the first scene is known, before the first picture: from then on the choice stands, and one line says what it is.
+fn Kit.settle_theme(mut k: Kit) needs { plat.Plat } {
+    if k.settled || k.app.veiled { return }
+    k.settled = true
+    // A game that has given the interface a look of its own since keeps it.
+    let mine = k.ui.theme.text() == k.worn
+    if mine && (k.fitted_sun != k.desc.sun || k.fitted_to != k.desc.theme) {
+        k.fit_theme()
+        k.look_again()
+    }
+    if mine && k.desc.theme.is_empty() { app.log("theme ${k.own.name}: picked for this game, always the same. KitDesc.theme names another (${theme_names()}), or `old`: the look of Bones 0.7") }
+}
+/// The settings to keep. The theme goes by its name, and only when the player chose one: the game may wear another next time.
+fn Kit.kept_settings(k: Kit) -> str {
+    let all = ui.themes()
+    "${k.settings.text()}look ${if k.settings.theme == k.home || k.settings.theme >= all.len() { "-" } else { all[k.settings.theme].name.clone() }}\n"
+}
+fn Kit.recall_settings(mut k: Kit, text: str) {
+    // Bones 0.7 kept a number for every player; one that is not the game's own was chosen.
+    let usual = if k.desc.theme.is_empty() { 0 } else { k.home }
+    k.settings.theme = usual
+    k.settings.load(text)
+    if k.settings.theme == usual || k.settings.theme > 5 { k.settings.theme = k.home }
+    let all = ui.themes()
+    for l in text.lines() { if l.starts_with("look ") {
+        k.settings.theme = k.home
+        for i in 0..all.len() { if all[i].name == l[5..l.len()] { k.settings.theme = i } }
+    } }
+}
+
+/// Whether the picture belongs to the title or the closing screen, or to a page over them.
+fn Kit.on_stage(k: Kit) -> bool { k.seats.is_empty() && !k.ui.theme.old && k.reel.is_none() && (k.menu == .Title || k.menu == .Over || k.menu == .Page || k.menu == .Settings && k.back_to == .Title) }
+/// Films the hero slowly from around, beside or between the words of the title and of the closing screen. A camera that the game has fixed only breathes.
+fn Kit.film_stage(mut k: Kit, who: seq.Subject, cast: |math.Vec3, math.Vec3, f32| -> Option<geo.Hit> from {}) {
+    let (d, v) = (k.rig.desc, k.view)
+    let t = if k.ui.access.reduced_motion { 0.0 } else { k.stage_time }
+    let aspect = k.app.w.to_f32() / k.app.h.to_f32().max(1.0)
+    let narrow = aspect < 0.95
+    // The words stand at the left: so does not the hero.
+    let aside: f32 = if narrow || (k.ui.theme.place is .Middle) { 0.0 } else { 0.36 }
+    if d.kind == .First {
+        let sway = seq.turn(0.09 * (t * 0.17).sin(), 0.012 * (t * 0.31).sin(), 0.0)
+        k.view.rot = v.rot.mul(sway)
+        return
+    }
+    let half = (v.fov * 0.5).tan()
+    if !(d.kind == .Orbit || d.kind == .Shoulder || d.kind == .Chase) || v.wide > 0.0 {
+        let far = v.eye.distance(who.at(0.5))
+        let across = if v.wide > 0.0 { v.wide * 0.5 * aspect } else { far * half * aspect }
+        k.view.eye = v.eye.add(v.right().scale(across * (0.05 * (t * 0.19).sin() - aside * 0.8))).add(v.up().scale(across * 0.02 * (t * 0.27).sin()))
+        return
+    }
+    // As large as fits between the words, whole.
+    let mid = who.at(0.52)
+    let tall = std.f32.max(who.size.y * 1.12, 0.4)
+    let wide = std.f32.max(who.size.x, who.size.z) * 1.15
+    let far = std.f32.max(tall / (2.0 * half * (if narrow || aside == 0.0 { 0.42 } else { 0.58 })), wide / (2.0 * half * aspect * (if narrow { 0.8 } else { 0.42 }))) + who.size.z * 0.5
+    far = std.f32.max(far, v.near() * 8.0)
+    if k.stage_side == 0.0 {
+        // The side of the hero that has most room, their face first.
+        let most: f32 = -1.0
+        for (i, a) in [(0u32, 0.62f32), (1, -0.62), (2, 1.25), (3, -1.25), (4, 2.6), (5, -2.6)] {
+            let dir = seq.heading(who.yaw + a, 0.16)
+            let free = if cast(mid, dir, far) is .Some(h) { h.t / far } else { 1.0 }
+            let x = free - i.to_f32() * 0.04
+            if x > most {
+                most = x
+                k.stage_side = a
+            }
+        }
+    }
+    let dir = seq.heading(who.yaw + k.stage_side + 0.2 * (t * 0.13).sin(), 0.14 + 0.03 * (t * 0.21).sin())
+    if cast(mid, dir, far) is .Some(h) { far = std.f32.max(h.t - 0.25, far * 0.35) }
+    let eye = mid.add(dir.scale(far))
+    let look = seq.View.look(eye, mid, v.fov)
+    let shift = look.right().scale(-aside * half * aspect * far)
+    k.view = seq.View { eye: eye.add(shift), stop: v.stop, ..look }
+}
+/// The light of the closing screen: a little warmer in the eyes of whoever won, dusk for whoever did not. It comes with the words.
+fn Kit.closing_light(k: Kit) -> f32 {
+    if k.menu != .Over || k.ui.theme.old { return 1.0 }
+    let x = (k.stage_time / 0.9).clamp(0.0, 1.0)
+    1.0 + (if k.ending.won { 0.06 } else { -0.34 }) * x * x * (3.0 - 2.0 * x)
+}
+
+/// What buttons say, made when the first one is touched. Tools hear nothing of it.
+fn Kit.hear_menu(mut k: Kit) {
+    if k.agent.on || k.app.headless || k.ui.theme.sound.is_empty() { return }
+    let felt = k.ui.felt()
+    if felt == 0 { return }
+    if k.click_of != k.ui.theme.name || k.click.is_none() {
+        let r = mixer.Sfx.describe(k.ui.theme.sound)
+        k.click_of = k.ui.theme.name.clone()
+        k.click = .Some(k.mix.add_recipe(r))
+    }
+    if k.click is .Some(s) { let _ = k.mix.play(s, if felt == 2 { mixer.Play { gain: 0.5 } } else { mixer.Play { gain: 0.16, pitch: 1.35 } }) }
+}
+
+/// What a round has reached that names nothing itself: its time, and beside it the best of those that were won, which the machine keeps.
+fn Kit.reached(mut k: Kit) needs { plat.Plat } {
+    if !k.ending.timed { return }
+    k.ending.timed = false
+    let now = k.ticks.to_f32() * TICK
+    if now < 1.0 { return }
+    let best = now
+    if k.ending.won && !k.agent.on && !k.app.headless {
+        let v: Vec<u8> = Vec.filled(32, 0u8)
+        let n = plat.Plat.store_get("best_time", mut v)
+        let was = if n > 0 && n <= 32 { (std.num.parse_f64(std.text.from_utf8_slice(v[0..n.to_u64()]) ?? "") ?? 0.0).to_f32() } else { 0.0 }
+        if was > 0.0 && was < now { best = was } else { let _ = plat.Plat.store_set("best_time", "$now") }
+        k.ending.rows.push(ui.Score { label: "@ui.time", value: ui.clock(now), best: was > now })
+        if was > 0.0 { k.ending.rows.push(ui.Score { label: "@ui.best", value: ui.clock(best) }) }
+    } else { k.ending.rows.push(ui.Score { label: "@ui.time", value: ui.clock(now) }) }
+}

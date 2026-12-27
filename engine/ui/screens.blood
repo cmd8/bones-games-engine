@@ -115,8 +115,105 @@ pub fn Settings.load(mut s: Settings, text: str) {
 /// Fills the screen behind a menu. Leave it out to show your game instead.
 pub fn Ui.backdrop(mut u: Ui) { let _ = u.add(Node { id: 0, kind: .Group, name: "backdrop", area: Area { anchor: .Fill, look: .Backdrop } }, 0) }
 
-/// Title screen: name, tagline and a menu. Answers the chosen item's index. The first item is the main one.
+/// A title in the letters, rims and colours of the theme, on up to `most` lines of at most `wide` units, smaller where a word needs it.
+pub fn Ui.big_title(mut u: Ui, t: str, size: f32, wide: f32, most: u32) {
+    let shown = u.shown(t)
+    let k = u.theme.clone()
+    let face = u.titled(t)
+    let s = TextStyle { upper: k.upper, spacing: k.spacing * 0.6, ..u.style(size, face, k.mark) }
+    if u.canvas.foreign(shown, s) || u.rtl {
+        // Scripts that are shaped elsewhere stay one text.
+        u.styled(t, TextStyle { line: 1.15, outline: std.f32.max(size * 0.05, 2.0), outline_color: k.edge, ..s }, true)
+        return
+    }
+    let words = [w.clone() for w in shown.split(" ") if !w.is_empty()]
+    let lines: Vec<str> = []
+    let share: f32 = 1.0
+    for n in 0..15u32 {
+        let q = TextStyle { size: s.size * share, ..s }
+        lines.clear()
+        let over = false
+        for w in words {
+            let last = lines.len()
+            if last > 0 && u.canvas.measure("${lines[last - 1]} $w", q, 0.0).0 <= wide { lines[last - 1].push(" $w") } else {
+                if u.canvas.measure(w, q, 0.0).0 > wide { over = true }
+                lines.push(w.clone())
+            }
+        }
+        if n == 14 || !over && lines.len() <= most.to_u64() { break }
+        share *= 0.93
+    }
+    let unit = s.size * share / 60.0
+    let still = u.access.reduced_motion
+    let glow = k.title_glow * (if k.motion is .Flicker && !still && (u.time * 0.37).sin() > 0.995 { 0.45 } else { 1.0 })
+    u.open("title lines", Area { gap: s.size * share * (if k.title_outline > 0.0 { -0.16 } else { -0.1 }), align: u.nodes[u.top().to_u64()].area.align })
+    for l in lines {
+        u.free(l, Free {
+            style: TextStyle { size: s.size * share, glow, glow_color: k.accent.alpha(if k.title_glow > 1.5 { 0.9 } else { 0.55 }), outline: k.title_outline * unit, outline_color: k.edge, ..s }
+            fill2: if k.mark2.a > 0.0 { .Some(k.mark2) } else { .None }
+            gloss: k.gloss * 0.5
+            rim: k.title_rim * unit, rim_color: k.rim
+            turn: k.title_turn * std.f32.PI / 180.0, bend: if lines.len() == 1 { k.title_bend * std.f32.PI / 180.0 } else { 0.0 }
+            shade_x: if k.title_turn != 0.0 { k.title_drop * unit * 0.8 } else { 0.0 }, shade_y: std.f32.max(k.title_drop, 1.5) * unit
+            shade_soft: if k.title_drop > 0.0 { 0.0 } else { 9.0 * unit }
+            shade_color: if k.stuff is .Plain && k.title_rim == 0.0 && k.title_drop > 0.0 && k.title_outline == 0.0 { k.rim } else { k.edge.alpha(if k.title_drop > 0.0 { 1.0 } else { 0.7 }) }
+        })
+    }
+    u.close()
+}
+/// Words straight on the scene that a `Veil` lies behind.
+fn Ui.veiled_words(mut u: Ui, t: str, size: f32) { u.styled(t, TextStyle { outline: 1.6, outline_color: u.theme.edge.alpha(0.9), ..u.style(size, u.theme.body, u.theme.mark.lighter(0.6)) }, true) }
+
+/// Title screen: name, tagline and a menu, in a dark that is soft and lies behind the words alone, so that the scene is seen. `Theme.place` says where they stand.
+/// Answers the chosen item's index. The first item is the main one.
 pub fn Ui.title_screen(mut u: Ui, name: str, tagline: str, items: [str], footer: str) -> Option<u64> {
+    if u.theme.old { return u.old_title(name, tagline, items, footer) }
+    let narrow = u.narrow()
+    let low = u.h < 560.0
+    let k = u.theme.place
+    let split = narrow || (k is .Middle)
+    let side = std.f32.max(u.w * 0.06, 36.0)
+    let room = u.w - u.safe.left - u.safe.right
+    let row = !narrow && !(k is .Left) && items.len() <= 4
+    // Many choices below the middle stand side by side, or they would hide it.
+    let many = !narrow && (k is .Middle) && !row
+    let main = Area { late: 0.12, appear: true, gap: 12.0, columns: if many { 3 } else { 0 }, w: if row { Size.Fit } else { Size.Px(std.f32.min(if many { 760.0 } else { 290.0 }, room - 40.0)) }, dir: if row { Dir.Row } else { Dir.Column } }
+    let size: f32 = if narrow { 58.0 } else if low { 62.0 } else { 82.0 }
+    let wide = if narrow { room - 48.0 } else if k is .Left { std.f32.min(u.w * 0.44, 600.0) } else { u.w * 0.74 }
+    let picked: Option<u64> = .None
+    if split {
+        u.open("title screen", Area { anchor: .Top, dy: if narrow { 38.0 } else if low { 22.0 } else { u.h * 0.075 }, align: .Some(.Center), max_w: room - 32.0, look: .Veil, appear: true, gap: 6.0 })
+        u.big_title(name, size, wide, if narrow { 3 } else { 2 })
+        if !tagline.is_empty() { u.veiled_words(tagline, 19.0) }
+        u.close()
+        u.open("title menu", Area { anchor: .Bottom, dy: if footer.is_empty() || narrow && u.touch { 34.0 } else if narrow { 76.0 } else { 62.0 }, ..main })
+        picked = u.title_items(items, row)
+        u.close()
+    } else {
+        u.open("title screen", Area { anchor: if k is .Foot { Anchor.BottomLeft } else { Anchor.Left }, dx: side, dy: if k is .Foot { 58.0 } else { 0.0 }, gap: 20.0, align: .Some(.Start) })
+        u.open("title words", Area { look: .Veil, appear: true, gap: 6.0, align: .Some(.Start), max_w: wide + 40.0 })
+        u.big_title(name, size, wide, if low { 2 } else { 3 })
+        if !tagline.is_empty() { u.veiled_words(tagline, 19.0) }
+        u.close()
+        u.open("title menu", main)
+        picked = u.title_items(items, row)
+        u.close()
+        u.close()
+    }
+    if !footer.is_empty() {
+        u.open("footer", Area { anchor: if split { Anchor.Bottom } else { Anchor.BottomRight }, dx: if split { 0.0 } else { 20.0 }, dy: 14.0, max_w: room - 32.0 })
+        u.scene_text(footer, 14.0)
+        u.close()
+    }
+    picked
+}
+fn Ui.title_items(mut u: Ui, items: [str], row: bool) -> Option<u64> {
+    let picked: Option<u64> = .None
+    for i in 0..items.len() { if u.button_as(items[i], Button { tone: if i == 0 { Tone.Accent } else { Tone.Normal }, size: 1.15, w: if row { if i == 0 { Size.Px(230.0) } else { Size.Fit } } else { Size.Percent(100.0) }, main: i == 0 }) || i == 0 && u.main { picked = .Some(i) } }
+    picked
+}
+/// The same as Bones 0.7 drew it: a wash over the left half.
+fn Ui.old_title(mut u: Ui, name: str, tagline: str, items: [str], footer: str) -> Option<u64> {
     let picked: Option<u64> = .None
     let narrow = u.narrow()
     let _ = u.add(Node { id: 0, kind: .Group, name: "shade", area: Area { anchor: .Fill, look: .Shade } }, 0)
@@ -148,7 +245,7 @@ pub fn Ui.pause_with(mut u: Ui, more: [str]) -> (PauseChoice, Option<u64>) {
     u.styled("@ui.paused", TextStyle { upper: u.theme.upper, spacing: u.theme.spacing, ..u.style(34.0, face, u.theme.text) }, false)
     if !u.notice.is_empty() { u.text(u.notice.clone()) }
     u.close()
-    u.space(4.0)
+    if u.theme.old { u.space(4.0) } else { u.rule() }
     let resume = u.button_as("@ui.resume", Button { tone: .Accent, icon: .Play, main: true })
     if opened { u.lead_pad() }
     if resume || (u.back || u.main || u.buttons.contains(PAD_START)) && !opened { out = .Resume }
@@ -330,7 +427,88 @@ const UNREAD: f32 = 0.6
 /// Results after a match or level, with 0 to 3 stars. Answers which of `actions` was chosen; the first is the main one.
 pub fn Ui.results_screen(mut u: Ui, title: str, stars: u32, rows: [Score], actions: [str]) -> Option<u64> { u.ending_screen(title, "", .Some(stars), rows, actions) }
 /// The same with a sentence below the title that says what happened, and without stars for a game that gives none. Enter takes the main action, and its button says so.
-pub fn Ui.ending_screen(mut u: Ui, title: str, words: str, stars: Option<u32>, rows: [Score], actions: [str]) -> Option<u64> {
+pub fn Ui.ending_screen(mut u: Ui, title: str, words: str, stars: Option<u32>, rows: [Score], actions: [str]) -> Option<u64> { u.closing_screen(title, words, stars, rows, actions, true) }
+/// The same for a game that says whether it was won. The scene stays in sight: the words stand where `Theme.place` says, what was reached and what comes next in a panel beside
+/// or below the middle. What the game itself has on the screen is left out meanwhile.
+pub fn Ui.closing_screen(mut u: Ui, title: str, words: str, stars: Option<u32>, rows: [Score], actions: [str], won: bool) -> Option<u64> {
+    if u.theme.old { return u.old_ending(title, words, stars, rows, actions) }
+    u.modal = std.num.max(u.modal, u.layer) + 10
+    u.alone = true
+    let was = u.layer
+    u.layer = u.modal
+    let narrow = u.narrow()
+    let low = u.h < 560.0
+    let k = u.theme.place
+    let split = narrow || (k is .Middle)
+    let room = u.w - u.safe.left - u.safe.right
+    let side = std.f32.max(u.w * 0.05, 30.0)
+    let size: f32 = if narrow { 50.0 } else if low { 50.0 } else { 68.0 }
+    let align: Side = if split { .Center } else { .Start }
+    u.stack.truncate(1)
+    if !split { u.open("results", Area { anchor: if k is .Foot { Anchor.BottomLeft } else { Anchor.Left }, dx: side, dy: if k is .Foot { 36.0 } else { 0.0 }, gap: if low { 12.0 } else { 22.0 }, align: .Some(.Start) }) }
+    u.open("results title", Area { anchor: if split { Anchor.Top } else { Anchor.Flow }, dy: if split { if narrow { 34.0 } else if low { 14.0 } else { u.h * 0.06 } } else { 0.0 }, align: .Some(align), gap: 8.0, look: .Veil, appear: true, max_w: room - 32.0 })
+    let age = u.states[u.nodes[u.top().to_u64()].state].age
+    u.big_title(title, size, if narrow { room - 48.0 } else if k is .Left { std.f32.min(u.w * 0.42, 540.0) } else { u.w * 0.7 }, 2)
+    if stars is .Some(count) { u.stars(count, age, if low { 0.8 } else { 1.0 }) }
+    if !words.is_empty() { u.veiled_words(words, 19.0) }
+    u.close()
+    if won && !u.access.reduced_motion && age < 4.5 { let _ = u.add(Node { id: 0, kind: .Rain, name: "rain", area: Area { anchor: .Fill }, a: age }, 0) }
+    // Few things reached stand side by side, large; many in lines.
+    let tiles = !narrow && rows.len() > 0 && rows.len() <= 4 && !(k is .Left)
+    let one = Area { anchor: if split { Anchor.Bottom } else { Anchor.Flow }, dy: if split { if low { 14.0 } else { 34.0 } } else { 0.0 }, late: 0.25, appear: true, gap: 14.0, pad: if low { 14.0 } else { 20.0 }, look: .Panel, w: if tiles { Size.Fit } else { Size.Px(std.f32.min(430.0, room - 24.0)) }, max_w: room - 24.0 }
+    u.open("results panel", one)
+    if tiles {
+        u.open("rows", Area { dir: .Row, gap: 34.0, justify: .Center, pad: 6.0, pad_y: .Some(0.0) })
+        for r in rows {
+            u.open("row", Area { align: .Some(.Center), gap: 0.0 })
+            u.styled(r.label, u.style(15.0, u.theme.body, u.theme.dim), false)
+            u.open("value", Area { dir: .Row, gap: 6.0 })
+            if r.best { u.icon(.Trophy, 24.0, u.theme.warn) }
+            let digits = u.counted(r.value)
+            u.styled(r.value, u.style(30.0, digits, u.theme.text), false)
+            u.close()
+            u.close()
+        }
+        u.close()
+        u.rule()
+    } else if rows.len() > 0 {
+        for r in rows {
+            u.open("row", Area { dir: .Row, gap: 12.0, pad: 6.0, pad_y: .Some(0.0) })
+            u.styled(r.label, u.style(17.0, u.theme.body, u.theme.dim), false)
+            u.spring()
+            if r.best { u.icon(.Trophy, 20.0, u.theme.warn) }
+            let digits = u.counted(r.value)
+            u.styled(r.value, u.style(24.0, digits, u.theme.text), false)
+            u.close()
+        }
+        u.rule()
+    }
+    let out: Option<u64> = .None
+    u.open("actions", Area { dir: if narrow { Dir.Column } else { Dir.Row }, gap: 12.0 })
+    for i in 0..actions.len() { if u.button_as(actions[i], Button { tone: if i == 0 { Tone.Accent } else { Tone.Normal }, size: if low { 1.0 } else { 1.1 }, w: if narrow { Size.Fit } else { Size.Grow(1.0) }, main: i == 0 }) || i == 0 && u.main { out = .Some(i) } }
+    u.close()
+    u.close()
+    if !split { u.close() }
+    u.layer = was
+    if age < UNREAD { .None } else { out }
+}
+/// Stars that pop in one after another.
+fn Ui.stars(mut u: Ui, count: u32, age: f32, size: f32) {
+    u.open("stars", Area { dir: .Row })
+    for k in 0..3u32 {
+        let t = if u.access.reduced_motion { 1.0 } else { ((age - 0.25 - k.to_f32() * 0.22) / 0.3).clamp(0.0, 1.0) }
+        let on = k < count
+        let big: f32 = (if k == 1 { 64.0 } else { 52.0 }) * size
+        let pop = 1.0 + (t * std.f32.PI).sin() * 0.25
+        let none = u.theme.edge.alpha(0.55)
+        u.open("star", Area { w: .Px(big * 1.25), h: .Px(big * 1.25), dir: .Stack, justify: .Center })
+        u.icon(.Star, big * 1.14, none)
+        if on { u.icon(.Star, big * (0.55 + 0.45 * t) * pop, none.mix(rgb(0xffc933), t)) }
+        u.close()
+    }
+    u.close()
+}
+fn Ui.old_ending(mut u: Ui, title: str, words: str, stars: Option<u32>, rows: [Score], actions: [str]) -> Option<u64> {
     let out: Option<u64> = .None
     u.dialog("results", Area { w: .Px(std.f32.min(480.0, u.w - 24.0)), gap: 14.0 })
     let age = u.states[u.nodes[u.top().to_u64()].state].age
