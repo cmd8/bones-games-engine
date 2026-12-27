@@ -120,7 +120,9 @@ pub fn Ui.big_title(mut u: Ui, t: str, size: f32, wide: f32, most: u32) {
     let shown = u.shown(t)
     let k = u.theme.clone()
     let face = u.titled(t)
-    let s = TextStyle { upper: k.upper, spacing: k.spacing * 0.6, ..u.style(size, face, k.mark) }
+    // It is large already: who wants larger text wants it of what is small.
+    let grown = std.f32.max(u.access.text_scale, 0.1)
+    let s = TextStyle { upper: k.upper, spacing: k.spacing * 0.6, ..u.style(size * std.f32.min(grown, 1.1) / grown, face, k.mark) }
     if u.canvas.foreign(shown, s) || u.rtl {
         // Scripts that are shaped elsewhere stay one text.
         u.styled(t, TextStyle { line: 1.15, outline: std.f32.max(size * 0.05, 2.0), outline_color: k.edge, ..s }, true)
@@ -179,8 +181,9 @@ pub fn Ui.title_screen(mut u: Ui, name: str, tagline: str, items: [str], footer:
     let room = u.w - u.safe.left - u.safe.right
     let row = !narrow && !(k is .Left) && items.len() <= 4
     // Many choices below the middle stand side by side, or they would hide it.
-    let many = !narrow && (k is .Middle) && !row
-    let main = Area { late: 0.12, appear: true, gap: 12.0, columns: if many { 3 } else { 0 }, w: if row { Size.Fit } else { Size.Px(std.f32.min(if many { 760.0 } else { 290.0 }, room - 40.0)) }, dir: if row { Dir.Row } else { Dir.Column } }
+    let tall = items.len().to_f32() * (u.line_height() * 1.15 + 12.0) > u.h - (if low { 200.0 } else { 300.0 })
+    let many = !narrow && !row && ((k is .Middle) || tall)
+    let main = Area { late: 0.12, appear: true, gap: 12.0, columns: if !many { 0 } else if k is .Middle { 3 } else { 2 }, w: if row { Size.Fit } else { Size.Px(std.f32.min(if !many { 290.0 } else if k is .Middle { 760.0 } else { 560.0 }, room - 40.0)) }, dir: if row { Dir.Row } else { Dir.Column } }
     let size: f32 = if narrow { 58.0 } else if low { 62.0 } else { 82.0 }
     let wide = if narrow { room - 48.0 } else if k is .Left { std.f32.min(u.w * 0.44, 600.0) } else { u.w * 0.74 }
     let picked: Option<u64> = .None
@@ -445,7 +448,10 @@ pub fn Ui.closing_screen(mut u: Ui, title: str, words: str, stars: Option<u32>, 
     let split = narrow || (k is .Middle)
     let room = u.w - u.safe.left - u.safe.right
     let side = std.f32.max(u.w * 0.05, 30.0)
-    let size: f32 = if narrow { 50.0 } else if low { 50.0 } else { 68.0 }
+    // Much to tell, or large letters: the title gives way.
+    let lines = rows.len().to_f32() * 38.0 * std.f32.max(u.access.text_scale, 1.0)
+    let full = !narrow && (k is .Left) && lines > 170.0
+    let size: f32 = if narrow || low { 50.0 } else if full { 46.0 } else { 68.0 }
     let align: Side = if split { .Center } else { .Start }
     u.stack.truncate(1)
     // Behind all words: what falls for a victory, or dusk after a defeat, in a flat game as well.
@@ -454,11 +460,11 @@ pub fn Ui.closing_screen(mut u: Ui, title: str, words: str, stars: Option<u32>, 
         u.nodes[n].a = std.f32.min(u.states[u.nodes[n].state].age, 4.5)
     }
     if !won { let _ = u.add(Node { id: 0, kind: .Group, name: "dusk", area: Area { anchor: .Fill, look: .Veil, appear: true } }, 0) }
-    if !split { u.open("results", Area { anchor: if k is .Foot { Anchor.BottomLeft } else { Anchor.Left }, dx: side, dy: if k is .Foot { 36.0 } else { 0.0 }, gap: if low { 12.0 } else { 22.0 }, align: .Some(.Start) }) }
+    if !split { u.open("results", Area { anchor: if k is .Foot { Anchor.BottomLeft } else { Anchor.Left }, dx: side, dy: if k is .Foot { 36.0 } else { 0.0 }, gap: if low || full { 12.0 } else { 22.0 }, align: .Some(.Start) }) }
     u.open("results title", Area { anchor: if split { Anchor.Top } else { Anchor.Flow }, dy: if split { if narrow { 34.0 } else if low { 14.0 } else { u.h * 0.06 } } else { 0.0 }, align: .Some(align), gap: 8.0, look: .Dusk, appear: true, max_w: room - 32.0 })
     let age = u.states[u.nodes[u.top().to_u64()].state].age
     u.big_title(title, size, if narrow { room - 48.0 } else if k is .Left { std.f32.min(u.w * 0.42, 540.0) } else { u.w * 0.7 }, 2)
-    if stars is .Some(count) { u.stars(count, age, if low { 0.8 } else { 1.0 }) }
+    if stars is .Some(count) { u.stars(count, age, if low || full { 0.75 } else { 1.0 }) }
     if !words.is_empty() { u.veiled_words(words, 19.0) }
     u.close()
     // Few things reached stand side by side, large; many in lines.
@@ -468,7 +474,7 @@ pub fn Ui.closing_screen(mut u: Ui, title: str, words: str, stars: Option<u32>, 
     for i in 0..actions.len() { need = std.f32.max(need, (u.button_room(actions[i], i == 0) * 1.1 + 24.0) * actions.len().to_f32() + 40.0) }
     // One or two of them share a line with the buttons, so that the panel stays low and the scene large.
     let flat = tiles && rows.len() <= 2
-    let one = Area { dir: if flat { Dir.Row } else { Dir.Column }, align: if flat { .Some(Side.Center) } else { .None }, anchor: if split { Anchor.Bottom } else { Anchor.Flow }, dy: if split { if low { 14.0 } else { 34.0 } } else { 0.0 }, late: 0.25, appear: true, gap: 14.0, pad: if low { 14.0 } else { 20.0 }, look: .Panel, w: if tiles { Size.Fit } else { Size.Px(std.f32.min(if narrow { 430.0 } else { std.f32.max(430.0, need) }, room - 24.0)) }, max_w: room - 24.0 }
+    let one = Area { dir: if flat { Dir.Row } else { Dir.Column }, align: if flat { .Some(Side.Center) } else { .None }, anchor: if split { Anchor.Bottom } else { Anchor.Flow }, dy: if split { if low { 14.0 } else { 34.0 } } else { 0.0 }, late: 0.25, appear: true, gap: if full { 8.0 } else { 14.0 }, pad: if low || full { 14.0 } else { 20.0 }, look: .Panel, w: if tiles { Size.Fit } else { Size.Px(std.f32.min(if narrow { 430.0 } else { std.f32.max(430.0, need) }, room - 24.0)) }, max_w: room - 24.0 }
     u.open("results panel", one)
     if tiles {
         u.open("rows", Area { dir: .Row, gap: 34.0, justify: .Center, pad: 6.0, pad_y: .Some(0.0) })

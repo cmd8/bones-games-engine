@@ -267,7 +267,7 @@ raised #dff1fa
 well #b4d3e2
 border #ffffffd0
 text #0b2a40
-dim #2f5068
+dim #1f4159
 accent #064170
 accent2 #084c78
 on_accent #ffffff
@@ -421,8 +421,8 @@ title_turn -2
 sound short dry chalk tap
 
 theme Blocks
-bg #1c5fb0
-bg2 #ffd23f
+bg #ffe27a
+bg2 #ffb84d
 surface #fff8e6
 raised #ffd23f
 well #e6dcc0
