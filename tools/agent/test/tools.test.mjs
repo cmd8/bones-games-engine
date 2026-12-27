@@ -421,6 +421,8 @@ test('the demos of the site type check in the small workspace they are built in'
   const made = await exec('tools/small-ws.sh', [to, ...demos]); assert.equal(made.code, 0, made.all)
   const r = await exec('tools/blood', ['check'], { cwd: to, env: { BLOOD_DB: join(store, 'db') } }); assert.equal(r.code, 0, r.all)
   const web = await exec('tools/wgsl-wasm.sh', [], { cwd: to, env: { BLOOD_DB: join(store, 'db') } }); assert.equal(web.code, 0, web.all)
+  // Every web build asks for the drawn looks and the files of the library that its game names, also a game that names none.
+  for (const d of demos) for (const f of ['web-styles', 'library-files']) { const g = d.split('/').pop(), files = await exec('node', [`tools/${f}.mjs`, f === 'web-styles' ? g : `${d}/assets`, join(store, f, g)], { cwd: to }); assert.equal(files.code, 0, `${f} ${g}: ${files.all}`) }
   // A level that cannot be baked stops no build, so nothing else tells that a demo went out without it.
   const out = mkdtempSync(join(store, 'baked-')), baked = await exec('tools/bake.sh', ['games/show_players/assets', out], { cwd: to, env: { BLOOD_DB: join(store, 'db') } }); assert.equal(baked.code, 0, baked.all); assert.ok(existsSync(join(out, 'garden.scene.baked')), baked.all)
   } finally { rmSync(store, { recursive: true, force: true }) }
