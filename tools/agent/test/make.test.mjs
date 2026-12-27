@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { ROOT, Session } from '../core.mjs'
 import { build } from '../build.mjs'
+import { OPS } from '../ops.mjs'
 import { named, flickering, faulty } from '../preflight.mjs'
 import { usedBy } from '../library.mjs'
 import { page } from '../make.mjs'
@@ -186,6 +187,12 @@ test('an exported model keeps what the recipe calls its parts, and says so', asy
   const back = await tool('model', { do: 'export', what: file, list: true }); assert.ok(!back.bad, back.text); assert.deepEqual(rows(back.text), rows(told.text))
   // Joined, as games that never touch a part want it, there is a mesh for each material and no part.
   const few = await tool('model', { do: 'export', what, list: true, joined: true }); assert.ok(!few.bad, few.text); assert.deepEqual(rows(few.text).filter(r => r[0] === 'knob'), [])
+  // A part that is named stays a node; shade that cuts nothing gives the triangles of the shape; a number is kept to, or there is no file; the turn is told, and may be left.
+  const door = await tool('model', { do: 'export', what, list: true, parts: 'door', shade: 'corners' }), leaf = rows(door.text).filter(r => r[0] !== 'shed'); assert.ok(!door.bad, door.text); assert.deepEqual(leaf[0].slice(0, 2), ['door', '0.4 0.5 0.52']); assert.ok(!leaf.some(r => r[0] === 'house'), door.text)
+  assert.doesNotMatch(door.text, /cuts for the baked shade/); assert.match(told.text, /\d+ of the triangles are cuts for the baked shade[\s\S]*top node is turned by 180 degrees/)
+  const shape = +/^(\d+) triangles/.exec(door.text)[1], full = +/^(\d+) triangles/.exec(told.text)[1], some = await tool('model', { do: 'export', what, list: true, most: shape + 20 }), none = await tool('model', { do: 'export', what, save: 'build/make-test/none.glb', most: shape - 1 })
+  assert.ok(full > shape + 20 && +/^(\d+) triangles/.exec(some.text)[1] <= shape + 20, some.text); assert.ok(none.bad); assert.match(none.text, /no file: the shape alone has \d+ triangles[\s\S]*--lods 0\.9/); assert.ok(!existsSync(join(dir, 'none.glb')))
+  assert.deepEqual(rows((await tool('model', { do: 'export', what, list: true, unturned: true })).text).find(r => r[0] === 'door')[1], '-0.4 0.5 -0.52'); assert.match((await tool('model', { do: 'export', what, list: true, parts: 'dor' })).text, /no part or group is called `dor`; did you mean `door`/)
   for (const [a, re] of [[{ do: 'look', what, list: true }, /takes no --list/], [{ do: 'export', what: 'build/make-test/none.glb', list: true }, /there is no file/], [{ do: 'export', what, save: 'build/make-test/shed.obj', joined: true }, /need a \.glb/]]) { const r = await tool('model', a); assert.ok(r.bad); assert.match(r.text, re) }
 })
 test('a scene is checked, edited, and the edit taken back', async () => {
@@ -321,4 +328,7 @@ test('stills are packed as stills, and one model recipe gives a sheet or files o
   writeFileSync(join(dir, 'crates.txt'), 'small size=0.5\nfew plancks=3\n')
   for (const a of [{ do: 'view', save: 'build/make-test/none.png' }, { do: 'export', save: 'build/make-test/none' }]) { const r = await model(a); assert.ok(r.bad); assert.match(r.text, /crates\.txt, line 2, variant few: .*did you mean planks/) }
   assert.ok(!readdirSync(dir).some(f => f.startsWith('none'))); assert.match((await model({ do: 'look' })).text, /takes no --variants/); assert.match((await model({ do: 'export', save: 'engine/art' })).text, /not a place/)
+})
+test('sound render says where the file to write belongs', async () => {
+  for (const w of ['door.wav', 'build/door.wav', 'steps.ogg']) await assert.rejects(async () => OPS.sound.run({}, { do: 'render', what: w }), e => e.refusal && /--save build\/door\.wav/.test(e.message) && /in words/.test(e.message))
 })

@@ -66,8 +66,18 @@ export function pkg(name) {
   if (!p) throw new Refusal(`there is no package "${name}"`, `pick one of: ${all.join(', ')}`)
   return p
 }
-/// Observable: it uses engine/agent itself, or engine/kit, which does.
-export const hasAgent = g => /name:\s*"(agent|kit)"/.test(readFileSync(join(ROOT, 'games', g, 'package.blood'), 'utf8'))
+/// Observable: it opens engine/agent itself, or engine/kit, which does; a package of `games` that it builds on may do it. To list one in package.blood is not
+/// enough: nobody would answer, and a tool would wait for minutes.
+export const hasAgent = g => mute(g) === null
+/// Why a game says nothing to tools and what to do about it, as [why, todo]; null when it speaks.
+export function mute(g, seen = new Set()) {
+  seen.add(g); const d = join(ROOT, 'games', g), deps = readFileSync(join(d, 'package.blood'), 'utf8'), lists = /name:\s*"kit"/.test(deps) ? 'kit' : /name:\s*"agent"/.test(deps) ? 'agent' : ''
+  const opens = () => readdirSync(d).some(f => f.endsWith('.blood') && /^(?!\s*\/\/).*\b(Agent|Kit)\.open\(/m.test(readFileSync(join(d, f), 'utf8')))
+  if (lists && opens()) return null
+  for (const [, n] of deps.matchAll(/name:\s*"(\w+)"/g)) if (!seen.has(n) && existsSync(join(ROOT, 'games', n, 'package.blood')) && mute(n, seen) === null) return null
+  return lists ? [`it lists ${lists} in package.blood, but never calls ${lists === 'kit' ? 'kit.Kit.open' : 'agent.Agent.open'}`, lists === 'kit' ? 'begin with `let k = kit.Kit.open(kit.KitDesc { title: "…" })` in init; tools/bones new shows a whole game' : 'call Agent.open in init and agent.begin after app.begin: docs/AGENTS_GUIDE.md, "Make it observable"']
+    : ['it uses neither engine/kit nor engine/agent', 'open the kit in init (tools/bones new shows how), or add engine/agent: docs/AGENTS_GUIDE.md, "Make it observable"']
+}
 
 /// The file names a value may hold: all of it, and its parts, since a game may split a list where it likes ("a.vfx,b.vfx").
 const names = s => [s, ...s.replaceAll(ROOT + sep, '').replaceAll(ROOT + '/', '').split(/[\s,;|=]+|:(?!\/\/)/).filter(p => p && !/^[/\\]+$/.test(p))]

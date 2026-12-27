@@ -12,7 +12,7 @@ Bones is a game engine in Blood, a compiled language. No editor: you write code 
 | --- | --- |
 | a game | `tools/bones guide "your idea in your own words"` gives a plan. Then `tools/bones new my_game --kind third --empty`: it runs, with player, camera and screens, and nothing of another game. Without `--empty` a small finished game to change |
 | a model, also for other programs | `tools/bones assets search "garden chair"` first. Your own: `tools/bones model guide` is one page, all you need; write `build/chair.txt`, then `tools/bones model look build/chair.txt` and `model export build/chair.txt --save build/chair.glb` |
-| a picture, card or icon | `tools/bones sprite guide` is one page, all you need; then `tools/bones sprite draw build/icon.draw --save build/icon.png` |
+| a flat picture, icon, tile | `tools/bones sprite guide` is one page, all you need; then `tools/bones sprite draw build/icon.draw --save build/icon.png` |
 | a sound | `tools/bones sound render "heavy wooden door slams" --save build/door.wav` |
 | a material | `tools/bones mat show "old mossy brick, wet"` |
 | a person or an animal | `tools/bones character describe "tired old wizard, blue robe"` |
@@ -24,9 +24,9 @@ Bones is a game engine in Blood, a compiled language. No editor: you write code 
 
 `--kind` is one of `first third side top boat flight race tiles rogue platform blocks click split coop party world`. `tools/bones guide` lists short guides by topic, `tools/bones help COMMAND` every option.
 
-**Light, water, effects and shaders** are in the engine, a line each: a moonlit night (`sun height=-15`), a sea (`water size=600,130`), glow (`glow=12`), mist (`fog: 0.02`), a shader of your own (`add_effect`): [the lines](references/pictures.md). An empty game sends 1.7 MB to the browser, a small finished one 2.4. Without WebGPU the graphics card draws, too, by WebGL2: [sizes and speeds](references/web.md).
+**Light, water, effects and shaders** are in the engine, a line each: a moonlit night (`sun height=-15`), a sea (`water size=600,130`), glow (`glow=12`), mist (`fog: 0.02`), a shader of your own (`add_effect`): [the lines](references/pictures.md). An empty game sends the browser 1.7 MB, a small finished one 2.4. Without WebGPU it draws by WebGL2: [sizes, speeds](references/web.md).
 
-**What can I call?** `tools/bones api kit` lists what a package offers, `tools/bones api kit.KitDesc Ui.title_screen` some names in full, `tools/bones api --find "shake the camera"` finds one by what it does. Never search the engine's source for a signature. Most games need only `kit`; [which package for what](references/packages.md). **In which order?** [One whole small game](references/drive.md).
+**What can I call?** `tools/bones api kit` lists what a package offers, `tools/bones api kit.KitDesc Ui.title_screen` some names in full, `tools/bones api --find "shake the camera"` finds one by what it does. Never search the engine's source for a signature. Most games need only `kit`; [which package for what](references/packages.md). **In which order?** [One whole small game](references/drive.md), light to tune, real keys.
 
 ## Where
 Everything runs in a checkout, the folder with `tools/bones` and `engine/`: the current folder or a parent, or the one that this skill lies in (follow links; a copied skill names it in `.installed-by-bones`). None? [Get one](references/start.md#find-or-get-the-engine).

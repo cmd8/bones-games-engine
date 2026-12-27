@@ -20,7 +20,7 @@ struct Order { recipe: model.Recipe, who: Vec<u64>, shape: u64, shots: Vec<u64> 
 /// One picture: its name in the sheet, its variant, and from where.
 struct Shot { name: str, who: u64, view: model.View }
 /// `choice`: the styles that hold for all, `export`: models are made for files and not for pictures.
-struct Plan { list: Vec<art.Variant>, orders: Vec<Order>, shapes: Vec<Vec<u64>>, shots: Vec<Shot>, set: str, own_view: bool, choice: style.Choice = style.Choice {}, export: bool = false, light: bool = false, joined: bool = false
+struct Plan { list: Vec<art.Variant>, orders: Vec<Order>, shapes: Vec<Vec<u64>>, shots: Vec<Shot>, set: str, own_view: bool, choice: style.Choice = style.Choice {}, export: bool = false, how: model_demo.How = model_demo.How {}
     /// The recipe, those that it uses, and what they print.
     files: Vec<model.File> = []
 }
@@ -168,7 +168,7 @@ fn each_its_own(n: u64) -> bool needs { std.tasks.Tasks } { n * 2 >= std.tasks.T
 fn inked(k: model.Kit, side: u32) -> Option<model.Ink> { if k.art is .Some(a) { model.ink_of(a, side) } else { .None } }
 /// Steps of light in a picture want plain colours; a file keeps its shade.
 fn Plan.bake(p: Plan, k: model.Kit) -> model.Bake {
-    if !p.export && inked(k, 256) is .Some(q) && q.steps > 0 { model.Bake { flat: true, texture: 0 } } else if p.light { model.LEVEL_BAKE } else { model.Bake { apart: p.export && !p.joined } }
+    if !p.export && inked(k, 256) is .Some(q) && q.steps > 0 { model.Bake { flat: true, texture: 0 } } else if p.export || p.how.light { p.how.bake() } else { model.Bake {} }
 }
 /// Builds a shape. `check`: only to say what is wrong with it.
 fn cast(p: Plan, i: u64, check: bool, mut c: Cast) needs { std.tasks.Tasks } {
@@ -176,6 +176,11 @@ fn cast(p: Plan, i: u64, check: bool, mut c: Cast) needs { std.tasks.Tasks } {
         c.fault = "the recipe, ${text.replace("\n", "; ")}"
         return
     } }
+    let wrong = p.how.part(mut k)
+    if !wrong.is_empty() {
+        c.fault = wrong
+        return
+    }
     if check { c.report = model.check(k) } else {
         let s = k.shade(p.bake(k))
         // Other colours of the same shape print the same pictures.
@@ -193,6 +198,7 @@ fn cast_all(p: Plan, check: bool) -> Vec<Cast> needs { std.tasks.Tasks } {
 fn finished(p: Plan, at: u64, c: Cast) -> geo.Model needs { std.tasks.Tasks } fails { model.Bad } {
     if p.shapes[p.orders[at].shape][0] == at { return c.kit[0].finish_in(c.shade[0], p.bake(c.kit[0])) }
     let k = model.build_with(p.orders[at].recipe, p.files.clone(), p.choice)?
+    let _ = p.how.part(mut k)
     if k.same_shapes(c.kit[0]) { k.finish_in(c.shade[0], p.bake(k)) } else { k.finish(p.bake(k)) }
 }
 /// What is wrong, once for all variants that share it: line and name of the first, the others, and the settings it was built with.
@@ -218,7 +224,7 @@ fn ready(p: Plan, i: u64, c: Cast, t: Aim, mut d: Ready) needs { std.tasks.Tasks
     } }
     let s: Vec<model.Scene> = []
     if t.files {
-        let f = model_demo.file_of(move m, t.ratios, t.atlas, c.kit[0].art, p.light, !p.light && !p.joined)
+        let f = model_demo.file_of(move m, t.ratios, t.atlas, c.kit[0].art, p.how, c.kit[0].solid().triangles())
         if !f.good { d.fault = f.text.replace("\n", "; ") }
         d.text = f.text
         d.bytes = f.bytes
@@ -469,17 +475,16 @@ fn fits(p: Plan, w: u32, h: u32, file: str) fails { art.Error } {
 }
 /// The most files whose pictures can be told apart.
 const SHOWN: u64 = 48
-/// `model exports RECIPE LIST FOLDER "name=value …" "1,0.4" ATLAS PICTURE.png [--light] [--joined] [--choice=FILE]`: a file NAME.glb for every variant, or none, and a
+/// `model exports RECIPE LIST FOLDER "name=value …" "1,0.4" ATLAS PICTURE.png [--choice=FILE]` and the words of `model_demo.How`: a file NAME.glb for every variant, or none, and a
 /// picture of them as the files give them back.
 fn variant_files(given: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.tasks.Tasks } {
     try {
         let a = given.to_vec()
-        let (light, joined) = (model_demo.taken(mut a, "--light"), model_demo.taken(mut a, "--joined"))
+        let how = model_demo.How.taken(mut a)
         let choice = styles_in(mut a)?
         let p = plan(a[2], a[3], a[5], "35 18", home())?
         p.choice = choice
-        p.light = light
-        p.joined = joined
+        p.how = how
         p.export = true
         // A file has no view, so there is one picture of each.
         for o in mut p.orders { o.shots.clear() }

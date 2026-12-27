@@ -1,8 +1,8 @@
 // The input language: "hold W 2s, press Space, look left 90" compiled to timed events and to BONES_SCRIPT text.
 import { Refusal } from './core.mjs'
 
-// USB HID codes, as in engine/input.
-export const KEYS = { enter: 40, return: 40, escape: 41, esc: 41, backspace: 42, tab: 43, space: 44, minus: 45, equals: 46, comma: 54, period: 55, slash: 56, right: 79, left: 80, down: 81, up: 82, ctrl: 224, shift: 225, alt: 226, rshift: 229 }
+// USB HID codes, as in engine/input, whose README has the table of both.
+export const KEYS = { enter: 40, return: 40, escape: 41, esc: 41, backspace: 42, tab: 43, space: 44, minus: 45, equals: 46, comma: 54, period: 55, slash: 56, insert: 73, home: 74, pageup: 75, delete: 76, end: 77, pagedown: 78, right: 79, left: 80, down: 81, up: 82, ctrl: 224, shift: 225, alt: 226, command: 227, rctrl: 228, rshift: 229, ralt: 230, rcommand: 231 }
 for (let i = 0; i < 26; i++) KEYS[String.fromCharCode(97 + i)] = 4 + i
 for (let i = 0; i < 10; i++) KEYS[i] = i ? 29 + i : 39
 for (let i = 1; i <= 12; i++) KEYS['f' + i] = 57 + i
