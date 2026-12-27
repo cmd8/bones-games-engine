@@ -29,32 +29,34 @@ if (step === 'before') {
   const num = () => { let r = 0, s = 0, x; do { x = b[p++]; r += (x & 127) * 2 ** s; s += 7 } while (x & 128); return r }, str = () => { const l = num(); p += l; return b.toString('latin1', p - l, p) }, many = f => Array.from({ length: num() }, f)
   const leb = n => { const o = []; do { o.push(n % 128 | (n > 127 ? 128 : 0)); n = Math.floor(n / 128) } while (n); return o }
   const parts = []; while (p < b.length) { const id = b[p++], n = num(); parts.push({ id, at: p, end: p + n }); p += n }
-  let imports = 0, types, own, sp = -1, par = false; const named = { team: [], bones_team: [], bones_step: [] }
+  let imports = 0, types, own, sp = -1, par = false; const named = { team: [], member: [], here: [], bones_team: [], bones_crew: [], bones_hands: [], bones_step: [] }
   for (const s of parts) { p = s.at
     if (s.id === 1) types = many(() => { p++; return [many(() => b[p++]), many(() => b[p++])] })
     if (s.id === 2) many(() => { str(); str(); const kind = b[p++]; if (kind === 0) { num(); imports++ } else if (kind === 2) { const f = num(); num(); if (f & 1) num() } else stop('an import of an unknown kind') })
     if (s.id === 3) own = many(num)
     if (s.id === 7) many(() => { const n = str(), kind = b[p++], i = num(); if (kind === 3 && n === '__stack_pointer') sp = i })
-    if (s.id === 0 && str() === 'name') while (p < s.end) { const kind = b[p++], n = num(), end = p + n; if (kind === 1) many(() => { const i = num(), n = str(); par ||= /^blood\$par_par\./.test(n); (/^blood\$par_par\.team(_[0-9a-f]+)?\$/.test(n) ? named.team : named[n === 'team' ? '' : n])?.push(i) }); p = end } }
+    if (s.id === 0 && str() === 'name') while (p < s.end) { const kind = b[p++], n = num(), end = p + n; if (kind === 1) many(() => { const i = num(), n = str(); par ||= /^blood\$par_par\./.test(n); const own = /^blood\$par_par\.(team|member|here)(_[0-9a-f]+)?\$/.exec(n)?.[1] ?? (n.startsWith('bones_') ? n : ''); named[own]?.push(i) }); p = end } }
   if (!par) stop('this game has no parallel work', 3)
-  // Blood makes one par.team for each type of the items; the other two are there once.
-  const { team: teams, bones_team: [share, ...more], bones_step: [step, ...most] } = named, I32 = 0x7f, I64 = 0x7e
-  if (!teams.length || share === undefined || step === undefined || more.length || most.length) stop('par.team, bones_team or bones_step is not there: ' + JSON.stringify(named))
+  // Blood makes one par.team for each type of the items; all others are there once, and par.member and par.here only in a game with a par.crew.
+  const { team, member, here: [seen], bones_team: [share, ...more], bones_step: [step, ...most], bones_crew: [crew], bones_hands: [hands] } = named, teams = [...team, ...member], I32 = 0x7f, I64 = 0x7e
+  if (!team.length || member.length > 1 || crew === undefined || hands === undefined || share === undefined || step === undefined || more.length || most.length) stop('par.team or a part of threads.c is not there: ' + JSON.stringify(named))
   if (sp < 0) stop('the stack pointer is not exported')
   const LOAD = { [I32]: [0x28, 2], [I64]: [0x29, 3] }, STORE = { [I32]: [0x36, 2], [I64]: [0x37, 3] }, first = own.length + imports, fresh = {}, turns = []
-  const int = n => [0x41, ...n < 64 ? [n] : [n & 127 | 128, n >> 7]], stack = op => [op, ...leb(sp)] // i32.const n, for n below 8192
+  const int = n => { const o = [0x41]; for (;; n >>= 7) { if (n >= -64 && n < 64) return [...o, n & 127]; o.push(n & 127 | 128) } }, stack = op => [op, ...leb(sp)] // i32.const n
   teams.forEach((t, k) => {
     const [takes, gives] = types[own[t - imports]]
-    if (gives.length !== 1 || gives[0] !== I32 || takes.length > 14 || takes.some(x => !LOAD[x])) stop('par.team takes something else now')
+    if (gives.length !== 1 || gives[0] !== I32 || takes.length > 14 || takes.some(x => !LOAD[x])) stop('par.team or par.member takes something else now')
     // This par.team leaves what it was given on the stack, for the helpers to read, and calls bones_team(where, k, the job's code). The job is the address of its code and its captures, and
-    // comes last. Should the optimiser drop or split an argument, k stands for the code: that only tells the places of work apart (`sites` in threads.c).
-    const here = takes.length, room = int(here * 8 + 15 & 112), whole = takes.join() === [I32, I64, I32, I64, I32].join()
+    // comes last. Should the optimiser drop or split an argument, a number below 0, which no code has, stands for it: that only tells the places of work apart (`sites` in threads.c).
+    // A par.member goes to bones_crew(where, k), which asks nothing about its place.
+    const here = takes.length, room = int(here * 8 + 15 & 112), whole = takes.join() === [I32, I64, I32, I64, I32].join(), one = member.includes(t)
     fresh[t] = [1, 1, I32, ...stack(0x23), ...room, 0x6b, 0x22, here, ...stack(0x24), ...takes.flatMap((x, i) => [0x20, here, 0x20, i, ...STORE[x], i * 8]),
-      0x20, here, ...int(k), ...(whole ? [0x20, here - 1, 0x28, 2, 0] : int(k)), 0x10, ...leb(share), 0x20, here, ...room, 0x6a, ...stack(0x24), 0x0b]
+      0x20, here, ...int(k), ...(one ? [] : whole ? [0x20, here - 1, 0x28, 2, 0] : int(-1 - k)), 0x10, ...leb(one ? crew : share), 0x20, here, ...room, 0x6a, ...stack(0x24), 0x0b]
     // bones_step(where, k) takes a turn: it calls what was the k-th par.team, which now stands behind all other functions.
     turns.push(0x20, 1, ...int(k), 0x46, 0x04, 0x40, ...takes.flatMap((x, i) => [0x20, 0, ...LOAD[x], i * 8]), 0x10, ...leb(first + k), 0x0f, 0x0b)
   })
   fresh[step] = [0, ...turns, 0x00, 0x0b]
+  if (seen !== undefined) { if (types[own[seen - imports]][1].join() !== String(I32)) stop('par.here gives something else now'); fresh[seen] = [0, 0x10, ...leb(hands), 0x0b] }
   const out = [b.subarray(0, 8)]
   for (const s of parts) { if (s.id === 0 && !names) continue; let body = b.subarray(s.at, s.end); p = s.at
     if (s.id === 3) { num(); body = Buffer.concat([Buffer.from(leb(own.length + teams.length)), b.subarray(p, s.end), Buffer.from(teams.flatMap(t => leb(own[t - imports])))]) }
