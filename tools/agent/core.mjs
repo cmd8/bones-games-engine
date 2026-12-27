@@ -87,7 +87,7 @@ export const reads = (g, name) => readdirSync(join(ROOT, 'games', g), { recursiv
 const OURS = /^(BONES_LINK|BONES_LINK_TOKEN|BONES_LINK_IDLE|BONES_PAUSED|BONES_SHOT|BONES_SCRIPT|BONES_FRAMES|BONES_HEADLESS|BONES_SAVE|BONES_ASSETS|BONES_LAZY|BONES_DRAW)$/
 export function settings(g, env = {}) {
   if (typeof env !== 'object' || env === null || Array.isArray(env)) throw new Refusal('env must be an object of names and texts')
-  const known = new Set(['BONES_SIZE'])
+  const known = new Set(['BONES_SIZE', 'BONES_GPU'])
   const scan = d => { for (const e of readdirSync(d, { withFileTypes: true })) if (e.isDirectory()) scan(join(d, e.name)); else if (e.name.endsWith('.blood')) for (const m of readFileSync(join(d, e.name), 'utf8').matchAll(/\benv\("([A-Z][A-Z0-9_]*)"/g)) known.add(m[1]) }
   scan(join(ROOT, 'games', g)); if (Object.keys(env).length) for (const p of packages()) if (!p.startsWith('games/')) scan(join(ROOT, p))
   const out = {}

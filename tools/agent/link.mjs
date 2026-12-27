@@ -31,7 +31,7 @@ export function start(session, game, o) {
   const id = `${game}-${randomBytes(3).toString('hex')}`, dir = mkdtempSync(join(tmpdir(), 'bones-')), token = randomBytes(24).toString('hex'), sock = join(dir, 's'), log = session.path('logs', id + '.log'), save = session.path('save', id, 'x').slice(0, -2)
   mkdirSync(save, { recursive: true }); const assets = o.assets ?? join(ROOT, 'games', game, 'assets')
   const set = { ...o.env, ...(o.size ? { BONES_SIZE: o.size } : {}), ...(o.headless !== false ? { BONES_HEADLESS: '1' } : {}), ...(o.paused ? { BONES_PAUSED: '1' } : {}), ...(o.lazy ? { BONES_LAZY: '1' } : {}), ...(o.blind ? { BONES_DRAW: '0' } : {}), ...(o.frames ? { BONES_FRAMES: String(o.frames) } : {}) }
-  const env = { ...process.env }; for (const k of Object.keys(env)) if (/^(BONES|REALM)_/.test(k)) delete env[k]
+  const env = { ...process.env }; for (const k of Object.keys(env)) if (/^(BONES|REALM)_/.test(k) && k !== 'BONES_GPU') delete env[k]
   Object.assign(env, { BONES_LINK: sock, BONES_LINK_TOKEN: token })
   let cmd = o.exe, args = o.args ?? []
   if (o.web) { cmd = process.execPath; args = [join(ROOT, 'tools/agent/web-host.mjs')]; env.BONES_WEB = JSON.stringify({ dir: o.web, set: { ...set, ...(hasAgent(game) ? { BONES_LINK: '1', BONES_LINK_IDLE: '0' } : {}) }, size: o.size || '1280x720', script: o.script }) }

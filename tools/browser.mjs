@@ -69,7 +69,7 @@ export async function visit(dir, { size = '1280x720', query = '', old = false, p
   page.on('pageerror', e => { wrong.push(e.message); wake() }); page.on('console', m => { const t = m.text(); if (/^Failed to load resource\b.*\b404\b/.test(t)) return; if (m.type() === 'error') wrong.push(t); lines.push(t); wake() })
   await page.goto(`http://127.0.0.1:${srv.address().port}/?${query}`); const why = await started(page); if (why) { await end(); throw Error(why) }
   // A key that comes before the first pictures finds no title to act on.
-  await page.waitForFunction(() => window.bones.stands() && window.bones.frames > 10, null, { timeout: 120000 }).catch(async () => { await end(); throw Error(`the game draws no pictures. Its last lines:\n  ${lines.slice(-8).join('\n  ')}`) })
+  await page.waitForFunction(() => window.bones.stands() && window.bones.frames > 10, null, { timeout: 240000 }).catch(async () => { await end(); throw Error(`the game draws no pictures. Its last lines:\n  ${lines.slice(-8).join('\n  ')}`) })
   const said = async (words, seconds = patience) => { for (const t0 = Date.now(); ;) { while (at < lines.length) if (lines[at++].match(words)) return lines[at - 1]
     const left = t0 + seconds * 1000 - Date.now(); if (left <= 0) { await end(); throw Error(`the console said nothing like ${words} for ${seconds} s. Its last lines:\n  ${lines.slice(-8).join('\n  ')}`) }
     let timer; await new Promise(ok => { wake = ok; timer = setTimeout(ok, left) }); clearTimeout(timer) } }
