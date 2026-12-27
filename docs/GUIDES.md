@@ -359,7 +359,7 @@ Measure only while the machine is quiet; the report says when it is not.
 packages: gfx, mat
 about: thousands of copies, or thousands of things that each have a shape of their own
 - **Copies of one shape**: `k.batch.push_all(id, n) { … }` for what moves in every picture, `batch.place(id, places)` once for what stands. Coarser meshes for the far ones come by themselves.
-- **Different things, each with a mesh or a material of its own**: give all of them to `batch.add_mesh` or `batch.add` before the first picture and `place` them in one go; what comes by the hundred shares its buffers. Some thousands are fine; with 64,000 a start takes six seconds, on Windows [0.8: s], so make meshes and materials shared where the eye does not see it.
+- **Different things, each with a mesh or a material of its own**: give all of them to `batch.add_mesh` or `batch.add` before the first picture and `place` them in one go; what comes by the hundred shares its buffers. Some thousands are fine; with 64,000 a start takes six seconds, so make meshes and materials shared where the eye does not see it.
 - **Shaders of your own on many things**: `mat.Painter`, with `place` for what stands and `push_all` for what moves. It sends only what changed.
 - **What stands stays cheap**: a shadow map that would show the same again is not drawn again.
 - **Many different meshes, made by you**: `geo.Mesh.settle` before the game starts settles whether far sides may be left out, or the batch looks at each in the first half second.
