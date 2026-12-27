@@ -281,9 +281,9 @@ fn Hiding.vertex(mut q: Hiding, mut h: Hide, c: Corner, worn: f32, mat: u32, loo
         h.nrm.push(m)
         h.uv.push(t)
         h.point.push(point)
-        let spots = 0.55 + 0.45 * noise3(o.scale(9.0 / q.size), 5)
-        let light = 1.0 + look.wear * worn * spots * 1.1 + look.uneven * (q.tone * 0.9 + noise3(o.scale(3.0 / fmax(across, 0.05)), 9) * 0.5)
-        h.col.push(if look.age > 0.0 { look.used(c.tint.scale(1.0 + look.uneven * (q.tone * 0.9 + noise3(o.scale(3.0 / fmax(q.size, 0.05)), 9) * 0.5)), q.tone, worn * spots) } else { c.tint.scale(light) })
+        let spots = if look.wear * worn == 0.0 { 0.0 } else { 0.55 + 0.45 * noise3(o.scale(9.0 / q.size), 5) }
+        let much = look.uneven * (q.tone * 0.9 + noise3(o.scale(3.0 / fmax(if look.age > 0.0 { q.size } else { across }, 0.05)), 9) * 0.5)
+        h.col.push(if look.age > 0.0 { look.used(c.tint.scale(1.0 + much), q.tone, worn * spots) } else { c.tint.scale(1.0 + look.wear * worn * spots * 1.1 + much) })
     }
     e
 }

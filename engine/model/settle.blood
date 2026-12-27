@@ -20,10 +20,19 @@ fn Kit.settle(mut k: Kit, sag: [f32]) {
     if cloths.is_empty() && boards.is_empty() { return }
     let w = k.world()
     if !boards.is_empty() {
-        let whole = k.solid()
-        whole.triangulate()
-        let all = whole.tree()
-        for i in boards { k.parts[i].body.saw(k.parts[i].grain_of().0, w[i], all, hash3(i.to_i32(), 3, 1, 77)) }
+        // The room that each part takes is enough to know which ends are free, and is had at once.
+        let rooms: Vec<math.Aabb> = []
+        for i in 0..k.parts.len() {
+            let b = k.parts[i].body.bounds()
+            let (lo, hi) = (math.Vec3.splat(std.f32.INFINITY), math.Vec3.splat(-std.f32.INFINITY))
+            if k.parts[i].body.faces() > 0 { for c in 0..8u32 {
+                let p = w[i].transform_point3(v3(if c % 2 == 0 { b.min.x } else { b.max.x }, if c / 2 % 2 == 0 { b.min.y } else { b.max.y }, if c < 4 { b.min.z } else { b.max.z }))
+                lo = lo.min(p)
+                hi = hi.max(p)
+            } }
+            rooms.push(math.Aabb { min: lo, max: hi })
+        }
+        for i in boards { k.parts[i].body.saw(k.parts[i].grain_of().0, w[i], rooms, i, hash3(i.to_i32(), 3, 1, 77)) }
     }
     if cloths.is_empty() { return }
     let rest = Solid {}
@@ -112,7 +121,7 @@ fn Solid.drape(mut s: Solid, at: math.Transform, holds: Bvh, much: f32) {
     }
 }
 /// Takes a few millimetres off the free ends of a long board, one side of the cut a little more than the other.
-fn Solid.saw(mut s: Solid, g: u32, at: math.Transform, all: Bvh, tone: f32) {
+fn Solid.saw(mut s: Solid, g: u32, at: math.Transform, rooms: [math.Aabb], me: u64, tone: f32) {
     let b = s.bounds()
     let d = b.max.sub(b.min)
     let (p, q) = ((g + 1) % 3, (g + 2) % 3)
@@ -128,8 +137,14 @@ fn Solid.saw(mut s: Solid, g: u32, at: math.Transform, all: Bvh, tone: f32) {
         let way = at.transform_vector3(out)
         // What stands on something is as long as it is.
         if way.y < -0.5 { continue }
-        let tip = at.transform_point3(mid.add(out.scale(long * 0.5 + most * 0.2)))
-        if all.inside(tip) || all.ray(tip, way, most * 3.0, true).0 >= 0.0 { continue }
+        let tip = at.transform_point3(mid.add(out.scale(long * 0.5)))
+        let near = most * 3.0
+        let free = true
+        for o in 0..rooms.len() {
+            let r = rooms[o]
+            if o != me && tip.x > r.min.x - near && tip.x < r.max.x + near && tip.y > r.min.y - near && tip.y < r.max.y + near && tip.z > r.min.z - near && tip.z < r.max.z + near { free = false }
+        }
+        if !free { continue }
         end[k] = most * (0.2 + 0.8 * (hash3((tone * 1000000.0).to_i32(), k.to_i32(), 1, 711) * 0.5 + 0.5))
     }
     if end[0] == 0.0 && end[1] == 0.0 { return }

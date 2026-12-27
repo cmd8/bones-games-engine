@@ -322,6 +322,7 @@ pub fn textures(p: Pattern, mut m: geo.Material, n: u32) -> (geo.Image, geo.Imag
 }
 /// One row of pixels.
 fn Pattern.row(p: Pattern, j: u64, n: u32, mut out: [Dab]) {
+    if (p is .Daub || p is .Poured || p is .Weathered) && out.len() % (STAIN_STEP * 2) == 0 { return p.stained_row((j.to_f32() + 0.5) / n.to_f32(), mut out) }
     let w = p.wide(n).to_f32()
     for i in 0..out.len() { out[i] = p.dab((i.to_f32() + 0.5) / w, (j.to_f32() + 0.5) / n.to_f32()) }
 }
