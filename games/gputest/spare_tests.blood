@@ -80,6 +80,7 @@ test "a frame nobody equipped makes its pipelines at the first picture, also whe
     }
 }
 /// The first and the tenth picture of a scene with a box, smoke and a pool.
+/// By day: water has no light of its own and is black in the dark.
 fn bare_scene(mut f: gfx.Frame, mut fx: vfx.Vfx, mut w: kit.Pools) -> (Vec<u8>, Vec<u8>) needs { rhi.Host } {
     let b = gfx.Batch.new(f)
     b.push(b.add_mesh(geo.box(math.Vec3.ONE), glowing(math.Vec3.new(1.0, 0.0, 0.0))), at(-0.6, 0.0, 0.0))
@@ -87,11 +88,13 @@ fn bare_scene(mut f: gfx.Frame, mut fx: vfx.Vfx, mut w: kit.Pools) -> (Vec<u8>, 
     let _ = fx.play(smoke, vfx.Place { pos: math.Vec3.new(1.3, 0.0, 0.0) })
     w.set([kit.Pool { at: math.Vec3.new(0.0, -1.0, 0.0), size: math.Vec2.new(40.0, 40.0), color: math.Vec3.new(0.0, 0.0, 0.8) }])
     b.upload()
+    let grey = math.Vec3.splat(0.3)
+    let day = gfx.Environment { zenith: grey, horizon: grey, ground: grey, ..dim() }
     let shown: Vec<Vec<u8>> = []
     for i in 0..10u32 {
         let _ = fx.tick()
         fx.upload()
-        f.begin(SIDE, SIDE, i.to_f64() * 0.016, gfx.Camera { eye: math.Vec3.new(0.0, 0.0, 4.0) }, dim(), [])
+        f.begin(SIDE, SIDE, i.to_f64() * 0.016, gfx.Camera { eye: math.Vec3.new(0.0, 0.0, 4.0) }, day, [])
         let c = rhi.Cmd.new()
         fx.compute(f, mut c, true)
         f.begin_opaque(mut c)
