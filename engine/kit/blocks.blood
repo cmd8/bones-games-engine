@@ -33,7 +33,7 @@ block plants doc="Trees, bushes and flowers of engine/foliage, which move in the
   field thick number range=0..1 default=1 doc="Share of the places that are taken."
   field bare number range=0..1 default=0.2 doc="Share of the land that stays free in patches."
   field size number range=0.2..2 default=1 doc="Times their own size."
-  field season choice of=spring,summer,autumn,winter default=summer doc="For kinds."
+  field season choice of=spring,summer,autumn,winter default=summer doc="For kinds. Without it that of the look: `sky look=` autumn, winter, snowfall and spring bring theirs."
   field slope number unit=deg range=5..80 default=35 doc="The steepest ground that kinds stand on."
   field shore bool default=no doc="yes: kinds stand along water only, as reeds and willows do."
   field solid bool default=yes doc="no: one walks and drives through the trunks."
