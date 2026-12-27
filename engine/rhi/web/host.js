@@ -608,7 +608,7 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   // the browser's graphics process reads them one after the other, and draws nothing then. Another part may have joined before the turn of one came (`over`): then that is not made at all.
   const SWAPS = +(params.get("BONES_SWAPS") ?? 2), renew = () => { let q; while ((q = swaps.shift())?.over()) { const i = q.last?.indexOf(q) ?? -1; if (i >= 0) q.last.splice(i, 1) } return q }
   const rest = () => { if (fox()) return calmly(); if (!chrome()) return hurry.shift() ?? extra.shift() ?? aside.shift() ?? spare.shift() ?? idle.shift()
-    if (lacking) return starting && !shown && making < 6 ? hurry.shift() ?? small() : undefined
+    if (lacking) return starting && !shown && making < 6 ? hurry.shift() ?? (params.get('BONES_SMALL') === '0' ? undefined : small()) : undefined
     if (lonely && (shown || !starting)) return singly()
     if (hurry.length) return hurry.shift(); if (extra.length && (shown || !starting || patience)) return extra.shift(); if (swaps.length) return making < SWAPS && renew()
     if ((shown || !starting) && performance.now() - stood > 700 || patience && !shown && aside.length) return making < 4 && (aside.shift() ?? spare.shift()) || !starting && making < 2 && idle.shift() }
