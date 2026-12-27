@@ -24,3 +24,5 @@
 - `app`: an app took every fault of the graphics card out of `rhi.take_error` as soon as its picture was shown, so a test that draws with an app or the kit never saw one. They stay there now.
 - `BONES_DRAW=0`: a game that takes models away while it runs stopped with `integer_overflow` after some seconds.
 - The measurements of a page (`BONES_PROFILE=1`, Ctrl+Alt+P) named the graphics card although WebGL2 drew. They say "no WebGPU" now.
+- `tools/bones` hands `BONES_GPU` on to the game, as the line in the console advises; before, only `tools/shot.sh` did.
+- `tools/bones guide` knows more words: `themes`, `menus`, `cloak`, `golem`, `cel`, `plants`, `night`, `endless` and others.

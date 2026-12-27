@@ -1,5 +1,5 @@
 ### Changed
-- `kit`: a native game on a machine without a graphics card (Mesa's lavapipe, SwiftShader) draws plainer by itself, as a browser does there: simpler light, clouds and shadows, thinner grass. One line on the console says so. Pictures that tools take on such a machine change too; `BONES_GPU=card tools/shot.sh GAME build/a.png` gives the full ones, or that word in front of the built game (`tools/bones` does not hand it on). With a graphics card nothing changes.
+- `kit`: a native game on a machine without a graphics card (Mesa's lavapipe, SwiftShader) draws plainer by itself, as a browser does there: simpler light, clouds and shadows, thinner grass. One line on the console says so. Pictures that tools take on such a machine change too; `BONES_GPU=card tools/shot.sh GAME build/a.png` gives the full ones, or that word in front of the built game. With a graphics card nothing changes.
 
 ### Added
 - `mat`: `Painter.place` puts down for good what never moves, as `gfx.Batch.place` does, and `unplace` takes it away; `Painter.push_all` pushes thousands of things that all move from several threads; `Painter.free` gives back all its memory of the card. `sent_bytes` and `sent_material_bytes` say what the last `upload` sent.

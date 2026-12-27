@@ -412,9 +412,9 @@ Unless a line says otherwise: one Apple M4 with 10 cores, 1920 × 1080, before 0
 
 What 0.8.0 changed, the losses too: [docs/PERFORMANCE.md](docs/PERFORMANCE.md#080-beside-070).
 
-**Beside three.js** (r188, WebGPU, both drawing the same) Bones is ahead in some scenes and behind in others; there is no single number for it.
+**Beside three.js** (r188, WebGPU, both drawing the same but for the light on clear panes, [see there](docs/PERFORMANCE.md#small-scenes-with-08)) Bones is ahead in some scenes and behind in others; there is no single number for it.
 - **0.8, small scenes on an RTX 5080**, with three.js at its best: [0.8: times for each of the nine scenes, the losses first]. On its way to 0.8 Bones was level with panes that blend, with sparks, with things moved in a plain loop, and with 100,000 copies where a grainier distance is allowed; ahead by 1.10 to 1.24 times with lamps, a crowd and copies, and by 1.56 to 2.37 with thousands of things that move, that stand still or that all differ, and with pictures in 2D. In Chrome 159 it is a little worse: panes were behind there, 0.93 times.
-- **0.8 on a Mac mini M4**: [0.8: the same, the losses first]. On its way: behind with sparks (0.78), in a city of meshlets (0.67), with skinned figures (0.68) and in `show_players` (0.89).
+- **0.8 on a Mac mini M4**: [0.8: the same, the losses first]. On its way: behind with sparks (0.80), level or ahead with panes that blend, by where the camera stands (0.96 to 1.64), ahead by 1.16 to 3.23 times in the other seven scenes; of three.js's own examples behind in a city of meshlets (0.67), with skinned figures (0.68); and behind in `show_players` (0.89).
 - **Starting**: a small page of three.js is half as large. On an RTX 5090 with a fast line four of five small pages start as early as with three.js; on a line of 10 Mbit/s with a processor slowed four times, the first picture of 4,000 different things came after 3.2 s with three.js and after 5.5 to 6.3 s with Bones [0.8: s in the finished version].
 - **Whole games, 0.7** (five of them, in motion): ahead in all on the RTX 5090 (1.22 to 2.6 times) and on an RTX 5080, in four on the M4 (about 1.2 to 1.44) and in four on an M5 Max (1.12 to 1.97). Of twelve examples of three.js itself 0.7 was behind in seven on the M4. On the RTX 5080 it held more memory on the card in four of five.
 
@@ -444,7 +444,7 @@ With next to nothing on the screen the browser's own work decides, and nobody ca
 - Compressed textures are off by default, and not tried on a real phone yet. How much they save depends on the scene: at 1080p the jungle demo needs 404 instead of 756 MB of texture memory, the neon street as much as before. Details: [press](engine/press/README.md).
 - Audio has been checked by analysis, never by ear.
 - Play across the internet needs a relay that you run ([tools/relay](tools/relay)), whose packets are signed, not encrypted, an invitation between two networks that let direct lines through, or a world server ([realm](engine/realm/README.md)), whose packets are. Two physical machines have not been tried.
-- Only browsers of the Chromium family leave out of the light shader what a scene does not use; Safari and Firefox draw with all of it.
+- Only browsers of the Chromium family, with WebGPU and a graphics card, leave out of the light shader what a scene does not use; Safari and Firefox draw with all of it.
 - Generated people can be low-poly, painted or realistic. Realistic faces are good at the distance of a conversation, not in a close-up. Voices are babble with the melody of the sentence, not words.
 - The `describe` functions know a fixed set of words and skip the others, and say so.
 - The first start of a game on a busy Mac can wait a minute or more while the system compiles shaders. The tools say what they wait for; later starts take seconds.

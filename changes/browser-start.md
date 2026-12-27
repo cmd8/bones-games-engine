@@ -11,6 +11,7 @@
 - The pictures of a `.glb` or `.gltf` are decoded apart from the model, on several threads where there are some. The helmet of the glTF example of three.js, five pictures of 2048 px, is whole in a browser after 433 ms where it took 504. Without threads a model that a running game asks for is decoded one picture in a tick, so the game no longer stops for all of them at once.
 - `gfx` and `ui` ask for memory of the card when something needs it: a scene without refraction saves up to 22 MB at 1920 x 1080, one without frosted glass 2.8 MB.
 - Without a graphics card a native game shows its first picture much sooner: `start_third` after 9 s instead of 21, `start_top` after 8 instead of 13 (SwiftShader, 10 cores, 589 x 331).
+- Games that need much memory start sooner in browsers on Windows, and where a page has no threads: the page sets memory aside by the lot, where the game asked for 64 KB at a time. In Edge 159 on Windows the way to 224 MB took 0.7 to 0.8 s and takes 4 ms, to 900 MB 11 to 14 s and takes 0.05 s.
 
 ### Added
 - `gltf.coded`, `Coded.decode`, `gltf.read_with` and `gltf.read_any_with` decode the pictures of a model where and when you like.
