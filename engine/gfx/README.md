@@ -92,6 +92,8 @@ On a plain M4 the four fields of `Post` at low take 13 to 16 % off a frame of `s
 
 **Code that never runs costs, most of all in Chrome.** Its compiler plans registers for the whole shader. Bounce light that no game had asked for made lit pixels of `show_beacons` cost 10.4 instead of 6.7 ms; it now waits behind `//#gi` (`rhi.part`). Give rare branches of your own a part, too.
 
+**A lit shader has only what the scene has had.** Lamps, fog and air, the shadow of clouds and occlusion are parts as well (`lamps`, `haze`, `clouds`, `occlusion`): there from the start, left out in a browser once a second of pictures had none of them, and asked for gently when a scene gains one later. Until every shader has the part the old ones draw on; lamps stay dark so long, and fog and occlusion come in over 0.4 s. `bones_lamps`, `bones_haze`, `bones_fog_solid`, `bones_cloud_shadow` and `bones_ao` keep their names and answer as in a scene without the thing, so a shader of your own needs no change. Scene pass in Chrome on an RTX 5090 at 1920x1080, ms by the card's clock, middle of five by turns, before → now: 400 blended panes 0.638 → 0.591, 1,000 people who walk 0.527 → 0.481, 4,000 things of a kind each 0.373 → 0.344, the same under 500 lamps, which keep theirs, 0.633 → 0.614. A game with lamps, fog, a sky system and occlusion gains nothing and makes the shaders it made before: so the starters.
+
 Tried on an M4 and not worth it: the scene in RG11B10 (0.3 ms, bands in skies), fewer taps of the sun's shadow (0.1), four probes instead of eight for bounce light (under 0.1), blurring only what lies behind the panels that ask for it (under 0.1).
 
 ## Lights with a shape, a pattern, a group

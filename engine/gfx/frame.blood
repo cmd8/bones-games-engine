@@ -248,7 +248,8 @@ pub struct Frame {
     /// There have been more than `FEW` lamps, and something but blackness around the scene.
     listed: bool = false
     skylit: bool = false
-    /// There has been a plain lamp, fog or a sky system, a sky system with its clouds, and `Post.ao`: until then shaders lack the parts `lamps`, `haze`, `clouds` and `occlusion`.
+    /// There has been a plain lamp, fog or a sky system, a sky system with its clouds, and `Post.ao`. Where a second of pictures had none, shaders lack the part `lamps`, `haze`,
+    /// `clouds` or `occlusion` until then.
     lamped: bool = false
     misty: bool = false
     clouded: bool = false
@@ -805,12 +806,13 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, given: Camera, env: 
     // Longer than a second no sky is held back.
     if f.dawn is .Some(_) && (rhi.part_there("ambient") || (time - f.dawned).abs() > 1.0) { if f.dawn.take() is .Some(s) { f.sky.set(f.layout, move s, f.lent.is_none()) } }
     if !f.skylit { f.skylit = f.needs("ambient", !f.sky.dark() || f.gi_input.is_some() || env.mirror > 0.0) }
+    // These four a game may have though its first pictures did without, as a title has no lamps: see `comes`.
     if !f.lamped {
-        f.lamped = f.needs("lamps", n > shaped)
-        f.lit_up = !f.lamped || f.index == 0
+        f.lamped = f.comes("lamps", n > shaped)
+        f.lit_up = !f.lamped || rhi.part_there("lamps")
     }
     if !f.lit_up { f.lit_up = rhi.part_there("lamps") }
-    if !f.clouded { f.clouded = f.needs("clouds", f.lent.is_some()) }
+    if !f.clouded { f.clouded = f.comes("clouds", f.lent.is_some()) }
     let foggy = env.fog_density > 0.0 || f.lent.is_some()
     f.mist = f.rises("haze", f.misty, foggy, f.mist, (time - f.risen_at).to_f32())
     f.misty = f.misty || foggy
@@ -962,10 +964,16 @@ fn Frame.needs(f: Frame, part: str, has: bool) -> bool needs { rhi.Host } {
     if has { if f.index == 0 { rhi.part(part) } else { rhi.part_gently(part) } } else if f.index == 0 { rhi.part_spared(part) }
     has
 }
-/// `needs` for what can fade in: how much of it shows now, 0..1, when `shown` of it did a picture ago and `asked` says that its part was asked for before. All of it
+/// `needs` for what a game may have though its first pictures did without: there from the start, as it always was, and left out only when a second of pictures had none
+/// of it. So a start makes no shader twice. What comes later still is asked for gently, as it is after `renew`.
+fn Frame.comes(f: Frame, part: str, has: bool) -> bool needs { rhi.Host } {
+    if has { rhi.part_gently(part) } else if f.index == SETTLED { rhi.part_spared(part) }
+    has
+}
+/// `comes` for what can fade in: how much of it shows now, 0..1, when `shown` of it did a picture ago and `asked` says that its part was asked for before. All of it
 /// where the part is there with the first picture that has it; else nothing until every shader has the part, then all after 0.4 s.
 fn Frame.rises(f: Frame, part: str, asked: bool, has: bool, shown: f32, dt: f32) -> f32 needs { rhi.Host } {
-    if asked { darker(shown, shown > 0.0 || rhi.part_there(part), dt) } else if f.needs(part, has) && f.index > 0 && !rhi.part_there(part) { 0.0 } else { 1.0 }
+    if asked { darker(shown, shown > 0.0 || rhi.part_there(part), dt) } else if f.comes(part, has) && !rhi.part_there(part) { 0.0 } else { 1.0 }
 }
 /// The shadows of plain lamps. A game that has such a lamp somewhere, though its first picture did without, gets the shaders for it once it has run for a second, before anybody comes near.
 /// Where a lamp is there sooner, or nobody could know of it, its shadow fades in when all shaders have it: some would show it before others, and all at once.
