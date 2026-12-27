@@ -196,9 +196,14 @@ fn bones_sky_reflection(r: vec3f, rough: f32, world: vec3f) -> vec3f { return te
 ${GI_LIGHT}
 /// Sunlight left by the clouds above a point, 1 without a sky system.
 fn bones_cloud_shadow(world: vec3f) -> f32 {
-  if (bones_sky_k.air.x < 1.0) { return 1.0; }
-  let q = (world.xz - bones_sky_k.slope.xz * world.y - bones_sky_k.cloud.xy) * bones_sky_k.cloud.z; let m = textureSampleLevel(bones_cloud_map, bones_linear, q + 0.5, 0.0);
-  let t = pow(max(m.r, 1e-4), saturate((m.g - world.y) / max(m.g - m.b, 1.0))); return mix(t, bones_sky_k.cloud.w, smoothstep(0.4, 0.5, max(abs(q.x), abs(q.y))));
+  var left = 1.0;
+//#clouds
+  if (bones_sky_k.air.x >= 1.0) {
+    let q = (world.xz - bones_sky_k.slope.xz * world.y - bones_sky_k.cloud.xy) * bones_sky_k.cloud.z; let m = textureSampleLevel(bones_cloud_map, bones_linear, q + 0.5, 0.0);
+    let t = pow(max(m.r, 1e-4), saturate((m.g - world.y) / max(m.g - m.b, 1.0))); left = mix(t, bones_sky_k.cloud.w, smoothstep(0.4, 0.5, max(abs(q.x), abs(q.y))));
+  }
+//#end
+  return left;
 }
 
 // Sun shadow. A cascade is used wherever a point lies inside it, finest first, with a blend at the rim.
@@ -383,7 +388,15 @@ fn bones_lamp(i: u32, s: BonesSurface, m: BonesLit, world: vec3f) -> vec3f {
 /// A number 0..1 that belongs to a light. Cells with too many lights keep those with low ones, see lights.blood.
 fn bones_lamp_turn(i: u32) -> f32 { return f32(((i * 2654435761u) ^ ((i * 40503u) << 7u)) >> 8u) / 16777216.0; }
 /// Every point and spot light at a point. Inside the view it reads the light clusters; elsewhere, and where there are only a FEW, it tries them all.
+/// Until a scene has its first lamp no shader walks the list: part `lamps`, which `Frame.begin` asks for.
 fn bones_lamps(s: BonesSurface, v: vec3f, world: vec3f) -> vec3f {
+  var c = vec3f(0);
+//#lamps
+  c = bones_lamps_near(s, v, world);
+//#end
+  return c;
+}
+fn bones_lamps_near(s: BonesSurface, v: vec3f, world: vec3f) -> vec3f {
   var c = vec3f(0); if (bones.counts.x == 0u) { return c; } let m = bones_lit(s, v); var n = bones.counts.x;
 //#lamplist
   let p = bones.vp * vec4f(world, 1.0); let all = SOFTWARE || n <= ${FEW}u || p.w <= 0.0 || max(abs(p.x), abs(p.y)) > p.w * 1.01; var gain = 1.0; var at = vec2i(0);
@@ -406,8 +419,15 @@ ${LOOK_BACK}
 //#shaped
 ${SHAPED_LIGHT}
 //#end
-/// Fraction of ambient light reaching a point, from the depth of the last frame. 1 where nothing is known.
+/// Fraction of ambient light reaching a point, from the depth of the last frame. 1 where nothing is known, and until a picture first has `Post.ao`: part `occlusion`.
 fn bones_ao(world: vec3f) -> f32 {
+  var open = 1.0;
+//#occlusion
+  open = bones_ao_seen(world);
+//#end
+  return open;
+}
+fn bones_ao_seen(world: vec3f) -> f32 {
   if (bones.look.z <= 0.0) { return 1.0; } let p = bones.prev_vp * vec4f(world, 1.0); if (p.w <= 0.0 || max(abs(p.x), abs(p.y)) >= p.w) { return 1.0; }
   let uv = p.xy / p.w * vec2f(0.5, -0.5) + 0.5; let dim = vec2f(textureDimensions(bones_ao_map)); let q = uv * dim - 0.5; let f = fract(q); let b = vec2i(floor(q)); let deep = bones_ahead(p); var s = 0.0; var t = 0.0;
   for (var i = 0; i < 4; i++) { let o = vec2i(i & 1, i >> 1); let a = textureLoad(bones_ao_map, clamp(b + o, vec2i(0), vec2i(dim) - 1), 0).xy; let e = mix(1.0 - f, f, vec2f(o)); let w = (e.x * e.y + 0.001) * saturate(2.0 - abs(a.y - deep) / (0.02 * p.w + 0.03)); s += a.x * w; t += w; }
@@ -550,8 +570,15 @@ fn bones_haze_from(eye: vec3f, d: vec3f, len: f32) -> vec4f {
   let glow = bones.sun_color.rgb * bones.sun_dir.w * 0.06 * pow(saturate(dot(e, bones.sun_dir.xyz)), 8.0); return vec4f(textureSampleLevel(bones_env, bones_linear, vec3f(e.x, max(e.y, 0.05), e.z), 2.5).rgb + glow, a);
 }
 /// Fog between the eye and a point: colour, and opacity in w, all 0 in a scene without air. For blended surfaces of opacity `a` use
-/// `mix(colour, fog.rgb * a, fog.w)`.
+/// `mix(colour, fog.rgb * a, fog.w)`. Until a scene first has fog or a sky system no shader works it out: part `haze`, which `Frame.begin` asks for.
 fn bones_haze(world: vec3f) -> vec4f {
+  var h = vec4f(0);
+//#haze
+  h = bones_haze_at(world);
+//#end
+  return h;
+}
+fn bones_haze_at(world: vec3f) -> vec4f {
   if (bones_sky_k.air.x <= 0.0 && bones.fog.x <= 0.0) { return vec4f(0); }
   let eye = bones_eye_of(world); let d = world - eye; let len = length(d); if (bones_sky_k.air.x <= 0.0) { return bones_haze_from(eye, d, len); }
   let q = bones.vp * vec4f(world, 1.0); let a = bones_air_before(q, len);
@@ -566,6 +593,13 @@ fn bones_haze(world: vec3f) -> vec4f {
 fn bones_fog(c: vec3f, world: vec3f) -> vec3f { let h = bones_haze(world); return mix(c, h.rgb, h.a); }
 /// `bones_fog` for what is drawn in the opaque pass: the same picture there, and less for a driver to compile, for the clouds before a thing come later.
 fn bones_fog_solid(c: vec3f, world: vec3f) -> vec3f {
+  var lit = c;
+//#haze
+  lit = bones_fog_solid_at(c, world);
+//#end
+  return lit;
+}
+fn bones_fog_solid_at(c: vec3f, world: vec3f) -> vec3f {
   let eye = bones_eye_of(world); let d = world - eye; let len = length(d); if (bones_sky_k.air.x <= 0.0) { let h = bones_haze_from(eye, d, len); return mix(c, h.rgb, h.a); }
   let a = bones_air_before(bones.vp * vec4f(world, 1.0), len); return mix(c, a.rgb / max(1.0 - a.a, 1e-5), 1.0 - a.a);
 }

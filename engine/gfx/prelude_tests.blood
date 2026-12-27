@@ -27,6 +27,20 @@ test "a plain scene's shader has nothing of what no plain scene shows, and each 
         assert one.contains("fn bones_contact(") && one.contains("fn bones_mirror(")
     }
 }
+test "lamps, fog, cloud shadow and occlusion are in a shader only once a scene has had them" {
+    let parts = ["lamps", "haze", "clouds", "occlusion"]
+    // What each part calls or does, and what stays without it: the function that others call, which then gives the answer of a scene without the thing.
+    let marks = ["c = bones_lamps_near(s, v, world);", "h = bones_haze_at(world);", "left = mix(t, bones_sky_k.cloud.w,", "open = bones_ao_seen(world);"]
+    let bare = with_part("")
+    for m in marks { assert PRELUDE.contains(m) && !bare.contains(m) }
+    for n in ["fn bones_lamps(", "fn bones_haze(", "fn bones_fog_solid(", "fn bones_cloud_shadow(", "fn bones_ao("] { assert bare.contains(n) }
+    for i in 0..4u64 {
+        let one = with_part(parts[i])
+        for k in 0..4u64 { assert one.contains(marks[k]) == (k == i) }
+        assert one.contains("lit = bones_fog_solid_at(c, world);") == (i == 1)
+        assert one.split("{").len() == one.split("}").len()
+    }
+}
 test "the light of a surface stands without the sun and without the shadows of lamps" {
     // Each is there from the start natively and in most games; `Frame.begin` leaves it out where the first picture does without.
     let bare = with_part("")

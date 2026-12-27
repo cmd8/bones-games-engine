@@ -248,6 +248,17 @@ pub struct Frame {
     /// There have been more than `FEW` lamps, and something but blackness around the scene.
     listed: bool = false
     skylit: bool = false
+    /// There has been a plain lamp, fog or a sky system, a sky system with its clouds, and `Post.ao`: until then shaders lack the parts `lamps`, `haze`, `clouds` and `occlusion`.
+    lamped: bool = false
+    misty: bool = false
+    clouded: bool = false
+    creased: bool = false
+    /// Where such a part comes late, as when a running game lights its first lamp, some shaders would have it before others. So lamps stay dark until all have theirs, and
+    /// fog and occlusion fade in from then, 0..1, as `shade` does.
+    lit_up: bool = true
+    mist: f32 = 1.0
+    crease: f32 = 1.0
+    risen_at: f64 = 0.0
     /// A sky that waits for `ambient`, and since when: it is not seen before its light is.
     dawn: Option<Sky> = Option.None
     dawned: f64 = 0.0
@@ -323,7 +334,7 @@ pub fn Frame.new() -> Frame needs { rhi.Host } {
 pub fn Frame.bare() -> Frame needs { rhi.Host } {
     if rhi.caps().software { rhi.part("software") }
     // The first `begin` says which of these its picture does without: together they take a driver as long as all the rest of a plain lit surface.
-    for n in ["sunlit", "lampshade", "lamplist", "ambient"] { rhi.part_likely(n) }
+    for n in ["sunlit", "lampshade", "lamplist", "ambient", "lamps", "haze", "clouds", "occlusion"] { rhi.part_likely(n) }
     // Natively a part that comes later holds up a picture, for nothing is compiled beside it: so the rain is there from the start.
     if std.os.target() is .Wasm {} else {
         rhi.part("wet")
@@ -794,6 +805,18 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, given: Camera, env: 
     // Longer than a second no sky is held back.
     if f.dawn is .Some(_) && (rhi.part_there("ambient") || (time - f.dawned).abs() > 1.0) { if f.dawn.take() is .Some(s) { f.sky.set(f.layout, move s, f.lent.is_none()) } }
     if !f.skylit { f.skylit = f.needs("ambient", !f.sky.dark() || f.gi_input.is_some() || env.mirror > 0.0) }
+    if !f.lamped {
+        f.lamped = f.needs("lamps", n > shaped)
+        f.lit_up = !f.lamped || f.index == 0
+    }
+    if !f.lit_up { f.lit_up = rhi.part_there("lamps") }
+    if !f.clouded { f.clouded = f.needs("clouds", f.lent.is_some()) }
+    let foggy = env.fog_density > 0.0 || f.lent.is_some()
+    f.mist = f.rises("haze", f.misty, foggy, f.mist, (time - f.risen_at).to_f32())
+    f.misty = f.misty || foggy
+    f.crease = f.rises("occlusion", f.creased, f.post.ao > 0.0, f.crease, (time - f.risen_at).to_f32())
+    f.creased = f.creased || f.post.ao > 0.0
+    f.risen_at = time
     if !f.shapes && shaped > 0 {
         rhi.part_gently("shaped")
         f.shapes = true
@@ -850,9 +873,9 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, given: Camera, env: 
     push4(mut u, env.ground, fine)
     let scale = 23.0 / (CLUSTER_FAR / CLUSTER_NEAR).log2()
     let slices = if camera.wide > 0.0 { camera.slices(aspect) } else { (scale, 1.0 - scale * CLUSTER_NEAR.log2()) }
-    for v in [env.fog_density, env.fog_falloff, env.fog_base, env.fog_max, env.wind.x, env.gust, env.wind.z, 1.0, rw.to_f32(), rh.to_f32(), 1.0 / rw.to_f32(), 1.0 / rh.to_f32()] { u.push(v) }
-    for v in [(n - shaped).to_u32(), f.index, [i for i in lit if !f.slots[i].light.shaped()].len().to_u32(), shaped.to_u32()] { u.push(std.f32.from_bits(v)) }
-    for v in [env.wetness.clamp(0.0, 1.0), (env.sun_width * 0.01745329).tan(), if f.index == 0 { 0.0 } else { f.post.ao.clamp(0.0, 1.0) }, turn, slices.0, slices.1, std.f32.max(env.contact, 0.0), env.mirror.clamp(0.0, 1.0)] { u.push(v) }
+    for v in [env.fog_density * f.mist, env.fog_falloff, env.fog_base, env.fog_max, env.wind.x, env.gust, env.wind.z, 1.0, rw.to_f32(), rh.to_f32(), 1.0 / rw.to_f32(), 1.0 / rh.to_f32()] { u.push(v) }
+    for v in [if f.lit_up { (n - shaped).to_u32() } else { 0 }, f.index, [i for i in lit if !f.slots[i].light.shaped()].len().to_u32(), shaped.to_u32()] { u.push(std.f32.from_bits(v)) }
+    for v in [env.wetness.clamp(0.0, 1.0), (env.sun_width * 0.01745329).tan(), if f.index == 0 { 0.0 } else { f.post.ao.clamp(0.0, 1.0) * f.crease }, turn, slices.0, slices.1, std.f32.max(env.contact, 0.0), env.mirror.clamp(0.0, 1.0)] { u.push(v) }
     for c in f.cascades { u.push(c.size) }
     for c in f.cascades { u.push(c.depth) }
     rhi.write_f32(f.uni, 0, u)
@@ -938,6 +961,11 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, given: Camera, env: 
 fn Frame.needs(f: Frame, part: str, has: bool) -> bool needs { rhi.Host } {
     if has { if f.index == 0 { rhi.part(part) } else { rhi.part_gently(part) } } else if f.index == 0 { rhi.part_spared(part) }
     has
+}
+/// `needs` for what can fade in: how much of it shows now, 0..1, when `shown` of it did a picture ago and `asked` says that its part was asked for before. All of it
+/// where the part is there with the first picture that has it; else nothing until every shader has the part, then all after 0.4 s.
+fn Frame.rises(f: Frame, part: str, asked: bool, has: bool, shown: f32, dt: f32) -> f32 needs { rhi.Host } {
+    if asked { darker(shown, shown > 0.0 || rhi.part_there(part), dt) } else if f.needs(part, has) && f.index > 0 && !rhi.part_there(part) { 0.0 } else { 1.0 }
 }
 /// The shadows of plain lamps. A game that has such a lamp somewhere, though its first picture did without, gets the shaders for it once it has run for a second, before anybody comes near.
 /// Where a lamp is there sooner, or nobody could know of it, its shadow fades in when all shaders have it: some would show it before others, and all at once.
