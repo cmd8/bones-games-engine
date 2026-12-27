@@ -42,6 +42,8 @@ struct Solver {
     data: Vec<f32> = []
     lanes: Vec<Lanes> = []
     stages: Vec<Stage> = []
+    joint_lanes: Vec<JointLanes> = []
+    joint_data: Vec<f32> = []
 }
 /// What the threads of one tick share. Made anew each tick, so that a `World` is plain data and can be cloned.
 struct Cells {
@@ -247,7 +249,7 @@ fn World.solve(mut w: World, awake: [u32]) needs { std.tasks.Tasks } {
             }
         }
     }
-    let joints = w.joints_up(s, moves, h)
+    let joints = w.joints_up(mut s, moves, h)
 
     s.run(mut x, joints, w.joints, edges, sub, h)
 
@@ -273,7 +275,7 @@ fn World.solve(mut w: World, awake: [u32]) needs { std.tasks.Tasks } {
             }
         }
     }
-    w.joints_back(joints, h)
+    w.joints_back(mut s, mut joints, h)
     let land: Vec<Landing> = Vec.filled(awake.len(), LANDING0)
     par.chunks(mut land, 64) { c, mut out => for k in 0..out.len() { out[k] = w.land(s.slots[c * 64 + k + 1], read_state(x.st, (c * 64 + k + 1).to_u32())) } }
     for k in 0..awake.len() {
