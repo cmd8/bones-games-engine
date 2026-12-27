@@ -182,6 +182,8 @@ fn sward(kind: str) -> Skin {
             high[at] = high[at].max(top * (1.0 - d * d * d))
         } }
     } }
+    // What grows, sand and snow drink the rain; on trodden earth and between stones it stands in puddles.
+    let rough: u8 = if kind == "earth" || kind == "stones" { 242 } else { 253 }
     let (color, normal, orm): (Vec<u8>, Vec<u8>, Vec<u8>) = ([], [], [])
     for j in 0..n {
         for i in 0..n {
@@ -190,7 +192,7 @@ fn sward(kind: str) -> Skin {
             let grey = (112.0 + 118.0 * h).to_u8()
             for v in [grey, grey, grey, 255u8] { color.push(v) }
             for v in [(127.5 - 46.0 * dx).to_u8(), (127.5 - 46.0 * dy).to_u8(), 236u8, 255u8] { normal.push(v) }
-            for v in [(150.0 + 105.0 * h).to_u8(), 242u8, 0u8, 255u8] { orm.push(v) }
+            for v in [(150.0 + 105.0 * h).to_u8(), rough, 0u8, 255u8] { orm.push(v) }
         }
     }
     let side = n.to_u32()

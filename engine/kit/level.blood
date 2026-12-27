@@ -537,6 +537,17 @@ fn box_of(all: [(str, math.Aabb)], file: str) -> Option<math.Aabb> {
     for a in all { if a.0 == file || a.0.starts_with("$file ") { return .Some(a.1) } }
     .None
 }
+/// Ground with the grain of a skin: the texture gives the grain, the colours stay what they are.
+fn Level.grained(mut l: Level, mut k: Kit, move m: geo.Mesh, skin: u64) -> u32 needs { rhi.Host } {
+    let (grain, lift) = l.skins[skin].grain()
+    for v in 0..m.vertex_count() {
+        let p = m.at(v)
+        // Pushed about a little, so that the tiles do not lie in rows.
+        m.uv[v * 2] = p.x + 3.0 * noise(p.x * 0.13, p.z * 0.13, 81)
+        m.uv[v * 2 + 1] = p.z + 3.0 * noise(p.x * 0.13, p.z * 0.13, 82)
+    }
+    l.add_model(mut k, grain.on(m, math.Vec3.splat(lift)))
+}
 /// The ground for physics, for walking and for the eye. True when it changed.
 fn Level.shape_ground(mut l: Level, mut k: Kit, f: scene.Flat) -> bool needs { rhi.Host, plat.Plat } {
     let trails: Vec<Trail> = []
@@ -610,14 +621,15 @@ fn Level.shape_ground(mut l: Level, mut k: Kit, f: scene.Flat) -> bool needs { r
             l.soil[i * 4 + 3] = if l.soil[i * 4 + 3] > 0.0 { l.soil[i * 4 + 3].min(less[i]) } else { 0.0 }
         }
     }
-    if grown && trails.len() > 0 {
+    if grown && l.ways.len() > 0 {
         let (over, bare) = if faced is .Some(q0) {
             let q = q0.clone()
             q.meshes(a, b, trails)
-        } else { part_paths(land, trails) }
+        } else { part_paths(land, l.ways) }
         // A path that covers everything leaves nothing to grow, and one that lies elsewhere nothing bare.
         if over.idx.len() > 0 && bare.idx.len() > 0 {
-            l.trodden = l.add_mesh(mut k, bare, geo.Material { albedo: math.Vec3.ONE, rough: 0.95 })
+            let trod = l.sward("earth")
+            l.trodden = l.grained(mut k, bare, trod)
             k.batch.name(l.trodden, "ground", "ground")
             k.batch.is_ground(l.trodden)
             land = over
@@ -627,17 +639,7 @@ fn Level.shape_ground(mut l: Level, mut k: Kit, f: scene.Flat) -> bool needs { r
         let (over, bare) = q.meshes(a, b, trails)
         land = fused(over, bare)
     }
-    l.ground_model = if worn is .Some(n) {
-        // The texture gives the grain, the block's colours stay what they are.
-        let (grain, lift) = l.skins[n].grain()
-        for v in 0..land.vertex_count() {
-            let p = land.at(v)
-            // Pushed about a little, so that the tiles do not lie in rows.
-            land.uv[v * 2] = p.x + 3.0 * noise(p.x * 0.13, p.z * 0.13, 81)
-            land.uv[v * 2 + 1] = p.z + 3.0 * noise(p.x * 0.13, p.z * 0.13, 82)
-        }
-        l.add_model(mut k, grain.on(land, math.Vec3.splat(lift)))
-    } else { l.add_mesh(mut k, land, geo.Material { albedo: math.Vec3.ONE, rough: 0.95 }) }
+    l.ground_model = if worn is .Some(n) { l.grained(mut k, land, n) } else { l.add_mesh(mut k, land, geo.Material { albedo: math.Vec3.ONE, rough: 0.95 }) }
     k.batch.name(l.ground_model, "ground", "ground")
     k.batch.is_ground(l.ground_model)
     l.ground_body = l.world.add(phys.BodyDesc { shape: l.world.heights(g), kind: .Static, ground: geo.GRASS, friction: 0.8 })
@@ -1321,9 +1323,9 @@ fn Level.weather(mut l: Level, mut k: Kit, f: scene.Flat) needs { rhi.Host, plat
     for i in f.items {
         if i.block("sun") is .Some(b) {
             let (a, h) = (s.num(b, "azimuth"), s.num(b, "height"))
-            k.desc.bearing = a
-            // A look brings its own hour.
-            if look.is_empty() { k.desc.sun = h }
+            // A look brings its own hour and direction, unless the scene says them too.
+            if look.is_empty() || b.has("azimuth") { k.desc.bearing = a }
+            if look.is_empty() || b.has("height") { k.desc.sun = h }
             let (x, y) = (a * std.f32.PI / 180.0, h * std.f32.PI / 180.0)
             k.env.sun_dir = math.Vec3.new(x.sin() * y.cos(), y.sin(), -x.cos() * y.cos())
             k.env.sun_color = s.color(b, "color").scale(s.num(b, "power"))

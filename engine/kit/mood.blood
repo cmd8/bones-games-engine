@@ -27,14 +27,14 @@ fn halo_of(i: scene.Item, s: scene.Schemas) -> Option<gfx.Light> {
     for b in i.blocks { if b.word == "mesh" && s.num(b, "glow") > 0.0 {
         let q = scene.parse_numbers(s.value(b, "size"), "m") ?? [1.0f32, 1.0f32, 1.0f32]
         let r = (q[0] + if q.len() > 2 { q[2] } else { q[0] }) * 0.25 * axis(i.world.x_axis).length()
-        let more = s.num(b, "glow") * (0.12 + r * r) * 14.0
+        let more = s.num(b, "glow") * (0.12 + r * r) * 9.0
         sum = sum.add(s.color(b, "color").scale(more))
         power += more
         at = at.add(i.world.transform_vector3(s.vec(b, "offset").add(math.Vec3.Y.scale(0.3))).scale(more))
         wide = wide.max(r)
     } }
     if power <= 0.0 { return .None }
-    let most = power.min(14.0)
+    let most = power.min(10.0)
     .Some(gfx.Light { pos: at.scale(1.0 / power), range: (2.6 + 1.5 * most.sqrt() + wide).min(9.0), color: sum.scale(most / power), shadow: false })
 }
 test "a scene may name every look there is, and no other" {
