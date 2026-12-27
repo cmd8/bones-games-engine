@@ -308,40 +308,45 @@ test "label: a meadow has the plane's distance between the blades, and is the sa
 }
 
 /// Labels are drawn by shaders of their own, made of parts of those that draw the picture: this finds a part that is missing.
+/// A sea, a lake and the land beside them say what they are, in a drawn look as well.
+fn sea_and_land(styled: bool) needs { rhi.Host, plat.Plat } {
+    for (ocean, shore_detail) in [(true, 0.0f32), (true, 1.0), (false, 0.0)] {
+        let f = plain()
+        if styled { put_on(mut f) }
+        let land = geo.Heights.from_fn(129, 1.0) { x, _z => x * 0.1 - 1.0 }
+        let turf = foliage.Turf.new(f, land, foliage.TurfDesc {}) { _x, _z => (0.5, 0.0, 0.0, 0.0) }
+        let w = water.Water.new(f, water.WaterDesc { ocean, shore_detail, surf: 0.5 })
+        if ocean { w.set_ground(land, .None) } else { w.set_inland([], [water.Lake { outline: [math.Vec2.new(-60.0, -60.0), math.Vec2.new(60.0, -60.0), math.Vec2.new(60.0, 60.0), math.Vec2.new(-60.0, 60.0)], level: 0.0 }], .Some(land)) }
+        let shot: Vec<gfx.Shot> = []
+        for i in 0..2u32 {
+            let cam = gfx.Camera { eye: math.Vec3.new(0.0, 5.0, 30.0) }
+            f.labels(gfx.Layers.ALL, SIDE, SIDE, i.to_u64())
+            f.begin(SIDE, SIDE, i.to_f64() / 20.0, cam, dim(), [])
+            turf.upload(f)
+            w.upload(cam, SIDE, SIDE)
+            let c = rhi.Cmd.new()
+            w.compute(mut c)
+            f.begin_opaque(mut c)
+            turf.draw(mut c)
+            c.end()
+            f.begin_late(mut c)
+            w.draw_late(mut c)
+            c.end()
+            f.finish(mut c)
+            assert c.submit()
+            if f.take_labels(true) is .Some(s) { shot.push(s) }
+            assert rhi.take_error() == ""
+        }
+        let s = shot[shot.len() - 1].clone()
+        let (wet, dry, unsaid) = (s.classes.count { x => x == 3 }, s.classes.count { x => x == 2 }, s.classes.count { x => x == 1 })
+        dbg((wet, dry, unsaid))
+        assert wet > 100 && dry > 100 && unsaid == 0
+    }
+}
 test "label: a sea, a lake, the fine shore of films and ground to the horizon compile and are told" {
     provide { rhi.Host, plat.Plat } {
         assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
-        for (ocean, shore_detail) in [(true, 0.0f32), (true, 1.0), (false, 0.0)] {
-            let f = plain()
-            let land = geo.Heights.from_fn(129, 1.0) { x, _z => x * 0.1 - 1.0 }
-            let turf = foliage.Turf.new(f, land, foliage.TurfDesc {}) { _x, _z => (0.5, 0.0, 0.0, 0.0) }
-            let w = water.Water.new(f, water.WaterDesc { ocean, shore_detail, surf: 0.5 })
-            if ocean { w.set_ground(land, .None) } else { w.set_inland([], [water.Lake { outline: [math.Vec2.new(-60.0, -60.0), math.Vec2.new(60.0, -60.0), math.Vec2.new(60.0, 60.0), math.Vec2.new(-60.0, 60.0)], level: 0.0 }], .Some(land)) }
-            let shot: Vec<gfx.Shot> = []
-            for i in 0..2u32 {
-                let cam = gfx.Camera { eye: math.Vec3.new(0.0, 5.0, 30.0) }
-                f.labels(gfx.Layers.ALL, SIDE, SIDE, i.to_u64())
-                f.begin(SIDE, SIDE, i.to_f64() / 20.0, cam, dim(), [])
-                turf.upload(f)
-                w.upload(cam, SIDE, SIDE)
-                let c = rhi.Cmd.new()
-                w.compute(mut c)
-                f.begin_opaque(mut c)
-                turf.draw(mut c)
-                c.end()
-                f.begin_late(mut c)
-                w.draw_late(mut c)
-                c.end()
-                f.finish(mut c)
-                assert c.submit()
-                if f.take_labels(true) is .Some(s) { shot.push(s) }
-                assert rhi.take_error() == ""
-            }
-            let s = shot[shot.len() - 1].clone()
-            let (wet, dry, unsaid) = (s.classes.count { x => x == 3 }, s.classes.count { x => x == 2 }, s.classes.count { x => x == 1 })
-            dbg((wet, dry, unsaid))
-            assert wet > 100 && dry > 100 && unsaid == 0
-        }
+        sea_and_land(false)
     }
 }
 
@@ -713,6 +718,32 @@ test "label: a drawn look changes neither the labels nor the motion of what it d
             put_on(mut f)
             if motion { motion_alone(mut f) } else { flow_leads_back(mut f) }
         }
+    }
+}
+test "label: a sea, a lake and land tell what they are in a drawn look, too" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        sea_and_land(true)
+    }
+}
+test "label: a kit game in a drawing style is recorded with labels, as `watch rgb,ids,depth` does" {
+    provide { rhi.Host, plat.Plat, std.tasks.PoolTasks } {
+        let k = kit.Kit.open(kit.KitDesc { title: "t", assets: "games/gputest/assets", sky: false, mouse_look: false, pause_away: false, style: "cel" })
+        still(mut k)
+        k.view.eye = math.Vec3.new(0.0, 1.2, 4.0)
+        let slab = k.batch.add_mesh(geo.box(math.Vec3.new(6.0, 0.2, 6.0)), geo.Material { rough: 0.9 })
+        k.batch.is_ground(slab)
+        let last: Option<gfx.Shot> = .None
+        for i in 0..6u64 {
+            k.frame.labels(gfx.Layers.ALL, k.app.w, k.app.h, i)
+            assert k.begin()
+            while k.tick() {}
+            k.batch.push(slab, math.Mat4.from_translation(math.Vec3.new(0.0, -0.2, 0.0)))
+            k.show()
+            if k.frame.take_labels(true) is .Some(s) { last = .Some(s) }
+        }
+        assert k.worn().id == "cel" && rhi.take_error() == ""
+        assert last is .Some(s) && s.classes.count { x => x == 2 } > 1000
     }
 }
 test "a fault of the graphics card is still there to be taken after an app has shown its picture" {
