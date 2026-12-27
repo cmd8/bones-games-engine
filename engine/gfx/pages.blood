@@ -132,9 +132,10 @@ fn Batch.paged(b: Batch, m: geo.Mesh, kind: u64, look: u32) -> bool needs { rhi.
     if idx.len() % 2 == 1 { v[idx.len() / 2] = (idx[idx.len() - 1] + base) | (base << 16) }
     v
 }
-/// Gives a part of a page buffers of its own, for its mesh is about to get levels. `corners` and `order` are what was read back.
-@cold fn Batch.move_out(mut b: Batch, part: u64, corners: [u8], order: [u8]) needs { rhi.Host } {
-    let (words, count, base) = (b.parts[part].words, b.parts[part].count.to_u64(), b.parts[part].base)
+/// Gives a part of a page buffers of its own, for its mesh is about to get levels. `corners` and `order` are what was read back, from it
+/// or from another with the same mesh; `base` is what those indices count from.
+@cold fn Batch.move_out(mut b: Batch, part: u64, corners: [u8], order: [u8], base: u32) needs { rhi.Host } {
+    let (words, count) = (b.parts[part].words, b.parts[part].count.to_u64())
     let v = [word(corners, i) for i in 0..words]
     let idx = [(order[i * 2].to_u32() | order[i * 2 + 1].to_u32() << 8) - base for i in 0..count]
     b.leave_page(part)
