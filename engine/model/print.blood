@@ -616,7 +616,7 @@ fn Kit.draw_print(k: Kit, mut m: geo.Model, slot: u64, f: Finish, g: Ground, tex
     let base = bed.mat
     // The part has a tone of its own, which its other sides have in their corners. Paint comes from one tin: its colour stays exactly what was asked for.
     let was = k.finishes[p.on.to_u64()]
-    let own_tone = if was.age > 0.0 && f.pattern.aged() && !(f.pattern is .Coated) { was.used(math.Vec3.splat(1.0 + was.uneven * g.laid.own.to_f32() / 1000000.0 * 0.9), g.laid.own.to_f32() / 1000000.0, 0.0) } else { math.Vec3.ONE }
+    let own_tone = if was.age > 0.0 && f.pattern.aged() && !(f.pattern is .Coated) { was.toned(math.Vec3.splat(1.0 + was.uneven * g.laid.own.to_f32() / 1000000.0 * 0.9), g.laid.own.to_f32() / 1000000.0) } else { math.Vec3.ONE }
     let (w, h) = k.print_size(f, g, texture)
     let (tw, th) = ((w + RIM * 2.0).to_u32(), (h + RIM * 2.0).to_u32())
     let own: Vec<Inked> = []

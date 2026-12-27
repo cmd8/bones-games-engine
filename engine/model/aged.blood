@@ -499,15 +499,17 @@ fn Finish.dirty(f: Finish, c: math.Vec3, open: f32, foot: f32, way: math.Vec3, a
     if dusty { out = out.mix(tint(0.34, 0.31, 0.27), (way.y - 0.6) * 0.3 * f.age * spots) }
     out
 }
-/// The colour of a corner of a part that was used: each part a little warmer or colder than the next, and what is under the surface at rubbed edges.
-fn Finish.used(f: Finish, c: math.Vec3, tone: f32, rubbed: f32) -> math.Vec3 {
+/// The colour of a corner of a part that was used: each part a little warmer or colder than the next.
+fn Finish.toned(f: Finish, c: math.Vec3, tone: f32) -> math.Vec3 {
     let warm = hash3((tone * 1000000.0).to_i32(), 5, 5, 602) * f.uneven * 0.4
-    let out = c.mul(v3(1.0 + warm, 1.0, 1.0 - warm))
-    let k = fmin(rubbed * f.wear * 1.6, 0.9)
-    if k <= 0.0 { return out }
-    if f.bare == math.Vec3.ZERO { return out.scale(1.0 + k * 0.4) }
+    c.mul(v3(1.0 + warm, 1.0, 1.0 - warm))
+}
+/// The same where `k` of what is under the surface shows, at rubbed edges.
+fn Finish.rubbed(f: Finish, c: math.Vec3, k: f32) -> math.Vec3 {
+    if k <= 0.0 { return c }
+    if f.bare == math.Vec3.ZERO { return c.scale(1.0 + k * 0.4) }
     let a = f.mat.albedo
-    out.mix(v3(fmin(f.bare.x / fmax(a.x, 0.01), 8.0), fmin(f.bare.y / fmax(a.y, 0.01), 8.0), fmin(f.bare.z / fmax(a.z, 0.01), 8.0)), k)
+    c.mix(v3(fmin(f.bare.x / fmax(a.x, 0.01), 8.0), fmin(f.bare.y / fmax(a.y, 0.01), 8.0), fmin(f.bare.z / fmax(a.z, 0.01), 8.0)), k)
 }
 /// The same finish after another time of use. New, it is what the second edition has under its name; what a recipe set by itself stays.
 fn Finish.at_age(f: Finish, age: f32) -> Finish {

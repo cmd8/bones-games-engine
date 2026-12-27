@@ -157,6 +157,8 @@ pub fn Kit.bounds(k: Kit) -> math.Aabb { k.solid().bounds() }
     nrm: Vec<math.Vec3> = []
     uv: Vec<math.Vec2> = []
     col: Vec<math.Vec3> = []
+    /// How much of what lies under the surface shows, 0 to 0.9. Its colour depends on that of the surface, which is not known here: models of other colours share this.
+    bared: Vec<f32> = []
     ao: Vec<f32> = []
     /// Vertices at the same place share a point number.
     point: Vec<u32> = []
@@ -284,7 +286,8 @@ fn Hiding.vertex(mut q: Hiding, mut h: Hide, c: Corner, worn: f32, mat: u32, loo
         h.point.push(point)
         let spots = if look.wear * worn == 0.0 { 0.0 } else { 0.55 + 0.45 * noise3(o.scale(9.0 / q.size), 5) }
         let much = look.uneven * (q.tone * 0.9 + noise3(o.scale(3.0 / fmax(if look.age > 0.0 { q.size } else { across }, 0.05)), 9) * 0.5)
-        h.col.push(if look.age > 0.0 { look.used(c.tint.scale(1.0 + much), q.tone, worn * spots) } else { c.tint.scale(1.0 + look.wear * worn * spots * 1.1 + much) })
+        h.col.push(if look.age > 0.0 { look.toned(c.tint.scale(1.0 + much), q.tone) } else { c.tint.scale(1.0 + look.wear * worn * spots * 1.1 + much) })
+        h.bared.push(if look.age > 0.0 { fmin(worn * spots * look.wear * 1.6, 0.9) } else { 0.0 })
     }
     e
 }
@@ -395,7 +398,7 @@ pub fn Kit.same_shapes(a: Kit, b: Kit) -> bool {
     if a.parts.len() != b.parts.len() || a.finishes.len() != b.finishes.len() || !a.same_prints(b) { return false }
     for i in 0..a.finishes.len() {
         let (f, g) = (a.finishes[i].clone(), b.finishes[i].clone())
-        if !f.alike(g) || f.print != g.print || f.wear != g.wear || f.uneven != g.uneven || f.cracks != g.cracks || f.seed != g.seed || (f.mat.alpha is .Blend) != (g.mat.alpha is .Blend) { return false }
+        if !f.alike(g) || f.print != g.print || f.wear != g.wear || f.uneven != g.uneven || f.cracks != g.cracks || f.seed != g.seed || f.age != g.age || (f.mat.alpha is .Blend) != (g.mat.alpha is .Blend) { return false }
     }
     let (w, v) = (a.world(), b.world())
     for i in 0..a.parts.len() {

@@ -73,3 +73,13 @@ test "cloth hangs between its posts, not where `sag=0` or `new` says so, and lie
         if o.x.abs() < 0.48 && o.z.abs() < 0.48 { assert o.y > 0.999 }
     }
 } }
+fn painted(c: str) -> Kit needs { std.tasks.Tasks } { try_build("model a
+material body = paint color=${c}
+a: box (0.4,0.6,0.3) body bevel=0.02", "").0 }
+test "a model in another colour that takes the shade of the first has its own bare edges" { provide { std.tasks.PoolTasks } {
+    let (red, blue) = (painted("#c02030"), painted("#2040c0"))
+    assert blue.same_shapes(red)
+    let b = Bake { ao_rays: 8, texture: 0 }
+    let (own, shared) = (blue.finish(b), blue.finish_in(red.shade(b), b))
+    assert own.meshes[0].color == shared.meshes[0].color && own.meshes[0].color != red.finish(b).meshes[0].color
+} }

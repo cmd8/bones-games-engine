@@ -201,7 +201,7 @@ fn Finishing.take(mut f: Finishing, k: Kit, done: Shade, to: u64) {
                 used[v] = if printed { f.m.meshes[g].add(q, n, fit.x + h.uv[v].x * fit.z, fit.y + h.uv[v].y * fit.w) } else { f.m.meshes[g].add(q, n, h.uv[v].x, h.uv[v].y) }
                 let up = unit((at.y - box.min.y) / fmax(box.max.y - box.min.y, 0.0001))
                 let shade = if b.flat { 1.0 } else { (1.0 - b.ao * (1.0 - h.ao[v])) * mix(0.9, 1.04, up) }
-                let c = h.col[v]
+                let c = look.rubbed(h.col[v], h.bared[v])
                 if old {
                     // In the colour of the whole surface, and back to what this corner multiplies.
                     let a = look.mat.albedo.max(math.Vec3.splat(0.004))
