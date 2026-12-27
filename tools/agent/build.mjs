@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, rmSync, cpSync, writeFileSync, readdirSync, statSync, linkSync, renameSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join, dirname, basename } from 'node:path'
-import { ROOT, Refusal, exec, lock, game, games, rel } from './core.mjs'
+import { ROOT, Refusal, exec, lock, game, games, rel, sleep } from './core.mjs'
 import { sources } from '../wasm/held.mjs'
 import { signature } from './docs.mjs'
 import { tuneScene, tuneStarter } from './gameplay.mjs'
@@ -40,6 +40,14 @@ export function refusals(text) {
 }
 const json = t => { try { return JSON.parse(t.slice(t.indexOf('{'))) } catch { return null } }
 
+/// Two builds in one checkout cancel each other: the compiler gives up the older. That one waits here until the newer is through, and then has its turn; asked again at once it would cancel the newer.
+export async function turn(run, signal) {
+  for (let i = 0; ; i++) {
+    const r = await run(), by = r.code && i < 5 && /superseded by a newer owner(?: \(pid (\d+))?/.exec(r.all); if (!by) return r
+    for (const t0 = Date.now(); Date.now() - t0 < 300000 && !signal?.aborted; await sleep(200)) try { process.kill(+by[1] || NaN, 0) } catch (e) { if (e.code !== 'EPERM') break }
+    if (signal?.aborted) return r
+  }
+}
 /// The whole workspace, or one game with what it uses.
 export async function check(ctx, g) {
   if (g) game(g)
@@ -47,7 +55,7 @@ export async function check(ctx, g) {
 }
 /// Refuses with the errors when `dir`, or the workspace without one, does not type check.
 async function typed(ctx, dir) {
-  const r = await exec(BLOOD, ['--json', 'check', '--all-errors', ...(dir ? [dir] : [])], ctx), j = json(r.out); if (r.code === 0 && j?.ok !== false) return
+  const r = await turn(() => exec(BLOOD, ['--json', 'check', '--all-errors', ...(dir ? [dir] : [])], ctx), ctx.signal), j = json(r.out); if (r.code === 0 && j?.ok !== false) return
   // A view that is handed back is refused twice for one line.
   const told = j?.diagnostics?.length ? j.diagnostics.map(shorten) : refusals(r.all), spot = x => /^(\S+:\d+):\d+ (\w+):/.exec(x) ?? [], live = new Set(told.map(spot).filter(m => m[2] === 'live_view').map(m => m[1]))
   const all = told.filter(x => { const m = spot(x); return m[2] !== 'view_escapes' || !live.has(m[1]) }), syntax = all.filter(x => x.includes(' syntax_error: '))
@@ -60,7 +68,7 @@ const none = j => j?.refusals?.length > 0 && j.refusals.every(x => x.why === 'no
 /// While other games are built at the same moment it may lose track of which tests belong to a game (Blood 0.0.25), and then asks for those of the whole workspace. A second question gets the right answer.
 export const lost = j => !!j?.refusals?.length && j.refusals.every(x => x.name === 'selection' && /^over \d+ tests; pass --all-reaching$|^incomplete .* dependency evidence$/.test(x.why))
 export async function test(ctx, pkg, name) {
-  const once = async more => { const r = await exec(BLOOD, ['--json', 'test', ...(pkg ? [pkg] : []), ...more], { ...ctx, timeout: 900000, limit: 8 << 20 }); return [r, json(r.out)] }
+  const once = async more => { const r = await turn(() => exec(BLOOD, ['--json', 'test', ...(pkg ? [pkg] : []), ...more], { ...ctx, timeout: 900000, limit: 8 << 20 }), ctx.signal); return [r, json(r.out)] }
   const ask = async (...more) => { const a = await once(more); return pkg && lost(a[1]) ? once(more) : a }
   const where = pkg || 'the workspace', broken = j => { if (lost(j) && pkg) throw new Refusal(`the compiler could not tell which tests belong to ${where}, so none ran. Do it again when no other build runs`); if (j?.refusals?.length && !none(j)) throw new Refusal(`${where} does not compile, so no test ran\n${refusals(j.refusals.map(x => x.why).join('\n')).slice(0, 12).join('\n')}`) }
   const [r, j] = await ask(...(name ? ['-k', name] : [])); broken(j)
@@ -81,7 +89,7 @@ export async function test(ctx, pkg, name) {
   }).join('\n') + (ok ? `\n${ok} pass` : ''))
 }
 export async function lint(ctx, pkg) {
-  const r = await exec(BLOOD, ['lint', ...(pkg ? [pkg.split('/')[1]] : [])], { ...ctx, limit: 4 << 20 })
+  const r = await turn(() => exec(BLOOD, ['lint', ...(pkg ? [pkg.split('/')[1]] : [])], { ...ctx, limit: 4 << 20 }), ctx.signal)
   const list = r.all.split('\n').flatMap(l => { const m = /^((?:engine|games)\/\S+?:\d+:\d+|[\w.]+): (warning|advice|error) lint\[(\w+)\] \([^)]*\): (.*?)(?: \| fix: (.*))?$/.exec(l); return m ? [{ at: m[1], level: m[2], name: m[3], why: m[4], fix: m[5] }] : [] }).filter(x => pkg ? x.at.startsWith(pkg + '/') || x.at.startsWith(pkg.split('/')[1] + '.') : /^(engine|games)\//.test(x.at))
   return list.length ? `${list.length} finding${list.length > 1 ? 's' : ''}\n` + list.slice(0, 30).map(x => `${x.at} ${x.name}: ${x.why}${x.fix ? `\n    fix: ${x.fix}` : ''}`).join('\n') + (list.length > 30 ? `\n… ${list.length - 30} more; name a package to narrow it` : '') : 'ok: no findings'
 }
@@ -120,7 +128,7 @@ export async function build(ctx, g, web) {
   const tell = () => { if (!ctx.signal?.aborted) ctx.progress?.(`building ${g}${web ? ' for the browser' : ''}${Date.now() - t0 < 1000 ? '' : `: ${Math.round((Date.now() - t0) / 1000)} s${begun ? '' : ', waiting for another build to end'}`}`) }, timer = setInterval(tell, 10000)
   try { return await lock(`${ctx.session.name}-${g}-${web ? 'web' : 'native'}`, async () => {
     if (web && ctx.quick) {
-      const r = await alone(() => { begun = true; return exec(join(ROOT, 'tools/build-web.sh'), [g, '--quick'], ctx) }, ctx.signal)
+      const r = await turn(() => alone(() => { begun = true; return exec(join(ROOT, 'tools/build-web.sh'), [g, '--quick'], ctx) }, ctx.signal), ctx.signal)
       if (r.code) throw new Refusal(`${g} does not build for the web\n${refusals(r.all).slice(0, 8).join('\n')}`)
       return join(ROOT, 'build/try', g)
     }
@@ -131,13 +139,13 @@ export async function build(ctx, g, web) {
     if (there && was[1] === held) return keep()
     rmSync(mark, { force: true }); tell()
     if (!web) {
-      const r = await alone(() => { begun = true; return exec(BLOOD, ['build', `${g}.main`, '-o', exe], ctx) }, ctx.signal)
+      const r = await turn(() => alone(() => { begun = true; return exec(BLOOD, ['build', `${g}.main`, '-o', exe], ctx) }, ctx.signal), ctx.signal)
       if (r.code) throw new Refusal(`${g} does not build\n${refusals(r.all).slice(0, 8).join('\n')}`)
       return keep()
     }
     // A removed asset must not survive in a session's delivery.
     rmSync(dir, { recursive: true, force: true })
-    const r = await alone(() => { begun = true; return exec(join(ROOT, 'tools/build-web.sh'), [g, dir], { ...ctx, env: { ...ctx.env, BONES_AGENT: '1' } }) }, ctx.signal)
+    const r = await turn(() => alone(() => { begun = true; return exec(join(ROOT, 'tools/build-web.sh'), [g, dir], { ...ctx, env: { ...ctx.env, BONES_AGENT: '1' } }) }, ctx.signal), ctx.signal)
     if (r.code) throw new Refusal(`${g} does not build for the web\n${refusals(r.all).slice(0, 8).join('\n')}`)
     return keep()
   }, { signal: ctx.signal }) } finally { clearInterval(timer) }

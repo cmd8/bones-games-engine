@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { PassThrough } from 'node:stream'
 import { messages } from '../mcp.mjs'
 import { start, Runs, Link, remedy } from '../link.mjs'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { cpSync, symlinkSync, mkdirSync,mkdtempSync, rmSync, writeFileSync, readFileSync, readdirSync, realpathSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -15,7 +15,7 @@ import { compile, toFile, fromFile, isFile, chunks, EV, PADS, PAD_NUMBERS, padNa
 import { encode, decode, compare, sheet, suspicious, shrink } from '../png.mjs'
 import { items, search, signature } from '../docs.mjs'
 import { plan, techniques } from '../gameplay.mjs'
-import { shorten, refusals, create, kinds, lost, test as tested } from '../build.mjs'
+import { shorten, refusals, create, kinds, lost, turn, test as tested } from '../build.mjs'
 import { digest, report, regressions, saveBaseline, trace } from '../profile.mjs'
 import { checked, OPS, TROUBLE, unmet } from '../ops.mjs'
 import { difference, address } from '../browser.mjs'
@@ -342,6 +342,12 @@ test('models need no graphics driver, and a program that does names the command 
   assert.doesNotMatch(refusals("error: native link failed\nmy.c:2:10: fatal error: 'mine.h' file not found").join(), /fetch-native/)
 })
 
+test('a build that a newer one cancelled waits for it and has its turn', async () => {
+  const other = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600)']), over = new Promise(ok => other.on('exit', () => ok(true))); let n = 0, free = false; over.then(() => { free = true })
+  const r = await turn(async () => n++ ? { code: 0, all: 'built', free } : { code: 1, all: `error: source was superseded by a newer owner (pid ${other.pid}, build)` })
+  assert.deepEqual([r.code, r.free, n], [0, true, 2])
+  n = 0; assert.equal((await turn(async () => { n++; return { code: 1, all: 'error: something else' } })).code, 1); assert.equal(n, 1)
+})
 test('tests are asked for a second time only where the compiler lost track of them', () => {
   const wide = { name: 'selection', why: 'over 500 tests; pass --all-reaching' }, gap = { name: 'selection', why: 'incomplete K2 dependency evidence' }
   for (const refusals of [[wide], [gap], [gap, wide]]) assert.ok(lost({ refusals }))
