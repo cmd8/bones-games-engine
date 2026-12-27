@@ -208,7 +208,10 @@ const face = canvas => {
 
   let left = false; addEventListener('pagehide', () => { left = !!on.leave?.() }); addEventListener('pageshow', e => { if (e.persisted && left) location.reload() })
 
-  const isolate = () => { const sw = navigator.serviceWorker; if (THREADS && !globalThis.crossOriginIsolated && top === self) sw?.getRegistration().then(r => r || sw.register('./isolate.js')).catch(() => {}) }
+
+  const framing = () => { if (top === self) return ''; try { parent.document; return null } catch { const u = navigator.userAgentData; return u?.brands.some(b => b.brand === 'Chromium' && +b.version >= (u.mobile ? 146 : 137)) ? '?framed' : null } }
+  const isolate = () => { if (!THREADS || globalThis.crossOriginIsolated) return; const how = framing(); if (how === null) return
+    try { const sw = navigator.serviceWorker; sw?.getRegistration().then(r => r || sw.register('./isolate.js' + how)).catch(() => {}) } catch { } }
 
   let pulse = null, padded = false; const pads = () => padded ? Array.from(navigator.getGamepads?.() ?? []) : []; addEventListener('gamepadconnected', () => { padded = true; on.pad?.() }); try { padded = !!navigator.getGamepads?.().some(g => g) } catch { }
   const own = k => 'bones:' + location.pathname + ':' + k
