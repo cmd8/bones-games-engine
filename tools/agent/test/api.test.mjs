@@ -29,17 +29,17 @@ test('every public name of every package is in its list, as the compiler has it'
 })
 
 test('a package fits one reading, and says what it leaves out', () => {
-  for (const p of packs()) assert.ok(list(p).length < 21000, `${p.name}: ${list(p).length} characters`)
+  for (const p of packs()) assert.ok(list(p).length < 6000 && list(p, true).length < 8000, `${p.name}: ${list(p).length} characters`)
   const kit = api(['kit']), games = readdirSync(join(ROOT, 'games')).filter(g => /^(starter|start_)/.test(g)).flatMap(g => readdirSync(join(ROOT, 'games', g)).filter(f => f.endsWith('.blood')).map(f => readFileSync(join(ROOT, 'games', g, f), 'utf8'))).join('\n')
-  assert.match(kit, /comments of \d+ less used names are left out: .*--all/); assert.match(kit, /Dep \{ name: "kit", caps: \[\.Scheduler\] \}/); assert.match(kit, /\n {4}camera: str = "orbit" {2}\/\/ A `seq\.RigDesc` as text/); assert.match(kit, /\nKit\.open\(move d: KitDesc\) -> Kit {2}\[RP\]/); assert.match(kit, /\n\.begin\(\) -> bool {2}\[RP\]/); assert.match(kit, /\n- Sound, shaking pads and effects:\n/); assert.ok(api(['kit'], true).length > kit.length)
+  assert.match(kit, /what games use most is told most fully and the rest by name/); assert.match(kit, /Dep \{ name: "kit", caps: \[\.Scheduler\] \}/); assert.match(kit, /\n {4}camera: str = "orbit", /); assert.match(kit, /\nKit\.open\(move d: KitDesc\) -> Kit {2}\[RP\]/); assert.match(kit, /\n\.begin\(\) -> bool {2}\[RP\]/); assert.ok(api(['kit'], true).length > kit.length)
   // What a starter uses is never among the names that are only for the engine.
   for (const p of packs()) for (const x of p.items) if (x.inside && !x.name.includes('.')) assert.ok(!new RegExp(`(?<![\\w.])${p.name}\\.${x.name}\\b`).test(games), `${p.name}.${x.name}`)
   assert.match(api(), /\n {2}kit +the wiring/); assert.match(api(['input']), /^app: /, 'the names of input begin with app')
 })
 
 test('a name is told in full, a field leads to its type, and a wrong name to the nearest', () => {
-  const looks = [...readFileSync(join(ROOT, 'engine/ui/theme.blood'), 'utf8').matchAll(/^theme (\w+)/gm)].map(m => m[1]), told = api(['kit.KitDesc']); assert.ok(looks.length > 3); for (const t of looks) assert.ok(told.includes('`' + t + '`'), t)
-  const two = api(['kit.KitDesc', 'Ui.title_screen']); assert.match(two, /gets a button\. False for games/); assert.match(two, /\n {4}players: u32 = 1\n\}/); assert.match(two, /fn Ui\.title_screen\(mut u: Ui, name: str/); assert.match(two, /In a game: .*title_screen\(/)
+  const looks = [...readFileSync(join(ROOT, 'engine/ui/theme.blood'), 'utf8').matchAll(/^theme (\w+)/gm)].map(m => m[1]), told = api(['kit.KitDesc.theme'], false, false); assert.ok(looks.length > 3); for (const t of looks) assert.ok(told.includes('`' + t + '`'), t)
+  const two = api(['kit.KitDesc', 'Ui.title_screen']); assert.match(two, /\n {4}mouse_look: bool = true {2}\/\/ The mouse turns the camera/); assert.match(two, /\n {4}players: u32 = 1 {2}\/\/ Up to 4 play/); assert.match(two, /fn Ui\.title_screen\(mut u: Ui, name: str/); assert.match(two, /In a game: .*title_screen\(/)
   assert.match(api(['KitDesc.camera']), /^# kit\.KitDesc/); assert.match(api(['g.k.ui.title_screen']), /^# ui\.Ui\.title_screen/); assert.match(api(['ui.Theme']), /ui\.ButtonLook: Flat \| Gradient/); assert.match(api(['begin']), /is the name of \d+ things/); assert.match(api(['math.Vec3']), /a library of Blood/)
   for (const [bad, good] of [['Ui.title_scren', /ui\.Ui\.title_screen\(/], ['phys.World.raycast', /phys\.World\.ray\(/], ['kit.KitDescr', /kit\.KitDesc /], ['std.Vec', /blood guide std/], ['zzzzqqqq', /--find/]]) assert.throws(() => api([bad]), e => e.refusal && good.test(e.message), bad)
   assert.match(api(['kit.KitDesc', 'kit.nothing_like']), /there is no public name "kit\.nothing_like"/)
@@ -52,12 +52,15 @@ test('plain words find the name', () => {
 })
 
 test('a type by its name is told as one writes with it, within one reading, and several names share one answer', () => {
-  const kit = api(['kit.Kit'], false, false); assert.ok(kit.length <= 8300, `kit.Kit takes ${kit.length} letters`)
-  // The calls games make keep their signature, and the answer says that it is enough.
-  for (const call of ['.light(l: gfx.Light)', '.hear_at(name: str, pos: math.Vec3)', '.ended(title: str, words: str, won: bool, rows: [ui.Score])', 'ticks: u64 = 0', 'enough to write with']) assert.ok(kit.includes(call), call)
-  // A small type is whole, with every comment; a call stays short and sends nobody on.
-  const hero = api(['kit.Hero'], false, false); assert.match(hero, /hidden: bool = false/); assert.match(hero, /\.learn_whole\(name: str, words: str, hold: bool\)/); assert.doesNotMatch(hero, /enough to write with/)
-  assert.doesNotMatch(api(['kit.Hero.step'], false, false), /--more/)
-  const many = api(['kit.Kit', 'kit.Level', 'kit.Hero', 'ui.Ui', 'gfx.Light', 'mixer.Play', 'kit.KitDesc', 'ui.Area', 'gfx.Frame', 'gfx.Batch', 'phys.World', 'logic.Actions'], false, false); assert.ok(many.length <= 30000, `twelve names take ${many.length} letters`)
+  const kit = api(['kit.Kit'], false, false); assert.ok(kit.length <= 3000, `kit.Kit takes ${kit.length} letters`)
+  // What the pages with a whole game show in use is named, the rest keeps its signature as far as one reading goes, the most used first.
+  for (const call of ['.over(title: str, stars: u32, rows: [ui.Score])', 'ticks: u64 = 0', 'on the page with its use (bones guide third, first or side):', 'A call or field in full: bones api kit.Kit.NAME']) assert.ok(kit.includes(call), call)
+  assert.match(kit, /on the page with its use[^]*\bended\b[^]*\bhear_at\b/); assert.doesNotMatch(kit, /\.hear_at\(name: str/)
+  // A small type is whole; a call stays short and sends nobody on; a comment that says its name again is left out.
+  const hero = api(['kit.Hero'], false, false); assert.match(hero, /hidden: bool = false {2}\/\/ In first person nobody sees it/); assert.match(hero, /\.learn_file\(mut k: Kit, name: str, file: str, how: Take\)/); assert.match(hero, /\blearn_whole\b/)
+  assert.doesNotMatch(api(['kit.Hero.step'], false, false), /--more/); assert.match(api(['kit.Hero.step'], false, false), /\nNear: /)
+  // One call is one reading, however many names it asks for: the calls first, and the types share the rest.
+  const many = api(['kit.Kit', 'kit.Level', 'kit.Hero', 'ui.Ui', 'gfx.Light', 'mixer.Play', 'kit.KitDesc', 'ui.Area', 'gfx.Frame', 'gfx.Batch', 'phys.World', 'logic.Actions'], false, false); assert.ok(many.length <= 12500, `twelve names take ${many.length} letters`)
+  const some = api(['kit.Level', 'kit.Hero', 'ui.Area'], false, false); assert.ok(some.length <= 5000, `three names take ${some.length} letters`); assert.equal(some.split('A call or field in full: bones api ').length, 2)
   for (const n of ['# kit.Kit', '# kit.Level', '# ui.Area', '# logic.Actions']) assert.ok(many.includes(n), n)
 })

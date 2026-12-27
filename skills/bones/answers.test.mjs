@@ -46,21 +46,24 @@ for (const topic of [undefined, ...Object.keys(topics()), 'nav', 'package blocks
 
 // Count the entire Blood reference, all of the player's own files and the
 // common lookups, even if the maker takes only the first screen or one call.
+const drive = read('skills/bones/references/drive.md')
 const common = [
   letters(first) > letters(skill) ? first : skill,
-  read('skills/bones/references/drive.md'), read('skills/bones/references/blood.md'),
+  drive, read('skills/bones/references/blood.md'),
   await ask(), kit, api('kit.Hero.step'), api('', { find: 'shake the camera' }), await ask('web')
 ]
 // Use the measured command replies, so this check works without a GPU.
 // The docs suite runs in a copy without assets. Reread all the game files.
 const replies = new Map([...read('skills/bones/reading.md').matchAll(/^\| (\w+) \| \d+ \| \d+ \| (\d+) \| \d+ \|$/gm)].map(m => [m[1], Number(m[2])]))
 const made = [], paths = [], totals = [], checked = new Set()
-/// What a page with a whole game shows in use: moving, keys pressed and held, taking, carrying, a door, lamps, sounds, people and their moves, words, the end, saving, a decal, the hour.
+/// Most letters before the first own line of a game whose page is a whole game: what is reached, and a twentieth.
+const WHOLE = 52200
+/// What a page with a whole game shows in use: moving, keys pressed and held, taking, carrying, a door, lamps, sounds, people and their moves, words, the end, saving, a decal, the hour, an animal that sits, wags and gives voice, ready smoke, dust and recorded sounds.
 const NEEDED = ['kit.Kit.open(kit.KitDesc {', 'k.bind(', 'k.ready()', 'k.sound(', 'k.effect(', 'k.add_decal(', 'kit.Level.open(k, ', 'kit.Hero.new(mut k, mut level.world, ', 'kit.Hero.cast(mut k, mut level.world, ', '.learn_whole(', '.learn(', '.act(', 'logic.load(', 'logic.save(',
   'g.level.reset()', '.spawn(mut g.level, ', '.place(mut g.level.world, ', 'g.level.find(', '.step(mut g.level.world, ', 'g.k.actions.pressed(', 'g.k.actions.held(', '.steps()', 'g.k.hear_at(', 'g.k.hear(', 'g.level.take(', 'g.level.slide(', 'g.level.step(mut g.k, ',
   'g.k.agent.marker(', 'g.k.agent.goal(', 'g.k.burst(', 'g.k.mark(', 'g.k.ended(', 'ui.Score {', 'ui.clock(', 'g.k.ui.open(', 'ui.Area {', 'g.k.ui.scene_text(', 'g.k.ui.prompt(', 'g.k.keys(', 'g.k.ui.panel(', 'g.k.ui.text(', 'g.k.ui.close()',
   'g.k.begin()', 'g.level.follow(mut g.k)', 'g.k.tick()', '.film(mut g.k, g.level.world)', 'g.k.wear(', 'sky.Look.named(', 'g.k.drawing()', 'g.level.draw(mut g.k)', '.draw(mut g.k)', 'g.k.batch.push(', 'g.k.light(gfx.Light {', 'g.k.playing()', 'g.k.show()',
-  'sky look=', 'terrain size=', 'spawn who=', 'pickup what=', 'script slide to=', 'light power=', 'sound say=', 'mesh box size=', 'g.level.talker(', 'g.level.tagged(', 'g.k.hearts(', 'g.k.caption(', 'g.k.play(', 'cast.Being.new(mut k.batch, cast.creature(', '.tick(cast.Act {', '.draw(mut g.k.batch, g.k.view.eye)', 'cast.build(', 'kit.Actor.dress(mut g.k.batch, ']
+  'sky look=', 'terrain size=', 'spawn who=', 'pickup what=', 'script slide to=', 'light power=', 'sound say=', 'mesh box size=', 'g.level.talker(', 'g.level.tagged(', 'g.k.hearts(', 'g.k.caption(', 'g.k.play(', 'cast.Being.new(mut k.batch, cast.creature(', '.tick(cast.Act {', '.draw(mut g.k.batch, g.k.view.eye)', 'cast.build(', 'kit.Actor.dress(mut g.k.batch, ', '.play("sit")', '.play("roar")', '.knob[i] = 1.0', '.marks[i] == "roar"', 'assets use chimney_smoke', 'k.burst("landing_dust", pos)', 'assets use cat_meow']
 
 function put(name, game) {
   const path = 'games/' + name
@@ -74,22 +77,26 @@ function put(name, game) {
 try {
   for (const kind of games) {
     const text = await ask(kind), name = scratch(kind), game = files(kind, name)
-    // A page that is one whole game comes in one answer and names what nearly every small game calls; the others are a screen long.
+    // A page that is one whole game comes in one answer and names what nearly every small game calls; the others are a screen
+    // of commands and changes, with the game those make printed between: its own file and its scene, read there and not again.
     const whole = wholes.includes(kind)
-    assert.ok(letters(text) <= (whole ? 24000 : 4000) && !text.includes('--page '), kind)
+    assert.ok(letters(text) <= (whole ? 24000 : 13000) && !text.includes('--page '), kind)
     if (whole) for (const call of NEEDED) assert.ok(text.includes(call), kind + ' no longer shows ' + call)
     else for (const k of ['Hero', 'Place', 'Light', 'Camera', 'Goal', 'Foes', 'Words', 'End', 'Sound', 'Keys']) assert.ok(text.includes('**' + k + '**'), kind + ' ' + k)
     assert.match(text, new RegExp('node skills/bones/game.mjs ' + kind + ' '))
     const printed = text.match(/node skills\/bones\/game.mjs \w+ (\w+)/)[1]
     const own = Object.values(files(kind, printed))
-    // The files of a whole game are its page: read once.
-    const path = whole ? [...common, text] : [...common, text, ...own]
+    // The files of a whole game are its page: read once. That page stands where the small game of drive.md stood,
+    // which the first page now names for later: it counts with the second reading, not before the first line.
+    if (!whole) assert.ok(own.filter(f => text.includes(f.trimEnd())).length >= 1 && text.indexOf('```blood') < text.indexOf('**Hero**'), kind + ' begins with its game')
+    const path = whole ? [...common.filter(t => t !== drive), text] : [...common, text, ...own.filter(f => !text.includes(f.trimEnd()))]
     for (const [, name] of text.matchAll(/tools\/bones api ([\w.]+)`/g)) path.push(api(name))
     for (const [, topic] of text.matchAll(/tools\/bones guide ([a-z ]+)`/g)) path.push(await ask(topic))
     const n = path.reduce((sum, s) => sum + letters(s), 0)
-    assert.ok(n < 60000, kind + ' needs ' + n + ' letters (limit 60000)')
+    const limit = whole ? WHOLE : 60000
+    assert.ok(n < limit, kind + ' needs ' + n + ' letters (limit ' + limit + ')')
     paths.push(kind + ' ' + n)
-    const total = n + own.reduce((sum, s) => sum + letters(s), 0) + replies.get(kind)
+    const total = n + (whole ? letters(drive) : 0) + own.reduce((sum, s) => sum + letters(s), 0) + replies.get(kind)
     assert.ok(total < 150000, kind + ' needs ' + total + ' letters with the reread and replies')
     totals.push(kind + ' ' + total)
     // Compile the line from the first page in its real scope as well.

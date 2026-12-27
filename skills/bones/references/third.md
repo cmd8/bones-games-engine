@@ -69,6 +69,7 @@ pub fn init() -> Game needs { rhi.Host, plat.Plat } {
     k.ready()
     k.sound("take", "coin")
     k.sound("door", "heavy wooden door creaks")
+    k.sound("bark", "growl")
     k.sound("pour", "small splash of water")
     k.sound("step", "soft footstep on gravel")
     k.sound("lit", "soft bright bell")
@@ -123,17 +124,27 @@ fn Game.step(mut g: Game) needs { plat.Plat, std.tasks.Tasks } {
     let close = g.friend.body.pos.distance(feet) < 4.0
     if close && g.friend.doing() == "" && g.friend.acting() > 3.0 { g.friend.act("wave") }
     g.friend.step(mut g.level.world, if close || to.length() < 0.3 { math.Vec3.ZERO } else { math.Vec3.new(to.x, 0.0, to.z).normalize_or_zero().scale(0.5) }, false, false, true)
-    // The hound runs after the hero and sits down beside: a facing (0 looks along -Z), a speed, a point to look at, and the ground.
+    // The hound runs after the hero and sits down beside, wagging: a facing (0 looks along -Z), a speed, a point to look at, and the ground.
+    // Moves of an animal: sit rest eat shake roar attack pounce; a bird has call, fly and display for the last three.
+    let barks: Vec<math.Vec3> = []
     for b in mut g.pet {
         let to = feet.sub(b.walk.at)
+        let far = to.length() > 2.5
         b.walk.yaw = (-to.x).atan2(-to.z)
-        b.tick(cast.Act { go: anim.Move { forward: if to.length() > 2.5 { 3.0 } else { 0.0 } }, look: .Some(feet.add(math.Vec3.new(0.0, 1.2, 0.0))) }, kit.TICK) { _x, _z => feet.y }
+        if far && b.doing() == "sit" { b.stop() }
+        if !far && b.doing() == "" { try { b.play("sit")? } catch { cast.Bad { .. } => {} } }
+        b.tick(cast.Act { go: anim.Move { forward: if far { 3.0 } else { 0.0 } }, look: .Some(feet.add(math.Vec3.new(0.0, 1.2, 0.0))) }, kit.TICK) { _x, _z => feet.y }
+        // Knobs are set after `tick`: `wag` 0..1 swings the tail. A move leaves marks: `roar` in the tick the mouth opens, for the bark.
+        for i in 0..b.creature.knobs.len() { if !far && b.creature.knobs[i] == "wag" { b.knob[i] = 1.0 } }
+        for i in 0..b.marks.len() { if b.marks[i] == "roar" { barks.push(b.walk.at) } }
     }
+    for at in barks { g.k.hear_at("bark", at) }
     let was = g.round
     let end = g.round.tick(g.k.actions.held("use"), g.near("door", 2.2), g.near("lamp", 2.2))
     // A door: `script name=slide to=…` in the scene, moved 0..1 by the game. It is solid where it stands.
     g.level.slide("door", g.round.door)
     if was.door == 0.0 && g.round.door > 0.0 { g.k.hear_at("door", g.level.find("door") ?? feet) }
+    if was.door == 0.0 && g.round.door > 0.0 { for b in mut g.pet { try { b.play("roar")? } catch { cast.Bad { .. } => {} } } }
     if was.pour == 0.0 && g.round.pour > 0.0 { g.k.hear("pour") }
     g.level.step(mut g.k, feet)
     // For `bones playtest`: places to walk to and what must be reached, in the order of play.
@@ -335,11 +346,13 @@ fn Game.dress(mut g: Game) needs { rhi.Host, plat.Plat } {
 | another hour or weather | `sky look=` in the scene, or `sky.Look.named(..)` in the game: fair spring golden_hour dawn blue_hour moonlit night misty_night dark_night overcast rain rainy_dusk storm snowfall winter mist autumn tropical desert dust noir |
 | a lamp that is right in the first picture | Its strength is candela: `power=` in the scene, `color: warm.scale(..)` in `gfx.Light`. Candle 1 · hand lantern 8 · torch 20 · fire in a bowl 40 · lamp on a post 120 · street lamp 300 · floodlight 2000. `range` in metres: 6 · 9 · 10 · 14 · 18 · 25 · 60. A lamp reads as lit where power / distance² is 5 to 20; above 100 the ground burns out. Under `moonlit`, `night` and `blue_hour` one still sees the way; `dark_night` with `sky black=1` leaves only lamps. Colour: `kelvin=1900` candle, `2700` bulb, `4000` white, or `color=#ffd9a0` |
 | another person | `kit.Hero.cast(mut k, mut level.world, NAME, cast.Options {}, pos, yaw)`: ranger explorer knight witch robot fox giant keeper · wayfarer wanderer rambler (low-poly) · baker-1 smith-7 child-3 folk-20 (townspeople, any number). Your own looks: `kit.Hero.new` with `anim.HumanDesc { shirt, .. }` |
-| an animal | As the hound above, by its name: wolf fox hound cat tiger lion bear horse stag bull boar hare elephant caiman dragon songbird heron raptor. `cast.Options { height: 0.3, colours: [("coat", math.Vec3.new(0.05, 0.05, 0.06))] }` makes it small and black. It has no body of its own in the world: your rules say where it may go |
+| an animal | As the hound above, by its name: wolf fox hound cat tiger lion bear horse stag bull boar hare elephant caiman dragon songbird heron raptor. `cast.Options { height: 0.3, colours: [("coat", math.Vec3.new(0.05, 0.05, 0.06))] }` makes it small and black: a cat is `cast.creature("cat", ..)` so. Sitting, wagging and its voice are in the hound's lines. It has no body of its own in the world: your rules say where it may go |
 | a move | `learn_whole(name, WORD, false)`, then `act(name)`: jump fall land crouch climb swim sit_down sit stand_up wave punch jab kick throw hit death get_up_back cheer dance_step bow pick_up talk salute block guard shiver roll dodge push carry crawl kneel point clap shrug think beckon nod shake_head laugh cower |
 | a pose of your own | `learn(name, "0 idle; 0.3 arm_r up 70, elbow_r bend 130, head up 6; 1.2 hold; 1.6 idle")`: seconds, then part, verb, degrees. Parts: head spine hips, and shoulder arm elbow hand leg knee foot with `_l` or `_r`; both at once: shoulders arms elbows hands legs knees feet. Verbs: up down forward back out in bend straight lean lean_back turn_l turn_r tilt_l tilt_r nod grip open |
 | a thing in the world | An `entity` with `mesh box\|sphere\|cylinder\|cone\|capsule\|dome\|wedge\|roof\|arch\|tube\|rock size=x,y,z color=#..`, solid as it stands. A ready model: `tools/bones assets search "barrel"`, then `tools/bones assets use NAME GAME` and `model file=NAME.txt`. Your own model: `tools/bones model guide` is its page; write `assets/NAME.txt`, then `model file=NAME.txt with="w=3"` sets its `param w=`. A house with rooms: `building kind=house style=timber`. Water: `water size=100,100`. Every block with its fields: `tools/bones scene blocks` |
 | a sound | `k.sound(name, WORDS)`: a ready one by its name, or plain words about what one hears (`heavy wooden door creaks`); `check` names a word it does not know. Ready: blip coin jump laser explosion whoosh powerup hurt click confirm error rain wind thunder fire stream waves birds crickets crowd door knock creak splash drip bubbles bell gong shatter sword gunshot punch alarm siren sparkle heartbeat steam zap keys horn whistle growl applause drum engine land slide pop. In the scene `sound say="waves" range=300` loops all over the place |
+| a recorded sound: a meow, a bark | `tools/bones assets use cat_meow GAME` (or `dog_bark`; `assets search "meow"` finds more), in the scene `sound name=cat_meow file=cat_meow.sfx loop=no`, then `k.hear_at("cat_meow", pos)` |
+| smoke, dust, fire | `tools/bones assets use chimney_smoke GAME`, in the scene below an `entity`: `effect name=chimney_smoke file=chimney_smoke.vfx`. One that the game sets off: `assets use landing_dust GAME`, `effect name=landing_dust file=landing_dust.vfx play=no`, then `k.burst("landing_dust", pos)`. By words, as the sparks above: `k.effect(name, WORDS)` |
 | a thing one walks through | `tags=ghost` on its entity: seen, not solid. A `pickup` is so by itself |
 | a picture on a wall or the floor | `tools/bones assets use poster GAME`, then in the scene `decal file=poster.mat lies=front size=0.8` (`lies=floor` flat). Your own .png the same way |
 | a key or a button | `k.bind(name, label, app.KEY_E, kit.PAD_X)` before `k.ready()`; `app.KEY_A` … `KEY_Z`, `KEY_0` … `KEY_9`, `KEY_SPACE KEY_ENTER KEY_TAB KEY_LSHIFT KEY_LCTRL KEY_UP KEY_DOWN KEY_LEFT KEY_RIGHT`; pads `kit.PAD_A PAD_B PAD_X PAD_Y PAD_L1 PAD_R1`. The mouse: `k.clicked()`, `k.pointer()` gives the ray under it |
