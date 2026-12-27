@@ -6,6 +6,7 @@ import { dirname, join, relative } from 'node:path'
 import { spawn } from 'node:child_process'
 import { lock, ROOT } from '../agent/core.mjs'
 import { sources } from './held.mjs'
+import { paint } from './evening.mjs'
 import { named } from '../library-files.mjs'
 import { packed, stamp, version } from '../web-version.mjs'
 
@@ -75,7 +76,7 @@ async function quick() {
       for (const f of ['webgl.js', 'perf.js', 'perf-overlay.js']) put('engine/rhi/web/' + f, join(dir, f))
       const host = readFileSync('engine/rhi/web/host.js', 'utf8').replace(/^const THREADS = true/m, 'const THREADS = false')
       writeFileSync(dir + '/host.js', packed(host, existsSync(dir + '/game.pack')))
-      writeFileSync(dir + '/index.html', readFileSync('engine/rhi/web/index.html', 'utf8').replace('{const THREADS=true,', '{const THREADS=false,'))
+      writeFileSync(dir + '/index.html', paint(readFileSync('engine/rhi/web/index.html', 'utf8').replace('{const THREADS=true,', '{const THREADS=false,'), join(ROOT, 'games', g)))
     }
     const compile = async () => {
       const imports = join(ROOT, dir + '.imports')

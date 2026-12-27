@@ -111,7 +111,7 @@ function deal(list, n, label) {
 const opens = p => p.todo.some(t => drawing.has(t)), drawn = some.filter(opens), plain = some.filter(p => !opens(p)), lanes = width < 4 ? 1 : 2
 const jobs = [...(width === 1 ? deal(some, 1, 'cpu') : [...deal(drawn, lanes, 'gpu'), ...deal(plain, drawn.length ? width - lanes : width, 'cpu')]), ...Object.entries(left).map(([name, s]) => ({ name, says: '', ...s }))].sort((a, b) => b.guess - a.guess)
 /// After how many minutes a job is stopped. Others may hold the graphics card.
-const minutes = j => Math.max(j.limit ?? (j.tests ? 30 : 15), j.extra || j.card ? 40 : 0)
+const minutes = j => Math.max(j.limit ?? (j.tests ? 30 : 15), j.extra || j.card ? 40 : 0) * (WIN ? 2 : 1)  // with an empty store `size` and `styles` need over 15 minutes on Windows
 /// What Windows left out, and why.
 const out = [...whole || flags.changed ? Object.entries(UNIX).map(([why, s]) => `${s.join(' ')} (${why})`) : [], ...Object.entries(closed).map(([why, n]) => `${n} test${n > 1 ? 's' : ''} of the package ${why}`), ...WIN && process.env.BONES_OVERLOAD !== '1' && others.includes('web-profile') ? ['1 case of the suite web-profile (it overloads the graphics card, see docs/WINDOWS.md)'] : []].join(', ')
 /// What was not run, and since when that is known.

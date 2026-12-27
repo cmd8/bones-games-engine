@@ -1,4 +1,5 @@
 ### Changed
+- The picture that a page shows while it loads has the hour and weather of the game: a build takes them from `sky look=…` of a scene or `sky.Look.named("…")` in the code (night, dawn, day, grey, snow, sand). Every game showed the same sunset before; one that names no look still does.
 - **A page built with `tools/build-web.sh GAME` leaves out the tool link.** If a program of yours drives that page with `BONES_LINK`, build it with `BONES_AGENT=1 tools/build-web.sh GAME`. `tools/bones` builds its own copy with the link; native games, `agent.Inside` and the profiler of the browser work as before.
 - Grafts: `graft.toml` may hold only the eight keys that its page shows, each with a text in quotes on one line, a list of such texts, or a whole number. Anything else of TOML is refused with its line and the reason, where some of it was read before.
 - `SCENE.scene.baked` is now made for scenes with houses or .glb models too, not only for those with recipes. Build the game again to have it; files made before serve as they did. What a game wrote with `kept.write` to files of its own and that holds a `geo.Mesh` has to be written again.
