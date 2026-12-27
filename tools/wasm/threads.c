@@ -60,11 +60,11 @@ OUT(bones_crew) u32 bones_crew(u32 a, u32 b) { if (busy()) { take(a, b); return 
 // Sites are told apart by the address of their code; a mix-up only costs time, never changes a result.
 #define SMALL 0.03
 #define LONG 4.0
-static struct { unsigned char small, lost, alone; } sites[256];
+static struct { unsigned char small, lost, alone; } sites[1024]; // more than any game has functions that are called by address: `same`, with all scenarios, has 338
 // Every par.team calls this. All chunks are done when it returns, so there is never a next turn.
 OUT(bones_team) u32 bones_team(u32 a, u32 b, u32 code) {
   if (busy()) { take(a, b); return 0; }
-  __typeof__(&sites[0]) s = &sites[(code ^ code >> 8) & 255]; double began = bones_now(), asked = -1, after = s->alone ? LONG : SMALL; u32 mine = 0, r;
+  __typeof__(&sites[0]) s = &sites[code & 1023]; double began = bones_now(), asked = -1, after = s->alone ? LONG : SMALL; u32 mine = 0, r;
   if (s->alone) s->alone--;
   else if (!s->small) { asked = began; invite(a, b); }
   do { r = bones_step(a, b); if (asked >= 0) mine += r > 0; else if (r > 1) { double t = bones_now(); if (t - began > after) { asked = t; invite(a, b); } } } while (r > 1);

@@ -5,8 +5,9 @@ namespace phys
 @derive(Copy, Eq) enum Op { Speed, WarmJoints, Warm, Joints, Contacts, Move, LooseJoints, Loose, Bounce }
 /// A step every thread helps with: units `lo..hi`, taken `grain` at a time. The next stage starts when all are done.
 @derive(Copy) struct Stage { op: Op, lo: u32, hi: u32, grain: u32 }
-/// Looks at a counter before a helper gives up, some tens of microseconds.
-const PATIENCE: u32 = 20000
+/// Looks at a counter before a helper goes home for the rest of the tick, some tenths of a millisecond. A twenty-fifth of that was too few: where the cores have two caches, the
+/// first units of a tick can take longer than that, for what they read was last written on the other side. Then most helpers left, and the first thread did the rest of the tick.
+const PATIENCE: u32 = 500000
 
 struct Work { h: f32, inv_h: f32 }
 /// Plays all passes of a tick. `edges`: where each colour of contact blocks begins.
