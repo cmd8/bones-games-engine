@@ -2,10 +2,15 @@
 
 ## What differs from Rust, Swift and TypeScript
 
-Read this screen before your first line; each row is a mistake that agents made.
+Read this screen before your first line; each row is a mistake that agents made, and the first five cost them most. For those `tools/bones check` writes your line put right.
 
 | You would write | Blood |
 | --- | --- |
+| `eat(move foe.bag)`, `list[i] = p`, then the thing again | `use_after_move`: give a copy away, `eat(foe.bag.clone())`, or write `@derive(Copy)` above a struct of plain numbers |
+| `let n = 0`, then `"$n"`, `n += 1` or `n * 2.0` | `untyped_literal`: a number alone has no type, and a whole one never becomes an `f32`. `let n: u64 = 0`, `let x: f32 = 0.0`, `5u64`, in lists too. The message may point at the first use further down |
+| `list.remove(i)`, `let n = std.num.parse_u64(t)`, `xs.get(9)` | `unhandled_failure`: what may fail is handled where it stands. `let _ = try list.remove(i)`, `let .Ok(x) = try list.remove(i) else { return }`, `… ?? 0`, or `…?` in an `fn` that says `fails { … }` |
+| `load(t) ?? 0` where `load` gives a `Result` | `??` takes an `Option` or a call that may fail: `load(t).ok() ?? 0` |
+| `list.sort_by({ a, b => a.x.total_cmp(b.x) })` with an `f32` | it has no `cmp`: `{ a, b => if a.x < b.x { .Less } else if a.x > b.x { .Greater } else { .Equal } }` |
 | `let f = foes[0]`, then `f.hp -= 1` | **changes a copy, and nobody says so.** `foes[0].hp -= 1`, or `for f in mut foes { f.hp -= 1 }` |
 | `a - b` with `u64`, below zero | the program stops, as with every overflow: ask `if a > b` first, or take `i64` |
 | `let mut n`, a global `let` | `let n`: every `let` may change. Outside functions only `const` |
@@ -15,13 +20,10 @@ Read this screen before your first line; each row is a mistake that agents made.
 | `hit \|= x`, `i++`, `c ? a : b`, `switch` | `hit = hit \|\| x`, `i += 1`, `if c { a } else { b }`, `match` |
 | `xs.iter().map(…).collect()` | `[x * 2 for x in xs if x > 1]`, `xs.any { x => x > 1 }`. That is a `Vec`; for `[f32; 5]` write `let a: [f32; 5] = [0.0; 5]` and fill it |
 | `const add = (x) => x + k` | a closure that uses a variable around it cannot be stored: it stands only in the call that takes it. One that uses none can: `let f: fn(u64) -> u64 = { x => x + 1 }`. Else write an `fn` |
-| `let n = 5`, then `"$n"` or `n * 2.0` | a number alone has no type (`untyped_literal`), and a whole one never becomes an `f32`: `let n: u64 = 5` or `5u64`, and `5.0` for an `f32`, in lists too |
 | `"$name"`, with a dollar sign to be seen | it puts the value in. `$$` is the sign: `"$$$n"` gives `$5` |
-| `let n = std.num.parse_u64(t)`, `xs.get(9)` | what may fail is handled where it stands (`unhandled_failure`): `… ?? 0`, `… ?? return .None`, or `…?` in an `fn` that says `fails { … }` |
 | `let r = try { .Some(f()?) } catch …` | `.Some` and `.None` do not know their type there: `let r: Option<u64> = try f()`, which is `.None` for every failure |
 | `null`, `o!`, `o?.x`, `if let` | `.None`, `o ?? 0`, `if o is .Some(x) { … }`, `let .Some(x) = o else { return }`. Give `.Some(x)` back, not `x` |
 | `catch (e)`, `Err(e) =>` | `load() catch { model.Bad { text } => return text.clone() }`; the names are the error's own fields. Or `load() ?? other` |
-| `list[i] = p`, then `p.x` | `use_after_move`: write `@derive(Copy)` above a struct of plain numbers, else `p.clone()` |
 | `mem::take(&mut g.canvas)` | only for what has a default (`Option`, `Vec`, numbers). Else `let c = g.canvas`, use it, `g.canvas = c` |
 | `impl G { fn go(&mut self) }`, `f(&mut g)` | `fn G.go(mut g: G)`, called `g.go()`; a free function `f(mut g)` |
 | `mood == Mood.Calm` | `mood is .Calm`; `==` wants `@derive(Eq)` |

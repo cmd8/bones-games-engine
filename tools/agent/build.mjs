@@ -7,6 +7,7 @@ import { sources } from '../wasm/held.mjs'
 import { signature } from './docs.mjs'
 import { tuneScene, tuneStarter } from './gameplay.mjs'
 import { writeEmpty } from './empty.mjs'
+import { habit, like } from './habits.mjs'
 
 const BLOOD = join(ROOT, 'tools/blood')
 // Advice for refusals whose own message does not say what to do.
@@ -27,7 +28,8 @@ export function shorten(d) {
   // The call being made: the signature is what the reader needs next.
   const called = src && [...src.matchAll(/([A-Za-z_][\w.]*)\s*\(/g)].map(x => x[1]).find(n => signature(hint || n)), sig = signature(hint || called || '')
   const more = d.split('\n').slice(1).filter(l => /^ at .*: `/.test(l)).map(l => l.trim().replace(/ \(expr \d+\)/, ''))
-  return [`${file}:${line}:${col} ${code}: ${why.replace(/ \(moved at expr \d+\)/, '')}`, src && `    ${src}`, ...more.map(l => '    ' + l), /did you mean|—|, so |: match/.test(why) || !FIX[code] ? null : `    fix: ${FIX[code]}`, sig && `    takes: ${sig}`].filter(Boolean).join('\n')
+  const own = like(habit(code, why, d, src, file, +line))
+  return [`${file}:${line}:${col} ${code}: ${why.replace(/ \(moved at expr \d+\)/, '')}`, src && `    ${src}`, ...more.map(l => '    ' + l), own ?? (/did you mean|—|, so |: match/.test(why) || !FIX[code] ? null : `    fix: ${FIX[code]}`), !own && sig && `    takes: ${sig}`].filter(Boolean).join('\n')
 }
 /// Pulls the compiler's refusals out of its plain output.
 export function refusals(text) {
