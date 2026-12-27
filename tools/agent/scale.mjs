@@ -4,20 +4,19 @@ import { readFileSync } from 'node:fs'
 
 /// What the numbers of each basic shape are, one line each. `bones model guide` ends with these, and tools/agent/test/scale.test.mjs measures them.
 export const SIZES = {
-  box: 'box (x,y,z)      whole width, height and depth',
-  ball: 'ball r           half the width; ball (rx,ry,rz) half of each',
-  cylinder: 'cylinder r h     radius = half the width, then the WHOLE height',
+  box: 'box (x,y,z)      whole sizes',
+  wedge: 'wedge (x,y,z)    whole sizes, tall at the front',
+  ball: 'ball r           half the width',
+  cylinder: 'cylinder r h     radius, WHOLE height; a rod, pole or disc too',
   cone: 'cone r h         radius of the foot, whole height, tip up',
-  capsule: 'capsule r h      radius, whole height with both round ends',
+  capsule: 'capsule r h      radius, whole height with its round ends',
   tube: 'tube r inner h   outer radius, radius of the hole, whole height',
-  torus: 'torus r tube     radius to the middle of the ring, half its thickness: 2(r + tube) wide',
+  torus: 'torus r tube     radius to the middle of the tube, radius of the tube',
   prism: 'prism sides r h  radius to a corner, whole height',
-  pyramid: 'pyramid r h      radius to a corner: the foot is 1.41 r wide; whole height',
-  wedge: 'wedge (x,y,z)    whole sizes, tall at the front'
+  pyramid: 'pyramid r h      radius to a corner (1.41 r wide), whole height'
 }
-export const sizes = `What the numbers mean. at= is the MIDDLE of a shape: to stand on y=0 it needs at=(0,h/2,0), or on=PART.top
-${Object.values(SIZES).map(l => '  ' + l).join('\n')}
-  No rod, pole or disc: a cylinder is all three; a leaning one: cylinder 0.02 from=(0,0,0) to=(0.2,1,0)`
+export const sizes = `Numbers; at= is the MIDDLE of a shape: on the ground is at=(0,h/2,0), or on=PART.top
+${Object.values(SIZES).map(l => '  ' + l).join('\n')}`
 
 const ROUND = ['cylinder', 'cone', 'capsule', 'tube', 'ball'], HIGH = { box: 1, cylinder: 1, cone: 1, capsule: 1, tube: 2, prism: 2, pyramid: 1, wedge: 1 }
 /// Names of things that are longer than wide.

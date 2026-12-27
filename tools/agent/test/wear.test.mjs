@@ -21,8 +21,8 @@ test('every line that is written instead of a word is one that this look builds'
   const sockets = new Set([...readFileSync(join(ROOT, 'docs/CHARACTER_WORDS.md'), 'utf8').split('### Sockets')[1].split('### Colours')[0].matchAll(/^\| `(\w+)` \|/gm)].map(m => m[1])); assert.ok(sockets.size > 20)
   await pool(LOOKS, async look => {
     const lines = new Set(); for (const [w, e] of wear()) { const l = meant(w.split(' ').at(-1), look, w.includes(' ') ? w.split(' ')[0] : '').line, own = /^mesh \w+ at=(\w+)$/.exec(l); assert.ok(e[look], w); if (own) assert.ok(sockets.has(own[1]), l); else lines.add(l) }
-    // One figure wears a dozen of them at once: each is still read and built by itself.
-    const all = [...lines]; for (let i = 0; i < all.length; i += 12) assert.equal(await built(look, all.slice(i, i + 12)), '', look)
+    // One figure wears many of them at once: each is still read and built by itself.
+    const all = [...lines]; for (let i = 0; i < all.length; i += 45) assert.equal(await built(look, all.slice(i, i + 45)), '', look)
   })
 })
 test('the parts that only some looks build are those that the engine refuses elsewhere', async () => {
