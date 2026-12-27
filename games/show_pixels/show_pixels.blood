@@ -101,6 +101,7 @@ pub fn frame(mut g: Game) needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
     if !g.k.drawing() { return }
     let t = g.k.app.time.to_f32()
     if g.flat.len() > 0 {
+        g.flat[0].bare = g.k.menu is .Title | .Over
         g.flat[0].show(STYLES[g.at], g.hero, t, g.k.app.w, g.k.app.h)
         let cmd = rhi.Cmd.new()
         if g.glass { g.tube.upload_flat(g.k.app.w, g.k.app.h, t, g.flat[0].batch.view.points()) }

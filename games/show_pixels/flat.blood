@@ -32,6 +32,8 @@ pub struct Flat {
     bits: Vec<Vec<u32>> = []
     /// Drawn over all, still.
     front: Option<u32> = .None
+    /// Title and end write their own words where the counters stand: these stay away then.
+    bare: bool = false
     glass: str = ""
 }
 fn Flat.lay(mut f: Flat, a: sprite.Art, x: f32, y: f32, far: f32, at: i32) {
@@ -278,7 +280,7 @@ fn Flat.show(mut f: Flat, kind: str, h: Hero, t: f32, w: u32, high: u32) needs {
         _ => {}
     }
     f.batch.put(me_too)
-    if f.front is .Some(c) { f.batch.put(sprite.Sprite { cell: c, x: v.left.max(left), y: v.top.max(-16.0), px: 0.0, py: 0.0, glow: 1.0, layer: 12 }) }
+    if f.front is .Some(c) { if !f.bare || kind == "100" { f.batch.put(sprite.Sprite { cell: c, x: v.left.max(left), y: v.top.max(-16.0), px: 0.0, py: 0.0, glow: 1.0, layer: 12 }) } }
 }
 /// The picture a clip shows at `t`.
 fn pose(l: sprite.Look, clip: str, t: f32) -> u32 {
