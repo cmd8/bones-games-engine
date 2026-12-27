@@ -75,6 +75,7 @@ if (!want.length || want.includes('size')) {
   const MOST = 20000, refsDir = readdirSync(join(root, refs)).map(f => refs + f), long = ['AGENTS.md', 'skills/bones/SKILL.md', 'engine/kit/README.md', ...refsDir].map(f => [f, read(f).length]).filter(f => f[1] > MOST)
   if (long.length) { bad++; console.log(`FAIL pages over ${MOST} characters, split them:\n  ${long.map(f => f.join(' ')).join('\n  ')}`) } else console.log(`ok   no page to begin with is over ${MOST} characters`)
 }
+if (!want.length || want.includes('answers')) await import('../../skills/bones/answers.test.mjs')
 game('base', (name, dir) => { loose(name, dir, ['app', 'geo', 'par'].flatMap(p => blocks(read(`engine/${p}/README.md`)).map(b => b.code))); check('the READMEs of app, geo and par', dir) })
 game('blood', (name, dir) => { loose(name, dir, blocks(read(refs + 'blood.md')).map(b => b.code)); check('blood.md, the shapes', dir) })
 game('characters', (name, dir) => { loose(name, dir, blocks(read('docs/CHARACTERS.md')).map(b => b.code)); check('CHARACTERS.md, the functions', dir) })
