@@ -88,7 +88,7 @@ fn read_kind(name: str, bytes: [u8], o: Options) -> Import fails { Error } {
         if !held.fbx() { fail Error { message: held.missing("FBX models") } }
         return fbx.read(bytes, o)?
     }
-    if n.ends_with(".bvh") { return if held.takes() { read_bvh(bytes, o)? } else { fail Error { message: held.missing("motion capture") } } }
+    if n.ends_with(".bvh") { return if held.takes() { read_bvh(bytes, o)? } else { fail Error { message: "this build holds no motion capture (.bvh): only a game's own code takes it, by `learn_file` or `recorded`, and none did when the game was built" } } }
     fail Error { message: "\"$name\" is not a model Bones can read; use .glb, .gltf, .fbx, .obj, .stl or .ply, or .bvh for motion capture" }
 }
 /// Files that never came whole: empty ones, and the notes that Git LFS leaves in place of large files.

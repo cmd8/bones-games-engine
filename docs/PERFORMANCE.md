@@ -826,7 +826,7 @@ A browser that has just been started takes 0.2 s and more for the first line tha
 ### How to find what a start waits for
 `tools/bench-loading.mjs --detail GAME` lists every pipeline with its time and every long frame, also of a game in its worker. Chromium slows no worker, so with `--cpu=4` the game runs on the page; until 0.5.0 that switch left the game at full speed. In a profile of a build with names, small copies look dearer than they are: measure the change itself with `bench-start`.
 ## Size
-A browser fetches and compiles all of `game.wasm` before the first picture. `tools/build-web.sh` keeps it small in five ways, and `tools/test.sh size` fails when a kit grows by a tenth.
+A browser fetches and compiles all of `game.wasm` before the first picture. `tools/build-web.sh` keeps it small in six ways, and `tools/test.sh size` fails when a kit grows by a tenth.
 
 1. **Parts that no file of the game names stay out.** A level may name anything the engine can build, so all of that is reachable from every game with levels. `tools/wasm/held.mjs` looks
    through the code, the levels and the asset names of a game for the words that ask for a part, and hands the linker `held/PART.o` for each that nothing asks for. That file says `false` under the
@@ -840,6 +840,7 @@ A browser fetches and compiles all of `game.wasm` before the first picture. `too
 5. **No comments in shaders.** `tools/wasm/lean.mjs` puts blanks in the place of each once the game is linked: a shader is as long as before, lines and columns in messages stay, and gzip makes nothing of
    blanks, so 1.4 % less comes over the line. It counts for your own shaders too. A comment stays when code looks for it: when a `replace`, `split`, `find` or `contains` of the game names words of it (`//`, capitals or several words;
    one small word is no mark), or any text in the code has its `//` and what follows. `//#later` and the other marks for `host.js` stay. `BONES_COMMENTS=1 tools/build-web.sh GAME` keeps all of them.
+6. **No comments in the page's scripts.** Those that have a line of their own leave `host.js` and its kind in the same step: 51 kB with Brotli become 38. The empty lines stay, so a message names the same line. `BONES_COMMENTS=1` keeps these too.
 
 What each game weighs now stands [above](#bytes). What the first two brought in 0.5, at 9f0e2142:
 
@@ -852,7 +853,7 @@ What each game weighs now stands [above](#bytes). What the first two brought in 
 | starter | 6.2 | 5.2 |
 | show_cast | 4.9 | 4.1 |
 | show_isle | 3.7 | 3.2 |
-| start_top, start_coop (they take grafts, so they hold every part) | 12.3, 13.1 | 10.7, 11.6 |
+| start_top, start_coop (they take grafts, so they hold all that a file can name) | 12.3, 13.1 | 10.7, 11.6 |
 
 What it does to loading: `start_third` is 2.86 MB with gzip instead of 4.30 (Brotli 2.10 instead of 3.07), 1.1 s on a line of 20 Mbit/s instead of 1.7. From a warm cache nothing changes: Chrome compiles
 a function when it is first called, so the whole file costs it 6 ms instead of 9, and the first picture waits for shaders. In play the page thread needs no more than before (`start_third` 1.4 to 1.6 ms a
