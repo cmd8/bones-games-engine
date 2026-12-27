@@ -11,6 +11,8 @@ pub struct Cmd {
     pub naming: bool = false
     /// Pipelines whose twin is there already.
     pub known: Vec<u32> = []
+    /// The highest id of a pipeline that was drawn with here. Ids grow, so a higher one than a picture ago is a pipeline that no picture drew with before.
+    pub newest: u32 = 0
     pub notes: Vec<Note> = []
     pub casts: Vec<Cast> = []
     /// Its passes use no timer slots: for all but one of several views in a frame, or a slot would show the last of them only.
@@ -122,7 +124,7 @@ fn Cmd.holds(mut c: Cmd, index: u32, group: u64) -> bool {
 
 /// Three corners that fill the picture, for what stands behind everything: drawn at the end of this pass, so that no pixel is worked out that something covers later.
 /// Whatever is not `Pipeline.solid`, and so may let it through, finds it drawn already. `p` tests for the farthest depth, and `a` and `b` are its groups 0 and 1.
-@inline(never) pub fn Cmd.at_last(mut c: Cmd, p: Pipeline, a: Group, b: Group) { c.last = Last { pipe: p.id, groups: [a.id, b.id], waits: true, from: c.words.len() } }
+@inline(never) pub fn Cmd.at_last(mut c: Cmd, p: Pipeline, a: Group, b: Group) { c.newest = std.num.max(c.newest, p.id); c.last = Last { pipe: p.id, groups: [a.id, b.id], waits: true, from: c.words.len() } }
 /// Draws what `at_last` was given, if it still waits, and leaves the pipeline and groups 0 and 1 as they were. Only for whoever adds words to a pass by hand.
 @inline(never) pub fn Cmd.settle(mut c: Cmd) {
     if !c.last.waits { return }
@@ -193,6 +195,7 @@ fn Cmd.holds(mut c: Cmd, index: u32, group: u64) -> bool {
 }
 @inline(never) pub fn Cmd.pipeline(mut c: Cmd, p: Pipeline) {
     if c.last.waits { c.meet(p) }
+    c.newest = std.num.max(c.newest, p.id)
     put(mut c, [2, p.id])
     if p.deepens { c.deep_until = c.words.len() }
 }
@@ -374,6 +377,13 @@ test "what stands behind everything is drawn last, but before anything that lets
     assert e.words == [13, 0, 12]
 }
 
+test "a recorder knows the newest pipeline it drew with, whichever way it was given" {
+    let c = half_drawn()
+    assert c.newest == 9
+    c.pipeline(Pipeline { id: 12 })
+    c.pipeline(Pipeline { id: 4 })
+    assert c.newest == 12
+}
 test "passes that are taken out leave the rest where it belongs, one after another" {
     let c = Cmd.new()
     let ends: Vec<u64> = [0]

@@ -201,7 +201,7 @@ test "a failed file read triggers a change notification" {
         assert changed && !s.tick()
     }
 }
-/// The swatches with four pictures of noise, each more than a millisecond's work to decode.
+/// The swatches with four pictures of coarse noise, which packs to half and is more than a millisecond's work to unpack.
 fn heavy(seed: u64) -> geo.Model {
     let m = gltf.swatches()
     let x = seed
@@ -209,7 +209,7 @@ fn heavy(seed: u64) -> geo.Model {
         let px: Vec<u8> = Vec.filled(512 * 512 * 4, 255u8)
         for k in 0..px.len() {
             x = (x * 1103515245 + 12345) % 2147483648
-            px[k] = (x / 65536 % 256).to_u8()
+            px[k] = (x / 134217728 * 16).to_u8()
         }
         m.textures[i].w = 512
         m.textures[i].h = 512
@@ -232,25 +232,44 @@ fn wiped(file: [u8], picture: [u8]) -> Vec<u8> {
     } }
     out
 }
-test "a model's pictures are decoded over several ticks, and it is the model that one go gives" {
+/// A store whose game is past its start: something was asked for, and a tick found it ready.
+fn running(d: str) -> asset.Store needs { plat.Plat, std.sys.Fs } {
+    let _ = (try std.sys.write_text("$d/first.txt", "first")).is_ok()
+    let s = asset.Store.new(asset.StoreDesc { pack: "", slice_ms: 1.0 })
+    let first = s.load("$d/first.txt")
+    settle(mut s)
+    s.release(first)
+    s
+}
+/// Loads `name` and counts the ticks that end with pictures of it still to decode. Never a model with some of its pictures.
+fn waits(mut s: asset.Store, name: str) -> (asset.Handle, u32) needs { plat.Plat } {
+    let h = s.load(name)
+    let (n, ticks): (u32, u32) = (0, 0)
+    while s.state(h) == asset.State.Loading && ticks < 100000 {
+        assert s.model(h) is .None
+        let _ = s.tick()
+        if s.describe().contains("pictures to decode") { n += 1 }
+        ticks += 1
+    }
+    (h, n)
+}
+test "while a game starts a model is decoded in one tick, and once it runs a picture a tick: the same model" {
     provide { plat.Plat, std.sys.Host } {
         let d = folder("aside")
         let file = gltf.write(heavy(1))?
         std.sys.Fs.write("$d/a.glb", file)?
+        std.sys.Fs.write("$d/b.glb", file)?
         let plain = gltf.read_any("a.glb", file, gltf.Options {})?
         let s = asset.Store.new(asset.StoreDesc { pack: "", slice_ms: 1.0 })
-        let h = s.load("$d/a.glb")
-        let ticks: u32 = 0
-        while s.progress() < 1.0 && ticks < 100000 {
-            // Never a model with some of its pictures.
-            assert s.model(h) is .None && s.state(h) == asset.State.Loading
-            let _ = s.tick()
-            ticks += 1
-        }
-        // Natively a tick of one millisecond decodes one of them.
-        assert ticks >= 4
-        assert s.model(h) is .Some(m) && same(m, plain.model)
-        assert s.warnings(h).len() == 0
+        // The start: the tick that has the file decodes its four pictures and builds the model, as ever.
+        let (a, at_start) = waits(mut s, "$d/a.glb")
+        assert at_start == 0
+        assert s.model(a) is .Some(m) && same(m, plain.model)
+        // Everything asked for is there: the game runs. Natively a tick of one millisecond now decodes one picture, so three ticks end with some left.
+        let (b, later) = waits(mut s, "$d/b.glb")
+        assert later >= 3
+        assert s.model(b) is .Some(m) && same(m, plain.model)
+        assert s.warnings(a).len() == 0 && s.warnings(b).len() == 0
     }
 }
 test "a load given up at any moment ends, leaves when room is wanted and comes again whole" {
@@ -260,7 +279,7 @@ test "a load given up at any moment ends, leaves when room is wanted and comes a
         std.sys.Fs.write("$d/a.glb", file)?
         let plain = gltf.read_any("a.glb", file, gltf.Options {})?
         for after in 0..10u32 {
-            let s = asset.Store.new(asset.StoreDesc { pack: "", slice_ms: 1.0 })
+            let s = running(d)
             let h = s.load("$d/a.glb")
             for _i in 0..after { let _ = s.tick() }
             s.release(h)
@@ -284,7 +303,7 @@ test "two models and a picture asked for at once each get their own" {
         std.sys.Fs.write("$d/one.glb", one)?
         std.sys.Fs.write("$d/two.glb", two)?
         std.sys.Fs.write("$d/alone.png", alone)?
-        let s = asset.Store.new(asset.StoreDesc { pack: "", slice_ms: 1.0 })
+        let s = running(d)
         let (a, b, c) = (s.load("$d/one.glb"), s.load("$d/two.glb"), s.load("$d/alone.png"))
         settle(mut s)
         assert s.model(a) is .Some(m) && same(m, gltf.read_any("one.glb", one, gltf.Options {})?.model)
@@ -303,7 +322,7 @@ test "a broken picture in a model is left out with the same words, and one alone
         std.sys.Fs.write("$d/broken.png", wiped(alone, alone))?
         let plain = gltf.read_any("broken.glb", broken, gltf.Options {})?
         assert plain.warnings.len() == 1 && plain.warnings[0].contains("image 1 is damaged and was left out")
-        let s = asset.Store.new(asset.StoreDesc { pack: "", slice_ms: 1.0 })
+        let s = running(d)
         let (h, p) = (s.load("$d/broken.glb"), s.load("$d/broken.png"))
         settle(mut s)
         assert s.model(h) is .Some(m) && same(m, plain.model)

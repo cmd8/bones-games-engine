@@ -41,10 +41,12 @@ export async function program(ctx, g, args = [], env = {}, timeout = 300000) {
 }
 const shot = (ctx, name, out) => out ? output(out, '.png') : ctx.session.path('shots', `${name}-${Date.now().toString(36)}.png`)
 const pngs = l => l.filter(f => f.endsWith('.png') && existsSync(f))
+/// So long may an answer be. Every kind of block with all its fields is 17,000 letters.
+const LONG = 24000
 /// The answer of a tool: its words, then the files.
 function answer(r, images = [], saved) {
   if (r.sig) throw new Refusal(`the tool crashed (${r.sig})`, `it said:\n${r.text.slice(-2000)}`)
-  const pics = pngs(images); return { ok: r.code === 0, text: [r.text.slice(0, 16000), saved && existsSync(saved) && `saved ${rel(saved)}`, ...pics.map(rel)].filter(Boolean).join('\n'), images: pics.slice(0, 4) }
+  const pics = pngs(images); return { ok: r.code === 0, text: [r.text.length > LONG ? `${r.text.slice(0, LONG)}\n… cut here: ${r.text.length - LONG} more letters. Ask for less at once` : r.text, saved && existsSync(saved) && `saved ${rel(saved)}`, ...pics.map(rel)].filter(Boolean).join('\n'), images: pics.slice(0, 4) }
 }
 const HEADLESS = { BONES_HEADLESS: '1' }
 /// One picture of a program that draws with the GPU.

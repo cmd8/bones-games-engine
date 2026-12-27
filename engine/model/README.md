@@ -71,6 +71,8 @@ file of the line that asks (`file_of(line.no)`, then what it `sees`), and pass f
 **Again and again.** `model.make` builds and finishes a recipe and gives, in `Made.kept`, the answers that took longer than their bytes are worth: how open each corner
 is to the sky, and the shapes of blobs, cuts and hulls. Given back as `before`, the next build of the same recipe takes them and does the rest anew, to the same bits; what does
 not fit is worked out. `model.key_of` is the key to keep them under ([kept](../kept/README.md)). Levels do this by themselves.
+`Made.dyed` says which textures are patterns that other models have too. To keep a finished model, keep it with `undyed(textures, dyed)` and each of `woven.patterns()` once
+under its `key()`; `woven.put` and `woven.dye_again` bring them back to the same bits, and a pattern that was lost is drawn.
 
 **A little at a time.** `model.Making.of(recipe, settings, files, bake, 32)` is a model on its way: each `step(mut woven)` does a fraction of a millisecond and says what there is: `.Shape` with colours and
 textures, `.Hulls`, `.Whole`. `model()` gives it. It is the very model of `build_text_with` and `finish`, for those take the same steps in a row. Games have it ready in [live](../live/README.md), as `k.model` and `Stage.build`.

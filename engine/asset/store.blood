@@ -9,8 +9,8 @@ pub struct StoreDesc {
     pub pack: str = "game.pack"
     /// Bytes kept in memory. Assets nobody holds stay cached until this is passed, then the least recently used go.
     pub budget: u64 = 536_870_912
-    /// Milliseconds a `tick` may spend decoding. A model's pictures and a picture of its own are decoded one by one, so the largest of them is
-    /// the longest a tick takes; what else an asset is made of is never split. 1..16.
+    /// Milliseconds a `tick` may spend decoding. In a game that runs, a model's pictures and a picture of its own are decoded one by one, so the
+    /// largest of them is the longest a tick takes; what else an asset is made of is never split, nor anything while the game starts. 1..16.
     pub slice_ms: f64 = 4.0
     /// Files read at once. 1..64.
     pub in_flight: u32 = 16
@@ -94,6 +94,9 @@ pub struct Store {
     reading: u32 = 0
     /// Pictures that wait to be decoded, the oldest first.
     jobs: Vec<Job> = []
+    /// The game is past its start: a tick has found everything that was asked for ready or failed. What is asked for from then on is decoded
+    /// a picture a tick where there are no helpers; before, nobody sees a picture that a stop could hold up, and a start is over soonest at once.
+    running: bool = false
     next_watch: u64 = 0
     /// Bytes of every asset in memory.
     pub used: u64 = 0
@@ -185,7 +188,7 @@ pub fn Store.describe(s: Store) -> str {
     let t = "${s.used / 1024} of ${s.desc.budget / 1024} KB\n"
     for x in s.slots {
         if x.name.is_empty() { continue }
-        t.push("${x.name} ${x.kind.name()} ${if x.phase != Phase.Done { "loading" } else if x.version > 0 { "ready" } else { "failed: ${x.error}" }} held ${x.refs} ${x.size / 1024} KB\n")
+        t.push("${x.name} ${x.kind.name()} ${if x.open > 0 { "loading, ${x.open} pictures to decode" } else if x.phase != Phase.Done { "loading" } else if x.version > 0 { "ready" } else { "failed: ${x.error}" }} held ${x.refs} ${x.size / 1024} KB\n")
     }
     t
 }
@@ -212,6 +215,7 @@ pub fn Store.tick(mut s: Store) -> bool needs { plat.Plat } {
         i += 1
     }
     if s.jobs.len() > 0 && s.work(start) { changed = true }
+    if !s.running { s.running = s.settled() }
     if s.desc.hot_reload && s.pack.len() == 0 { s.look_for_changes() }
     s.make_room()
     changed
@@ -371,13 +375,23 @@ fn Store.aside(mut s: Store, i: u64) -> bool {
 }
 /// Whether the asset a picture was asked for still waits for it: not when its slot went to another.
 fn Store.wanted(s: Store, j: Job) -> bool { s.slots[j.slot].turn == j.turn && s.slots[j.slot].phase == Phase.Pictures }
-/// Decodes pictures that wait, the oldest first. Alone, one after the other with a look at the clock between them: at least one, and no more once the tick's time is
-/// over; an asset whose pictures are all there is finished if time is left, else in the next tick. With the helpers of a browser build four are decoded side by side
-/// in the time of the largest, and the clock does not stop the first asset: all its pictures are done in this tick and it is finished at once. That is the one stop an
-/// asset was before, without the time of three pictures in four. True when an asset was finished.
+/// Whether something was asked for and all of it is ready or failed.
+fn Store.settled(s: Store) -> bool {
+    let any = false
+    for x in s.slots { if !x.name.is_empty() {
+        if x.phase != Phase.Done { return false }
+        any = true
+    } }
+    any
+}
+/// Decodes pictures that wait, the oldest first. In a game that runs, alone: one after the other with a look at the clock between them, at least one, and no more once
+/// the tick's time is over; an asset whose pictures are all there is finished if time is left, else in the next tick. With the helpers of a browser build four are
+/// decoded side by side in the time of the largest, and the clock does not stop the first asset: all its pictures are done in this tick and it is finished at once.
+/// That is the one stop an asset was before, without the time of three pictures in four. While a game starts the first asset is done at once in any case.
+/// True when an asset was finished.
 fn Store.work(mut s: Store, start: f64) -> bool needs { plat.Plat } {
     let until = start + s.desc.slice_ms
-    let (first, shared) = (s.jobs[0].slot, false)
+    let (first, whole) = (s.jobs[0].slot, !s.running)
     loop {
         let row: Vec<Job> = []
         while row.len() < 4 { match s.jobs.try_remove(0) {
@@ -389,8 +403,8 @@ fn Store.work(mut s: Store, start: f64) -> bool needs { plat.Plat } {
         loop {
             let more = team(next, n, mut row, 1, { _at, mut one => one[0].decode() })
             // Only the helpers leave nothing for a second turn.
-            if more == 0 { shared = true }
-            if more <= 1 || plat.Plat.now_ms() >= until { break }
+            if more == 0 { whole = true }
+            if more <= 1 || !whole && plat.Plat.now_ms() >= until { break }
         }
         // What the clock stopped goes back to the front, in its order.
         let rest = std.mem.take(mut s.jobs)
@@ -401,10 +415,10 @@ fn Store.work(mut s: Store, start: f64) -> bool needs { plat.Plat } {
             }
         }
         for j in move rest { s.jobs.push(move j) }
-        if plat.Plat.now_ms() >= until && !(shared && s.slots[first].open > 0) { break }
+        if plat.Plat.now_ms() >= until && !(whole && s.slots[first].open > 0) { break }
     }
     let done = false
-    for i in 0..s.slots.len() { if s.slots[i].phase == Phase.Pictures && s.slots[i].open == 0 && !s.slots[i].name.is_empty() && (plat.Plat.now_ms() < until || shared && i == first) {
+    for i in 0..s.slots.len() { if s.slots[i].phase == Phase.Pictures && s.slots[i].open == 0 && !s.slots[i].name.is_empty() && (plat.Plat.now_ms() < until || whole && i == first) {
         s.finish(i)
         done = true
     } }

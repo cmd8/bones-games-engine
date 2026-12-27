@@ -31,7 +31,11 @@ Faults first:
 - The kit knows no names. It goes by size, by how many there are of a kind, and by bones. A small thing that matters, such as a key on a table, counts for little. That is what the maker's word is for.
 - What stands in the place is known when it was drawn once. The first picture of a program on the desktop is therefore still that of the round's camera, for one frame; a browser does not show it. Models that `Kit.model` finishes later are not weighed.
 - Several players on one screen: the title is one picture with the first of them from the front. The end of a round with two or more keeps their parts of the window as they were.
-- Not seen in a browser since this change. `size` was not measured with it: the choice is some 170 lines more in every game with the kit.
+- In a browser only one first visit of `start_third` was looked at (Chrome, this PC): 178 composed frames, and the old view is in none of them. The cover of the page fades straight into the chosen view.
+
+  ![While the cover fades, and 1.6 s later](pictures/title-camera-browser.jpg)
+
+- `size` was not measured with it: the choice is some 170 lines more in every game with the kit.
 - Not run here after it: `ui`, `ui_demo`, the rest of `kit`, `web-host`, `letters`.
 
 What it does, once for each title and end:

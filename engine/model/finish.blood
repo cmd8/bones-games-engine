@@ -8,12 +8,12 @@ pub fn Kit.finish(k: Kit, b: Bake) -> geo.Model needs { std.tasks.Tasks } { k.fi
 /// `finish` with a shade that is there already, of this kit or of one with the same shapes.
 pub fn Kit.finish_in(k: Kit, done: Shade, b: Bake) -> geo.Model needs { std.tasks.Tasks } {
     let w = Weaves {}
-    k.finish_with(done, b, mut w)
+    k.finish_with(done, b, mut w).0
 }
-fn Kit.finish_with(k: Kit, done: Shade, b: Bake, mut woven: Weaves) -> geo.Model needs { std.tasks.Tasks } {
+fn Kit.finish_with(k: Kit, done: Shade, b: Bake, mut woven: Weaves) -> (geo.Model, Vec<Dyed>) needs { std.tasks.Tasks } {
     let f = Finishing.of(k, b, done.size)
     while f.step(k, done, mut woven, true) {}
-    f.m
+    (f.m, f.dyed)
 }
 
 @derive(Copy, Eq) enum Finisher { Parts, Nodes, Looks }
@@ -48,6 +48,7 @@ struct Finishing {
     /// Nodes and looks are there from the first time.
     again: bool = false
     beds: Vec<Bed> = []
+    dyed: Vec<Dyed> = []
 }
 /// Triangles of a part that one step takes over.
 const TAKEN: u64 = 2048
@@ -233,6 +234,7 @@ fn Finishing.look(mut f: Finishing, k: Kit, done: Shade, mut woven: Weaves, whol
     }
     if f.b.texture == 0 || q.pattern is .Plain || (f.b.apart && !f.m.meshes.any({ g => g.material.to_u64() == i })) { return false }
     if woven.draw(q.pattern, q.pattern.pixels(f.b.texture), whole) { return true }
+    f.dyed.push(Dyed { at: f.m.textures.len().to_u32(), p: q.pattern, n: q.pattern.pixels(f.b.texture), rough: f.m.materials[i].rough })
     let (c, n, r) = woven.dye(q.pattern, q.pattern.pixels(f.b.texture), mut f.m.materials[i])
     f.m.materials[i].albedo_tex = f.m.textures.len().to_i32()
     f.m.materials[i].normal_tex = f.m.textures.len().to_i32() + 1

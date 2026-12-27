@@ -1,0 +1,2 @@
+### Faster
+- A lit shader in a browser has lamps, fog, the shadow of clouds and occlusion only where the scene has had them: 2 to 9 % off the scene pass of scenes without them on an RTX 5090. A start makes the shaders it made before; when it is over (120 pictures that drew with no new pipeline and kept their tier) those without the unused parts are made behind the pictures. A scene that gains one of them draws on until the fuller shaders are there. Parts `lamps`, `haze`, `clouds`, `occlusion` of `gfx.PRELUDE`.

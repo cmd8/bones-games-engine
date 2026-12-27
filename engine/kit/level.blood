@@ -163,6 +163,10 @@ pub struct Level {
     first: str = ""
     /// What its recipes had worked out when the game was built.
     shelf: kept.Shelf = kept.Shelf {}
+    /// What was made for the first time, with the milliseconds it took, and the patterns of its textures: for the next visit. Packed when pictures are running.
+    fresh: Vec<(kept.Key, Ready, f64)> = []
+    patterns: Vec<model.Woven> = []
+    calls: u32 = 0
 }
 /// Opens `assets/NAME.scene` of the game.
 pub fn Level.open(k: Kit, name: str) -> Level needs { plat.Plat } {
@@ -186,9 +190,27 @@ fn Level.wait(l: Level, mut k: Kit) -> bool {
     }
     false
 }
+/// Calls of `follow` that pass before anything is packed for the next visit: the first pictures have enough to do.
+const SETTLED: u32 = 30
+/// Hands over one new result for the next visit: the first picture need not wait for that, and no later one gets all of it.
+fn Level.put_away(mut l: Level) needs { plat.Plat } {
+    if l.fresh.is_empty() && l.patterns.is_empty() { return }
+    l.calls += 1
+    if l.calls < SETTLED { return }
+    try {
+        if !l.patterns.is_empty() {
+            let w = l.patterns.pop()?
+            app.keep(w.key(), w, std.f64.MAX)
+        } else {
+            let (key, made, took) = l.fresh.pop()?
+            app.keep(key, made, took)
+        }
+    } catch { std.NotFound { .. } => {} }
+}
 /// Reads the files that changed and brings the running game in line. Call once a frame, before the ticks.
 /// True on the frame everything stands for the first time.
 pub fn Level.follow(mut l: Level, mut k: Kit) -> bool needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
+    l.put_away()
     let fresh = l.waiting
     if l.file.poll() is .Some(t) {
         l.text = t
@@ -475,6 +497,7 @@ fn Level.rebuild(mut l: Level, mut k: Kit) needs { rhi.Host, plat.Plat, std.task
     let t1 = std.perf.now_ns()
     let woven = model.Weaves {}
     for i in before.items { for b in i.blocks { if b.word == "model" { l.load_prop(mut k, b, mut woven) } } }
+    if !l.fresh.is_empty() { l.patterns = woven.patterns() }
     let t2 = std.perf.now_ns()
     let (land, map) = (l.land, l.ground.clone())
     let boxes: Vec<(str, math.Aabb)> = [(p.key.clone(), p.box) for p in l.props]
@@ -735,8 +758,16 @@ fn Level.shade_later(mut l: Level, mut k: Kit, b: scene.Block, file: str, key: s
     l.props.push(Prop { key: key.clone(), model: id, hulls, box })
     true
 }
-/// What a level needs of a recipe that has been built, as the next visit finds it.
-@derive(kept.Data) struct Ready { model: geo.Model, hulls: Vec<geo.Mesh>, lo: math.Vec3, hi: math.Vec3 }
+/// What a level needs of a recipe that has been built, as the next visit finds it: without the pixels of patterns, which are kept once for all models.
+@derive(kept.Data) struct Ready { model: geo.Model, dyed: Vec<model.Dyed>, hulls: Vec<geo.Mesh>, lo: math.Vec3, hi: math.Vec3 }
+/// The recipe from an earlier visit, with its patterns: those of models before it, or kept ones, or drawn anew when they were lost.
+fn recall_dyed(key: kept.Key, mut woven: model.Weaves) -> Option<Ready> needs { plat.Plat, std.tasks.Tasks } {
+    let .Some(r) = app.recall<Ready>(key) else { return .None }
+    let new = r
+    for d in new.dyed { if !woven.has(d) { if app.recall<model.Woven>(d.key()) is .Some(w) { woven.put(w) } } }
+    woven.dye_again(mut new.model, new.dyed)
+    .Some(new)
+}
 /// Loads the model a block names, once for each set of parameters.
 fn Level.load_prop(mut l: Level, mut k: Kit, b: scene.Block, mut woven: model.Weaves) needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
     let file = b.raw("file").to_owned()
@@ -750,20 +781,23 @@ fn Level.load_prop(mut l: Level, mut k: Kit, b: scene.Block, mut woven: model.We
         let styles = l.style_files(files)
         let kept_as = model.key_of(file, files, b.raw("with"), BAKE, HULL, model.choice_of(styles) ?? style.Choice {}).text("ready")
         let t = plat.Plat.now_ms()
-        let made = app.recall<Ready>(kept_as) ?? {
+        let took: f64 = -1.0
+        let made = recall_dyed(kept_as, mut woven) ?? {
             let (_, m) = make_prop(b, files, l.shelf, mut woven, std.f32.MAX, styles) catch { model.Bad { text } => {
                 app.mistake(cannot_build(file, text))
                 return
             } }
             let box = m.kit.bounds()
-            let new = Ready { model: still(m.model.clone()), hulls: m.hulls.clone(), lo: box.min, hi: box.max }
-            app.keep(kept_as, new, plat.Plat.now_ms() - t)
-            new
+            took = plat.Plat.now_ms() - t
+            Ready { model: still(m.model.clone()), dyed: m.dyed.clone(), hulls: m.hulls.clone(), lo: box.min, hi: box.max }
         }
-        let Ready { model, hulls, lo, hi } = move made
-        let id = l.add_model(mut k, model)
+        let id = l.add_model(mut k, made.model)
         k.batch.name(id, stem(file), class_of(file))
-        l.props.push(Prop { key, model: id, hulls: move hulls, box: math.Aabb { min: lo, max: hi } })
+        l.props.push(Prop { key, model: id, hulls: made.hulls.clone(), box: math.Aabb { min: made.lo, max: made.hi } })
+        if took >= 1.0 && app.keeps(kept_as) {
+            made.model.textures = model.undyed(made.model.textures, made.dyed)
+            l.fresh.push((kept_as, move made, took))
+        }
         return
     }
     if !held.models() { return app.mistake("level: $file: ${held.missing("models of other programs")}") }

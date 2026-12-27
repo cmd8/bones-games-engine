@@ -227,6 +227,8 @@ fn Reel.solid(mut r: Reel) -> Option<Solid> {
 pub struct Made {
     pub kit: Kit
     pub model: geo.Model
+    /// Which textures of the model are patterns that others have too.
+    pub dyed: Vec<Dyed> = []
     pub hulls: Vec<geo.Mesh> = []
     /// Hand it to `make` under the same `key_of` and it has little to work out. Empty when it was made from such bytes.
     pub kept: Vec<u8> = []
@@ -252,7 +254,7 @@ pub fn make(name: str, move files: Vec<File>, settings: str, b: Bake, corners: u
     let t = if before.is_empty() { Tape { on: true, price } } else { Tape.read(before) }
     let (k, tape) = run_all(r, Builder { given: move files, asked_files: true, tape: move t }, choice)?
     let s = k.shade_on(b, mut tape)
-    let m = k.finish_with(s, b, mut woven)
+    let (m, dyed) = k.finish_with(s, b, mut woven)
     let hulls = k.hulls_on(corners, mut tape)
-    Made { kit: move k, model: m, hulls, kept: if tape.played { [] } else { tape.write() } }
+    Made { kit: move k, model: m, dyed, hulls, kept: if tape.played { [] } else { tape.write() } }
 }

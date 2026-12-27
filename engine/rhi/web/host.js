@@ -473,14 +473,15 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   // Timestamps, when the browser allows them.
   const ms = new Float32Array(65); let ts = false, qs, qres, qmap, qbusy = false, qused = new Set(), qnow = new Set()
   card(() => { ts = D.features.has('timestamp-query'); if (ts) { qs = D.createQuerySet({ type: 'timestamp', count: 128 }); qres = D.createBuffer({ size: 1024, usage: 0x204 }); qmap = D.createBuffer({ size: 1024, usage: 9 }) } })
-  // Timers of every submit since the last present are read together. A frame with timers does not overlap with its neighbours on the card, which cost an M4 half a millisecond of
+  // Timers of every submit since the last present are read together, once the card has drawn them: read in the submit of the picture they made a Mac say a whole picture too late, and
+  // then of two at once, that it was finished. Until they are read none are written. A frame with timers does not overlap with its neighbours on the card, which cost an M4 half a millisecond of
   // four in every frame. So after each reading they rest until somebody has looked at the numbers, but no less than a moment, and unevenly, for some passes come every second or fourth frame.
   // While a frame costs what it did (`top`, the most of late), each rest is twice as long as the one before, up to about a second. Another cost, or a new texture, as after a change of quality, makes it short again.
   let resting = false, wake = 0, asked = true, nap = 40, top = 0; const stir = () => { nap = 40; wake = 0 }
   // Nanoseconds in which any of these passes ran: passes may overlap and count once.
   const busy = (t, used) => { let sum = 0n, at = 0n; for (const [a, b] of [...used].map(k => [t[k * 2], t[k * 2 + 1]]).sort((p, q) => p[0] < q[0] ? -1 : 1)) if (b > at && b > a) { sum += b - (a > at ? a : at); at = b } return sum }
-  const readTimers = () => { if (resting) { resting = !asked || performance.now() < wake; return } if (late.length) return; const used = qused, now = qnow; qnow = new Set(); if (!used.size || qbusy) return; const E = D.createCommandEncoder(); E.resolveQuerySet(qs, 0, 128, qres, 0); E.copyBufferToBuffer(qres, 0, qmap, 0, 1024); post(E); qbusy = true; qused = new Set(); resting = true; asked = false; wake = performance.now() + nap * (1 + Math.random())
-    sent = () => mapped(qmap).then(() => { const t = new BigUint64Array(qmap.getMappedRange()); for (const k of used) ms[k] = Number(t[k * 2 + 1] - t[k * 2]) / 1e6; const all = ms[64] = Number(busy(t, now)) / 1e6; if (all > top * 1.15 || all < top * .5) { top = all; nap = 40 } else { top = Math.max(top * .97, all); nap = Math.min(nap * 2, 640) } qmap.unmap(); qbusy = false }, () => { qbusy = false }) }
+  const readTimers = () => { if (resting) { resting = qbusy || !asked || performance.now() < wake; return } if (late.length) return; const used = qused, now = qnow; qnow = new Set(); if (!used.size || qbusy) return; qbusy = true; qused = new Set(); resting = true; asked = false; wake = performance.now() + nap * (1 + Math.random())
+    sent = () => Q.onSubmittedWorkDone().then(() => { const E = D.createCommandEncoder(); E.resolveQuerySet(qs, 0, 128, qres, 0); E.copyBufferToBuffer(qres, 0, qmap, 0, 1024); Q.submit([E.finish()]); return mapped(qmap) }).then(() => { const t = new BigUint64Array(qmap.getMappedRange()); for (const k of used) ms[k] = Number(t[k * 2 + 1] - t[k * 2]) / 1e6; const all = ms[64] = Number(busy(t, now)) / 1e6; if (all > top * 1.15 || all < top * .5) { top = all; nap = 40 } else { top = Math.max(top * .97, all); nap = Math.min(nap * 2, 640) } qmap.unmap(); qbusy = false }, () => { qbusy = false }) }
   // Pipelines are made side by side, off the browser's GPU thread: a dozen seconds of shaders take a third of that. A submit
   // that needs one still in the making waits in `late`, and with it all that must come after it. The game's frame goes on; the
   // next one starts when `late` is empty, or at once while the game loads, so that it soon asks for all its pipelines and builds
@@ -659,8 +660,8 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   // A graphics card that falls behind would pile up frames without end, dozens on a weak one, and answer the player that much later. So three at most are on their way
   // once the oldest is 40 ms old. That is all where pictures are short. Dear ones, of 8 ms and more (`dear`), are also spaced: one drawn and one that waits keep the card busy,
   // and one that was held back begins (`retake`) when a picture is finished, not at the next beat of the screen, or a picture that takes one and a half beats came after one
-  // beat and after two by turns. About once a second, when `readTimers` has the card's clock read, word that one is finished comes a whole picture late on a Mac, and then of
-  // two at once. So where word is overdue by more than a tenth of what a picture takes the next one begins without it, and two never begin at once. What one takes (`cost`)
+  // beat and after two by turns. Word that one is finished may come a whole picture late, and then of two at once, as it did on a Mac when the timers
+  // were resolved with the picture. So where word is overdue by more than a tenth of what a picture takes the next one begins without it, and two never begin at once. What one takes (`cost`)
   // is the middle of the last five, so that a dear one now and then changes nothing; pictures told of at once share their time.
   // Frames that still build something at the start are not held back. Browsers hold back WebGL2 themselves.
   const flown = [], lately = []; let eager = false, cost = 0, ended = 0, went = 0, soonAt = 0, clump = 0, alike = 0

@@ -28,14 +28,14 @@ runs:
         sudo apt-get update -q
         sudo apt-get install -qy --no-install-recommends clang-23 lld-23 libclang-rt-23-dev
         echo /usr/lib/llvm-23/bin >> "$GITHUB_PATH"
-    - name: Blood 0.0.24
+    - name: Blood 0.0.25
       shell: bash
       run: |
-        curl -fsSL --retry 3 https://github.com/anomalyco/blood/releases/download/v0.0.24/blood-0.0.24-linux-x86_64.tar.gz -o "$RUNNER_TEMP/blood.tgz"
-        echo "e17a873659d8efbc8b772a50fdfda5d4caa34918f03d69b7bbc519028aceda94  $RUNNER_TEMP/blood.tgz" | sha256sum -c -
-        mkdir -p ~/.blood/bin ~/.blood/toolchains/v0.0.24
-        tar -xzf "$RUNNER_TEMP/blood.tgz" -C ~/.blood/toolchains/v0.0.24
-        ln -sfn toolchains/v0.0.24 ~/.blood/default
+        curl -fsSL --retry 3 https://github.com/anomalyco/blood/releases/download/v0.0.25/blood-0.0.25-linux-x86_64.tar.gz -o "$RUNNER_TEMP/blood.tgz"
+        echo "0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84  $RUNNER_TEMP/blood.tgz" | sha256sum -c -
+        mkdir -p ~/.blood/bin ~/.blood/toolchains/v0.0.25
+        tar -xzf "$RUNNER_TEMP/blood.tgz" -C ~/.blood/toolchains/v0.0.25
+        ln -sfn toolchains/v0.0.25 ~/.blood/default
         ln -sf ../default/blood ~/.blood/bin/blood
     - name: The organ in the engine
       shell: bash
