@@ -468,7 +468,7 @@ fn Kit.grounds(k: Kit) -> Vec<Ground> {
             last = m
             if k.finishes[m.to_u64()].print >= 0 { 
                 let b = p.body.bounds()
-                g[m.to_u64()] = Ground { unwrap: p.unwrap, grain, middle, far, side: if k.finishes[m.to_u64()].pattern.patched() { patch_side(b.max.sub(b.min)) } else { 0.0 }, laid: if k.finishes[m.to_u64()].pattern.aged() { Laid.of(p.body, if k.shows_ground(k.prints[k.finishes[m.to_u64()].print.to_u64()]) { own_of(i) } else { 0 }, w[i]) } else { Laid {} } }
+                g[m.to_u64()] = Ground { unwrap: p.unwrap, grain, middle, far, side: if k.finishes[m.to_u64()].pattern.patched() { patch_side(b.max.sub(b.min), k.finishes[p.body.mat[0].to_u64()].age) } else { 0.0 }, laid: if k.finishes[m.to_u64()].pattern.aged() { Laid.of(p.body, if k.shows_ground(k.prints[k.finishes[m.to_u64()].print.to_u64()]) { own_of(i) } else { 0 }, w[i]) } else { Laid {} } }
             }
         } }
     } }

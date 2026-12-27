@@ -378,10 +378,10 @@ fn Laid.boards(l: Laid, s: Solid, f: u64, grain: u32, look: Finish, face: Vec<Co
     let near = if round { l.middle_turn(g, s, f) } else { 0.0 }
     if c.many <= 1.0 { return [[Corner { t: l.on_board(c, g, o.p, l.across(c, g, o.p, near), 0.0), ..o } for o in face]] }
     let out: Vec<Vec<Corner>> = []
-    for p in striped([Corner { t: v2(0.0, l.across(c, g, o.p, near)), ..o } for o in face], true) {
+    for p in striped([Corner { t: v2(0.0, l.across(c, g, o.p, near) / TOGETHER), ..o } for o in face], true) {
         let mid: f32 = 0.0
         for o in p { mid += o.t.y / p.len().to_f32() }
-        out.push([Corner { t: l.on_board(c, g, o.p, o.t.y, mid.floor()), ..o } for o in p])
+        out.push([Corner { t: l.on_board(c, g, o.p, o.t.y * TOGETHER, mid.floor()), ..o } for o in p])
     }
     out
 }
@@ -395,7 +395,7 @@ fn Laid.cut_of(l: Laid, g: u32, n: math.Vec3, look: Finish, tub: bool) -> Sawn {
     let around = 6.2831853 * l.radius
     let side = if first { b } else { a }
     let wide = fmax(if round { around } else { axis_of(l.size, side) }, 0.000001)
-    let many = if round { if around > 0.9 || planks || tub { fmax((around / 0.12).round(), 9.0) } else { 0.0 } } else if wide > if planks { 0.19f32 } else { WIDEST } { fmax((wide / if planks { 0.145f32 } else { 0.17 }).round(), 2.0) } else { 1.0 }
+    let many = if round { if around > 0.9 || planks || tub { fmax((around / 0.12 / TOGETHER).round(), 2.0) * TOGETHER } else { 0.0 } } else if wide > if planks { 0.19f32 } else { WIDEST } { fmax((wide / if planks { 0.145f32 } else { 0.17 }).round(), 2.0) } else { 1.0 }
     // A floor as large as a field is no pile of single boards: they get wider.
     many = fmin(many, 200.0)
     let bw = if round && many == 0.0 { around * 0.5 } else { wide / fmax(many, 1.0) }
@@ -407,17 +407,19 @@ fn Laid.across(l: Laid, c: Sawn, g: u32, p: math.Vec3, near: f32) -> f32 {
     if c.round { return if c.many <= 1.0 { there_and_back(l.turn_of(g, p, near) * 2.0) } else { l.turn_of(g, p, near) * c.many } }
     (axis_of(p, c.side) - axis_of(l.lo, c.side)) / c.wide * fmax(c.many, 1.0)
 }
-/// The place of the sheet for one that lies `x` across, on board `i`.
+/// Boards that are laid side by side as they lie on the sheet, in one piece.
+const TOGETHER: f32 = 5.0
+/// The place of the sheet for one that lies `x` across, on the lot `i` of boards.
 fn Laid.on_board(l: Laid, c: Sawn, g: u32, p: math.Vec3, x: f32, i: f32) -> math.Vec2 {
     let u = (axis_of(p, g) - axis_of(l.lo, g)) / c.pace
     if c.many <= 1.0 {
         let strip = (l.dice(5 + c.class) * 6.999).floor()
         return v2(u + l.dice(11 + c.class), (strip + 0.05 + (0.9 - c.part) * l.dice(8 + c.class) + unit(x) * c.part) / STRIPS)
     }
-    // Neighbours never come from the same log, and what lies on both sides of the wood is one board.
-    let no = wrap(below(i), c.many.to_i32())
-    let strip = wrap(no * 3 + (l.dice(5) * 6.999).to_i32() + (hash3(l.own, no, 3, 502) * 0.5 + 0.5).round().to_i32(), 7).to_f32()
-    v2(u + hash3(l.own, no, 4, 503), (strip + fmin(fmax(x - i, 0.002), 0.998)) / STRIPS)
+    // What lies on both sides of the wood is one board; the next lot begins at another strip and further along.
+    let no = wrap(below(i), (c.many / TOGETHER).ceil().to_i32())
+    let first = ((hash3(l.own, no, 3, 502) * 0.5 + 0.5) * (7.999 - TOGETHER)).floor()
+    v2(u + hash3(l.own, no, 4, 503), (first + fmin(fmax(x - i * TOGETHER, 0.002), TOGETHER - 0.002)) / STRIPS)
 }
 /// The axes along the courses of brick and across them.
 fn Laid.courses(l: Laid, n: math.Vec3) -> (u32, u32) {
@@ -429,7 +431,7 @@ fn Laid.spot(l: Laid, g: u32, look: Finish, n: math.Vec3, p: math.Vec3) -> math.
     if look.pattern is .Timber {
         let c = l.cut_of(g, n, look, false)
         let x = l.across(c, g, p, 0.0)
-        return l.on_board(c, g, p, x, if c.many <= 1.0 { 0.0 } else { fmin(x.floor(), c.many - 1.0) })
+        return l.on_board(c, g, p, x, if c.many <= 1.0 { 0.0 } else { (fmin(x, c.many - 0.001) / TOGETHER).floor() })
     }
     if look.pattern is .Bricks {
         let (u, v) = l.courses(n)

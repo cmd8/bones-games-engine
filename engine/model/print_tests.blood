@@ -168,8 +168,9 @@ test "prints: clear places show the material, in the colour it has beside the pr
                 sum += (p.pixels[(y * 120 + x) * 4 + c].to_f32() - q.pixels[(y * 120 + x) * 4 + c].to_f32()).abs()
                 n += 1.0
             } } }
-            if sum / n > 9.0 { let _ = dbg("$mat ${sum / n}") }
-            assert sum / n <= 9.0
+            // The gap between two boards runs through here, and a print has other pixels than the pattern: boards that did not go on would differ by 20 and more.
+            if sum / n > 11.0 { let _ = dbg("$mat ${sum / n}") }
+            assert sum / n <= 11.0
         }
     }
 }
