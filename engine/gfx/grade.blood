@@ -29,6 +29,8 @@ pub fn Frame.grade(mut f: Frame, tier: u32, scale: f32) needs { rhi.Host } {
 /// `tick`, and no picture waits for a change of quality. Always true natively.
 pub fn Frame.tiers_ready(mut f: Frame) -> bool needs { rhi.Host } {
     if std.os.target() is .Wasm {} else { return true }
+    // A flat game draws without all this, and its shaders are not even there.
+    if !f.equipped { return true }
     let s = f.look()
     for whole in [false, true] { f.chain.prepare(s, f.looks_back, whole) }
     let all = true

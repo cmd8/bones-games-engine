@@ -582,7 +582,7 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   // and all belong to the loading there, because pictures stand still meanwhile. Chrome (only it has `userAgentData`) shares them out well by itself and
   // makes them beside the pictures. So it gets all that is needed at once, and the others when the first picture stands, those for later when the game runs.
   const first = [], hurry = [], extra = [], aside = [], spare = [], idle = [], swaps = [], crew = Math.min(16, 2 * (navigator.hardwareConcurrency || 8)), chrome = () => !!navigator.userAgentData && !old, fox = () => /Firefox\//.test(navigator.userAgent) && !old, bare = () => params.get('BONES_WHOLE') !== '1' && (chrome() || fox() && !starting); let making = 0, seen = performance.now(), breath = 0
-  const want = (q, without) => { if (!q.asked) { q.asked = true; if (!without) { if (starting) drawn[+shown].add(q.name); lacking++; q.wait.then(() => { if (!--lacking && fox() && breath < Infinity) breathe(150); queueMicrotask(fill) }) } if (q.start) { q.along = without === true && roomy && !past[0] && !D.webgl; if (!q.calm) (without === 2 ? aside : without ? extra : first).push(q); queueMicrotask(fill) } } return q.wait }
+  const want = (q, without) => { if (!q.asked) { q.asked = true; if (!without) { if (starting) drawn[+shown].add(q.name); lacking++; q.wait.then(() => { if (!--lacking && fox() && breath < Infinity) breathe(150); queueMicrotask(fill) }) } if (q.start) { q.along = without === true && roomy() && !past[0] && !D.webgl; if (!q.calm) (without === 2 ? aside : without ? extra : first).push(q); queueMicrotask(fill) } } return q.wait }
   // What a picture does without waits until the first one stands, two seconds at most, for a game may show none. Work of its own that nothing is drawn from yet, such as
   // the clouds of vfx, and what nobody asked for wait 0.7 s longer: the browser makes shaders of its own when the page takes its cover away, and stood behind ours for 0.2 s.
   // And of these never more than four at once: a flat game has all of the engine's lights and shadows among them, and fifty held up the screen for half a second on a Mac.
@@ -600,23 +600,23 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   // with eight threads or more what it draws and can do without, on a Mac the small ones that compute. After that a few at a time: what the game asks about (`ready`), what is drawn and still missing,
   // what takes the place of another, and 0.7 s after the picture what nothing draws yet.
   // Only a game that builds its world in one long frame gets all of them during it (`rush`), for no picture moves then.
-  const mac = navigator.userAgentData?.platform === 'macOS', roomy = !mac && !navigator.userAgentData?.mobile && (navigator.hardwareConcurrency || 0) >= 8
+  const mac = () => navigator.userAgentData?.platform === 'macOS', roomy = () => !mac() && !navigator.userAgentData?.mobile && (navigator.hardwareConcurrency || 0) >= 8
   // A room full of panes was whole after 0.97 s and not 1.36 so, and its first picture came no later (Windows, 16 threads). With few processors, or slow ones as in a phone, it would.
   // On a Mac each one more holds up the screen. But small ones take 10 to 25 ms each, and the first effect wants a dozen at once: they are made while the first picture waits for its longest one, and it comes no later (M4).
   const pluck = (l, f) => { const i = l.findIndex(f); if (i >= 0) return l.splice(i, 1)[0] }, small = () => { for (const l of [extra, aside, spare]) { const q = pluck(l, q => q.quick && q.start && q.size() < 20000); if (q) return q } }
-  const beside = () => (making < 6 ? hurry.shift() : undefined) ?? (mac ? lacking && making < 6 ? small() : undefined : pluck(extra, q => q.along))
+  const beside = () => (making < 6 ? hurry.shift() : undefined) ?? (mac() ? lacking && making < 6 ? small() : undefined : pluck(extra, q => q.along))
   // On a Mac four that begin together hold up the screen for 0.13 to 0.6 s, one alone for no picture (Chromium 160, M4): so each alone, and the pictures get time after it, half of what it took.
   // Elsewhere eight lit ones at once, as when the first lamp with a shadow is lit in play, held up the pictures of show_players for 84 and 135 ms: the browser's graphics process reads them one after the other,
   // and draws nothing then. On a busy PC the worst stop was 118 to 734 ms with all at once, 60 to 270 with four and 33 to 154 with two; one at a time was no better.
-  const few = () => mac ? 1 : starting ? 4 : 2; let rested = 0
+  const few = () => mac() ? 1 : starting ? 4 : 2; let rested = 0
   // Another part may have joined before the turn of one came that takes another's place (`over`): then it is not made at all.
   const renew = () => { let q; while ((q = swaps.shift())?.over()) { const i = q.last?.indexOf(q) ?? -1; if (i >= 0) q.last.splice(i, 1) } return q }
   const rest = () => { if (fox()) return calmly(); if (!chrome()) return hurry.shift() ?? extra.shift() ?? aside.shift() ?? spare.shift() ?? idle.shift()
     const from = performance.now(), before = starting && !shown; if (before && (lacking || !patience)) return beside(); if (lacking || making >= few() || from < rested) return
-    const q = hurry.shift() ?? extra.shift() ?? renew() ?? ((before ? aside.length : from - stood > 700) ? (mac ? small() : undefined) ?? aside.shift() ?? spare.shift() ?? (starting ? undefined : idle.shift()) : undefined)
-    if (mac && q?.start) q.wait.then(() => { const took = performance.now() - from; if (took < 8) return; const n = Math.max(16, took / 2); rested = performance.now() + n; setTimeout(fill, n + 1) }); return q }
+    const q = hurry.shift() ?? extra.shift() ?? renew() ?? ((before ? aside.length : from - stood > 700) ? (mac() ? small() : undefined) ?? aside.shift() ?? spare.shift() ?? (starting ? undefined : idle.shift()) : undefined)
+    if (mac() && q?.start) q.wait.then(() => { const took = performance.now() - from; if (took < 8) return; const n = Math.max(16, took / 2); rested = performance.now() + n; setTimeout(fill, n + 1) }); return q }
   // On a Mac Chrome gets ten at a time: 47 at once held up the screen for as long as 2.5 s, ten for 0.6 s, and the whole picture came just as soon.
-  const most = mac ? 10 : Infinity
+  const most = mac() ? 10 : Infinity
   // The browser reads them one after the other before it makes them side by side, and the picture waits for the longest: that one goes first.
   const fill = () => { if (first.length > 1 && chrome()) { const by = new Map(first.map(q => [q, q.size()])); first.sort((a, b) => by.get(b) - by.get(a)) } while (chrome() ? making < most : making < crew + (performance.now() - seen) / 25) { const q = first.shift() ?? rest(); if (!q) return; q.start?.() } }
   // A game that asks for its pipelines and then builds its world in the same frame leaves the graphics card idle for seconds. After a tenth of one Chrome gets
