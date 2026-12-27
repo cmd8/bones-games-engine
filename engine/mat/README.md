@@ -36,7 +36,7 @@ Keep the order of your loop from picture to picture; a thing that goes from the 
 as `gfx.Batch.place` does, `clear` leaves it, and `paint.unplace(h)` takes it away.
 Thousands that all move: `paint.push_all(fish, skin, n) { _, mut r => for i in r[0].from..r[0].to { r[0].put(at(i), tint(i)) } }` shares your own sums for them among the threads.
 
-**Many materials** lie together in few buffers on the card, 256 to each, for a browser pays for every buffer that a picture reads. The first buffers are small: three materials have 2 KB.
+**Many materials** lie together in few buffers on the card, 256 to each, for a browser pays for every buffer that a picture reads. The first buffers are small: one material has the 512 bytes it always had, three have 2 KB.
 A material that is changed sends its own 384 bytes and no other's, and one that is not sends nothing: `paint.sent_material_bytes()` says how much the last `upload` sent.
 `mat.Painter.free(move paint)` gives back all that a painter has on the card. The textures you baked are yours: `baked.destroy()`.
 
@@ -103,6 +103,10 @@ M4, taken while about 25 other builds shared the machine: the fastest of many ru
 | CPU per frame, 3 / 132 items, whole demo frame | 0.15 / 1.8 ms |
 | Memory at 256, `Raw` / `Fine` / `Small` | 1.78 / 0.45 / 0.37 MB |
 | Fidelity of `Fine` / `Small` against `Raw`, worst of three materials | 34 / 32 dB |
+
+Many materials, in a browser (RTX 5090, Chromium 148, 1080p in a window, three pictures on their way, a busy machine; the middle of 5 rounds by turns, from picture to picture):
+4,000 things with a material each take 1.17 ms, and took 2.43 while each material had a buffer of its own (three.js r188 with the same scene: 2.48). With 1,000 it is 0.77 against 0.84,
+with 100, 10 or 3 the same as before (0.63, 0.58, 0.57 ms).
 
 ## Limits
 

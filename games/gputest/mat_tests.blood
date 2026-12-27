@@ -281,9 +281,9 @@ test "a material that is changed, comes late or rests sends its own numbers and 
     provide { rhi.Host, plat.Plat } {
         assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
         let f = plain()
-        // 300 materials lie in eight buffers; shown are the first and the last of each.
+        // 300 materials lie in ten buffers; shown are the first or the last of each.
         let tones: Vec<f32> = [((i * 37) % 101).to_f32() / 100.0 for i in 0..300u64]
-        let shown: Vec<u32> = [0, 3, 4, 7, 8, 15, 16, 31, 32, 127, 128, 255, 256, 257, 298, 299]
+        let shown: Vec<u32> = [0, 1, 2, 3, 4, 7, 8, 16, 31, 32, 64, 127, 128, 255, 256, 299]
         let (p, m, s) = toned(f, tones)
         let (first, all) = swatches(mut f, mut p, m, shown)
         let one = all / 300
