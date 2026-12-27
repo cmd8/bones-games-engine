@@ -299,7 +299,7 @@ Nine scenes that each load one thing, the same ones as [with 0.7](#small-scenes-
 
 **In the crowd something else than the work takes the time.** The card needs 1.03 ms and the thread 0.52, and yet the picture takes 1.62 ms (slow state). Nobody knows yet what it waits for.
 
-**In the quick state of that night**, with Chromium 148 and a state of 0.8 on its way (6a877b42), the same scenes stood better beside three.js at its best, 1.2 s after ready: panes 1.06, sparks 1.07, copies 1.24 and 1.05 with the grainy far field, lamps 1.10, the crowd 1.16, `push_all` 1.56, things of their own 1.82, pictures in 2D 2.26, large things 2.37; a plain loop 0.96. The browser, the version and the state of the card all differ, so the two sets do not belong in one table.
+**In the quick state of that night**, with Chromium 148 and a state of 0.8 on its way (6a877b42), the ratios to three.js at its best were others, 1.2 s after ready. Better for Bones: panes 1.06, copies 1.24 and 1.05 with the grainy far field, lamps 1.10, the crowd 1.16, things of their own 1.82, large things 2.37. Worse: sparks 1.07, a plain loop 0.96, `push_all` 1.56, pictures in 2D 2.26. The browser, the version and the state of the card all differ, so the two sets do not belong in one table.
 
 **Another browser gives other ratios.** The same card, Chromium 148 and Chrome 159 by turns within the same minutes, 0.8 on its way, times against three.js at its best: large things 1.85 and 1.74, things of their own 1.40 and 1.49, copies 1.11 and 0.97 (both beside the visibility buffer), panes 1.01 and **0.93**, lamps 1.12 and 1.05.
 
