@@ -108,8 +108,12 @@ fn fogged(rgb: vec3f, cover: f32, haze: vec4f) -> vec4f { return vec4f(rgb * haz
 fn haze_at(w: vec3f) -> vec4f { let h = bones_haze(w); return vec4f(h.rgb * h.w, saturate(1.0 - h.w)); }
 """
 
+/// Two more bits beside those of the looks, for `GLOW`: something that only adds light has another look than the round glow, and something does that fades before what is behind it. A shader
+/// that knows neither draws the sparks of most effects a tenth faster on Apple's cards.
+const OTHER_LOOKS: u32 = 30
+const FADES: u32 = 31
 /// The parts of `pattern` with the looks they draw, by their code in `LOOKS`. A short list repeats its first.
-const LOOK_PARTS: [(str, [u32; 3]); 22] = [("lookb", [1, 2, 1]), ("lookd", [3, 3, 3]), ("looke", [4, 4, 4]), ("lookf", [5, 5, 5]), ("lookg", [6, 6, 6]), ("lookh", [7, 7, 7]), ("looki", [8, 8, 8]), ("lookj", [9, 22, 9]), ("lookk", [10, 20, 21]), ("lookl", [11, 11, 11]), ("lookm", [12, 12, 12]), ("lookn", [13, 13, 13]), ("looko", [14, 14, 14]), ("lookp", [15, 15, 15]), ("lookq", [16, 16, 16]), ("lookr", [17, 17, 17]), ("looks", [18, 18, 18]), ("lookt", [19, 19, 19]), ("lookx", [23, 23, 23]), ("looky", [24, 24, 24]), ("lookz", [25, 25, 25]), ("lookzc", [28, 28, 28])]
+const LOOK_PARTS: [(str, [u32; 3]); 24] = [("lookany", [OTHER_LOOKS, OTHER_LOOKS, OTHER_LOOKS]), ("lookfade", [FADES, FADES, FADES]), ("lookb", [1, 2, 1]), ("lookd", [3, 3, 3]), ("looke", [4, 4, 4]), ("lookf", [5, 5, 5]), ("lookg", [6, 6, 6]), ("lookh", [7, 7, 7]), ("looki", [8, 8, 8]), ("lookj", [9, 22, 9]), ("lookk", [10, 20, 21]), ("lookl", [11, 11, 11]), ("lookm", [12, 12, 12]), ("lookn", [13, 13, 13]), ("looko", [14, 14, 14]), ("lookp", [15, 15, 15]), ("lookq", [16, 16, 16]), ("lookr", [17, 17, 17]), ("looks", [18, 18, 18]), ("lookt", [19, 19, 19]), ("lookx", [23, 23, 23]), ("looky", [24, 24, 24]), ("lookz", [25, 25, 25]), ("lookzc", [28, 28, 28])]
 
 /// The first line of every see-through shader: all of it, or in a late pass that was split, what is before the nearest
 /// glass or behind it. See `gfx.Frame.begin_behind`.
@@ -176,8 +180,15 @@ struct O { @builtin(position) p: vec4f, @location(0) uv: vec3f, @location(1) @in
   o.t = vec4f(age * mix(defs[d].x, defs[d].y, 0.5), lut(def, 2u, age).x, edge.w, 0.002 / (1.0 + max(peak.r, max(peak.g, peak.b)))); o.soft = max(edge.z, select(0.0, k.half * 0.6, look == 0u && edge.z > 0.0)); return o;
 }
 @fragment fn fs(i: O) -> @location(0) vec4f {
-  one_side(i.p); let p = pattern(i.id.x, i.uv.xy, i.id.y, i.t.x, i.t.y, i.t.z, fwidth(i.uv.x) * 0.75 + 1e-3); var a = (max(p.a * i.glow.w, i.t.w) - i.t.w) / (1.0 - i.t.w);
-  if (i.soft > 0.0) { a *= faded(i.p, i.soft); } return vec4f(i.glow.rgb * p.heat * a * i.uv.z, 0.0);
+  one_side(i.p); let r = length(i.uv.xy); let c = saturate(1.0 - r * r); var shape = pow(1.0 + 40.0 * r * r, -1.4) * c * c; var heat = 1.0;
+//#lookany
+  { let p = pattern(i.id.x, i.uv.xy, i.id.y, i.t.x, i.t.y, i.t.z, fwidth(i.uv.x) * 0.75 + 1e-3); shape = p.a; heat = p.heat; }
+//#end
+  var a = (max(shape * i.glow.w, i.t.w) - i.t.w) / (1.0 - i.t.w);
+//#lookfade
+  if (i.soft > 0.0) { a *= faded(i.p, i.soft); }
+//#end
+  return vec4f(i.glow.rgb * heat * a * i.uv.z, 0.0);
 }
 """
 

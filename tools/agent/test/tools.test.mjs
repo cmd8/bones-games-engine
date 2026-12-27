@@ -13,7 +13,7 @@ import { compile, toFile, fromFile, isFile, chunks, EV, PADS, PAD_NUMBERS, padNa
 import { encode, decode, compare, sheet, suspicious, shrink } from '../png.mjs'
 import { items, search, signature } from '../docs.mjs'
 import { plan, techniques } from '../gameplay.mjs'
-import { shorten, refusals, create, kinds } from '../build.mjs'
+import { shorten, refusals, create, kinds, test as tested } from '../build.mjs'
 import { digest, report, regressions, saveBaseline, trace } from '../profile.mjs'
 import { checked, OPS, TROUBLE } from '../ops.mjs'
 import { difference } from '../browser.mjs'
@@ -304,6 +304,15 @@ test('compiler errors shrink to place, reason and fix', () => {
   const s = shorten('[check] rejected type_mismatch: expected `str`, found `u64` (hello.init) at games/hello/hello.blood:38:25 (expr 7)\n  --> games/hello/hello.blood:38:25\n   |\n38 |     let sh = rhi.shader(3)\nerror: 1 definition(s) refused')
   assert.match(s, /^games\/hello\/hello\.blood:38:25 type_mismatch: expected `str`, found `u64`\n {4}let sh = rhi\.shader\(3\)\n {4}fix: .*\n {4}takes: fn shader\(wgsl: str\) -> Shader/)
   no(() => create('Bad-Name'), /small letters/); no(() => create('starter'), /taken/); no(() => create('math'), /taken/)
+})
+test('a game without tests is told from one that does not compile, and from a title that no test has', async () => {
+  const n = `no_tests_${process.pid}`, dir = join(ROOT, 'games', n), g = `games/${n}`, ctx = { session: new Session('test-none') }, put = (f, t) => writeFileSync(join(dir, f), t), says = (name, re) => assert.rejects(() => tested(ctx, g, name), e => { assert.ok(e.refusal, e.stack); assert.match(e.message, re); return true })
+  mkdirSync(dir); try {
+    put('package.blood', `Package { name: "${n}" }\n`); put('a.blood', `namespace ${n}\npub fn one() -> u8 { 1 }\n`); const said = await tested(ctx, g); assert.match(said, new RegExp(`^${g} compiles and has no tests yet\\. A first one goes into ${g}/${n}_tests\\.blood:\n`))
+    // What it shows is a test that runs.
+    put(`${n}_tests.blood`, said.split('\n').slice(1).map(l => l.trim()).join('\n') + '\n'); assert.equal(await tested(ctx, g), `ok: 1 tests pass in ${g}`); await says('moon', /^no test of \S+ has "moon" in its title, so none ran\. It has 1:\n {4}two and two make four$/)
+    rmSync(join(dir, `${n}_tests.blood`)); put('a.blood', `namespace ${n}\npub fn one() -> u8 { "one" }\n`); await says(undefined, /^games\/no_tests_\d+ does not compile, .*\n.*type_mismatch.*expected `u8`, found `str`/)
+  } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 test('profiles name the worst offender and find regressions', () => {
   const raw = k => ({ names: ['draw', 'inner', 'sim'], slots: { 1: 'opaque' }, rss: 1 << 20, frames: Array.from({ length: 100 }, (_, i) => [i, i * 16000, 5 * k, 10, 1000, 2, 0, 5, [1], [[1, 0, 1000, 1], [0, 0, 4000 * k, 0], [2, 4000, 500, 0]]]) })

@@ -165,6 +165,10 @@ var<private> bones_skin: f32;
 var<private> bones_strand: vec4f;
 //#end if
 var<private> bones_own_rain: bool;
+//#if bones_veiled
+/// Optional: true for what is blended over the scene, which then reads the sun's shadow more cheaply. Set before `bones_light`.
+var<private> bones_veiled: bool;
+//#end if
 //#if bones_far_light(
 /// Optional, for ground and leaves: a shader that has a function `bones_far_light(s: BonesSurface, v: vec3f, world: vec3f) -> vec3f` of its own sets this where that
 /// one, sun and sky in fewer steps, stands in for what `bones_light` does. Lamps, rain and decals are compiled once for both.
@@ -221,8 +225,32 @@ fn bones_cascade_tap(c: u32, world: vec3f, normal: vec3f) -> f32 {
 fn bones_cascade(world: vec3f) -> vec2f {
   for (var i = 0u; i < 4u; i++) { let p = bones.cascade_vp[i] * vec4f(world, 1.0); let e = max(max(abs(p.x), abs(p.y)), 1.0 - (1.0 - p.z) * bones.cascade_depth[i] * 2.0 / bones.cascade_size[i]); if (e < 0.97 && p.z > 0.0) { return vec2f(f32(i), saturate((e - 0.87) * 10.0)); } } return vec2f(4.0, 0.0);
 }
+//#if bones_veiled
+/// The same for what is blended over the scene, where many layers lie behind each other and each shows a part of its light: four looks at fixed places and never more, in one
+/// cascade. At its rim every pixel takes one of the two, more of them the next the further out, so nothing jumps where a thing goes from one to the other. The near shadows
+/// of `Post.soft_sun` keep their own filter, for they would come out sharp.
+/// All four places are worked out, and the one that counts is weighed out of them: on Apple's cards asking the uniforms for the matrix with a number that only the pixel knows takes longer
+/// than the looks themselves.
+fn bones_shadow_veiled(world: vec3f, n: vec3f) -> f32 {
+  let at = vec4f(world, 1.0); let p0 = (bones.cascade_vp[0] * at).xyz; let p1 = (bones.cascade_vp[1] * at).xyz; let p2 = (bones.cascade_vp[2] * at).xyz; let p3 = (bones.cascade_vp[3] * at).xyz;
+  let x = vec4f(p0.x, p1.x, p2.x, p3.x); let y = vec4f(p0.y, p1.y, p2.y, p3.y); let z = vec4f(p0.z, p1.z, p2.z, p3.z); let sizes = bones.cascade_size; let deeps = bones.cascade_depth;
+  let e = max(max(abs(x), abs(y)), 1.0 - (1.0 - z) * deeps * 2.0 / sizes); let lies = select(vec4f(0.0), vec4f(1.0), (e < vec4f(0.97)) & (z > vec4f(0.0))); let gone = 1.0 - lies;
+  var w = lies * vec4f(1.0, gone.x, gone.x * gone.y, gone.x * gone.y * gone.z); if (bones_noise(bones_pixel) < saturate((dot(e, w) - 0.87) * 10.0)) { w = vec4f(0.0, w.xyz); } if (dot(w, vec4f(1.0)) < 0.5) { return 1.0; }
+  let c = u32(dot(w, vec4f(0.0, 1.0, 2.0, 3.0)) + 0.5); if (c < 2u && bones.sky_horizon.w > 0.0) { return bones_cascade_tap(c, world, n); }
+  let size = dot(sizes, w); let deep = dot(deeps, w); let part = 1.0 / f32(textureDimensions(bones_shadow_map).x); let texel = size * part;
+  // The cascades look the same way, so the first tells for all how the surface leans: across in x and y, away from the sun in z.
+  let m = bones.cascade_vp[0]; let lean = vec3f(dot(vec3f(m[0].x, m[1].x, m[2].x), n), dot(vec3f(m[0].y, m[1].y, m[2].y), n), dot(vec3f(m[0].z, m[1].z, m[2].z), n)) * vec3f(sizes.x * 0.5, sizes.x * 0.5, deeps.x);
+  let tilt = vec2f(lean.x, -lean.y) / max(-lean.z, 0.12); let bias = texel * (0.5 + 0.6 * length(tilt)); let uv = vec2f(dot(x, w), -dot(y, w)) * 0.5 + 0.5 + vec2f(lean.x, -lean.y) * part * 1.5; let far = dot(z, w) + (lean.z * texel * 1.5 - bias) / deep;
+  let q = vec2f(part, -part); let k = vec2f(tilt.x + tilt.y, tilt.x - tilt.y) * texel / deep;
+  return 0.25 * (textureSampleCompareLevel(bones_shadow_map, bones_shadow_cmp, uv + q.xx, c, far + k.x) + textureSampleCompareLevel(bones_shadow_map, bones_shadow_cmp, uv - q.xx, c, far - k.x)
+    + textureSampleCompareLevel(bones_shadow_map, bones_shadow_cmp, uv + q, c, far + k.y) + textureSampleCompareLevel(bones_shadow_map, bones_shadow_cmp, uv - q, c, far - k.y));
+}
+//#end if
 /// How much of the sun reaches a point, 0..1. Soft in proportion to the distance to whatever casts the shadow.
 fn bones_shadow(world: vec3f, n: vec3f) -> f32 {
+//#if bones_veiled
+  if (bones_veiled && !SOFTWARE) { return bones_shadow_veiled(world, n); }
+//#end if
   let k = bones_cascade(world); let first = u32(k.x); if (first == 4u) { return 1.0; } let both = k.y > 0.0 && first < 3u && !SOFTWARE; var a = 1.0; var b = 1.0;
   // One look in a loop and not two in a row: a driver compiles each call anew.
   let last = first + select(0u, 1u, both); for (var c = first; c <= last; c++) { b = a; a = bones_cascade_tap(c, world, n); }
@@ -506,9 +534,10 @@ fn bones_haze_from(eye: vec3f, d: vec3f, len: f32) -> vec4f {
 //#end
   let glow = bones.sun_color.rgb * bones.sun_dir.w * 0.06 * pow(saturate(dot(e, bones.sun_dir.xyz)), 8.0); return vec4f(textureSampleLevel(bones_env, bones_linear, vec3f(e.x, max(e.y, 0.05), e.z), 2.5).rgb + glow, a);
 }
-/// Fog between the eye and a point: colour, and opacity in w. For blended surfaces of opacity `a` use
+/// Fog between the eye and a point: colour, and opacity in w, all 0 in a scene without air. For blended surfaces of opacity `a` use
 /// `mix(colour, fog.rgb * a, fog.w)`.
 fn bones_haze(world: vec3f) -> vec4f {
+  if (bones_sky_k.air.x <= 0.0 && bones.fog.x <= 0.0) { return vec4f(0); }
   let eye = bones_eye_of(world); let d = world - eye; let len = length(d); if (bones_sky_k.air.x <= 0.0) { return bones_haze_from(eye, d, len); }
   let q = bones.vp * vec4f(world, 1.0); let a = bones_air_before(q, len);
   if (len > 50.0 && !SOFTWARE && textureDimensions(bones_scene_depth).x > 1u) {

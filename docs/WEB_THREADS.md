@@ -188,7 +188,7 @@ and the console says `[bones] a helper stopped:` with the reason and the place.
   Playwright has them. Tried: Chromium, Firefox 150 and WebKit 26.4 on Linux and on a Mac.
   The WebKit of macOS 26.2 was tried by hand with voyage. The five demos of the page were tried in Safari 27.3 itself. Not tried: a phone.
   Also every way back from the worker to the page.
-- `node tools/test-web-host.mjs [PART] [page|worker]`: what a browser gives a game, each case on the page and in a worker.
+- `node tools/test-web-host.mjs [PART] [page|worker|rest]`: what a browser gives a game, each case on the page and in a worker.
 - `node tools/test/webgl.mjs GAME 120 --ways`: the same frame on the page and in a worker, pixel by pixel. `node tools/test/ways.mjs`: plays the demos in both.
 - `swift tools/test/safari.swift build/web/GAME --visits=2 --plain`: in Safari's engine, on the page; with `--query=BONES_WORKER=1` in a worker.
 - `node tools/bench-worker.mjs GAME`: gaps between pictures, input to picture and the start, in both.
