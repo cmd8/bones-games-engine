@@ -856,7 +856,7 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, given: Camera, env: 
     f.crease = f.rises("occlusion", f.creased, f.post.ao > 0.0, f.crease, (time - f.risen_at).to_f32())
     f.creased = f.creased || f.post.ao > 0.0
     f.risen_at = time
-    if f.calm == QUIET && !(f.lamped && f.clouded && f.misty && f.creased) { f.left_out = true }
+    if f.settles() && !(f.lamped && f.clouded && f.misty && f.creased) { f.left_out = true }
     if !f.shapes && shaped > 0 {
         rhi.part_gently("shaped")
         f.shapes = true
@@ -1002,11 +1002,14 @@ fn Frame.needs(f: Frame, part: str, has: bool) -> bool needs { rhi.Host } {
     if has { if f.index == 0 { rhi.part(part) } else { rhi.part_gently(part) } } else if f.index == 0 { rhi.part_spared(part) }
     has
 }
+/// This picture is the one in which a start is over and the parts that nothing has used are left out. Only with WebGPU on a graphics card: the shaders are made once more
+/// for it, beside the game there. By WebGL2, or where the processor draws, the page would stand still meanwhile: 12 seconds in `start_top` without a card.
+fn Frame.settles(f: Frame) -> bool needs { rhi.Host } { f.calm == QUIET && rhi.caps().compute && !rhi.caps().software }
 /// `needs` for what a game may have though its first pictures did without: there from the start, as it always was, and left out only when the start is over and had none
 /// of it. A start is over after `QUIET` pictures that brought nothing new: while things still arrive, or the tier climbs and brings occlusion with it, a shader left out
 /// would be made twice, and in the middle of the loading. What comes later still is asked for gently, as it is after `renew`.
 fn Frame.comes(f: Frame, part: str, has: bool) -> bool needs { rhi.Host } {
-    if has { rhi.part_gently(part) } else if f.calm == QUIET { rhi.part_spared(part) }
+    if has { rhi.part_gently(part) } else if f.settles() { rhi.part_spared(part) }
     has
 }
 /// `comes` for what can fade in: how much of it shows now, 0..1, when `shown` of it did a picture ago and `asked` says that its part was asked for before. All of it
