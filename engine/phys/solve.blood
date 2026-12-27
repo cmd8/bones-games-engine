@@ -42,6 +42,8 @@ struct Solver {
     data: Vec<f32> = []
     lanes: Vec<Lanes> = []
     stages: Vec<Stage> = []
+    joint_lanes: Vec<JointLanes> = []
+    joint_data: Vec<f32> = []
 }
 /// What the threads of one tick share. Made anew each tick, so that a `World` is plain data and can be cloned.
 struct Cells {
@@ -142,8 +144,48 @@ fn color(a: [u32], b: [u32], moves: [bool]) -> Coloring {
 /// A manifold's address: narrow chunk and place in it.
 @inline(always) fn World.manifold(w: World, r: u64) -> Manifold { w.now[r >> 32].m[r & 0xffffffff] }
 
+/// How finely a part of the world is worked out: steps per tick, and how stiff contacts between moving bodies, contacts with fixed ones and joints may be, in hertz.
+@derive(Copy) struct Care { sub: u32, between: f32, ground: f32, joint: f32 }
+/// For what hangs together with a `steady` body. Everything as stiff as this would tremble: a pyramid of 820 boxes then never sleeps.
+const STEADY_CARE: Care = Care { sub: 8, between: 120.0, ground: 120.0, joint: 120.0 }
 fn World.solve(mut w: World, awake: [u32]) needs { std.tasks.Tasks } {
-    let sub = std.num.clamp(w.substeps, 1, 8)
+    let care = Care { sub: std.num.clamp(w.substeps, 1, 8), between: 30.0, ground: 60.0, joint: 60.0 }
+    w.stats = Stats { bodies: (w.kind.len() - w.free.len()).to_u32(), awake: awake.len().to_u32(), pairs: w.pairs.len().to_u32() }
+    let refs: Vec<u64> = []
+    let (rest, steady) = w.steady_apart(awake)
+    // The two share no body that can move. What is moved by hand takes part in both and gets to its place in the second.
+    if steady.len() > 0 {
+        w.solve_part(steady, STEADY_CARE, false, mut refs)
+        w.solve_part(rest, care, true, mut refs)
+    } else { w.solve_part(awake, care, true, mut refs) }
+    w.sync()
+    for j in w.broken.clone() { w.remove_joint(j) }
+    w.report()
+    w.settle(awake, refs)
+}
+/// The bodies awake without those that touch or are joined to a `steady` one, straight or through others that can move; and these. Both empty if there are none.
+fn World.steady_apart(w: World, awake: [u32]) -> (Vec<u32>, Vec<u32>) {
+    let (rest, steady): (Vec<u32>, Vec<u32>) = ([], [])
+    let any = false
+    for i in awake { if w.flags[i.to_u64()] & STEADY != 0 && w.im[i.to_u64()] > 0.0 { any = true } }
+    if !any { return (rest, steady) }
+    let up: Vec<u32> = Vec.filled(w.kind.len(), 0u32)
+    for i in 0..up.len() { up[i] = i.to_u32() }
+    for c in w.now { for m in c.m { if w.im[m.a.to_u64()] > 0.0 && w.im[m.b.to_u64()] > 0.0 { unite(mut up, m.a, m.b) } } }
+    for j in w.joints { if j.live && w.im[j.a.to_u64()] > 0.0 && w.im[j.b.to_u64()] > 0.0 { unite(mut up, j.a, j.b) } }
+    let with: Vec<bool> = Vec.filled(w.kind.len(), false)
+    for i in awake { if w.flags[i.to_u64()] & STEADY != 0 && w.im[i.to_u64()] > 0.0 { with[root(mut up, i).to_u64()] = true } }
+    for i in awake {
+        let fixed = w.im[i.to_u64()] == 0.0
+        let s = !fixed && with[root(mut up, i).to_u64()]
+        if s || fixed { steady.push(i) }
+        if !s { rest.push(i) }
+    }
+    (rest, steady)
+}
+/// Works out the tick for `awake` and what is between them, and adds their contacts to `all`. `hands`: also moves what is moved by hand.
+fn World.solve_part(mut w: World, awake: [u32], care: Care, hands: bool, mut all: Vec<u64>) needs { std.tasks.Tasks } {
+    let sub = care.sub
     let h = TICK / sub.to_f32()
     let inv_h = 1.0 / h
     let s = std.mem.replace(mut w.s, Solver {})
@@ -205,8 +247,8 @@ fn World.solve(mut w: World, awake: [u32]) needs { std.tasks.Tasks } {
     fit(mut s.data, blocks * BLOCK, 0.0f32)
     let x = Cells { st, imp: Vec.zeroed_atomic_u64(blocks * WORDS) }
     let rate = inv_h
-    let gentle = soft(fmin(30.0, 0.25 * rate), 10.0, h)
-    let firm = soft(fmin(60.0, 0.5 * rate), 10.0, h)
+    let gentle = soft(fmin(care.between, 0.25 * rate), 10.0, h)
+    let firm = soft(fmin(care.ground, 0.5 * rate), 10.0, h)
     {
         let (slots, imp) = (s.slots.view_of(), x.imp.view_of())
         // Lane tables first, then their numbers, each from read-only data.
@@ -236,7 +278,7 @@ fn World.solve(mut w: World, awake: [u32]) needs { std.tasks.Tasks } {
                     }
                     let m = w.manifold(refs[q.at[l].to_u64()])
                     let (a, b) = (slots[q.a[l].to_u64()], slots[q.b[l].to_u64()])
-                    fill_lane(mut out[k * BLOCK..(k + 1) * BLOCK], l, m, a, b, w.m[m.a.to_u64()], w.m[m.b.to_u64()], if a.im == 0.0 || b.im == 0.0 { firm } else { gentle })
+                    fill_lane(mut out[k * BLOCK..(k + 1) * BLOCK], l, m, a, b, if a.im == 0.0 || b.im == 0.0 { firm } else { gentle })
                     let t = perp(m.n)
                     for z in 0..4u64 { push[z][l] = m.jn[z] }
                     push[4][l] = m.jt.dot(t)
@@ -247,7 +289,7 @@ fn World.solve(mut w: World, awake: [u32]) needs { std.tasks.Tasks } {
             }
         }
     }
-    let joints = w.joints_up(s, moves, h)
+    let joints = w.joints_up(mut s, moves, care.joint, h)
 
     s.run(mut x, joints, w.joints, edges, sub, h)
 
@@ -273,11 +315,12 @@ fn World.solve(mut w: World, awake: [u32]) needs { std.tasks.Tasks } {
             }
         }
     }
-    w.joints_back(joints, h)
+    w.joints_back(mut s, mut joints, h)
     let land: Vec<Landing> = Vec.filled(awake.len(), LANDING0)
     par.chunks(mut land, 64) { c, mut out => for k in 0..out.len() { out[k] = w.land(s.slots[c * 64 + k + 1], read_state(x.st, (c * 64 + k + 1).to_u32())) } }
     for k in 0..awake.len() {
         let i = awake[k].to_u64()
+        if !hands && w.im[i] == 0.0 { continue }
         w.pos[i] = land[k].x
         w.rot[i] = land[k].q
         w.m[i] = land[k].m
@@ -289,12 +332,11 @@ fn World.solve(mut w: World, awake: [u32]) needs { std.tasks.Tasks } {
         // Knocked out of the box the trees hold: casts must find it all the same.
         if land[k].stray { w.place(i) }
     }
-    w.sync()
-    for j in w.broken.clone() { w.remove_joint(j) }
-    w.stats = Stats { bodies: (w.kind.len() - w.free.len()).to_u32(), awake: awake.len().to_u32(), pairs: w.pairs.len().to_u32(), contacts: refs.len().to_u32(), colors: (cc.start.len() - 1).to_u32(), joints: joints.live.len().to_u32() }
+    w.stats.contacts += refs.len().to_u32()
+    w.stats.colors = std.num.max(w.stats.colors, (cc.start.len() - 1).to_u32())
+    w.stats.joints += joints.live.len().to_u32()
+    if all.is_empty() { std.mem.swap(mut all, mut refs) } else { for r in refs { all.push(r) } }
     w.s = s
-    w.report()
-    w.settle(awake, refs)
 }
 fn World.slot_of(w: World, id: u32, at: u64, gravity: math.Vec3) -> Slot {
     let i = id.to_u64()

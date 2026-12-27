@@ -110,7 +110,7 @@ fn soft(hertz: f32, zeta: f32, h: f32) -> Soft {
 }
 
 /// Writes manifold `m` into lane `l` of block data `d`.
-fn fill_lane(mut d: [f32], l: u64, m: Manifold, a: Slot, b: Slot, ma: math.Mat3, mb: math.Mat3, sf: Soft) {
+fn fill_lane(mut d: [f32], l: u64, m: Manifold, a: Slot, b: Slot, sf: Soft) {
     let (n, t) = (m.n, perp(m.n))
     let u = n.cross(t)
     put3(mut d, F_N, l, n)
@@ -134,7 +134,7 @@ fn fill_lane(mut d: [f32], l: u64, m: Manifold, a: Slot, b: Slot, ma: math.Mat3,
             for f in 0..P_SIZE { d[(o + f) * 4 + l] = 0.0 }
             continue
         }
-        let (ra, rb) = (mv(ma, m.la[k]), mv(mb, m.lb[k]))
+        let (ra, rb) = (m.at[k].add(m.slip), m.at[k].add(m.off))
         r[k] = ra
         ca = ca.add(ra)
         cb = cb.add(rb)

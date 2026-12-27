@@ -57,6 +57,9 @@ pub const WORLD: u32 = 0
     pub events: bool = false
     /// Never turns: for characters and signs.
     pub upright: bool = false
+    /// For heavy loads on light things, cranes and long chains: this body, and all that hangs together with it through contacts and joints of bodies that can move, sinks in and
+    /// stretches about a third as much. That group takes twice the time, and big heaps in it may not come to rest: not for everything.
+    pub steady: bool = false
     /// Yours; never read here.
     pub user: u32 = 0
 }
@@ -82,6 +85,9 @@ const NO_SLEEP: u32 = 4
 const EVENTS: u32 = 8
 const UPRIGHT: u32 = 16
 const JOINTED: u32 = 32
+/// Put somewhere or given another shape since the last step: no contact of it is kept.
+const STALE: u32 = 64
+const STEADY: u32 = 128
 /// How far apart things may be and still be prepared for, and how deep they rest.
 const SPECULATE: f32 = 0.02
 const SLOP: f32 = 0.002
@@ -142,6 +148,8 @@ pub struct World {
     tight: Vec<Box3> = []
     fat: Vec<Box3> = []
     moved: Vec<bool> = []
+    /// Whether any body is `STALE`; true costs a look at all.
+    stale: bool = false
     free: Vec<u32> = []
 
     statics: Bvh = Bvh {}
@@ -327,7 +335,7 @@ pub fn World.add(mut w: World, d: BodyDesc) -> u32 {
         if (s.kind is .Mesh | .Heights | .Grid) && kind is .Dynamic { kind = .Static }
     } else if kind is .Dynamic { kind = .Static }
     w.kind[i] = match kind { .Static => K_STATIC, .Kinematic => K_KINEMATIC, .Dynamic => K_DYNAMIC }
-    w.flags[i] = (if d.trigger { TRIGGER } else { 0 }) | (if d.bullet { BULLET } else { 0 }) | (if d.can_sleep { 0 } else { NO_SLEEP }) | (if d.events { EVENTS } else { 0 }) | (if d.upright { UPRIGHT } else { 0 })
+    w.flags[i] = (if d.trigger { TRIGGER } else { 0 }) | (if d.bullet { BULLET } else { 0 }) | (if d.can_sleep { 0 } else { NO_SLEEP }) | (if d.events { EVENTS } else { 0 }) | (if d.upright { UPRIGHT } else { 0 }) | (if d.steady { STEADY } else { 0 })
     w.shape[i] = d.shape
     w.rot[i] = rot
     w.m[i] = mat(rot)
@@ -365,6 +373,8 @@ pub fn World.add(mut w: World, d: BodyDesc) -> u32 {
 /// Gives body `i` fresh boxes where it stands and marks it for a new search.
 fn World.place(mut w: World, i: u64) {
     w.moved[i] = true
+    w.flags[i] |= STALE
+    w.stale = true
     if w.shape[i] == NONE {
         w.tight[i] = NOBOX
         w.fat[i] = NOBOX
