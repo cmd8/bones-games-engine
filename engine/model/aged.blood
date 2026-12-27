@@ -192,7 +192,7 @@ fn woven_cloth(u: f32, v: f32) -> Dab {
     let w = tile_noise(u + (near * 0.08), v, 3, 3, 115) - 0.5
     let fold = 1.0 - step(0.0, 0.2, w.abs())
     let c = tint(0.86, 0.86, 0.86).scale(1.0 + thread * 0.07 + slub * 0.16 - fold * 0.05).mix(tint(1.0, 1.0, 0.97), step(0.0, 0.22, fade) * 0.4).mul(math.Vec3.ONE.mix(tint(0.82, 0.78, 0.71), step(0.04, 0.3, -fade)))
-    Dab { c, h: fold * 0.006 + near * 0.012 + thread * 0.0003 + slub * 0.0004, r: 0.0 }
+    Dab { c, h: fold * 0.0025 + near * 0.004 + thread * 0.0003 + slub * 0.0004, r: 0.0 }
 }
 /// Reed or straw, laid in courses, weathered to grey; u runs along the stalks.
 fn straw(u: f32, v: f32) -> Dab {
