@@ -137,6 +137,8 @@ pub struct Kit {
     worn_look: Option<(f32, f32)> = Option.None
     /// How many figures have had their light in this picture, see `show_figure`.
     lit_figures: u32 = 0
+    /// How far the eye was open in the last picture.
+    open_eye: f32 = 1.0
     /// Fog that the scene gives in colours of its own, in place of the weather's.
     scene_fog: Option<f32> = Option.None
     /// Seconds of sky: clouds drift with it.
@@ -973,6 +975,7 @@ fn Kit.weather_for(mut k: Kit, w: u32, h: u32, cam: gfx.Camera) -> gfx.Environme
         e.exposure *= q.0
         e.wetness = std.f32.max(e.wetness, q.1)
     }
+    k.open_eye = e.exposure.max(0.05)
     e.exposure *= k.agent.vary("exposure", 1.0)
     e.shadow_distance = std.f32.max(k.shadows * k.quality.pick([0.5, 0.75, 1.0, 1.25]), std.f32.min(k.shadows, 40.0))
     e.exposure *= 0.6 + 0.8 * k.settings.brightness

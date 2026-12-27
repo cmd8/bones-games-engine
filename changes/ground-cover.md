@@ -5,6 +5,7 @@
 - `kit`: at dusk and at night a `mesh` with `glow` and no `light` of its own lights the ground round it, softly and without a shadow. `sky black=1` turns that off too.
 - `kit`: a `light` in one entity with a `mesh` no longer throws the shadow of that mesh from within 35 cm: no black disc round the foot of a lamp post.
 - `gfx`: ground with `rough` 1 drinks the rain, with few puddles where it was flooded before. 0.95 is as it was.
+- `kit`: on High four fifths of the blades of `cover` are drawn, a little wider; on Ultra all of them. Flowers, ferns and stones end at half its `reach`, before at 0.65 of it.
 - `bones new --empty`: grass, a trodden path, trees and bushes round a clearing, and the hour in one word, `sky look=fair`.
 - `sky.Look.named("night")` is brighter. The old one is `dark_night`.
 
@@ -12,4 +13,4 @@
 - Scene: `sky look=moonlit` gives hour, weather, wet ground and grading together; `KitDesc.look` and `Kit.wear` do it from code. A `sun azimuth height` beside it counts more.
 - `sky`: looks `dawn`, `spring`, `moonlit`, `misty_night`, `dark_night`, `snowfall`, `autumn`, `tropical` and `dust`; `Weather.black`.
 - `kit`: `cover leaves` and `cover earth`, `cover tones` and `ways`, `plants clear=26` for a clearing.
-- `gfx`: `Environment.skylight`, light of the sky on things without a brighter sky, and `Light.near`, what a lamp's shadow leaves out.
+- `gfx`: `Environment.skylight`, light of the sky on things without a brighter sky, `Light.near`, what a lamp's shadow leaves out, and `Light.hazy: false` for a point light that mist does not show.

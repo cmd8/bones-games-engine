@@ -31,7 +31,7 @@ struct BonesFrame {
   fog_near: vec4f, fog_far: vec4f,            // colours of thin and of thick fog, near.w = 1 while `Environment.fog_hues` is on
 //#end
 };
-struct BonesLight { pos: vec3f, range: f32, color: vec3f, kind: f32, dir: vec3f, cone: f32 };  // kind 0 point, 1 spot, up to 1.5 a spot with a rim of its own, see bones_rim; cone = cos(outer); 2 and up see shaped.blood
+struct BonesLight { pos: vec3f, range: f32, color: vec3f, kind: f32, dir: vec3f, cone: f32 };  // kind 0 point, -1 a point that mist does not show, 1 spot, up to 1.5 a spot with a rim of its own, see bones_rim; cone = cos(outer); 2 and up see shaped.blood
 @group(0) @binding(0) var<uniform> bones: BonesFrame;
 @group(0) @binding(1) var bones_shadow_map: texture_depth_2d_array;
 @group(0) @binding(2) var bones_shadow_cmp: sampler_comparison;

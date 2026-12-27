@@ -30,8 +30,9 @@ fn Kit.show_figure(mut k: Kit, at: math.Mat4) {
     let to = math.Vec3.new(k.view.eye.x - feet.x, 0.0, k.view.eye.z - feet.z)
     if to.length() > 18.0 { return }
     k.lit_figures += 1
-    k.light(gfx.Light { pos: feet.add(math.Vec3.Y.scale(1.9)).add(to.normalize_or_zero().scale(1.5)), range: 3.4, color: math.Vec3.new(0.80, 0.90, 1.0).scale(FIGURE * dim), shadow: false })
+    k.light(gfx.Light { pos: feet.add(math.Vec3.Y.scale(2.4)).add(to.normalize_or_zero().scale(2.2)), range: 5.0, color: math.Vec3.new(0.80, 0.90, 1.0).scale(FIGURE * dim / k.open_eye), shadow: false, hazy: false })
 }
+/// Its strength on the screen: the wider the eye is open, the fainter it is.
 const FIGURE: f32 = 1.1
 /// The light that glowing solids of an item throw on what stands round them, from its middle. It has no shadow, so that many cost little.
 fn halo_of(i: scene.Item, s: scene.Schemas) -> Option<gfx.Light> {

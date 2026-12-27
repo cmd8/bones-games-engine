@@ -103,6 +103,8 @@ pub const MAX_LIGHTS: u64 = 4096
     pub contact: f32 = 0.0
     /// What is nearer than this many metres throws no shadow: the top of the lamp's own post, or it stands in a round black shadow of itself.
     pub near: f32 = 0.05
+    /// Lights the mist around it too, with `engine/sky`. A plain point light may leave that out, so that nobody sees where it hangs.
+    pub hazy: bool = true
 }
 /// An upright box turned by `yaw` about +Y: at most 60 m wide, its middle at most 15 m from the light on each axis.
 @derive(Copy) pub struct Room { pub centre: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }, pub half: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }, pub yaw: f32 = 0.0 }
@@ -1011,7 +1013,7 @@ fn spot_kind(g: Light) -> f32 {
 }
 fn push_light(mut l: Vec<f32>, g: Light) {
     push4(mut l, g.pos, std.f32.max(g.range, 0.01))
-    push4(mut l, g.color, if g.spot { spot_kind(g) } else { 0.0 })
+    push4(mut l, g.color, if g.spot { spot_kind(g) } else if g.hazy { 0.0 } else { -1.0 })
     let (dir, cone) = if g.spot { (g.dir.normalize_or_zero(), g.angle.cos()) } else { pack_room(g) }
     push4(mut l, dir, cone)
 }

@@ -16,6 +16,7 @@ entity street
 - **Without the word** green is a meadow, dark green a forest floor, yellow sand, white snow, grey stones, brown dry grass or earth. Ground that says it is made (`material` of a floor, bricks, tiles, asphalt …), and hills of flat faces (`facets`), stay bare. **`cover none`** is ground of two colours and nothing else, as before 0.8.
 - **`cover tones=0.5`** changes tones half as much, 0 not at all. **`ways=no`** wears no ways. They lead from `spawn who=player` to each `npc`, `goal`, `trigger` and door of a house, at most 20, and only where the scene has no `path` of its own.
 - **`path` without `of`** is trodden earth.
+- **What it costs:** a bare land of 130 m with nothing but a hero, 2560x1440 on an RTX 5090: a picture takes 0.63 ms with a meadow that nobody asked for and 0.58 with `cover none`; on Low 0.33 and 0.30. The timer counts in steps of 0.01.
 - **`vary`** gives every copy of a plant or rock its own size, turn, lean and tint, with its collision. Other models differ in tint only, for a fence has to fit, and so do models that stand in one entity with others. `vary tint` leaves sizes alone, `vary none` beside one thing leaves it as it is.
 - **`path … of=…`** lays stones, cobbles or planks along the points. They are to look at: feet stand on the ground between them, 3 to 6 cm lower.
 
