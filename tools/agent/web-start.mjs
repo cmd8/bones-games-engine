@@ -49,7 +49,7 @@ async function act(page, { kind, code, x, y }) {
 
 /** One visit to the files as delivered. The subdirectory catches even a relative ../ or a root-relative URL.
  * Storage, workers and cookies go away along with the context. Only the browser itself can be used again. */
-export async function visit(browser, serve, { dir, steps, out, folder }) {
+export async function visit(browser, serve, { dir, steps, out, folder, query }) {
   const prefix = '/game/', srv = await serve(dir, null, prefix), base = 'http://127.0.0.1:' + srv.address().port + prefix
   const t = performance.now(), ms = () => Math.round(performance.now() - t), log = [], images = []
   let context, first, preview = false, errors = 0, warnings = 0, outside = 0, gpu = 0, issue
@@ -87,7 +87,7 @@ export async function visit(browser, serve, { dir, steps, out, folder }) {
     const page = await context.newPage()
     page.on('crash', () => note('error', 'page crashed'))
     page.setDefaultTimeout(30000)
-    await page.goto(base, { waitUntil: 'load', timeout: PATIENCE })
+    await page.goto(base + (query ? '?' + query : ''), { waitUntil: 'load', timeout: PATIENCE })
     preview = folder && await page.evaluate(() => getComputedStyle(document.body, ':after').content.includes('QUICK PREVIEW ONLY'))
     if (preview) note('warning', 'QUICK PREVIEW ONLY. DO NOT SHIP.')
     const bones = await page.evaluate(() => !!(window.bones || window.bonesGame || document.querySelector('#w[role=progressbar]')))

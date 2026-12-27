@@ -36,7 +36,7 @@ function split(text) {
 export function compile(text, { look = LOOK } = {}) {
   if (typeof text !== 'string' || text.length > 20000) throw new Refusal('a script is a text of at most 20000 characters', HELP)
   const events = []; let t = 0
-  const ev = (kind, code = 0, x = 0, y = 0) => { events.push({ t, kind, code, x, y }); if (events.length > 100000) throw new Refusal('the script has more than 100000 events') }
+  const ev = (kind, code = 0, x = 0, y = 0) => { events.push({ t, kind, code, x, y, ui: true }); if (events.length > 100000) throw new Refusal('the script has more than 100000 events') }
   const go = n => { t += n; if (t > MAX) throw new Refusal('the script is longer than 30 minutes') }
   const run = (s, deep) => {
     const rep = /^(\d+)\s*x\s*\(([\s\S]*)\)$/.exec(s); if (rep) { if (+rep[1] > 10000 || deep > 8) throw new Refusal('too many repeats'); const inner = split(rep[2]); for (let i = 0; i < +rep[1]; i++) for (const x of inner) run(x, deep + 1); return }
@@ -69,17 +69,24 @@ export function compile(text, { look = LOOK } = {}) {
 }
 const n = x => +x.toFixed(4)
 /// The text engine/app reads.
-export const toFile = (events, note = '') => `# ${note.replace(/\n/g, ' ')}\n# frame kind code x y\n` + events.map(e => `${e.t} ${e.kind} ${e.code} ${n(e.x)} ${n(e.y)}\n`).join('')
+export const toFile = (events, note = '') => `# ${note.replace(/\n/g, ' ')}\n# for menus: ${[...new Set(events.filter(e => e.ui).map(e => e.t))].join(' ')}\n# frame kind code x y\n` + events.map(e => `${e.t} ${e.kind} ${e.code} ${n(e.x)} ${n(e.y)}\n`).join('')
 export function fromFile(text) {
   const events = []
   for (const l of text.split('\n')) { const s = l.trim(); if (!s || s[0] === '#') continue; const f = s.split(/\s+/).map(Number); if (f.length < 2 || f.some(x => !Number.isFinite(x)) || f.slice(0, 3).some(x => x < 0 || !Number.isInteger(x)) || f[1] > 255 || (f[2] || 0) > 0xffffffff) throw new Refusal(`"${s}" is not "frame kind code x y"`); if (f[0] > MAX) throw new Refusal('the script is longer than 30 minutes'); events.push({ t: f[0], kind: f[1], code: f[2] || 0, x: f[3] || 0, y: f[4] || 0 }) }
+  const menus = /^# for menus:(.*)$/m.exec(text)?.[1].split(' ').filter(Boolean).map(Number); for (const e of events) if (!menus || menus.includes(e.t)) e.ui = true
   return { events: events.sort((a, b) => a.t - b.t), frames: (events.at(-1)?.t ?? 0) + 1 }
 }
 export const isFile = text => /^\s*(#[^\n]*\n\s*)*\d+[ \t]+\d+[ \t]+\d+/.test(text)
+/// Keys that menus take, besides clicks, fingers and typing: Enter, Escape, Tab, Space and the arrows; on a gamepad every button.
+const MENU = new Set([40, 41, 43, 44, 79, 80, 81, 82]), forMenu = e => e.kind >= EV.press && e.kind <= EV.text || e.kind === EV.pad || e.kind === EV.down && MENU.has(e.code)
+/// A game lays out its buttons only in frames that are drawn, and tools skip most. The stretches to draw, [from, to), so that input meets them. Only what a person wrote is meant for them (`ui`): the automatic player presses where nothing is drawn, and what it did must repeat to the letter.
+export function shown(events) {
+  const out = []; for (const e of events) if (e.ui && forMenu(e)) { const a = Math.max(0, e.t - 12), b = e.t + 7, l = out.at(-1); if (l && a <= l[1]) l[1] = Math.max(l[1], b); else out.push([a, b]) } return out
+}
 /// The events of a script as `step` requests: [ticks, "kind:code:x:y …"]. A game takes at most 36000 ticks in one.
-export function chunks(events, frames, from = 0) {
+export function chunks(events, frames, from = 0, cuts = []) {
   const at = new Map(); for (const e of events) if (e.t >= from && e.t < frames) { if (!at.has(e.t)) at.set(e.t, []); at.get(e.t).push(`${e.kind}:${e.code}:${n(e.x)}:${n(e.y)}`) }
-  const ts = [...new Set([from, ...at.keys()])].filter(t => t < frames).sort((a, b) => a - b); return ts.flatMap((t, i) => { const out = []; for (let left = (ts[i + 1] ?? frames) - t; left > 0; left -= 36000) out.push([Math.min(left, 36000), out.length ? '' : (at.get(t) || []).join(' ')]); return out })
+  const ts = [...new Set([from, ...at.keys(), ...cuts.filter(t => t > from)])].filter(t => t < frames).sort((a, b) => a - b); return ts.flatMap((t, i) => { const out = []; for (let left = (ts[i + 1] ?? frames) - t; left > 0; left -= 36000) out.push([Math.min(left, 36000), out.length ? '' : (at.get(t) || []).join(' ')]); return out })
 }
 /// Says in words what a list of events does: "down W 0.0s, up W 2.1s".
 export const describe = events => events.filter(e => e.kind !== EV.delta).map(e => `${{ 1: 'down', 2: 'up', 5: 'click', 6: 'release', 7: 'wheel' }[e.kind] || 'event ' + e.kind} ${e.kind < 3 ? keyName(e.code) : e.code} ${(e.t / 60).toFixed(2)}s`).join(', ')

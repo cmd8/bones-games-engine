@@ -83,6 +83,8 @@ export function mute(g, seen = new Set()) {
 const names = s => [s, ...s.replaceAll(ROOT + sep, '').replaceAll(ROOT + '/', '').split(/[\s,;|=]+|:(?!\/\/)/).filter(p => p && !/^[/\\]+$/.test(p))]
 /// Does a file of the game itself ask for this setting?
 export const reads = (g, name) => readdirSync(join(ROOT, 'games', g), { recursive: true }).some(f => f.endsWith('.blood') && readFileSync(join(ROOT, 'games', g, f), 'utf8').includes(`env("${name}")`))
+/// Does it ask for the action of this name, as `actions.pressed("use")`?
+export const asks = (g, name) => readdirSync(join(ROOT, 'games', g), { recursive: true }).some(f => f.endsWith('.blood') && [...readFileSync(join(ROOT, 'games', g, f), 'utf8').matchAll(/\.(?:pressed|held|released|buffered|value)\("([^"]+)"/g)].some(m => m[1] === name))
 /// Settings a caller may pass to a game: only names some source file asks for, so a typo is caught and nothing else gets through.
 const OURS = /^(BONES_LINK|BONES_LINK_TOKEN|BONES_LINK_IDLE|BONES_PAUSED|BONES_SHOT|BONES_SCRIPT|BONES_FRAMES|BONES_HEADLESS|BONES_SAVE|BONES_ASSETS|BONES_LAZY|BONES_DRAW)$/
 export function settings(g, env = {}) {

@@ -4,7 +4,7 @@
 import { freemem } from 'node:os'
 import { Refusal } from './core.mjs'
 import { start, Link, forget, readLog } from './link.mjs'
-import { EV, LOOK } from './script.mjs'
+import { EV, LOOK, shown } from './script.mjs'
 
 export const EVERY = 6, SIZE = '320x180', KEEP = 10
 /// Gamepad input beside key codes: 1000 + button, 2000 + axis * 2 (towards -1) or + 1 (towards 1).
@@ -110,11 +110,11 @@ export class Run {
     const want = new Set(keys)
     return this.send(n, [...[...this.held].filter(k => !want.has(k)).map(release), ...[...want].filter(k => !this.held.has(k)).map(press), ...extra])
   }
-  async send(n, events) {
+  async send(n, events, draw = 'none') {
     const list = events.map(e => ({ code: 0, x: 0, y: 0, ...e, t: this.t })), from = this.t
     for (const e of list) hold(this.held, e)
     this.events.push(...list); this.t += n; this.w.ticks += n
-    try { this.state = await this.link.ask(`step ${n} none ${list.map(e => `${e.kind}:${e.code}:${e.x}:${e.y}`).join(' ')}`) } catch (e) {
+    try { this.state = await this.link.ask(`step ${n} ${draw} ${list.map(e => `${e.kind}:${e.code}:${e.x}:${e.y}`).join(' ')}`) } catch (e) {
       if (e.gone) { await Promise.race([this.p.exited, new Promise(r => setTimeout(r, 500))]); e.crash = { tick: from, code: this.p.code, log: readLog(this.p.r, 40) } } throw e
     }
     // Games on kit say when a round has ended, and begin the next at once.
@@ -127,7 +127,8 @@ export class Run {
   }
   /// Plays recorded events in pieces of at most `piece` ticks; `each` may stop it by returning true.
   async follow(events, frames, piece, each) {
-    for (let t = 0; t < frames;) { const now = events.filter(e => e.t === t), next = Math.min(frames, t + piece, ...events.filter(e => e.t > t).map(e => e.t)); await this.send(next - t, now); t = next; if (each(this.state)) return }
+    const lit = shown(events), cuts = [...events.map(e => e.t), ...lit.flat()]
+    for (let t = 0; t < frames;) { const now = events.filter(e => e.t === t), next = Math.min(frames, t + piece, ...cuts.filter(c => c > t)); await this.send(next - t, now, lit.some(([a, b]) => t >= a && t < b) ? 'all' : 'none'); t = next; if (each(this.state)) return }
   }
   close() { if (this.shut) return; this.shut = true; this.w.lab.give(this.host) }
 }

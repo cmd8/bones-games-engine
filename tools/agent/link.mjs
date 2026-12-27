@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join, basename, dirname } from 'node:path'
 import { existsSync, mkdirSync, mkdtempSync, openSync, closeSync, readFileSync, statSync, writeFileSync, rmSync, readdirSync, lstatSync, realpathSync } from 'node:fs'
 import { ROOT, Refusal, sleep, alive, killGroup, hasAgent, mute } from './core.mjs'
-import { chunks } from './script.mjs'
+import { chunks, shown } from './script.mjs'
 
 // On Linux `ps` counts the start back from the clock on the wall, and says another second when that clock is set. The kernel's own count since the start of the machine stays.
 const ticks = pid => { const s = readFileSync(`/proc/${pid}/stat`, 'utf8'); return `${readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim()} ${s.slice(s.lastIndexOf(')') + 2).split(' ')[19]}` }
@@ -17,13 +17,17 @@ const born = pid => { try { return process.platform === 'linux' ? ticks(pid) : e
 export const wholeLog = r => { try { const b = readFileSync(r.log), n = 6 << 20; return b.length <= n ? b.toString('utf8') : `${b.toString('utf8', 0, n)}\n${b.toString('utf8', b.length - 200000)}` } catch { return '' } }
 export const readLog = (r, n = 12) => { try { return readFileSync(r.log, 'utf8').trimEnd().split('\n').slice(-n).join('\n') } catch { return '' } }
 
-/// The lines of a log that explain why a game ended, else its last ones.
-export const reason = r => { const l = wholeLog(r).trimEnd().split('\n'), hit = l.filter(x => /^\[bones|^bones: |^blood (trap|failure)|page error|no Chromium/.test(x)); return (hit.length ? [...new Set(hit)].slice(0, 5) : l.slice(-8)).join('\n') || '(it is empty)' }
+/// Traps whose own words do not say what to change in the game: how they read, and what to do. One line more for each that somebody met.
+const TRAPS = [[/^blood trap: bounds_check in ui:ui\.\S+ at \S+: index \d+ out of bounds for len 0/m, 'the interface was called in a picture that is not drawn. In `frame` put all that calls `k.ui` (hud, captions, buttons) behind `if !g.k.drawing() { return }`. A page over the round: `g.k.lay_aside(true)`, then draw it while `g.k.aside`']]
+/// What to do about the trap in a log, or ''.
+export const remedy = log => TRAPS.find(([re]) => re.test(log))?.[1] ?? ''
+/// The lines of a log that explain why a game ended, else its last ones, and what to do about a trap that is known.
+export const reason = r => { const l = wholeLog(r).trimEnd().split('\n'), hit = l.filter(x => /^\[bones|^bones: |^blood (trap|failure)|page error|no Chromium/.test(x)); const cure = remedy(l.join('\n')); return (hit.length ? [...new Set(hit)].slice(0, 5) : l.slice(-8)).join('\n') + (cure && `\nThat is: ${cure}`) || '(it is empty)' }
 
 // Games of this process that nobody asked to keep: they end with it.
 const mine = new Set(); process.on('exit', () => { for (const r of mine) forget(r) })
 
-/// Starts a built game. Options: exe or web (folder), size, env, headless, paused, script, frames, shot, idle, assets (another folder than the game's), blind (natively without a graphics card).
+/// Starts a built game. Options: exe or web (folder), size, env, headless, paused, script, frames, shot, idle, assets (another folder than the game's), blind (natively without a graphics card), plain (nobody listens: the game has its title and its closing screens, as for a player).
 /// The record it returns is plain data: any process that can read it can connect.
 /// Where a native run leaves its shaders when it is started with `shaders`.
 export const shaderFile = r => join(r.dir, 'shaders')
@@ -32,12 +36,12 @@ export function start(session, game, o) {
   mkdirSync(save, { recursive: true }); const assets = o.assets ?? join(ROOT, 'games', game, 'assets')
   const set = { ...o.env, ...(o.size ? { BONES_SIZE: o.size } : {}), ...(o.headless !== false ? { BONES_HEADLESS: '1' } : {}), ...(o.paused ? { BONES_PAUSED: '1' } : {}), ...(o.lazy ? { BONES_LAZY: '1' } : {}), ...(o.blind ? { BONES_DRAW: '0' } : {}), ...(o.frames ? { BONES_FRAMES: String(o.frames) } : {}) }
   const env = { ...process.env }; for (const k of Object.keys(env)) if (/^(BONES|REALM)_/.test(k) && k !== 'BONES_GPU') delete env[k]
-  Object.assign(env, { BONES_LINK: sock, BONES_LINK_TOKEN: token })
+  if (o.web || !o.plain) Object.assign(env, { BONES_LINK: sock, BONES_LINK_TOKEN: token })
   let cmd = o.exe, args = o.args ?? []
-  if (o.web) { cmd = process.execPath; args = [join(ROOT, 'tools/agent/web-host.mjs')]; env.BONES_WEB = JSON.stringify({ dir: o.web, set: { ...set, ...(hasAgent(game) ? { BONES_LINK: '1', BONES_LINK_IDLE: '0' } : {}) }, size: o.size || '1280x720', script: o.script }) }
+  if (o.web) { cmd = process.execPath; args = [join(ROOT, 'tools/agent/web-host.mjs')]; env.BONES_WEB = JSON.stringify({ dir: o.web, set: { ...set, ...(hasAgent(game) && !o.plain ? { BONES_LINK: '1', BONES_LINK_IDLE: '0' } : {}) }, size: o.size || '1280x720', script: o.script }) }
   else { Object.assign(env, set, { BONES_SAVE: save, BONES_LINK_IDLE: String(o.idle ?? 900) }); if (existsSync(assets)) env.BONES_ASSETS = assets; if (o.shaders) env.BONES_SHADERS = shaderFile({ dir }); if (o.script) env.BONES_SCRIPT = o.script; if (o.shot) env.BONES_SHOT = o.shot }
   const fd = openSync(log, 'w', 0o600), p = spawn(cmd, args, { cwd: ROOT, env, stdio: ['ignore', fd, fd], detached: true }); closeSync(fd)
-  const r = { id, game, pid: p.pid, sock, token, log, dir, save, web: !!o.web, blind: !!o.blind && !o.web, window: o.headless === false && !o.web, part: o.part, linked: !o.part && (!!o.web || hasAgent(game)), started: Date.now(), env: o.env || {} }
+  const r = { id, game, pid: p.pid, sock, token, log, dir, save, web: !!o.web, blind: !!o.blind && !o.web, window: o.headless === false && !o.web, part: o.part, linked: !o.part && (!!o.web || hasAgent(game) && !o.plain), started: Date.now(), env: o.env || {} }
   const state = { r, code: undefined, sig: null, exited: null }; mine.add(r)
   state.exited = new Promise(ok => { p.on('error', e => { state.code = 127; state.sig = e.message; ok(state) }); p.on('exit', (code, sig) => { state.code = code; state.sig = sig; ok(state) }) })
   return state
@@ -152,7 +156,8 @@ export class Link {
   }
   /// Plays events for `frames` ticks and returns the last state. draw: none, last, all, or settle, which draws the last 24 so that a picture looks as it does to a player.
   async play(events, frames, { from = 0, draw = 'settle', each } = {}) {
-    let last; const list = chunks(events, frames, from), all = list.map(([n, e], i) => { const p = this.ask(`step ${n} ${(draw === 'last' || draw === 'settle') && i < list.length - 1 ? 'none' : draw} ${e}`, { timeout: 600000 }); p.catch(() => {}); return p })
+    const lit = draw === 'all' ? [] : shown(events); if (lit.length && draw === 'settle') lit.push([Math.max(0, frames - 24), frames])
+    let last, t = from; const list = chunks(events, frames, from, lit.flat()), all = list.map(([n, e], i) => { const how = lit.some(([a, b]) => t >= a && t < b) ? 'all' : (draw === 'last' || draw === 'settle') && i < list.length - 1 ? 'none' : draw; t += n; const p = this.ask(`step ${n} ${how} ${e}`, { timeout: 600000 }); p.catch(() => {}); return p })
     for (const p of all) { last = await p; each?.(last) } return last
   }
   close() { this.s.destroy() }

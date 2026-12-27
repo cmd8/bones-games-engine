@@ -29,12 +29,13 @@ import { digest, report, trace, regressions, saveBaseline } from './profile.mjs'
 import * as browser from './profile-web.mjs'
 import { driver, NO_DRIVER } from '../browser.mjs'
 import { misread } from './recipes.mjs'
+import { understand } from './idea.mjs'
 
 const GAME = { type: 'string', pos: 0, required: true, about: 'game name, a folder in games/' }, LIVE = { type: 'string', pos: 0, about: 'running game; may be left out when only one runs' }
 const DRAW = { type: 'boolean', about: 'no: draw nothing, for a machine without a graphics chip; default yes' }
 const WEB = { type: 'boolean', about: 'use the browser build in headless Chromium instead of the native one' }
 const SIZE = { type: 'string', about: 'WIDTHxHEIGHT, such as 1280x720' }
-const ENV = { type: 'object', about: 'settings the game reads with app.env' }
+const ENV = { type: 'object', about: 'settings the game reads with app.env; in a browser they stand in the page\'s address. To be at a late moment at once give the game one of its own, app.env("START") in the first tick, then --env START=boss' }
 const PLAY = { type: 'string', about: `input to play first. ${HELP}` }
 const SCRIPT = { type: 'string', about: 'file with input to play first, as text or as "frame kind code x y" lines' }
 const OUT = { type: 'string', about: 'PNG file under build/ to write' }
@@ -69,18 +70,25 @@ async function prepare(ctx, g, a, o) {
 }
 /// Who types needs a field, and a game lays out its interface only in frames that are drawn.
 const drawn = i => i?.events.some(e => e.kind === EV.text) ? 'all' : 'settle'
+/// A round that ended while a tool played: the kit begins the next at once, without its closing screen. Whoever pressed a button there hears why nothing came of it.
+export function unmet(g, events, over, controls = {}) {
+  const free = k => !Object.values(controls).includes(k), late = events.find(e => e.t >= over.t && (e.kind === EV.press || e.kind === EV.touch || e.kind === EV.down && [40, 41].includes(e.code) && free(e.code))), clicks = events.some(e => e.t < over.t && e.kind === EV.press)
+  const why = `the round ended by frame ${over.t} ("${over.text}"), and for tools the next begins at once, without the closing screen`, way = `As a player has it, from the title on: bones screenshot ${g} --menus --play "press Enter, …"`
+  return late && !clicks ? `${why}: the ${late.kind === EV.down ? keyName(late.code) : 'click'} of frame ${late.t} met no button. ${way}` : { note: `${why}. ${way}` }
+}
 /// Pictures at the given frames; works for every game. Returns { files, notes, state }.
 async function film(ctx, g, a, frames) {
   const t = await target(ctx, g, a.web), size = sized(a.size), env = settings(g, a.env), files = frames.map(() => shotFile(ctx, g)), end = Math.max(...frames)
   const i = await prepare(ctx, g, a, { ...t, env })
-  if (hasAgent(g)) return session(ctx, g, { ...t, size, env, shaders: true }, async (l, r) => {
-    let at = 0, state
-    for (const k of frames.map((n, j) => j).sort((x, y) => frames[x] - frames[y])) { const n = Math.max(at, frames[k]); if (n > at) state = await l.play(i?.events ?? [], n, { from: at, draw: drawn(i) }); at = n; if (a.camera) await l.ask(`camera ${vec(a.camera, 6, 'camera').join(' ')}`); await l.ask('shot ' + files[k]) }
-    return { files, notes: await verdicts(ctx, r), state: { ...state, ...(await l.ask('state')) } }
+  if (hasAgent(g) && !a.menus) return session(ctx, g, { ...t, size, env, shaders: true }, async (l, r) => {
+    let at = 0, state, over
+    for (const k of frames.map((n, j) => j).sort((x, y) => frames[x] - frames[y])) { const n = Math.max(at, frames[k]); if (n > at) state = await l.play(i?.events ?? [], n, { from: at, draw: drawn(i), each: s => { if (s.notes?.['last round']) over ??= { t: s.tick, text: s.notes['last round'].replace(/^\d+: /, '') } } }); at = n; if (a.camera) await l.ask(`camera ${vec(a.camera, 6, 'camera').join(' ')}`); await l.ask('shot ' + files[k]) }
+    state = { ...state, ...(await l.ask('state')) }; return { files, notes: [...await verdicts(ctx, r), ...over ? [unmet(g, i?.events ?? [], over, state.controls)] : []], state }
   })
+  if (a.camera && a.menus) throw new Refusal('camera and menus cannot be combined')
   if (a.camera) { const m = mute(g); throw new Refusal(`${g} has no free camera: ${m[0]}`, m[1]) }
   const script = i ? ctx.session.path('scripts', `${g}-${process.pid}-${Math.random().toString(36).slice(2, 8)}.txt`) : undefined; if (i) writeFileSync(script, toFile(i.events)); const notes = [], live = new Set(), stopAll = () => { for (const r of live) forget(r) }
-  const begin = o => { if (ctx.signal?.aborted) throw new Refusal('cancelled'); const p = start(ctx.session, g, { ...t, size, env, script, ...o }); live.add(p.r); return p }
+  const begin = o => { if (ctx.signal?.aborted) throw new Refusal('cancelled'); const p = start(ctx.session, g, { ...t, size, env, script, plain: true, ...o }); live.add(p.r); return p }
   ctx.signal?.addEventListener('abort', stopAll); try {
   if (a.web) for (const [k, n] of frames.entries()) {
     const p = begin({ frames: n })
@@ -121,6 +129,12 @@ async function profileWeb(ctx, a) {
   return { ok: !m.gpuErrors && !m.errors.length && (!r.bad || !!a.save), text: `${browser.report(d, a.game)}\n${r.text}${a.save ? `\nbaseline saved: ${rel(base)}` : ''}${[load, crowded].filter(Boolean).map(n => '\nnote: ' + n).join('')}\ntrace: ${rel(file)} (open in ui.perfetto.dev)` }
 }
 
+/// What `new` says of an idea in which it knows no technique. The game is made all the same.
+function unmatched(idea, kind) {
+  const { left } = understand(idea), ask = idea.length > 80 ? '"your idea"' : JSON.stringify(idea)
+  return `Not matched, which is no fault: ${left.length ? left.join(', ') : 'no word of the idea names a ready technique'}${kind === undefined ? '; no kind of game either, so this is the plain starter (--kind picks one)' : ''}. The plan for it: bones guide ${ask}`
+}
+
 export const OPS = {
   review: (await import('./eye.mjs')).review({ GAME, WEB, SIZE, PLAY, ENV, OUT, target, session, film, sized, complaints }),
   list: { about: 'Games and engine packages with one line each.', args: {}, run: () => ({ text: 'games\n' + games().map(g => `  ${g}: ${summary('games/' + g)}${hasAgent(g) ? ' [observable]' : ''}`).join('\n') + '\npackages\n' + packages().filter(p => p.startsWith('engine/')).map(p => `  ${p}: ${summary(p)}`).join('\n') + '\norgans, modules that extend the engine\n' + packages().filter(p => p.startsWith('organs/')).map(p => `  ${p}: ${summary(p)}`).join('\n') }) },
@@ -136,7 +150,7 @@ export const OPS = {
       const lighting = design ? sceneSettings(kind, design) : []
       const to = blood.create(a.name, kind, settings, lighting, a.empty)
       const applied = [...settings.map(([key, , value]) => key + ' = ' + value), ...lighting.map(([block, field, value]) => block + ' ' + field + '=' + value)].join(', ')
-      const tips = design ? (applied ? '\nApplied  ' + applied : '') + '\n' + advice({ ...design, kind: undefined }) : ''
+      const tips = design ? (applied ? '\nApplied  ' + applied : '') + '\n' + (design.hits.length || design.omit.length ? advice({ ...design, kind: undefined }) : unmatched(a.idea, kind)) : ''
       const main = `${to}/${a.name}.blood`
       const next = a.empty ? `next: read ${main} whole, ${readFileSync(join(ROOT, main), 'utf8').split('\n').length} lines: its head says where everything goes` : `next: edit ${main}${kind === undefined ? '' : ` and ${to}/assets/`}`
       return { text: `made ${to}${a.empty ? `, an empty game of kind ${kind}` : design && kind ? ' from ' + kind : ''}${tips}\n${next}, then: bones check, bones screenshot ${a.name}, bones playtest ${a.name}${kind === 'world' ? `\nshared: bones run ${a.name} starts its server and a player, again another player, with --crowd 100 simulated ones` : ''}${blood.flat(a.name) ? `\nyour own art: put hero.png, hero.aseprite or level.tmx (Tiled) into ${to}/assets/, see it with: bones sprite show FILE, and play it with art.Shelf: bones guide art` : ''}${a.empty ? '' : `\na game of your own instead, with nothing of this one in it: bones new NAME --kind ${kind ?? 'KIND'} --empty`}` } })
@@ -154,7 +168,7 @@ export const OPS = {
   build: { about: 'Builds a game natively or, with web, for the browser, into this session\'s folder. To publish it: guide browser.', args: { game: GAME, web: WEB }, run: async (ctx, a) => { const p = await blood.build(ctx, a.game, a.web); return { text: `built ${rel(p)}${a.web ? `/ (index.html, host.js, game.wasm; serve the folder over http)\nplayers have WebGPU; a plainly started headless browser has not, and draws a smaller, plainer picture on the processor: no reason to change the game. What players see: bones screenshot ${a.game} --web, or launch() of tools/browser.mjs in a script of yours` : ''}` } } },
   screenshot: {
     about: 'Builds a game, optionally plays input, and returns a picture. Reports refused shaders (also those that only a browser refuses) at their line, GPU errors, what the engine could not take of scenes, recipes and names, and black or flat pictures. Always starts fresh; to film the running game use look.',
-    args: { game: GAME, frame: { type: 'number', about: 'frame to film, 60 per second; default 60, or just after the input' }, play: PLAY, script: SCRIPT, size: SIZE, web: WEB, env: ENV, camera: { type: 'string', about: 'free camera "eyeX,eyeY,eyeZ,targetX,targetY,targetZ"' }, out: OUT },
+    args: { game: GAME, frame: { type: 'number', about: 'frame to film, 60 per second; default 60, or just after the input' }, play: PLAY, script: SCRIPT, size: SIZE, web: WEB, env: ENV, camera: { type: 'string', about: 'free camera "eyeX,eyeY,eyeZ,targetX,targetY,targetZ"' }, menus: { type: 'boolean', about: 'as a player has it, from the title (press Enter) to the closing screen and its buttons; without it a tool starts in the round, and the next one follows at once' }, out: OUT },
     run: async (ctx, a) => { game(a.game); if (a.out) output(a.out, '.png'); const i = input(a), f = range(a.frame ?? (i ? i.frames + 6 : 60), 1, 108000, 'frame'), r = await film(ctx, a.game, a, [Math.round(f)]); let file = r.files[0]; if (a.out) { const o = output(a.out, '.png'); writeFileSync(o, readFileSync(file)); file = o } const v = verdict([file], r.notes); return { ok: v.ok, text: `${rel(file)}: ${a.game} at frame ${Math.round(f)}${a.web ? ', web' : ''}${r.state ? '\n' + describe(r.state) : ''}${v.text}`, images: [file] } }
   },
   sheet: {

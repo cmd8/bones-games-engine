@@ -3,9 +3,9 @@
 import { start, Link, Runs, forget, wholeLog } from './link.mjs'
 import { troubles } from './shaders.mjs'
 import { mistakes, problems } from './told.mjs'
-import { EV, compile, KEYS, chunks, keyName } from './script.mjs'
+import { EV, compile, KEYS, chunks, keyName, shown } from './script.mjs'
 import { EVERY, SIZE, PAD, AXIS, press, release } from './lab.mjs'
-import { ROOT, Refusal, lock, rel } from './core.mjs'
+import { ROOT, Refusal, lock, rel, settings } from './core.mjs'
 import { build } from './build.mjs'
 import { cardFree, driver, NO_DRIVER } from '../browser.mjs'
 import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs'
@@ -22,12 +22,12 @@ export function difference(web, native) {
 }
 /// One game from its first tick: `events` in the order they happen, a state every `piece` ticks. `real` sends keys through the page itself.
 async function record(w, web, events, ticks, piece, { real = false, draw = 'none' } = {}) {
-  const p = start(w.session, w.game, { exe: w.exe, web: web && w.web, size: SIZE, env: w.env, paused: true, idle: 600, lazy: true }), states = [], times = []; w.runs.add(p.r)
+  const p = start(w.session, w.game, { exe: w.exe, web: web && w.web, size: SIZE, env: w.env, paused: true, idle: 600, lazy: true }), states = [], times = [], lit = real ? [] : shown(events); w.runs.add(p.r)
   try {
     const l = await Link.open(p.r, { dead: () => p.code !== undefined })
-    for (const at of [...new Set([0, ...events.map(e => e.t), ...Array.from({ length: Math.ceil(ticks / piece) }, (_, i) => i * piece)])].filter(t => t < ticks).sort((a, b) => a - b).map((t, i, all) => [t, all[i + 1] ?? ticks])) {
+    for (const at of [...new Set([0, ...events.map(e => e.t), ...lit.flat(), ...Array.from({ length: Math.ceil(ticks / piece) }, (_, i) => i * piece)])].filter(t => t < ticks).sort((a, b) => a - b).map((t, i, all) => [t, all[i + 1] ?? ticks])) {
       let now = events.filter(e => e.t === at[0]); if (web && real) { for (const e of now) if (e.kind === EV.down || e.kind === EV.up) await l.ask(`key ${e.kind === EV.down ? 'down' : 'up'} ${e.code}`); now = now.filter(e => e.kind !== EV.down && e.kind !== EV.up) }
-      const t0 = performance.now(); states.push([at[1], await l.ask(`step ${at[1] - at[0]} ${draw} ${now.map(e => `${e.kind}:${e.code}:${e.x ?? 0}:${e.y ?? 0}`).join(' ')}`)]); if (at[0] > 30) times.push(performance.now() - t0)
+      const t0 = performance.now(); states.push([at[1], await l.ask(`step ${at[1] - at[0]} ${lit.some(([a, b]) => at[0] >= a && at[0] < b) ? 'all' : draw} ${now.map(e => `${e.kind}:${e.code}:${e.x ?? 0}:${e.y ?? 0}`).join(' ')}`)]); if (at[0] > 30) times.push(performance.now() - t0)
     }
     const state = states.at(-1)[1], errors = web ? (await l.ask('frames 0')).errors : 0; l.close(); return { states, gpu: state.gpuErrors, errors, times, log: wholeLog(p.r) }
   } finally { w.runs.delete(p.r); w.leave(p.r) }
@@ -86,12 +86,14 @@ async function visitLink(ctx) {
   } catch (e) { forget(r); throw e }
 }
 
+/// Settings as the address of the page has them, `START=boss`. Of a folder nobody knows what its game reads.
+export const address = a => new URLSearchParams(a.folder ? a.env ?? {} : settings(a.game, a.env)).toString()
 async function delivered(ctx, a) {
   if (!driver()) throw new Refusal(...NO_DRIVER)
-  const other = Object.keys(a).find(k => !['game', 'web', 'keys', 'folder', 'quick'].includes(k))
+  const other = Object.keys(a).find(k => !['game', 'web', 'keys', 'folder', 'quick', 'env'].includes(k))
   if (other) throw new Refusal('--' + other + ' belongs to the automatic playtest', 'give the steps with --keys')
   if (a.folder && a.quick) throw new Refusal('--folder takes a page as it is, so omit --quick')
-  const steps = stepsOf(a.keys ?? ''), began = performance.now()
+  const steps = stepsOf(a.keys ?? ''), query = address(a), began = performance.now()
   const folder = a.folder && resolve(a.game)
   if (folder && !existsSync(join(folder, 'index.html'))) throw new Refusal('no index.html in ' + folder)
   const out = mkdtempSync(ctx.session.path('playtest', 'page-'))
@@ -105,11 +107,11 @@ async function delivered(ctx, a) {
     try {
       if (ctx.signal?.aborted) throw new Refusal('cancelled')
       const start = performance.now()
-      const { result: r } = await link.ask('visit ' + JSON.stringify({ dir, steps, out, folder: !!folder }), { timeout: 960000 })
+      const { result: r } = await link.ask('visit ' + JSON.stringify({ dir, steps, out, folder: !!folder, query }), { timeout: 960000 })
       const ok = !r.errors && !r.gpu && !r.outside && r.first !== undefined
       const mode = a.quick || r.preview ? 'QUICK, DO NOT SHIP' : a.folder ? 'folder' : 'delivery'
       const first = r.first === undefined ? 'no picture' : 'first picture ' + r.first + ' ms (' + Math.round(start - began + r.first) + ' ms with build and browser)'
-      const report = [`${ok ? 'PASS' : 'FAIL'} ${mode} ${a.game}: ${first}, ${steps.length} step${steps.length === 1 ? '' : 's'}, ${r.errors} errors, ${r.warnings} warnings, ${r.gpu} GPU errors, ${r.outside} outside`, r.issue, 'console: ' + rel(r.file)]
+      const report = [`${ok ? 'PASS' : 'FAIL'} ${mode} ${a.game}: ${first}${query && ', ?' + query}, ${steps.length} step${steps.length === 1 ? '' : 's'}, ${r.errors} errors, ${r.warnings} warnings, ${r.gpu} GPU errors, ${r.outside} outside`, r.issue, 'console: ' + rel(r.file)]
       const wrong = mistakes(existsSync(r.file) ? readFileSync(r.file, 'utf8') : ''); if (ok && wrong.size) report[0] = report[0].replace('PASS', 'FAIL')
       return { ok: ok && !wrong.size, text: report.filter(Boolean).join('\n') + problems(wrong), images: r.images }
     } finally { ctx.signal?.removeEventListener('abort', stop); link.close() }

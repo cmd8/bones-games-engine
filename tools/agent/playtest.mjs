@@ -2,11 +2,11 @@
 // each finding by replaying the same input from the start: games are deterministic, so two replays that differ in one key
 // differ only because of that key.
 import { writeFileSync, rmSync } from 'node:fs'
-import { Refusal, rel, busy, gpuBusy, reads } from './core.mjs'
-import { start, Link, forget, wholeLog } from './link.mjs'
+import { Refusal, rel, busy, gpuBusy, reads, asks } from './core.mjs'
+import { start, Link, forget, wholeLog, remedy } from './link.mjs'
 import { troubles } from './shaders.mjs'
 import { mistakes, problems } from './told.mjs'
-import { compile, fromFile, isFile, toFile, keyName, padName, EV, chunks } from './script.mjs'
+import { compile, fromFile, isFile, toFile, keyName, padName, EV, chunks, shown } from './script.mjs'
 import { Lab, Run, EVERY, PAD, AXIS, SIZE, heldAt, released, onPad } from './lab.mjs'
 import { suspicious, load, save, sheet } from './png.mjs'
 import { browse } from './browser.mjs'
@@ -25,7 +25,7 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
 /// What `agent` says of a camera that does not serve the player, see engine/agent/film.blood: kind, text, hint.
 const far = x => x.toFixed(1) + ' m', CUT = 'if the game wants it so, let it say `agent.busy("scene")` for as long'
 export const CAMERA = {
-  jumps: (a, b) => ['camera jumps', `from ${far(a)} to ${far(b)} away from the player in one frame, without a turn`, `let the rig move it: change \`rig.desc\`, not the view, and give \`follow\` the walls; ${CUT}`],
+  jumps: (a, b) => ['camera jumps', `from ${far(a)} to ${far(b)} away from the player in one frame, though the view was not turned`, `let the rig move it: change \`rig.desc\`, not the view, and give \`follow\` the walls; ${CUT}`],
   walled: a => ['camera behind a wall', `for 0.4 s something solid stands between the camera, ${far(a)} away, and the player`, `give \`follow\` the first wall of a ray, and the rig a radius above 0; ${CUT}`],
   gone: a => ['camera loses the player', `for ${a.toFixed(0)} s the player is not in the picture`, `follow the one whom \`agent.player\` names; ${CUT}`],
   hidden: a => ['camera loses the player', `for ${a.toFixed(0)} s something solid hides the player from the camera`, `a steeper pitch, a lower wall, or a rig with a radius above 0, which walls push in; ${CUT}`],
@@ -88,6 +88,15 @@ async function learn(w, base, controls) {
 
 /// What to say when rounds were lost on the way to a goal that was not reached.
 export const lostText = ends => ends.length ? `; the round ended${ends.length > 1 ? ` ${ends.length} times, first` : ''} at ${secs(ends[0].t)} ("${ends[0].text}") and began again` : ''
+/// What a player sees of a camera that hopped, from the states before and after that frame: { slight, text }. Slight is what hardly anybody sees: less than 7 degrees round the player and less than 0.35 m or an eighth nearer or farther.
+export function hop(was, now, events = []) {
+  if (![was?.camera?.at, was?.player, now?.camera?.at, now?.player].every(p => p && !p.includes(null))) return null
+  const off = s => [0, 1, 2].map(i => s.camera.at[i] - s.player[i] - (i === 1 ? 0.9 : 0)), [a, b] = [off(was), off(now)], [m, n] = [Math.hypot(...a), Math.hypot(...b)], turn = Math.acos(Math.max(-1, Math.min(1, (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (m * n || 1)))) * 180 / Math.PI, went = Math.hypot(...[0, 1, 2].map(i => now.player[i] - was.player[i]))
+  const also = [...Object.keys(now.notes ?? {}).filter(k => k !== 'interface' && now.notes[k] !== was.notes?.[k]).map(k => `${k} became "${now.notes[k]}"`), ...Object.keys(now.goals ?? {}).filter(k => now.goals[k] && !was.goals?.[k]).map(k => `goal "${k}" was reached`), ...went > 0.5 ? [`the player was moved ${went.toFixed(1)} m`] : [], ...events.filter(e => e.kind === EV.down).map(e => `${keyName(e.code)} was pressed`), ...now.busy !== was.busy ? [`"${now.busy ?? was.busy}" ${now.busy ? 'began' : 'ended'}`] : []]
+  return { slight: turn < 7 && Math.abs(m - n) < Math.max(0.35, m / 8), text: `${turn.toFixed(0)} degrees round them; in that frame ${also.length ? also.slice(0, 3).join(', ') : `nothing else changed, so it looks like ${turn >= 15 ? 'another camera' : n < m ? 'a wall that came between them or a zoom' : 'a wall that no longer stood between them or a zoom'}`}` }
+}
+/// How a maker gives the tester a hand, where it is at the marker (`here`) or did not come there.
+export const helping = (g, goal, here, again) => again ? `${here ? '' : 'open the way or move the goal; or '}as above, with agent.note("${goal} by", …)` : `${here ? '' : 'open the way or move the goal: see the picture; or '}say in \`frame\` what completes it: agent.note("${goal} by", "hold use 3s") (any input of --play, controls by name); or lead it there yourself: bones playtest ${g} --play "hold W 2s, look left 90, hold E 3s"`
 /// The way out: a world in which nobody loses, for tests only.
 export const calm = (g, env = {}) => env.CALM !== undefined ? 'even with CALM the round is lost: look at what ends it' : reads(g, 'CALM') ? `let the tester play without losing: bones playtest ${g} --env CALM=1` : `if a player can lose here, give the tester a calm world: where the game decides that a round is lost, ask \`app.env("CALM") is .Some(_)\` first, then run bones playtest ${g} --env CALM=1`
 
@@ -137,9 +146,9 @@ export class Pilot {
   }
   /// Walks to `goal`'s marker and does what may be needed there. Resolves to { done } or { why }.
   async seek(goal, find, limit) {
-    const { m } = this; this.least = this.rest(goal); this.useful = null; this.vain = this.lost = 0; let cell = Math.min(4, Math.max(0.5, m.speed * 15)), tries = 0
-    while (tries < (this.w.losses > 2 ? 3 : 1)) { let r = await this.leg(goal, find, limit, cell); if (r.ahead) { this.drives = await this.drive(goal, find, limit); r = this.drives; this.walks = !r.done } if (r.done || r.stop) return r; this.why = r.why; tries++; cell *= tries === 1 ? 0.6 : 1.4 }
-    return { why: this.why }
+    const { m } = this; this.least = this.rest(goal); this.useful = null; this.tried = ''; this.vain = this.lost = 0; let cell = Math.min(4, Math.max(0.5, m.speed * 15)), tries = 0
+    while (tries < (this.w.losses > 2 ? 3 : 1)) { let r = await this.leg(goal, find, limit, cell); if (r.ahead) { this.drives = await this.drive(goal, find, limit); r = this.drives; this.walks = !r.done } if (r.done || r.stop) return r; this.why = r.why; this.here = r.here; tries++; cell *= tries === 1 ? 0.6 : 1.4 }
+    return { why: this.why, here: this.here }
   }
   /// Lets the autopilot of the game play on, with the hands off the keys.
   async ride(goal, find, limit) {
@@ -207,7 +216,7 @@ export class Pilot {
       const d = flat(p, target); near = Math.min(near, d); if (d < this.w.closest.d) this.w.closest = { d, history: run().history, p, state: s }
       const under = s.way?.length > 1 && Math.abs(p[1] - target[1]) > 1.5   // a storey away: the way there is longer than it looks
       // A marker that has gone elsewhere meanwhile, as to the next of many beds to sow, is followed there.
-      if (!under && (d < cell * 0.45 || d < cell * 1.6 && bumps.length && bumps.at(-1).t === run().t)) { if (await this.act(goal)) return { done: true }; if (hazard(this.w, run().state) || run().round !== round) continue; if (this.fight(goal)) continue; const next = find(run().state); if (next && flat(next, target) > cell * 0.5) { trail = []; bumps = []; continue } const still = flat(run().state.player, target) < cell * 2; if (still) return { why: `at the marker (${d.toFixed(1)} m away) nothing the player can press completes it${p[1] - target[1] > 0.6 ? `; the marker lies ${(p[1] - target[1]).toFixed(1)} m below the feet: bones scene fix GAME lifts what is buried` : ''}` } }
+      if (!under && (d < cell * 0.45 || d < cell * 1.6 && bumps.length && bumps.at(-1).t === run().t)) { if (await this.known(goal, target, trail, find)) return run().met.has(goal) ? { done: true } : this.leg(goal, find, limit, cell); if (await this.act(goal)) return { done: true }; if (hazard(this.w, run().state) || run().round !== round) continue; if (this.fight(goal)) continue; const next = find(run().state); if (next && flat(next, target) > cell * 0.5) { trail = []; bumps = []; continue } const still = flat(run().state.player, target) < cell * 2; if (still && await this.hands(goal, target, trail, limit, find)) { return run().met.has(goal) ? { done: true } : this.leg(goal, find, limit, cell) } if (still) return { here: true, why: `at the marker (${d.toFixed(1)} m away) nothing the player can press completes it${this.tried ? `. Tried: ${this.tried}` : ''}${p[1] - target[1] > 0.6 ? `; the marker lies ${(p[1] - target[1]).toFixed(1)} m below the feet: bones scene fix GAME lifts what is buried` : ''}` } }
       // The game's own way first, unless it has just led into something.
       const way = run().t >= off && s.way?.length > 1 ? s.way.slice(1).find((c, i, l) => i === l.length - 1 || Math.hypot(c[0] - p[0], c[2] - p[2]) > Math.max(0.5, this.m.speed * 5)) : null
       const path = way ? [] : route(p, target, cell, key, blocked, deadly, this.w.bounds)
@@ -236,11 +245,71 @@ export class Pilot {
   /// Tries every control that is not for walking, first the one that helped before, then waits a little. As long as the game says something new
   /// (its notes) it goes on, in another order each time, for one answer may lead where another does not: so it gets through conversations.
   async act(goal) {
-    const others = this.m.controls.filter(c => !this.m.movers.includes(c)); if (this.useful) others.splice(0, others.length, this.useful, this.useful)
-    for (const c of others) { const was = this.rest(goal); await this.run.step(6, [c.key]); await this.run.step(12); if (this.run.met.has(goal) || hazard(this.w, this.run.state)) return this.run.met.has(goal); if (was !== null && this.rest(goal) < was) this.useful = c }
+    const others = this.m.controls.filter(c => !this.m.movers.includes(c)); if (this.useful) others.splice(0, others.length, this.useful, this.useful); else if (this.knack && others.includes(this.knack.c)) others.unshift(...others.splice(others.indexOf(this.knack.c), 1))
+    for (const c of others) { const was = this.rest(goal); await this.run.step(6, [c.key]); await this.run.step(12); if (this.run.met.has(goal) && !this.knack) this.knack = { c, ticks: 6, say: `press "${c.name}"` }; if (this.run.met.has(goal) || hazard(this.w, this.run.state)) return this.run.met.has(goal); if (was !== null && this.rest(goal) < was) this.useful = c }
     if (this.useful) return false
     if (await this.talk(goal)) return this.run.met.has(goal)
     for (let i = 0; i < 10; i++) { await this.run.step(12); if (this.run.met.has(goal)) return true } return false
+  }
+  /// Turns to a point: the view with the mouse, the figure with the keys that turn it, or by a short walk that way.
+  async face(to) {
+    const { m } = this, off = yaw => { const p = this.run.state.player; return p ? wrap(Math.atan2(p[0] - to[0], p[2] - to[1]) - yaw) : 0 }, seen = () => off(m.yaw(this.run.state)), own = () => off(this.run.state.player?.[3] ?? 0), keys = m.turners.some(c => !m.movers.includes(c)), near = m.mouse || keys ? 0.15 : 0.42   // four keys lead eight ways, not every way
+    if (m.mouse) for (let i = 0; i < 12 && Math.abs(seen()) > 0.05; i++) await this.run.step(3, [], [{ kind: EV.delta, x: Math.round(Math.max(-0.7, Math.min(0.7, seen())) / m.mouse) }])
+    for (let i = 0, was = null; i < 8 && Math.abs(own()) > near && (i < 3 || Math.abs(was - own()) > 0.02); i++) {
+      was = own(); const turn = m.turners.find(c => !m.movers.includes(c) && Math.sign(c.turn) === Math.sign(was))
+      await this.run.step(turn ? Math.max(1, Math.min(EVERY, Math.round(Math.abs(was / turn.turn)))) : 3, turn ? [turn.key] : this.choose(this.run.state.player, to, m.yaw(this.run.state)))
+    }
+    await this.run.step(EVERY)
+  }
+  /// Walks to a point near by; true when it stands there.
+  async stand(to) {
+    const far = () => { const p = this.run.state.player; return p ? Math.hypot(p[0] - to[0], p[2] - to[1]) : Infinity }
+    for (let i = 0, was = Infinity; i < 30 && far() > 0.2 && far() < was - 0.005 | i % 4; i++) { if (i % 4 === 0) was = far(); await this.go(to, far() < 0.6 ? 3 : EVERY) } return far() < 0.5
+  }
+  /// The ways to stand before a thing whose marker is `mark`: a step back on the way one came, turned to it; right at it, turned to four sides; a step away on its other sides; right at it, turned between those four.
+  /// From the eyes also looking at its own height.
+  stances(mark, trail) {
+    const { m, w } = this, p = this.run.state.player, from = trail.findLast(q => flat(q.p, mark) > 1.3 && flat(q.p, mark) < 2.6)?.p, a = from ? Math.atan2(from[0] - mark[0], from[2] - mark[2]) : (p[3] ?? 0), d = 1.4, seen = this.run.state.camera?.at
+    const off = turn => [mark[0] + Math.sin(a + turn) * d, mark[2] + Math.cos(a + turn) * d], half = Math.PI / 2, tilt = m.mouse && !w.pad && (!seen || Math.hypot(seen[0] - p[0], seen[2] - p[2]) < 0.6) ? Math.atan2((seen?.[1] ?? p[1] + 1.6) - mark[1], d) : 0   // through somebody's eyes there is no camera to tell of
+    return [{ at: off(0), say: 'turned to it' }, ...Math.abs(tilt) > 0.2 ? [{ at: off(0), tilt, say: `turned to it, looking ${tilt > 0 ? 'down' : 'up'} at it` }] : [], ...[0, 1, 2, 3].map(k => ({ side: a + Math.PI + k * half, say: 'standing on it' })), ...[1, 2, 3].map(k => ({ at: off(k * half), say: 'turned to it' })), ...[0, 1, 2, 3].map(k => ({ side: a + Math.PI + (k + 0.5) * half, say: 'standing on it' }))]
+  }
+  /// Takes such a stance; false where one cannot stand so.
+  async take(s, mark) {
+    const nod = async a => { if (a) await this.run.step(EVERY, [], [{ kind: EV.delta, y: Math.round(a / this.w.look) }]) }; await nod(-(this.nod ?? 0)); this.nod = 0
+    if (s.at && !await this.stand(s.at)) return false; if (!s.at) await this.stand([mark[0], mark[2]]); const p = this.run.state.player; if (!p) return false
+    await this.face(s.at ? [mark[0], mark[2]] : [p[0] - Math.sin(s.side) * 9, p[2] - Math.cos(s.side) * 9]); this.nod = s.tilt ?? 0; await nod(this.nod); return true
+  }
+  /// Holds one key until the goal is met, its marker goes on to the next place or `ticks` are over, longer while the game says that less is left. The ticks it took, or 0.
+  async hold(goal, c, ticks, find) {
+    const t = this.run.t; let was = find(this.run.state); for (let least = this.rest(goal), end = t + ticks; this.run.t < end && this.run.t < t + 1800;) { await this.run.step(EVERY, [c.key]); const at = find(this.run.state); if (this.run.met.has(goal) || at && was && flat(at, was) > 1) return this.run.t - t; was = at; const now = this.rest(goal); if (now !== null && now < least) { least = now; end = this.run.t + ticks } }
+    await this.run.step(12); return this.run.met.has(goal) ? this.run.t - t : 0
+  }
+  /// What the game itself says completes a goal, `agent.note("lever by", "hold use 3s")`, as events; the names of controls stand for their keys.
+  by(goal) {
+    const t = this.run.state.notes[goal + ' by']; if (!t) return null; const keys = new Map(this.m.controls.map(c => [c.name.toLowerCase(), keyName(c.key)])), key = k => k.split('+').map(x => keys.get(x.toLowerCase()) ?? x).join('+')
+    try { return compile(keys.has(t.trim().toLowerCase()) ? `press ${key(t.trim())}` : t.replace(/\b(hold|press|down|up)\s+([^\s,;()]+)/gi, (_, v, k) => `${v} ${key(k)}`), { look: this.w.look || undefined }) } catch (e) { if (e.refusal) e.message = `the note "${goal} by" of the game: ${e.message}`; throw e }
+  }
+  async told(goal, { events, frames }) { await this.run.follow(events, frames, EVERY, () => this.run.met.has(goal)); await this.run.step(12); const ok = this.run.met.has(goal); if (ok) for (const c of this.m.controls) if (events.some(e => e.kind === EV.down && e.code === c.key)) c.alive = true; return ok }
+  /// First what the game says, or else what a goal before this one needed. True when the goal is met or its marker went on.
+  async known(goal, mark, trail, find) {
+    const told = this.by(goal), k = this.knack; if (this.tried || !told && !(k?.ticks > 6)) return false; const list = this.stances(mark, trail)
+    if (!told) return await this.take(list[k.stance] ?? list[0], mark) && !!await this.hold(goal, k.c, Math.max(240, k.ticks + 60), find)
+    for (const s of list) if (await this.take(s, mark) && await this.told(goal, told)) return true
+    this.tried = `what its note "${goal} by" says, "${this.run.state.notes[goal + ' by']}", turned to it and standing on it, from every side`; return false
+  }
+  /// Nothing helped that is only pressed: turns to the thing and holds each action, up to 4 s. What worked is remembered for the next goal; what did not is taken back.
+  async hands(goal, mark, trail, limit, find) {
+    if (this.tried || !this.run.state.player) return false; const { m, w } = this, acts = m.controls.filter(c => !m.movers.includes(c) && !m.turners.includes(c)).toSorted((a, b) => m.jumps.includes(a) - m.jumps.includes(b)); if (!acts.length) return false
+    const HOLD = 240, start = this.run.history, ends = w.ends?.length, round = this.run.round, list = this.stances(mark, trail), did = new Map(), bad = new Set(); await this.run.keep()
+    search: for (const [stance, s] of list.entries()) for (const c of acts) {
+      if (this.run.t - start.t > Math.max(limit, 14400)) break search; if (bad.has(c)) continue; if (!await this.take(s, mark)) break; const p = this.run.state.player, ticks = await this.hold(goal, c, HOLD, find), q = this.run.state.player; did.set(s.say, (did.get(s.say) ?? new Set()).add(c.name))
+      if (ticks) { this.knack = { c, ticks, stance, say: `hold "${c.name}" ${secs(ticks)}, ${s.say}` }; w.learned = this.knack.say; return true }
+      // This key leads away from here, as to a menu or a new round.
+      if (this.run.round !== round || hazard(w, this.run.state) || !q || flat(p, q) > 3) { bad.add(c); this.nod = 0; await this.restore(start) }
+    }
+    if (w.ends) w.ends.length = ends; this.nod = 0; await this.restore(start)
+    this.tried = did.size ? `${acts.map(c => `${c.name} (${keyName(c.key)})`).join(', ')}, each tapped, and held ${HOLD / 60} s ${[...did.keys()].map(k => k === 'turned to it' ? 'turned to it, from up to four sides' : k === 'standing on it' ? 'standing on it, to eight sides' : k).join('; ')}` : ''
+    return false
   }
   says() { return JSON.stringify({ ...this.run.state.notes, interface: 0 }) }
   /// Goes on with a conversation until the goal is met or nothing new is said for a while; `held` when it only stands in the way, until the player can walk again.
@@ -282,7 +351,8 @@ export class Pilot {
     }
     ;(this.leaps ??= new Set()).add(at(edge.p)); this.run.close(); this.run = await Run.open(this.w, saved); return false
   }
-  async back(t) { t = Math.max(1, t); const h = { events: this.run.events, t }; this.run.close(); this.run = await Run.open(this.w, h); return this.run.state.player }
+  async restore(h) { this.run.close(); this.run = await Run.open(this.w, h) }
+  async back(t) { t = Math.max(1, t); await this.restore({ events: this.run.events, t }); return this.run.state.player }
 }
 const pairs = l => l.flatMap((a, i) => l.slice(i + 1).map(b => [a, b])), clamp = (v, m) => { const n = Math.hypot(...v); return n > m && n ? [v[0] * m / n, v[1] * m / n] : v }
 
@@ -335,7 +405,7 @@ async function monkey(w, base, m, seed, ticks, over) {
   } catch (e) { if (!e.crash) throw e; crash(w, e, r.history) } finally { r.close() }
 }
 /// The language's own message comes first: graphics drivers also write harmless lines with "error" in them.
-const crash = (w, e, h) => w.report('crash', `the game stopped${e.crash.code !== null && e.crash.code !== undefined ? ` with exit code ${e.crash.code}` : ''}: ${e.crash.log.split('\n').find(l => /^blood (trap|failure)/.test(l)) || e.crash.log.split('\n').find(l => /trap|fail|error/i.test(l)) || e.crash.log.split('\n').at(-1) || 'no message'}`, { events: h.events, t: e.crash.tick }, `the last input was: ${lastInput(h, h.t)}`)
+const crash = (w, e, h) => w.report('crash', `the game stopped${e.crash.code !== null && e.crash.code !== undefined ? ` with exit code ${e.crash.code}` : ''}: ${e.crash.log.split('\n').find(l => /^blood (trap|failure)/.test(l)) || e.crash.log.split('\n').find(l => /trap|fail|error/i.test(l)) || e.crash.log.split('\n').at(-1) || 'no message'}`, { events: h.events, t: e.crash.tick }, `${remedy(e.crash.log) || 'read the line it names'}; the last input was: ${lastInput(h, h.t)}`)
 
 /// Short moves, always continuing from the one that came nearest: random keys, or towards the goal with waits and jumps.
 async function climb(w, goal, find, distance, m, seed) {
@@ -361,12 +431,12 @@ async function climb(w, goal, find, distance, m, seed) {
 /// about one a second to the end, so that a GPU error late in the run is seen on a slow machine too.
 /// Returns the time of each tick [[tick, ms]], how many were drawn in a row, the GPU errors [{ t, n }], the log and the last state.
 async function film(w, h, ticks, seconds = 8) {
-  const r = await Run.open(w, { events: [], t: 0 }, { fresh: true, timed: true }), errors = []; let t0 = Date.now(), last = 0, row = 0, drawn = 0, state
+  const r = await Run.open(w, { events: [], t: 0 }, { fresh: true, timed: true }), errors = [], lit = shown(h.events); let t0 = Date.now(), last = 0, row = 0, drawn = 0, state
   try {
     await r.link.ask('profile start')
-    for (const [n, e] of chunks(h.events, ticks)) for (let left = n, ev = e; left > 0; left -= EVERY, ev = '') {
+    for (const [n, e] of chunks(h.events, ticks, 0, lit.flat())) for (let left = n, ev = e; left > 0; left -= EVERY, ev = '') {
       const age = (Date.now() - t0) / 1000, how = w.blind ? 'none' : age < seconds ? 'all' : age < seconds * 2 || !state || state.tick - drawn >= 60 ? 'last' : 'none'
-      state = await r.link.ask(`step ${Math.min(left, EVERY)} ${how} ${ev}`); if (how === 'all') row = state.tick; if (how !== 'none') drawn = state.tick; if (state.gpuErrors > last) { errors.push({ t: state.tick, n: state.gpuErrors - last }); last = state.gpuErrors }
+      const now = state?.tick ?? 0; state = await r.link.ask(`step ${Math.min(left, EVERY)} ${lit.some(([a, b]) => now >= a && now < b) ? 'all' : how} ${ev}`); if (how === 'all') row = state.tick; if (how !== 'none') drawn = state.tick; if (state.gpuErrors > last) { errors.push({ t: state.tick, n: state.gpuErrors - last }); last = state.gpuErrors }
       // The first picture waits for shaders: that is not play.
       if (state.tick <= EVERY) t0 = Date.now()
     }
@@ -378,7 +448,7 @@ async function film(w, h, ticks, seconds = 8) {
 async function pads(w, m, buttons) {
   const bad = [], tries = m.controls.filter(c => c.alive && c.proof && buttons[c.name] !== undefined).map(c => ({ name: c.name, key: keyName(c.key), pad: PAD + buttons[c.name], label: padName(buttons[c.name]), ...c.proof }))
   if (tries.length && m.best) tries.push({ name: 'walking', key: keyName(m.best.key), pad: AXIS + (Math.abs(m.best.move[0]) > Math.abs(m.best.move[1]) ? m.best.move[0] < 0 ? 0 : 1 : m.best.move[1] < 0 ? 2 : 3), label: 'left stick', ...m.best.proof })
-  await pool(tries, 4, async c => { const [x, y] = await Promise.all([watch(w, c.base, () => c.with, 60), watch(w, c.base, t => t < 18 ? [...c.with, c.pad] : c.with, 60)]); if (same(x, y)) bad.push(c) })
+  await pool(tries, 4, async c => { const { hold = 18 } = c, [x, y] = await Promise.all([watch(w, c.base, () => c.with, hold + 42), watch(w, c.base, t => t < hold ? [...c.with, c.pad] : c.with, hold + 42)]); if (same(x, y)) bad.push(c) })
   return { bad, count: tries.length }
 }
 
@@ -396,7 +466,7 @@ export async function playtest(ctx, g, o = {}) {
   w.report = (kind, text, h, hint, state, web) => { const same = w.findings.find(f => f.kind === kind && (kind !== 'goal not reached' || f.text === text)); if (same) { same.more = (same.more || 0) + 1; return } w.findings.push({ kind, text, hint, web, proof: state && proof(state), history: { events: [...h.events].filter(e => e.t < h.t), t: h.t } }) }
   // The same moment is met again whenever a run goes back to before it. Of several jumps the widest is shown.
   const met = new Set(), wide = f => f.camera?.[0] === 'jumps' ? Math.abs(f.camera[2] - f.camera[3]) : 0
-  w.filmed = (faults, run) => { for (const c of faults) { const [what, tick, a, b] = c, id = c.join(); if (met.has(id)) continue; met.add(id); const [kind, text, hint] = CAMERA[what](a, b), h = { events: run.events.filter(e => e.t <= tick), t: tick + 1 }, old = w.findings.find(f => f.kind === kind); w.report(kind, text, h, hint); if (!old) w.findings.at(-1).camera = c; else if (what === 'jumps' && Math.abs(a - b) > wide(old)) Object.assign(old, { text, history: h, camera: c }) } }
+  w.filmed = (faults, run) => { for (const c of faults) { const [what, tick, a, b] = c, id = c.join(); if (met.has(id)) continue; met.add(id); const [kind, text, hint] = CAMERA[what](a, b), h = { events: run.events.filter(e => e.t <= tick), t: tick + 1 }, old = w.findings.find(f => f.kind === kind); w.report(kind, text, h, hint); if (!old) { w.findings.at(-1).camera = c; continue } if (what !== 'jumps') continue; const mine = { text, history: h, camera: c }, hops = old.hops ??= []; if (Math.abs(a - b) > wide(old)) { hops.push({ text: old.text, history: old.history, camera: old.camera }); Object.assign(old, mine) } else hops.push(mine); hops.sort((a, b) => wide(b) - wide(a)) } }
   // A cancelled playtest stops its games at once: the server may be about to end.
   w.wrong = new Map(); w.leave = r => { mistakes(wholeLog(r), w.wrong); forget(r) }
   const halt = () => { for (const r of w.runs) w.leave(r); w.runs.clear() }; w.signal?.addEventListener('abort', halt)
@@ -429,14 +499,15 @@ export async function playtest(ctx, g, o = {}) {
       try {
         // Nowhere to go yet: people may want to say something first.
         if (strategies.has('seek') && model.movers.length && !measured && !mark(pilot.run.state) && !pilot.run.met.has(goal)) { await pilot.talk(goal, false, mark); if (pilot.run.met.has(goal)) r = { done: true } }
+        if (!r.done && strategies.has('seek') && !mark(pilot.run.state) && pilot.by(goal) && await pilot.told(goal, pilot.by(goal))) r = { done: true }
         if (r.done) {} else if (strategies.has('seek') && pilot.run.state.values.autopilot > 0.5) r = await pilot.ride(goal, mark, limit); else if (strategies.has('seek') && model.movers.length && mark(pilot.run.state)) r = await pilot.seek(goal, mark, limit); else if (measured) w.closest = { d: distance(pilot.run.state), history: { events: [...pilot.run.events], t: pilot.run.t } }
         if (!r.done && !r.stop && !helped() && strategies.has('climb') && Number.isFinite(w.closest.d)) { say(`goal "${goal}": searching`); if (w.closest.state) w.closest.d = distance(w.closest.state); pilot.run.close(); const c = await climb(w, goal, mark, distance, model, 7); pilot.run = await Run.open(w, c?.h ?? pilot.run.history); if (c?.done) r = { done: true }; else if (c?.h && strategies.has('seek') && mark(pilot.run.state) && model.movers.length) { const again = await pilot.leg(goal, mark, limit / 2, Math.max(0.5, model.speed * 10)); if (again.done) r = again } }
       } catch (e) { if (!e.crash) throw e; crash(w, e, e.history ?? pilot.run.history); missed.push(goal); continue }
       if (r.done) { done.push([goal, pilot.run.t]); continue }
       // The game has a calm world for the tester: play all of it once more in there.
       if (!w.findings.length && helped()) { say('once more with CALM=1'); return await playtest(ctx, g, { ...o, env: { ...w.env, CALM: '1' }, calmed: `"${goal}" was not reached${lostText(w.ends)}` }) }
-      missed.push(goal); const c = w.closest.history || pilot.run.history
-      if (w.findings.length === before) w.report('goal not reached', `"${goal}": ${r.why}${Number.isFinite(w.closest.d) ? `; closest ${w.closest.d.toFixed(1)} m${w.closest.p ? ` at ${at(w.closest.p)}` : ''}` : ''}, tried for ${secs(pilot.run.t - from)}${lostText(w.ends)}`, c, w.ends.length ? calm(g, o.env) : 'open the way, or move the goal; look at the picture of the closest approach')
+      missed.push(goal); const c = w.closest.history || pilot.run.history; if (r.here && pilot.tried) { if (w.tried === pilot.tried) r.why = r.why.replace(`Tried: ${w.tried}`, 'Tried the same as before'); else w.tried = pilot.tried }
+      if (w.findings.length === before) { w.report('goal not reached', `"${goal}": ${r.why}${Number.isFinite(w.closest.d) ? `; closest ${w.closest.d.toFixed(1)} m${w.closest.p ? ` at ${at(w.closest.p)}` : ''}` : ''}, tried for ${secs(pilot.run.t - from)}${lostText(w.ends)}`, c, w.ends.length ? calm(g, o.env) : helping(g, goal, r.here, w.helped)); w.helped ||= !w.ends.length }
       else w.findings[before].text += `; goal "${goal}" was not reached`
     }
     const broken = w.findings.some(f => f.kind === 'crash'), final = w.findings.find(f => f.kind === 'crash')?.history ?? pilot.run?.history ?? base, ended = !broken && pilot.run && proof(pilot.run.state); if (!broken && pilot.run) { try { await pilot.run.keep(); await pilot.run.step(60) } catch {} } pilot.run?.close()
@@ -447,9 +518,14 @@ export async function playtest(ctx, g, o = {}) {
     if (quiet.length && broken) facts.push(`not judged because of the crash: ${quiet.map(c => c.name).join(', ')}`)
     else if (quiet.length && sure) {
       say('dead controls'); const end = w.findings.find(f => f.kind === 'soft lock')?.history.t ?? best.t, some = Array.from({ length: 14 }, (_, i) => Math.round(base.t + (end - base.t) * (i + 0.5) / 14)).filter((t, i, l) => t > 0 && l.indexOf(t) === i), rest = new Map()
-      const still = t => { if (!rest.has(t)) rest.set(t, watch(w, { events: best.events, t }, () => [], 60)); return rest.get(t) }
-      for (const c of quiet) { const spots = [...new Set([...best.events.filter(e => e.kind === EV.down && e.code === c.key && e.t < end).map(e => e.t).slice(0, 12), ...some])]; for (let i = 0; i < spots.length && !c.alive; i += 4) await pool(spots.slice(i, i + 4), 4, async t => { try { const h = { events: best.events, t }, [x, y] = await Promise.all([still(t), watch(w, h, k => k < 18 ? [c.key] : [], 60)]); if (!same(x, y)) { c.alive = true; c.proof ??= { base: h, with: [] } } } catch (e) { if (!e.crash) throw e; c.alive = true } }); if (!c.alive) dead.push(c) }
-      if (declared) for (const c of dead) w.report('dead control', `"${c.name}" (${keyName(c.key)}) changes nothing: tried standing, moving and at ${some.length} moments of the run`, { events: [{ t: 60, kind: EV.down, code: c.key, x: 0, y: 0 }], t: 90 }, 'connect the key, or remove agent.control for it')
+      const still = (t, n) => { const k = `${t} ${n}`; if (!rest.has(k)) rest.set(k, watch(w, { events: best.events, t }, () => [], n)); return rest.get(k) }
+      // As long as it was held then, for some things ask for a key held for seconds: first where a goal was met by it, then the longest.
+      const long = c => { const is = (e, down) => e.kind === (down ? EV.down : EV.up) && e.code === c.key || e.kind === EV.pad && e.code === zero.pads?.[c.name] && !!e.x === down; return best.events.filter(e => is(e, true) && e.t < end).map(e => [e.t, Math.min(300, Math.max(18, (best.events.find(u => is(u, false) && u.t > e.t)?.t ?? best.t) - e.t))]).toSorted((a, b) => hit(b) - hit(a) || b[1] - a[1]).slice(0, 12) }, hit = ([t, n]) => done.some(d => d[1] > t && d[1] <= t + n + 12)
+      for (const c of quiet) { const spots = [...long(c), ...some.map(t => [t, 18])]; for (let i = 0; i < spots.length && !c.alive; i += 4) await pool(spots.slice(i, i + 4), 4, async ([t, hold]) => { try { const h = { events: best.events, t }, n = hold + 42, [x, y] = await Promise.all([still(t, n), watch(w, h, k => k < hold ? [c.key] : [], n)]); if (!same(x, y)) { c.alive = true; c.proof ??= { base: h, with: [], hold } } } catch (e) { if (!e.crash) throw e; c.alive = true } }); if (!c.alive) dead.push(c) }
+      // A key that the game does ask for works somewhere: the tester only never came there.
+      const away = declared ? dead.filter(c => asks(g, c.name)) : []; for (const c of away) dead.splice(dead.indexOf(c), 1)
+      if (away.length) facts.push(`${away.map(c => `"${c.name}" (${keyName(c.key)})`).join(', ')} did nothing where the tester came, though the game asks for ${away.length > 1 ? 'them' : 'it'}: a goal with a marker where ${away.length > 1 ? 'they work' : 'it works'} leads it there`)
+      if (declared) for (const c of dead) w.report('dead control', `"${c.name}" (${keyName(c.key)}) changes nothing: tried standing, moving and at ${some.length} moments of the run`, { events: [{ t: 60, kind: EV.down, code: c.key, x: 0, y: 0 }], t: 90 }, 'connect the key, or remove agent.control for it; if it works only at one place, set a goal with a marker there')
       if (dead.length > 1 && declared) w.findings.find(f => f.kind === 'dead control').text = `${dead.map(c => `"${c.name}" (${keyName(c.key)})`).join(', ')} change nothing: tried standing, moving and at ${some.length} moments of the run`
     }
     if (!declared && model.controls.every(c => !c.alive)) w.report('dead control', 'no usual key changes anything (W A S D, Space, Enter, E)', { events: [], t: 60 }, 'name the keys with agent.control, and make agent.probe or agent.player show what they change')
@@ -483,17 +559,21 @@ export async function playtest(ctx, g, o = {}) {
     // Each finding is replayed from the start in a new process, which also takes its picture.
     if (w.blind) facts.push('nothing was drawn: no pictures, frame times or GPU errors')
     say(w.findings.length ? 'proving findings' : 'done'); const images = [], env = Object.entries(w.env).map(([k, v]) => ` --env ${k}=${v}`).join('')
-    await pool(w.findings, Math.min(2, w.lab.size), async (f, i) => {
+    const slight = [], prove = async (f, i) => {
       const n = `${g}-${i + 1}-${f.kind.replace(/\W+/g, '-').toLowerCase()}`; f.script = ctx.session.path('playtest', n + '.txt'); writeFileSync(f.script, toFile(f.history.events, `${f.kind}: ${f.text}`))
-      if (w.signal?.aborted) throw new Refusal('cancelled'); const p = start(w.session, g, { exe: w.exe, web: f.web && w.web, size: '960x540', env: w.env, paused: true, idle: 60, blind: w.blind }); w.runs.add(p.r); try { const l = await Link.open(p.r, { dead: () => p.code !== undefined }), file = ctx.session.path('playtest', n + '.png'), { t } = f.history, jump = f.camera?.[0] === 'jumps' && t > 1 && !w.blind, first = file.replace(/png$/, 'before.png')
+      if (w.signal?.aborted) throw new Refusal('cancelled'); const p = start(w.session, g, { exe: w.exe, web: f.web && w.web, size: '960x540', env: w.env, paused: true, idle: 60, blind: w.blind }); w.runs.add(p.r); try { const l = await Link.open(p.r, { dead: () => p.code !== undefined }), file = ctx.session.path('playtest', n + '.png'), { t } = f.history, jump = f.camera?.[0] === 'jumps' && t > 1, first = file.replace(/png$/, 'before.png')
         // A jump shows in two pictures, the frame before it and its own.
-        if (jump) { await l.play(f.history.events, t - 1); await l.ask('shot ' + first) }
-        const s = await l.play(f.history.events, Math.max(1, t), { draw: w.blind ? 'none' : 'settle', from: jump ? t - 1 : 0 }); f.gone = sure && (f.proof ? proof(s) !== f.proof : f.camera && !s.camera?.faults?.some(c => c[0] === f.camera[0] && c[1] === f.camera[1])); if (w.blind) return; await l.ask('shot ' + file); l.close(); if (jump) { save(file, sheet([load(first), load(file)], [`FRAME ${t - 1}`, `FRAME ${t}`], 960)); rmSync(first, { force: true }) } f.picture = file; const odd = suspicious(load(file)); if (odd) f.text += `; ${odd}`; images[i] = file } catch (e) { if (!e.refusal) throw e } finally { w.runs.delete(p.r); w.leave(p.r) }
-    })
-    const lost = w.findings.filter(f => f.gone); if (lost.length) { facts.push(`left out, because they did not happen again in a new process: ${lost.map(f => f.kind).join(', ')}`); w.findings = w.findings.filter(f => !f.gone) }
+        let was; if (jump) { was = await l.play(f.history.events, t - 1); if (!w.blind) await l.ask('shot ' + first) }
+        const s = await l.play(f.history.events, Math.max(1, t), { draw: w.blind ? 'none' : 'settle', from: jump ? t - 1 : 0 }); f.gone = sure && (f.proof ? proof(s) !== f.proof : f.camera && !s.camera?.faults?.some(c => c[0] === f.camera[0] && c[1] === f.camera[1])); const how = jump && hop(was, s, f.history.events.filter(e => e.t >= t - 2 && e.t < t)); if (!f.gone && how?.slight) { slight.push(t); f.gone = f.slight = true; rmSync(first, { force: true }); return } if (how) f.text += `, ${how.text}`; if (w.blind) return; await l.ask('shot ' + file); l.close(); if (jump) { save(file, sheet([load(first), load(file)], [`FRAME ${t - 1}`, `FRAME ${t}`], 960)); rmSync(first, { force: true }) } f.picture = file; const odd = suspicious(load(file)); if (odd) f.text += `; ${odd}`; images[i] = file } catch (e) { if (!e.refusal) throw e } finally { w.runs.delete(p.r); w.leave(p.r) }
+    }
+    // Hardly seen: the next widest jump of this run may be a real one.
+    await pool(w.findings, Math.min(2, w.lab.size), async (f, i) => { await prove(f, i); for (let n = 0; f.slight && f.hops?.length && n < 6; n++) { Object.assign(f, f.hops.shift(), { gone: false, slight: false }); await prove(f, i) } })
+    if (slight.length && w.findings.some(f => f.slight)) facts.push(`the camera hops a little at ${secs(slight[0])}, hardly to be seen`)
+    const lost = w.findings.filter(f => f.gone && !f.slight); if (lost.length) { facts.push(`left out, because they did not happen again in a new process: ${lost.map(f => f.kind).join(', ')}`) } w.findings = w.findings.filter(f => !f.gone)
     const replay = ctx.session.path('playtest', `${g}-best.txt`); writeFileSync(replay, toFile(best.events, `best run of ${g}, ${best.t} frames`))
     facts.unshift(`goals ${done.length}/${names.length}${done.length ? ': ' + done.map(([n, t]) => `${n} at ${secs(t)}`).join(', ') : ''}`, `controls ${model.controls.filter(c => c.alive).length}/${model.controls.length} work`)
     facts.push(...(frames.length ? [`frame ${frames[frames.length >> 1].toFixed(1)} ms median, ${frames.at(-1).toFixed(1)} ms worst at ${SIZE}${frames.length + 90 < best.t ? `, only the first ${secs(frames.length + 30)} timed (busy machine)` : ''}`] : []), `${Math.round(w.ticks / 60)} s played in ${((Date.now() - t0) / 1000).toFixed(1)} s`)
+    if (w.learned) facts.push(`learned: ${w.learned}`)
     if (busy()) facts.push(busy())
     const wait = w.starts.toSorted((x, y) => x - y)[w.starts.length >> 1] / 1000; if (w.copies === false && wait > 2) facts.push(`the game started ${w.starts.length} times and took ${wait.toFixed(1)} s each time: call agent.rewind in main, or give a setting with --env that does less in init, and the test gets faster`)
     if (!names.length) facts.push('no goals declared: add agent.goal and agent.marker for a real test')
