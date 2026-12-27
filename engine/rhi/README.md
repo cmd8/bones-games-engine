@@ -135,9 +135,9 @@ Three on their way, begun at the beat of the screen, came unevenly. Panes of gla
 
 | panes | before | now | three.js 0.188 | done, before / now / three.js |
 | --- | --- | --- | --- | --- |
-| 800 | 33, 68 | 27, 34 | 23, 27 | 71 / 53 / 115 |
-| 1600 | 50, 124 | 55, 65 | 48, 54 | 154 / 109 / 238 |
-| 3200 | 117, 250 | 121, 138 | 106, 109 | 349 / 241 / 532 |
+| 800 | 33, 67 | 27, 34 | 23, 27 | 72 / 53 / 115 |
+| 1600 | 50, 121 | 55, 65 | 48, 50 | 154 / 109 / 237 |
+| 3200 | 117, 254 | 121, 138 | 106, 109 | 350 / 240 / 531 |
 
 As many pictures as before: the card was never idle, and is not now. What three.js has more of them is the price of the glass, not of the pace. About once a second word that a picture is finished comes a whole picture late: that is when `readTimers` reads the card's clock, for without timers none is late, and the longest gap with 800 panes is 29 ms. Without `cost` each of these made a gap of two pictures. Never to hold back is no way either: in the worker two came at once and then none for two.
 
