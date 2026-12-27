@@ -189,3 +189,31 @@ test "a player with a pad of their own, and one with half the keyboard, are hear
     two.step()
     assert two.pressed("jump") && two.released("jump")
 }
+test "a tap shorter than a tick goes the way of its key" {
+    let (a, i) = jumper("Space")
+    let _ = a.add("move", "-A +D -PadLeft -TouchL")
+    let _ = a.add("next", "Wheel")
+    let none = Pad.none()
+    for (code, to) in [(app.KEY_A, -1.0f32), (app.KEY_D, 1.0), (app.KEY_A, -1.0)] {
+        frame(mut a, mut i, none, [key(true, code), key(false, code)])
+        assert a.value("move") == to && a.pressed("move")
+        frame(mut a, mut i, none, [])
+        assert a.value("move") == 0.0
+    }
+    // A pad's button and a finger, up again before the tick.
+    let p = Pad.none()
+    p.v[6 + 13] = 1.0
+    look(mut a, mut i, p, [])
+    frame(mut a, mut i, none, [])
+    assert a.value("move") == -1.0
+    frame(mut a, mut i, none, [finger(app.EV_TOUCH_DOWN, 1, 100.0, 200.0), finger(app.EV_TOUCH_UP, 1, 100.0, 200.0)])
+    assert a.value("move") == -1.0
+    // The wheel turned down in a frame without a tick.
+    look(mut a, mut i, none, [app.Event { kind: app.EV_WHEEL, code: 0, y: -1.0 }])
+    frame(mut a, mut i, none, [])
+    assert a.value("next") == -1.0
+    // A button on the screen has no way of its own.
+    a.tap("move")
+    a.step()
+    assert a.value("move") == 1.0
+}
