@@ -4,20 +4,20 @@ namespace kit
 
 /// For each theme how often it is taken without a reason, and words that speak for it. A word with `*` also stands for all that begin with it.
 const WEARS: str = """
-Midnight 4 night moon moonlit star stars dream* ghost* witch* wizard* magic* spell* sleep* owl* lantern* comet* vampire* haunt* crystal* fairy*
-Parchment 3 king* queen* quest* sword* dragon* knight* crypt* dungeon* rogue* tale* legend* map maps treasure* scroll* temple* tomb* empire* ruin* relic*
+Midnight 4 night moon nights moonlit star stars dream* ghost* witch* wizard* magic* spell* sleep* owl* lantern* comet* vampire* haunt* crystal* fairy*
+Parchment 4 king* crown* queen* quest* sword* dragon* knight* crypt* dungeon* rogue* tale* legend* map maps treasure* scroll* temple* tomb* empire* ruin* relic*
 Redline 0 race* racing rally* drift* kart* lap laps speed* turbo track* motor* car cars driv* bike* grand
-Meadow 6 garden* meadow* sheep* bee bees flower* bunny rabbit* petal* spring* farm* frog* duck* goat* clover* nest* bird* hop* picnic* puppy kitten*
+Meadow 4 garden* meadow* sheep* bee bees flower* bunny rabbit* petal* spring* farm* frog* duck* goat* clover* nest* bird* hop* picnic* puppy kitten*
 Relay 0 space* rocket* robot* orbit* laser* lab signal* cyber* alien* planet* galaxy ship* reactor* drone* station* satellite* asteroid*
-Lagoon 5 sea seas ocean* island* isle* boat* fish* beach* wave waves surf* water* reef* diver* sail* harbour* harbor* pirate* bubble* summer
-Timber 6 forest* wood* village* camp* cabin* axe viking* fox foxes bear bears mill* hunt* river* mountain* lodge* tavern* stone* barn* log logs orchard* mine* miner*
+Lagoon 4 sea seas ocean* island* isle* boat* fish* beach* wave waves surf* water* reef* diver* sail* harbour* harbor* pirate* bubble* summer
+Timber 4 forest* pine* wood* village* camp* cabin* axe viking* fox foxes bear bears mill* hunt* river* mountain* lodge* tavern* stone* barn* log logs orchard* mine* miner*
 Brass 3 clock* steam* train* castle* tower* manor* engine* gear* detective* mystery* museum* factory* airship* opera* jewel* gold* guest* rail*
 Neon 0 neon* synth* city cities club* disco* night* beat* rhythm* hacker* arcade* street* glow* pulse*
-Chalk 4 school* math* word* puzzle* draw* sketch* learn* spell* number* quiz* class* letter* teach* count* chess*
-Blocks 5 block* brick* toy* stack* build* tower* cube* box boxes marble* ball balls bounce* tumble* town* tiny
-Comic 5 hero* punch* monster* zombie* cat cats jump* smash* boss* fight* bomb* crash* slime* robber* burger* pizza* panic* jell*
-Arcade 2 pixel* retro* invader* maze* snake* level* coin* score* tile* grid* bit bits
-Plain 5 golf* tennis* football* soccer* match* sport* bowl* pool park* bridge* traffic* flight* fly* shoot* target* line lines gravity hill*
+Chalk 4 school* math* word* puzzle* draw* sketch* learn* spell* number* quiz* class* letter* teach* count counting chess*
+Blocks 4 block* brick* toy* stack* build* tower* cube* box boxes marble* ball balls bounce* tumble* town* tiny
+Comic 4 hero* punch* monster* zombie* cat cats jump* smash* boss* fight* bomb* crash* slime* robber* burger* pizza* panic* jell*
+Arcade 2 pixel* retro* invader* maze* snake* level* score* tile* grid* bit bits
+Plain 4 golf* dogfight* pilot* plane planes tennis* football* soccer* match* sport* bowl* pool park* bridge* traffic* flight* fly* shoot* target* line lines gravity hill*
 """
 /// Which themes a face of letters or an art style goes with, the best first.
 const FITS: str = """

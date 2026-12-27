@@ -292,7 +292,7 @@ fn shade(mut b: sprite.Batch, m: art.Map, x: f32, y: f32, size: f32, layer: i32)
 
 pub struct Game { k: kit.Kit, files: Files, run: Run, more: Vec<Stray> = [], batch: sprite.Batch, paint: sprite.Painter, camera: sprite.Camera, bot: bool = false, was: (f32, f32, f32, f32), told: str = "", fresh: bool = true, cost: bool = false, cpu_ns: [u64; 2] = [0xffffffff; 2], gpu_ms: [f32; 2] = [1.0e9; 2] }
 pub fn init() -> Game needs { rhi.Host, plat.Plat } {
-    let k = kit.Kit.open(kit.KitDesc { title: "Last Post", tagline: "Gather $NEED letters and bring them to the last door", assets: "games/show_sprites/assets", sky: false, mouse_look: false, song: .Some(mixer.SongDesc { mood: .Calm, key: 5, seed: 12 }) })
+    let k = kit.Kit.open(kit.KitDesc { title: "Last Post", tagline: "Gather $NEED letters and bring them to the last door", assets: "games/show_sprites/assets", theme: "Arcade", sky: false, mouse_look: false, song: .Some(mixer.SongDesc { mood: .Calm, key: 5, seed: 12 }) })
     k.bind("jump", "Jump", app.KEY_SPACE, kit.PAD_A)
     k.bind("strike", "Strike", app.KEY_F, kit.PAD_X)
     k.ready()

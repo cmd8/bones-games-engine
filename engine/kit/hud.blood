@@ -4,13 +4,29 @@ namespace kit
 /// Hearts in the top left corner: `now` full ones of `most`. Call between `drawing` and `show`, while `playing`.
 pub fn Kit.hearts(mut k: Kit, now: u32, most: u32) {
     k.ui.open("hearts", ui.Area { anchor: .TopLeft, dx: 22.0, dy: k.corner(), dir: .Row, gap: 6.0 })
-    for i in 0..most { k.ui.icon(.Heart, 32.0, if i < now { ui.rgb(0xff4d6a) } else { ui.rgb(0x2a2d44) }) }
+    let rim = k.ui.theme.edge
+    for i in 0..most {
+        if k.ui.theme.old {
+            k.ui.icon(.Heart, 32.0, if i < now { ui.rgb(0xff4d6a) } else { ui.rgb(0x2a2d44) })
+            continue
+        }
+        // Each in a dark rim, so that a lost one is seen over a bright scene, too.
+        k.ui.open("heart $i", ui.Area { w: .Px(38.0), h: .Px(38.0), dir: .Stack, justify: .Center, align: .Some(.Center) })
+        k.ui.icon(.Heart, 38.0, rim.alpha(if i < now { 0.95 } else { 0.6 }))
+        if i < now { k.ui.icon(.Heart, 29.0, ui.rgb(0xff4d6a)) }
+        k.ui.close()
+    }
     k.ui.close()
 }
-/// A few words in the top right corner, such as the wave or the level.
+/// A few words in the top right corner, such as the wave or the level, on a plate of what the theme is made of.
 pub fn Kit.caption(mut k: Kit, text: str) {
-    k.ui.open("caption", ui.Area { anchor: .TopRight, dx: 22.0, dy: k.corner() })
-    k.ui.scene_text(text, 26.0)
+    if k.ui.theme.old {
+        k.ui.open("caption", ui.Area { anchor: .TopRight, dx: 22.0, dy: k.corner() })
+        k.ui.scene_text(text, 26.0)
+    } else {
+        k.ui.open("caption", ui.Area { anchor: .TopRight, dx: 18.0, dy: k.corner() - 4.0, look: .Card, pad: 16.0, pad_y: .Some(7.0), max_w: k.ui.w * 0.6 })
+        k.ui.counter(text, 25.0)
+    }
     k.ui.close()
 }
 /// How far below the top edge the upper corners begin: on a narrow touch screen under the pause button, which would lie over them.

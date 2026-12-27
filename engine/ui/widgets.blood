@@ -63,6 +63,11 @@ pub fn Ui.scene_text(mut u: Ui, t: str, size: f32) {
     let n = u.nodes.len() - 1
     u.nodes[n].area.max_w = std.f32.max(u.w - u.safe.left - u.safe.right - 32.0, 80.0)
 }
+/// Words or a number in the letters of titles, for a panel, a card or a plate.
+pub fn Ui.counter(mut u: Ui, t: str, size: f32) {
+    let face = u.counted(t)
+    u.styled(t, u.style(size, face, u.theme.text), true)
+}
 /// Empty room, `size` units each way.
 pub fn Ui.space(mut u: Ui, size: f32) { let _ = u.add(Node { id: 0, kind: .Space, name: "space", nw: size, nh: size }, u.top()) }
 /// Pushes what follows to the far end of a row or column.
