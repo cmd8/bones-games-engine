@@ -26,7 +26,7 @@ Bones 0.8 makes a new game look finished sooner, builds worlds by itself, and st
 
 **How fast it is**
 - Beside 0.7: the untouched starters are as fast as before, not faster (DGX Spark, Chromium); the page's thread takes up to a tenth longer, and `start_top` starts later. A game over the line is mostly 4 to 7 % larger. A start with 64,000 different things in Edge on Windows takes 6.4 s, where it took 26 s and more.
-- Beside three.js, driven the best way we know: ahead in some scenes, level or behind in others. Behind: the first picture on a slow line, panes that blend, a crowd on an RTX 5080, sparks on an M4. A small page of three.js is half as large and mostly starts sooner.
+- Beside three.js, driven the best way we know: ahead in some scenes, level or behind in others. Behind: the first picture on a slow line, panes that blend on an RTX 5090, sparks on an M4. A small page of three.js is half as large and mostly starts sooner.
 - Two statements about speed in the papers of 0.7 were wrong or lacked their source. They are corrected, and the change log says which.
 
 **What it cannot do**: consoles; phones are untried; the full light shader is trimmed in Chromium browsers only; browsers without WebGPU go without fluids and bounced light. The [list](../../skills/bones/references/limits.md).
