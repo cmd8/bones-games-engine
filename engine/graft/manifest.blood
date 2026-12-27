@@ -25,10 +25,9 @@ const LONGEST: u64 = 200
 
 /// `from` names the file in messages.
 pub fn Manifest.parse(text: str, from: str) -> Manifest fails { asset.Error } {
-    let v = toml.parse(text) catch { toml.Error { line, msg, .. } => fail asset.Error { message: "$from, line $line: $msg" } }
-    let toml.Value.Table { entries } = v else { fail asset.Error { message: "$from is empty; it needs `name` and `game`" } }
+    let all = entries(text) catch { asset.Error { message } => fail asset.Error { message: "$from, $message" } }
     let m = Manifest { name: "", game: "" }
-    for e in entries {
+    for e in all {
         match e.key {
             "name" => m.name = words(e.value, e.key, from)?
             "game" => m.game = words(e.value, e.key, from)?
@@ -38,7 +37,7 @@ pub fn Manifest.parse(text: str, from: str) -> Manifest fails { asset.Error } {
             "asks" => m.asks = list(e.value, e.key, from)?
             "after" => m.after = list(e.value, e.key, from)?
             "memory" => {
-                let toml.Value.Int { v: n } = e.value else { fail asset.Error { message: "$from: `memory` needs a whole number of MB, such as memory = 2" } }
+                let Value.Number { v: n } = e.value else { fail asset.Error { message: "$from: `memory` needs a whole number of MB, such as memory = 2" } }
                 if n < 1 || n > 64 { fail asset.Error { message: "$from: `memory` can be 1 to 64 MB" } }
                 m.memory = n.to_u32()
             }
@@ -56,17 +55,19 @@ pub fn plain(name: str) -> bool {
     for c in b { if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_') { return false } }
     true
 }
-fn words(v: toml.Value, key: str, from: str) -> str fails { asset.Error } {
-    let toml.Value.Str { v: s } = v else { fail asset.Error { message: "$from: `$key` needs a text in quotes, such as $key = \"...\"" } }
+fn words(v: Value, key: str, from: str) -> str fails { asset.Error } {
+    let Value.Text { v: s } = v else { fail asset.Error { message: "$from: `$key` needs a text in quotes, such as $key = \"...\"" } }
+    fits(s, key, from)?
+    s.clone()
+}
+fn fits(s: str, key: str, from: str) fails { asset.Error } {
     if s.len() > LONGEST { fail asset.Error { message: "$from: `$key` is longer than $LONGEST letters" } }
     let b: [u8] = s
     for c in b { if c < 32 { fail asset.Error { message: "$from: `$key` must fit on one line" } } }
-    s.clone()
 }
-fn list(v: toml.Value, key: str, from: str) -> Vec<str> fails { asset.Error } {
-    let toml.Value.Array { items } = v else { fail asset.Error { message: "$from: `$key` needs a list, such as $key = [\"one\", \"two\"]" } }
+fn list(v: Value, key: str, from: str) -> Vec<str> fails { asset.Error } {
+    let Value.List { items } = v else { fail asset.Error { message: "$from: `$key` needs a list, such as $key = [\"one\", \"two\"]" } }
     if items.len() > LONGEST { fail asset.Error { message: "$from: `$key` has more than $LONGEST entries" } }
-    let out: Vec<str> = []
-    for i in items { out.push(words(i, key, from)?) }
-    out
+    for i in items { fits(i, key, from)? }
+    items.clone()
 }

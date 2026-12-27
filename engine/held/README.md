@@ -20,6 +20,7 @@ if held.wheels() { … } else { app.log("level: $name: ${held.missing("cars")}")
 | `png`, `jpeg`, `webp` | what reads these pictures, in `asset`, `art`, `gltf` and wherever else one is read; `webp` is also GIF, BMP, QOI and PPM | 112, 138, 304 | a name that ends like one, or an asset that is one or has one in it |
 | `fbx` | FBX in `gltf` | 228 | a name that ends like one |
 | `stuffs` | materials and decals from words, `mat` | 62 | `material`, `decal`, `worn`, `.mat` |
+| `takes` | motion capture as `.bvh`, `gltf` and `kit` | 200 | `.bvh`, `.learn_file(`, `.recorded(` |
 | `making` | models made over several frames during play, `live`: without it they are made at once | | `.model(`, `.build(`, `.ask(`, a scene |
 | `dressing` | people of `cast` whose near model comes later: without it all at once | | `.actor(`, `.cast(`, `npc` |
 | `scenes` | no code: without it the kit compiles nothing for scenes, effects and pools when it starts | 0 | `.show(`, `open_scene`, `open_view`, `gfx`, `.frame` |
@@ -42,5 +43,5 @@ that a single object calls never reaches the linker, and the part stays (`tools/
 
 ## Limits
 - Code of a game that calls `gltf`, `vehicle` or `ruin` itself keeps them in any case: only what `kit`, `town` and `cast` reach is asked for.
-- Games that take grafts or belong to a realm hold everything, for what players bring may name anything.
+- Games that take grafts or belong to a realm hold everything that a file can name, for players may bring any file. Only `takes` stays out until the game's own code asks: a recorded move is taken by `learn_file` and `recorded`, and no scene or other file leads there. A `.bvh` that a graft names all the same is refused in the log, with the reason.
 - A word put together at run time (`"veh" + "icle"`) is not seen. The game then says in its log what is missing; `BONES_WITHOUT= tools/build-web.sh GAME` holds everything.

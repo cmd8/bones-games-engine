@@ -129,6 +129,8 @@ after = ["frost_garden"]       # optional: loads after these, if they are there;
 memory = 2                     # optional: MB, if one is not enough
 ```
 
+The file is a small part of TOML: these eight keys, each once, with a text in `"` or `'` on one line, a list of such texts, or a whole number; comments with `#`. What is not of this kind, such as `[tables]`, dates or texts over several lines, is refused with its line.
+
 ### Files in the place of the game's
 A file in `assets/` with the name of one of the game's files takes its place: model, picture, sound, scene. `NAME.add` is put behind what `NAME` holds, so several grafts can add to one scene.
 Where two bring the same file, the one that loads later wins. The game's log says who replaced what:
@@ -145,6 +147,8 @@ Where two bring the same file, the one that loads later wins. The game's log say
 | `… asks for X, which this version of the game does not offer` | The graft is older or newer than the game. Build it again, or get a newer one. |
 | `… spawns a "dragon", and no kind has that name` | The game did not accept what you asked. |
 | `… wants 8 MB of memory, and this game gives 4` | Let it keep less, or ask the game's author. |
+| `level: dance.bvh cannot be read: this build holds no motion capture (.bvh): …` | A graft cannot teach a person a recorded move: only the code of the game takes such files. Ask its author. |
+| `graft.toml, line 3: …` | That line is not of the kind shown under [graft.toml](#grafttoml): `key = value`, where the value is a text in quotes on one line, a list of such texts, or a whole number. |
 | Nothing happens | Is it on? Does the log have a line `[graft]`? `nerve.Me.log("here")` writes one from your code. |
 
 ## What a graft can do, and what it cannot
