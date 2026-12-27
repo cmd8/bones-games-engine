@@ -10,6 +10,8 @@ const CLUSTER_W: u32 = 544
 const CLUSTER_H: u32 = 432
 const CLUSTER_NEAR: f32 = 1.0
 const CLUSTER_FAR: f32 = 400.0
+/// Up to so many plain lights every surface tries them all: that costs no more than to look up its cell, and nobody has to sort them.
+const FEW: u64 = 4
 
 const SLICES: str = """
 /// Where a slice of the view begins. A parallel camera also sees what lies behind its eye: its first one begins far back there.

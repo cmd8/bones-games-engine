@@ -207,7 +207,7 @@ test "the frame's shading still has the places where rays go in" {
     let p = gfx.PRELUDE
     for name in ["fn bones_shadow(", "fn bones_sun_through(", "fn bones_reflection(", "fn bones_light(", "bones_shadow(world, flat_n)", "fn bones_gi_from_oct(", "fn bones_lamps(", "fn bones_sky_reflection("] { assert p.split(name).len() == 2 }
     let light = piece(p, "fn bones_light(")
-    assert light.contains(EYE) && light.contains("return c + amb * open;") && light.contains("bones_lamps(")
+    assert light.contains(EYE) && light.contains("c += amb * open;") && light.contains("bones_lamps(")
     let all = prelude(p, true)
     assert all.split("fn bones_shadow(").len() == 2 && all.split("fn bones_reflection(").len() == 2 && all.split("fn bones_ray_light(").len() == 2
     assert !piece(all, "fn bones_ray_light(").contains("bones.eye")

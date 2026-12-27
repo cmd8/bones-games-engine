@@ -273,6 +273,8 @@ test "a sky eases through small changes and jumps with large ones" {
     assert sky_step([1.0, 0.50, 3.0], [1.0, 0.51, 3.0]) < 0.1
     assert sky_step([1.0, 0.5, 3.0], [1.0, 0.9, 3.0]) > 0.1
 }
+/// Black, and nothing else was ever captured: nothing gives light from here.
+fn SkyMap.dark(m: SkyMap) -> bool { m.black && !m.captured }
 fn SkyMap.own(m: SkyMap) -> rhi.Group { if m.source.group.id == 0 { m.empty_group } else { m.source.group } }
 /// How many turns a sky with `Sky.every` waits from one capture to the next. `slow` is what the sky system says of its own light; a game that has changed what it handed out
 /// since then, a sunset of its own for instance, shows in the key and is followed at full pace.
