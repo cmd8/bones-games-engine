@@ -123,6 +123,8 @@ pub struct Vfx {
     /// A bit for every look of an effect defined so far, by its code in `LOOKS`, and those whose part of the shaders has joined.
     looks: u32 = 0
     joined: u32 = 0
+    /// Some effect has a layer with `collide scene`: only that reads the depth of the last picture. What fades out softly finds the depth of this one, or that of the occlusion.
+    looks_back: bool = false
     all: Vec<Instance> = []
     next_age: u32 = 1
     blocks: Pool
@@ -345,7 +347,7 @@ pub fn Vfx.equip(mut v: Vfx) needs { rhi.Host } {
     v.equipped = true
     let l = v.l
     bake(v.noise, v.curl, v.puffs[0], v.puffs[1], v.tile)
-    let sim_s = rhi.shader("${gfx.PRELUDE}${COMMON}${SIM}")
+    let sim_s = rhi.shader("${rhi.TELLS}${gfx.PRELUDE}${COMMON}${SIM}")
     let gather_s = rhi.shader("${gfx.PRELUDE}${COMMON}${LIVING}${GATHER}")
     let shade_s = rhi.shader("${gfx.PRELUDE}${COMMON}${LIVING}${SHADE}")
     let scan_s = rhi.shader(SCAN)
@@ -381,7 +383,7 @@ pub fn Vfx.equip(mut v: Vfx) needs { rhi.Host } {
     }
 }
 fn Late.new(scene: rhi.Layout, own: rhi.Layout, side: str) -> Late needs { rhi.Host } {
-    let s = "${gfx.PRELUDE}${COMMON}${LOOK}${side}"
+    let s = "${rhi.TELLS}${gfx.PRELUDE}${COMMON}${LOOK}${side}"
     Late {
         sprite: late_pipe(scene, own, rhi.shader("//#later\n$s${CORNER}${SPRITE}"), .TriangleStrip, .GreaterEqual, .None)
         trail: late_pipe(scene, own, rhi.shader("//#later\n$s${TRAIL}"), .TriangleStrip, .GreaterEqual, .None)
@@ -407,9 +409,15 @@ fn solid_mesh(m: geo.Mesh) -> Solid needs { rhi.Host } {
 pub fn Vfx.define(mut v: Vfx, e: Effect) -> Known {
     v.known.push(Entry { effect: e.clone(), first: v.def_count })
     for l in e.layers {
+        v.looks_back = v.looks_back || (l.collide is .Scene)
         if v.def_count < MAX_DEFS {
             for x in l.record() { v.def_words.push(x) }
-            v.looks = v.looks | (1u32 << code_of(LOOKS, l.look).to_u32())
+            let look = code_of(LOOKS, l.look).to_u32()
+            v.looks = v.looks | (1u32 << look)
+            if l.kind is .Sprites && l.adds() {
+                if look != 0 { v.looks = v.looks | (1u32 << OTHER_LOOKS) }
+                if l.soft > 0.0 { v.looks = v.looks | (1u32 << FADES) }
+            }
             v.def_count += 1
         }
     }
@@ -461,6 +469,7 @@ pub fn Vfx.forget(mut v: Vfx) {
     v.def_words.clear()
     v.def_count = 0
     v.def_sent = 0
+    v.looks_back = false
 }
 fn Vfx.trail_room(v: Vfx) -> u32 {
     let n: u32 = 0
@@ -785,10 +794,10 @@ fn Vfx.join_looks(mut v: Vfx) needs { rhi.Host } {
     if fresh == 0 { return }
     let web = std.os.target() is .Wasm
     let all = !web && v.joined != 0
-    for i in 0u32..LOOKS.len().to_u32() { if all || fresh >> i & 1 == 1 { if look_part(i) is .Some(name) { rhi.part_gently(name) } } }
+    for i in 0u32..32u32 { if all || fresh >> i & 1 == 1 { if look_part(i) is .Some(name) { rhi.part_gently(name) } } }
     v.joined = if all { 0xffffffff } else { v.joined | fresh }
 }
-/// The part of `LOOK` that draws a look, by the look's code. None for those that every shader has.
+/// The part of `LOOK` or `GLOW` that draws a look, by the look's code. None for those that every shader has.
 fn look_part(code: u32) -> Option<str> {
     for p in LOOK_PARTS { for c in p.1 { if c == code { return .Some(p.0.clone()) } } }
     .None
@@ -800,10 +809,11 @@ pub fn Vfx.upload(mut v: Vfx) needs { rhi.Host } {
     if v.def_sent < v.def_count {
         rhi.write_f32(v.b.defs, 0, v.def_words)
         v.def_sent = v.def_count
+        if v.looks_back { rhi.reads_depth() }
         let adds = false
         for k in v.known { adds = adds || k.effect.adds() }
         if adds && v.can && v.p.glow.id == 0 {
-            v.p.glow = late_pipe(v.l.scene, v.l.draw, rhi.shader("//#later\n${gfx.PRELUDE}${COMMON}${LOOK}${WHOLE}${CORNER}${GLOW}"), .TriangleStrip, .GreaterEqual, .None)
+            v.p.glow = late_pipe(v.l.scene, v.l.draw, rhi.shader("//#later\n${rhi.TELLS}${gfx.PRELUDE}${COMMON}${LOOK}${WHOLE}${CORNER}${GLOW}"), .TriangleStrip, .GreaterEqual, .None)
         }
     }
     v.fit()
@@ -883,7 +893,7 @@ pub fn Vfx.compute(mut v: Vfx, f: gfx.Frame, mut c: rhi.Cmd, draw: bool) {
             if !begun {
                 c.compute(slot_of(v.timer, 0))
                 c.pipeline(v.p.sim)
-                c.group(0, f.group(true))
+                c.group(0, f.group(v.looks_back))
                 begun = true
             }
             c.group_at(1, v.g.sim, ((i * LEVELS + level) * 256).to_u32())
