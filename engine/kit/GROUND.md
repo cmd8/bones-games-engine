@@ -29,7 +29,7 @@ entity pond at=20,0,-10
   water size=14,10
   plants kinds=reeds spacing=0.9 shore=yes reach=12   // round this place, along the water
 ```
-- **`plants`** stands what [foliage](../foliage/README.md) grows: `kinds` with how often each comes, or a whole wood with its undergrowth from words, `say="autumn birch forest"`. `spacing`, `thick`, `bare`, `size`, `season` and `slope` say how. They move in the wind, cast the sun's shadow, get coarser with distance by themselves, and are one forest for the graphics card however many blocks there are.
+- **`plants`** stands what [foliage](../foliage/README.md) grows: `kinds` with how often each comes, or a whole wood with its undergrowth from words, `say="autumn birch forest"`. `spacing`, `thick`, `bare`, `size`, `season` and `slope` say how. Without `season` they have that of the look: `sky look=autumn` colours them, `winter` and `snowfall` leave them bare and white. They move in the wind, cast the sun's shadow, get coarser with distance by themselves, and are one forest for the graphics card however many blocks there are.
 - `clear=26` keeps the middle of its entity free: no plant within that many metres, so that a hero and a camera have room.
 - Nothing grows on paths, in water, under a roof, within 2 m of a `spawn`, `npc`, `vehicle` or `body`, where a thing stands in the way of a trunk or a crown, or closer to an earlier block's plants than suits both. Trunks stop people, cars and shots, and ways lead round them (`solid=no`: they do not).
 - A tree of its own look, or one at a fixed place, is still a `model` of a recipe. `k.woods[0].scatter` has every plant with place and size. A game with shadow passes of its own calls `k.cast_plants(mut c, view)` beside `k.cast`.

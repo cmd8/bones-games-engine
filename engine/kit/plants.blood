@@ -39,8 +39,15 @@ fn kinds_in(text: str) -> Vec<(str, f32)> {
 }
 fn season_of(word: view str) -> foliage.Season { match word { "spring" => .Spring, "autumn" => .Autumn, "winter" => .Winter, _ => .Summer } }
 
+/// The season of plants that name none: that of the look which the scene, or else the game, puts on.
+fn season_in(f: scene.Flat, games: str) -> str {
+    let look = games.clone()
+    for i in f.items { if i.block("sky") is .Some(b) { if b.has("look") && b.raw("look") != "none" { look = b.raw("look").to_owned() } } }
+    match look { "autumn" => "autumn", "winter" | "snowfall" => "winter", "spring" => "spring", _ => "summer" }
+}
+
 /// Everything that the scene wants planted, on ground `size` metres wide. `apart`: a word for each kind that was made, so that two blocks share it.
-fn sowing(f: scene.Flat, s: scene.Schemas, size: f32, trails: [Trail]) -> Sowing {
+fn sowing(f: scene.Flat, s: scene.Schemas, size: f32, trails: [Trail], usual: view str = "summer") -> Sowing {
     let (o, apart): (Sowing, Vec<str>) = (Sowing {}, [])
     let seed: u32 = 1
     for i in f.items { for b in i.blocks {
@@ -54,7 +61,8 @@ fn sowing(f: scene.Flat, s: scene.Schemas, size: f32, trails: [Trail]) -> Sowing
         let (kinds, say) = (kinds_in(b.raw("kinds")), b.raw("say"))
         if kinds.is_empty() && say.trim().is_empty() { o.wrong.push("${i.name}: plants need kinds or say: plants kinds=\"oak 2, birch, fern\"") }
         let shares: Vec<foliage.Share> = []
-        let when = s.value(b, "season").clone()
+        let named = s.value(b, "season")
+        let when: view str = if b.has("season") { named } else { usual }
         for q in kinds {
             let .Some(r) = foliage.preset(q.0) else {
                 o.wrong.push("${i.name}: no plant is called ${q.0}; there are ${std.text.join([p.clone() for p in foliage.PRESETS], ", ")}")
@@ -164,6 +172,8 @@ fn Level.plant(mut l: Level, mut k: Kit, f: scene.Flat, moved: bool) -> bool nee
         for x in b.args { key.push("${x.key}=${x.value} ") }
         key.push("${scene.vec3_text(i.pos())} ${i.block("terrain").is_some()};")
     } } }
+    let usual = season_in(f, k.desc.look)
+    if !key.is_empty() { key.push(usual) }
     if key == l.plants_key && (!moved || key.is_empty() && k.woods.is_empty()) { return false }
     l.plants_key = key.clone()
     let had = !l.trunks.is_empty()
@@ -183,7 +193,7 @@ fn Level.plant(mut l: Level, mut k: Kit, f: scene.Flat, moved: bool) -> bool nee
         return had
     }
     let t0 = plat.Plat.now_ms()
-    let q = sowing(f, l.schemas, l.land.size, l.ways)
+    let q = sowing(f, l.schemas, l.land.size, l.ways, usual)
     for w in q.wrong { app.log("level: $w") }
     if q.plan.rules.is_empty() {
         k.woods.clear()
@@ -276,6 +286,12 @@ entity start at=0,0,0
             }
         }
         assert ferns > 2
+    }
+}
+test "plants have the season of the look, unless they name one" {
+    for (look, own, season) in [("fair", "", "summer"), ("autumn", "", "autumn"), ("winter", "", "winter"), ("snowfall", "", "winter"), ("winter", " season=summer", "summer"), ("none", "", "autumn")] {
+        let (f, s) = planted("entity air\n  sky look=$look\nentity ground\n  terrain size=120\n  plants kinds=oak$own\n")
+        assert sowing(f, s, 120.0, [], season_in(f, "autumn")).key.contains(season)
     }
 }
 test "words plant a whole wood, and its undergrowth stays near its trees" {

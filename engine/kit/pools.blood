@@ -3,8 +3,10 @@ namespace kit
 const WATER: str = """
 struct Pool { at: vec4f, size: vec4f, color: vec4f };  // at.w: 0 a pond … 1 the open sea; size: x, z, depth, wave height
 @group(1) @binding(0) var<storage, read> pools: array<Pool>;
-struct O { @builtin(position) p: vec4f, @location(0) w: vec3f, @location(1) @interpolate(flat) i: u32 };
-@vertex fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> O { let q = array<vec2f, 6>(vec2f(-1,-1), vec2f(-1,1), vec2f(1,1), vec2f(-1,-1), vec2f(1,1), vec2f(1,-1))[v] * 0.5; let g = pools[i]; let w = g.at.xyz + vec3f(q.x * g.size.x, 0, q.y * g.size.y); return O(bones.vp * vec4f(w, 1), w, i); }
+struct O { @builtin(position) p: vec4f, @location(0) w: vec3f, @location(1) @interpolate(flat) i: u32, @location(2) @interpolate(flat) sky: f32 };
+// `sky`: how bright the water itself is by the light of the sky. Any day gives it the most; from dusk on it goes dark with the land.
+const WATER_DAY = 4.4;
+@vertex fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> O { let q = array<vec2f, 6>(vec2f(-1,-1), vec2f(-1,1), vec2f(1,1), vec2f(-1,-1), vec2f(1,1), vec2f(1,-1))[v] * 0.5; let g = pools[i]; let w = g.at.xyz + vec3f(q.x * g.size.x, 0, q.y * g.size.y); return O(bones.vp * vec4f(w, 1), w, i, 0.25 * pow(saturate(WATER_DAY * dot(bones_sky_irradiance(vec3f(0, 1, 0), w), vec3f(0.2126, 0.7152, 0.0722))), 2.0)); }
 // One swell: slope and height. q: direction times waves per metre (in radians), turns per second, share.
 fn swell(d: vec2f, bend: f32, t: f32, q: vec4f) -> vec3f { let a = dot(d, q.xy) + bend * q.w + t * q.z; return vec3f(q.xy * cos(a), sin(a)) * q.w; }
 fn h2(p: vec2f) -> vec2f { let q = vec2f(dot(p, vec2f(127.1, 311.7)), dot(p, vec2f(269.5, 183.3))); return fract(sin(q) * 43758.5) * 2.0 - 1.0; }
@@ -24,7 +26,7 @@ fn slope(p: vec2f) -> vec2f { let i = floor(p); let f = fract(p); let u = f * f 
   let z0 = textureLoad(bones_scene_depth, vec2i(i.p.xy), 0).r; let bed = bones_world_from_depth(uv, z0); let deep0 = length(bed - i.w);
   let uv2 = clamp(uv + n.xz * 0.06 * min(deep0, 1.0), vec2f(0.001), vec2f(0.999)); let z = textureLoad(bones_scene_depth, vec2i(uv2 * bones.screen.xy), 0).r;
   let ok = z < i.p.z; let deep = select(deep0, length(bones_world_from_depth(uv2, z) - i.w), ok); let under = textureSampleLevel(bones_scene_color, bones_linear, select(uv, uv2, ok), 0).rgb;
-  let clear = exp(-deep * vec3f(0.9, 0.45, 0.4)); let sunny = bones_shadow(i.w, vec3f(0, 1, 0)); let lit = 0.25 + 0.12 * bones.sun_color.rgb * max(bones.sun_dir.y, 0.0) * sunny;
+  let clear = exp(-deep * vec3f(0.9, 0.45, 0.4)); let sunny = bones_shadow(i.w, vec3f(0, 1, 0)); let lit = i.sky + 0.12 * bones.sun_color.rgb * max(bones.sun_dir.y, 0.0) * sunny;
   let body = under * clear + g.color.rgb * lit * (1.0 - clear); 
   // Far waves show their fronts, not their backs: a sea is darker than the sky over it.
   let blur = sea * far / (far + 90.0); let f = 0.02 + 0.98 * pow(1.0 - clamp(dot(n, v) + blur * min(g.size.w * 2.2, 0.26), 0.0, 1.0), 5.0);
