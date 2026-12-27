@@ -16,7 +16,7 @@ Work of the night to 27 December 2026 on `v08/pictures-aside`, proposal 1 of `no
 - **Not work that goes on while the game's thread is free:** the helpers only share a job that the game's thread waits for (`bones_team` in `tools/wasm/threads.c`). See "What is left".
 
 ## Numbers
-Middles of 5 rounds, before and after by turns, first visit / later visit, ms from the navigation. `before` is `pipe-order` eb60dbbbc with `join/0.8` 7f84a8720, `after` the same with this change; the newer `pipe-order` e5fd7bae6 was merged afterwards and not measured.
+Middles of 5 rounds, before and after by turns, first visit / later visit, ms from the navigation. `before` is `pipe-order` 082c9c9b9 with `join/0.8` 4977fc60a, `after` the same with this change; the newer `pipe-order` 4b8932bcd was merged afterwards and not measured.
 
 | Page | | whole at | first picture | longest gap between pictures |
 | --- | --- | --- | --- | --- |
@@ -40,7 +40,7 @@ Middles of 5 rounds, before and after by turns, first visit / later visit, ms fr
 - The game file: `loader_gltf` 1,573,375 to 1,582,158 bytes (+0.56 %), the kit page 8,383,839 to 8,387,244 (+0.04 %).
 
 ### The rule for a start, one thread and with threads in one turn
-Middles of 5 rounds, the four by turns, on a busy machine (load 56): every row is about 20 ms later than in the quiet turn above. `before` has `pipe-order` e5fd7bae6 merged here. Rows `aside-start-rule.jsonl`.
+Middles of 5 rounds, the four by turns, on a busy machine (load 56): every row is about 20 ms later than in the quiet turn above. `before` has `pipe-order` 4b8932bcd merged here. Rows `aside-start-rule.jsonl`.
 
 | `loader_gltf` | | whole at | first picture | longest gap between pictures |
 | --- | --- | --- | --- | --- |

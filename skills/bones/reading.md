@@ -1,6 +1,6 @@
 # What it took to finish a small game
 
-These are letters in answers, including spaces, line breaks and errors. One Unicode code point counts as one. The first measurement used checkout `19871e519`, before changing the tools. Each row asks the same question again with the new tools. A guide now returns its first page and tells how to ask for another. A short error used to cost less than a useful answer.
+These are letters in answers, including spaces, line breaks and errors. One Unicode code point counts as one. The first measurement used checkout `3a688d874`, before changing the tools. Each row asks the same question again with the new tools. A guide now returns its first page and tells how to ask for another. A short error used to cost less than a useful answer.
 
 ## Trials before changing the tools
 

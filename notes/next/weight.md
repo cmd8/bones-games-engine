@@ -1,6 +1,6 @@
 # What a web game carries
 
-Baseline at `770f30a62`, Blood 0.0.24. WebGPU in Chromium on Linux arm64 at a 1920 × 1080 viewport with the games’ own resolution scaling, one Wasm thread, the game on the page, early picture off. For the empty kit, `tools/bones new wempty --empty --kind third` still makes a hero and a world. The gfx game opens an app and a default frame, draws empty shadow, opaque and late passes and finishes the frame. It has no kit, UI or game assets.
+Baseline at `7c29b83ab`, Blood 0.0.24. WebGPU in Chromium on Linux arm64 at a 1920 × 1080 viewport with the games’ own resolution scaling, one Wasm thread, the game on the page, early picture off. For the empty kit, `tools/bones new wempty --empty --kind third` still makes a hero and a world. The gfx game opens an app and a default frame, draws empty shadow, opaque and late passes and finishes the frame. It has no kit, UI or game assets.
 
 ## First minute
 
@@ -243,7 +243,7 @@ A separate trace logged WebGPU allocations and explicit destruction for a minute
 
 ## Player builds after the changes
 
-The table compares `770f30a62` with the one-thread player builds from `232790b5b`, in bytes of `game.wasm`. The latter includes `exchange/join/0.8` at `3300d1c80`. Files sent alongside the Wasm are counted separately.
+The table compares `7c29b83ab` with the one-thread player builds from `c3aac73ab`, in bytes of `game.wasm`. The latter includes `exchange/join/0.8` at `8b60a16b9`. Files sent alongside the Wasm are counted separately.
 
 | Page | Wasm | gzip 9 | Brotli 11 | Brotli saved |
 |---|---|---|---|---|

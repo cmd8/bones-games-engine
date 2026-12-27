@@ -27,7 +27,7 @@ Aims, not measurements: a game in Chrome on an Apple M4.
 Each table names the state of 0.8 that it saw. **Bold** is worse than before.
 
 ### Twelve games with 0.8.0
-**The untouched starters are as fast as with 0.7.0, not faster.** The twelve games that `tools/bones new` makes for one machine, each built with both versions, 0.7.0 → 0.8.0 (80c2ca1c5). 27 December 2026, a DGX Spark (Linux arm64, 20 cores, NVIDIA GB10), Chromium, 1280x720, quality held at Ultra (`BONES_QUALITY=3`), standing still. The middle of three rounds in turns; the first picture of four of the games from eleven. All of them keep the 60 pictures a second of the screen, with both versions. Each version makes its own starters, so a difference can come from the game as well as from the engine.
+**The untouched starters are as fast as with 0.7.0, not faster.** The twelve games that `tools/bones new` makes for one machine, each built with both versions, 0.7.0 → 0.8.0 (dc894da62). 27 December 2026, a DGX Spark (Linux arm64, 20 cores, NVIDIA GB10), Chromium, 1280x720, quality held at Ultra (`BONES_QUALITY=3`), standing still. The middle of three rounds in turns; the first picture of four of the games from eleven. All of them keep the 60 pictures a second of the screen, with both versions. Each version makes its own starters, so a difference can come from the game as well as from the engine.
 
 | Game | First picture, second visit, s | The page's thread, at the end, ms a frame | The graphics card, ms a frame |
 | --- | --- | --- | --- |
@@ -52,7 +52,7 @@ Each table names the state of 0.8 that it saw. **Bold** is worse than before.
 ### The first visit in Safari's engine
 **Whoever opens a 3D game in Safari for the first time waits long, and 0.8 does not change that.** `start_third` on a Mac mini M4 (macOS 26.2), in the WebKit of Safari 26.2 in a window of its own, not the Safari app; 27 December 2026, two rounds by turns:
 
-| `start_third` | 0.7.0 (a17a22cc) | 0.8 on its way (3eb20b84) |
+| `start_third` | 0.7.0 (a17a22cc) | 0.8 on its way (0f4bb326) |
 | --- | --- | --- |
 | First picture, every shader new to the system, s | 17.1 | 17.2 |
 | of that, making shaders ready, s | 16.3 | 16.3 |
@@ -60,7 +60,7 @@ Each table names the state of 0.8 that it saw. **Bold** is worse than before.
 The very first visit on that Mac, once and with 0.8 only, took 11.6 s, 10.8 of them for shaders. Later visits show their first picture after 1.0 s, and the game then runs at the 60 pictures a second of the screen. Chrome was not timed beside it, and no other game. What the engine compiles is [below](#what-a-shader-costs-to-compile).
 
 ### Bytes of 0.8.0
-**Most games are 4 to 7 % larger over the line than with 0.7.0**; `start_tiles`, `show_isle` and `show_sprites` are smaller. Built by `tools/build-web.sh` on Linux x86-64, one thread, from 80c2ca1c5 and the tag v0.7.0, 27 December 2026.
+**Most games are 4 to 7 % larger over the line than with 0.7.0**; `start_tiles`, `show_isle` and `show_sprites` are smaller. Built by `tools/build-web.sh` on Linux x86-64, one thread, from dc894da62 and the tag v0.7.0, 27 December 2026.
 
 A plain build of 0.8 leaves `agent` out, the package behind `BONES_LINK`; `BONES_AGENT=1` brings it back. In `start_tiles` that is 47 KB of the 78 saved, packed. So what the games hold of the engine grew by more than the table shows.
 
@@ -276,9 +276,9 @@ Nine scenes that each load one thing, the same ones as [with 0.7](#small-scenes-
 
 **How three.js was driven**: r188 with `WebGPURenderer`. *As before* is what the tables of 0.7 count. *At its best* is the quickest way of r188 that keeps the picture: `DirectRenderPipeline` where nothing blends, `Object3D.static`, matrices worked out once, meshlets in a static bundle. Each was compared picture by picture before it counted.
 
-**Which 0.8**: 80c2ca1c5. The release draws with the same engine but for three lines (54d7f5169): in a browser without the beat of a screen a game could wait for every second picture, by chance, and only where pictures are long. The rows of panes, people, copies and moving things on the M4 are with these lines, all others without them. After the measurements came three small mends (room, mouse, report) and one addition for games in frames of other sites; none was measured again. The mends: a second match in a room hears its guests, a mouse that the browser refused is asked for again at the next key, and the copied report of the measuring panel leaves out what stands behind the `?` of an address. The addition: [several threads in a frame of another site](WEB_THREADS.md), in Chrome and Edge from the second visit on.
+**Which 0.8**: dc894da62. The release draws with the same engine but for three lines (e535a21b6): in a browser without the beat of a screen a game could wait for every second picture, by chance, and only where pictures are long. The rows of panes, people, copies and moving things on the M4 are with these lines, all others without them. After the measurements came three small mends (room, mouse, report) and one addition for games in frames of other sites; none was measured again. The mends: a second match in a room hears its guests, a mouse that the browser refused is asked for again at the next key, and the copied report of the measuring panel leaves out what stands behind the `?` of an address. The addition: [several threads in a frame of another site](WEB_THREADS.md), in Chrome and Edge from the second visit on.
 
-**RTX 5080**, Ryzen 7 5800X, Windows 10, Chrome 159 without a window, 1920x1080, no limit, 27 December 2026. Milliseconds from picture to picture, 1.2 s after a scene is ready / after 5 s. 0.7 is the release, 0.8 is 95d506850, whose engine is that of 80c2ca1c5. The middle of three rounds by turns. Before and after every scene the same page was measured to see that the card is quick: 0.79 to 0.81 ms each time.
+**RTX 5080**, Ryzen 7 5800X, Windows 10, Chrome 159 without a window, 1920x1080, no limit, 27 December 2026. Milliseconds from picture to picture, 1.2 s after a scene is ready / after 5 s. 0.7 is the release, 0.8 is 2d56ee89b, whose engine is that of dc894da62. The middle of three rounds by turns. Before and after every scene the same page was measured to see that the card is quick: 0.79 to 0.81 ms each time.
 
 | Scene | Bones 0.7 | 0.8 | three.js as before | at its best | Times with 0.7, at its best | with 0.8 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -328,7 +328,7 @@ Nine scenes that each load one thing, the same ones as [with 0.7](#small-scenes-
 - **three.js needs less of the page's thread** in two scenes: 0.07 against 0.30 ms with the people and 0.17 against 0.38 with the copies. The card decides both.
 - **Not measured with the finished 0.8**: pictures in 2D and a plain loop. With a state on its way (079a8612) they stood at 1.17 and 1.80 times, 1.2 s after ready.
 
-**RTX 5090**, Core Ultra 9 285K, Linux, Chromium 148 in a window, 1920x1080, no limit, 27 December 2026. Milliseconds from picture to picture, 1.2 s after a scene is ready / after 5 s; the camera has gone on in between, so that is another view. 0.7 is the release, 0.8 is 80c2ca1c5. The middle of three rounds by turns, or of six where the first three lay more than 5 % apart. Bones draws on the page here, as three.js does (`BONES_WORKER=0`, [why](#small-scenes-that-load-one-thing)).
+**RTX 5090**, Core Ultra 9 285K, Linux, Chromium 148 in a window, 1920x1080, no limit, 27 December 2026. Milliseconds from picture to picture, 1.2 s after a scene is ready / after 5 s; the camera has gone on in between, so that is another view. 0.7 is the release, 0.8 is dc894da62. The middle of three rounds by turns, or of six where the first three lay more than 5 % apart. Bones draws on the page here, as three.js does (`BONES_WORKER=0`, [why](#small-scenes-that-load-one-thing)).
 
 | Scene | Bones 0.7 | 0.8 | three.js as before | at its best | Times with 0.8, as before | at its best |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -350,7 +350,7 @@ Nine scenes that each load one thing, the same ones as [with 0.7](#small-scenes-
 - **Times near 0.55 ms say little about an engine.** Five scenes of Bones end there, though their threads and cards have quite different work, and a page that only clears the screen takes 0.38. What a lighter picture would gain is hidden below that.
 
 ### A start on a slow line with a slow processor
-**Bones shows its first picture later than three.js at a first visit, by 0.9 to 2.0 s, and sends more than twice as much.** RTX 5080, Windows 10, Chrome 159 in a window, a line of 10 Mbit/s with 40 ms before each answer, every process of the browser slowed four times; the middle of three visits by turns, 27 December 2026. Seconds to the first picture, and until the page says that all is there. 0.7 is the release, 0.8 has the engine of 80c2ca1c5. **Bold** is later than three.js. The copies and the people were measured while the card was in its slow state ([above](#small-scenes-with-08)), the 4,000 things after it: with 0.8 their first picture came 0.3 s sooner then at the first visit, three.js's 0.2 s.
+**Bones shows its first picture later than three.js at a first visit, by 0.9 to 2.0 s, and sends more than twice as much.** RTX 5080, Windows 10, Chrome 159 in a window, a line of 10 Mbit/s with 40 ms before each answer, every process of the browser slowed four times; the middle of three visits by turns, 27 December 2026. Seconds to the first picture, and until the page says that all is there. 0.7 is the release, 0.8 has the engine of dc894da62. **Bold** is later than three.js. The copies and the people were measured while the card was in its slow state ([above](#small-scenes-with-08)), the 4,000 things after it: with 0.8 their first picture came 0.3 s sooner then at the first visit, three.js's 0.2 s.
 
 | Scene | Side | Sent | First visit: first picture | all there | Second visit: first picture | all there |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -383,7 +383,7 @@ The same twelve pages as [with 0.7](#threejss-own-examples), and how three.js is
 | 1,000 heads, `mat.Painter` | **0.89** | | 1.02 |
 | `show_players` in motion, a whole game | **0.89** | 4.73 / 4.23 | **0.89** |
 
-**The start of small pages**, RTX 5090, Linux, Chromium 148 without a window, 0.8 is 80c2ca1c5, three.js in one small file with only what the page needs; milliseconds to the first picture at the first / second / third visit, the middle of five rounds by turns, 27 December 2026, with a fast line. **Bold** is more than 8 % later than three.js.
+**The start of small pages**, RTX 5090, Linux, Chromium 148 without a window, 0.8 is dc894da62, three.js in one small file with only what the page needs; milliseconds to the first picture at the first / second / third visit, the middle of five rounds by turns, 27 December 2026, with a fast line. **Bold** is more than 8 % later than three.js.
 
 | Page | Bones 0.8 | three.js | Sent at a first visit, Bones / three.js |
 | --- | --- | --- | --- |

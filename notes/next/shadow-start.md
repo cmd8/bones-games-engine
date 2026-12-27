@@ -38,6 +38,6 @@ What to watch: every part that comes later is one more compile in the middle of 
 
 ## Second visits
 
-They are not the trouble here: 185 ms to the whole picture against 206 in three.js, for the driver then has the lit shader in 48 ms. Until 26 December 2026 the second visits that versus measured on Linux with an NVIDIA card were first ones: the driver had no folder for its shaders (versus 7d4f047). With the mend for second visits (262941f6) the longest pipeline of such a visit takes about 10 ms more than without it on this card; why was not looked for.
+They are not the trouble here: 185 ms to the whole picture against 206 in three.js, for the driver then has the lit shader in 48 ms. Until 26 December 2026 the second visits that versus measured on Linux with an NVIDIA card were first ones: the driver had no folder for its shaders (versus 7d4f047). With the mend for second visits (eced874a) the longest pipeline of such a visit takes about 10 ms more than without it on this card; why was not looked for.
 
 Not tried: any of this on a Mac, on Windows, in Firefox or Safari.

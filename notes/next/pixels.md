@@ -42,7 +42,7 @@ An icy cliff at dusk, a keeper who lights three fires with a wave of their own, 
 
 A desktop with an arm64 chip, busy with other agents' builds (22 to 39 % of the processor in use by them), 1920x1080, three runs a side by turns, the least of 600 pictures.
 
-| | before (cd439324) | now |
+| | before (5f64fa17) | now |
 |---|---|---|
 | `show_sprites`, 19,150 sprites: put | 641 to 647 µs | 642 to 646 µs |
 | the same: order and send | 21.5 to 22.2 µs | 21.3 to 24.1 µs |

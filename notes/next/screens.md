@@ -1,6 +1,6 @@
 # Screens: one look for every word of a game
 
-Report of the piece `screens` of `look-and-ease.md`, branch `v08/screens`. Faults first. Commit `fa552c2c` holds the work with `ground` and `pipe-order`; what comes after it is small and named below.
+Report of the piece `screens` of `look-and-ease.md`, branch `v08/screens`. Faults first. Commit `77b624b8` holds the work with `ground` and `pipe-order`; what comes after it is small and named below.
 
 ![Eight games: title and end, Bones 0.7 above, now below](pictures/screens-before-after.jpg)
 
@@ -109,7 +109,7 @@ Tried in `start_third` with played inputs at 844x390 and 390x844. Keys and pad r
 
 ## Tests
 
-- On `fa552c2c`: `check`, `lint`, `docs` without drawing.
+- On `77b624b8`: `check`, `lint`, `docs` without drawing.
 - After it, one small change (in Timber no nail lies under the cap of a key): `check` and `ui`, 115 of 115.
 - Titles in the browser, by eye, on the state with `ground` and `pipe-order`: `start_race`, `start_blocks`, `show_sprites`, `start_side`, `start_split`, `ui_demo`; earlier `start_third` and `start_rogue`. All like the native ones. `ui_demo` wears the letters of Midnight there, which it did not before the rule for faces was mended.
 
