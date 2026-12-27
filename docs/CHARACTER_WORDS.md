@@ -15,6 +15,12 @@ Lengths are metres on a person of 1.86.
 
 **`colours`** Names for colours: any key is a name of your own, any value #rrggbb or a plain word such as navy. skin eyes hair lips main second trim cloak leather metal have a value without this line.
 
+**`drawn`** Draws somebody as an earlier version of Bones did: `drawn as=0.7` has the broad level shoulders, narrow cloaks, stiff skirts and wide arms of that time.
+
+| | | |
+| --- | --- | --- |
+| `as` | 0.7, now |  |
+
 **`seed N`** A believable person by chance: fills in body, face, hair and clothes that the recipe does not mention.
 
 | | | |
@@ -29,7 +35,7 @@ Lengths are metres on a person of 1.86.
 | `age` | 1 to 110 | years, 2 to 95 |
 | `sex` | female, male, any |  |
 | `build` | slim, average, athletic, strong, stout, heavy, lanky, curvy |  |
-| `proportions` | natural, heroic, stylised, toy |  |
+| `proportions` | natural, heroic, stylised, toy, round | `round` is small and round all over, with a large head and the face of a child |
 | `height` | 0.2 to 12 | metres, soles to crown |
 | `crown` | 0.6 to 1.3 | height of the skull over the brows, 0.76 to 0.8 as in life, 1 as in painted people |
 | `heads` | 1.5 to 10 | how many heads tall, chin to crown without hair: 7 to 7.5 as in life, 6 stylised, 3.5 a toy |
@@ -613,6 +619,15 @@ Lengths are metres on a person of 1.86.
 | `wide` | 0.01 to 0.2 |  |
 | `ease` | 0 to 0.4 |  |
 
+**`headwear`** A hat, cap or cloth on the head.
+
+| | | |
+| --- | --- | --- |
+| `kind` | straw, felt, brimmed, top, pointed, peaked, cook, beanie, knitted, flatcap, kettle, helm, kerchief, headscarf, turban, veiled, crown, hood, wreath |  |
+| `color` | colour |  |
+| `band` | colour |  |
+| `full` | 0.5 to 2 | size of the crown |
+
 ## Things to carry
 
 **`gear NAME`** A thing worn or held, at a socket. The names are in `cast.ready("gear")`, the sockets in `cast.sockets()`.
@@ -1038,15 +1053,6 @@ Lengths are metres on a person of 1.86.
 | `point` | 0 to 0.3 | how much lower it ends in the middle, metres |
 | `gap` | 0 to 1.4 | half angle open in front |
 
-**`headwear`** A hat, cap or cloth on the head.
-
-| | | |
-| --- | --- | --- |
-| `kind` | straw, felt, cook, beanie, flatcap, kettle, kerchief, hood, wreath |  |
-| `color` | colour |  |
-| `band` | colour |  |
-| `full` | 0.5 to 2 | size of the crown |
-
 **`bag`** A bag at the side or a load on the back.
 
 | | | |
@@ -1176,6 +1182,27 @@ Lengths are metres on a person of 1.86.
 | `inside` | colour |  |
 | `tip` | colour |  |
 | `size` | 0.5 to 4 |  |
+
+**`animal_head`** The head of an animal on the shoulders of a person, in every look.
+
+| | | |
+| --- | --- | --- |
+| `kind` | canine, feline, bear, hare, mouse, boar, cattle, deer, goat, horse, elephant, lizard, frog, bird |  |
+| `color` | colour | of the coat |
+| `under` | colour | of muzzle and throat |
+| `mark` | colour | of nose and ears |
+| `eye` | colour |  |
+| `horn` | colour | of horns and beak |
+
+**`golem`** A whole body of blocks with two lights for eyes; clothes and gear go over it.
+
+| | | |
+| --- | --- | --- |
+| `color` | colour |  |
+| `second` | colour | of the moss |
+| `eye` | colour |  |
+| `of` | stuff |  |
+| `moss` | 0 to 1.5 | how much grows on it |
 
 **`horns`** Two curled horns.
 

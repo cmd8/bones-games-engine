@@ -56,17 +56,17 @@ pub const MOVES: [(str, str); 48] = [
     ("stand_up", "0 sit; 0.4 hips lean 34 down 0.40 back 0.06 spine lean 18 head up 18 feet forward 0.20 arms forward 40; 0.8 hips lean 18 down 0.12 back 0.02 feet forward 0.08; 1.2 idle")
     ("wave", """
         loop; breathe 1
-        0 idle face happy jaw 0 hips left 0.045 tilt_r 4 turn_l 5 foot_r out 0.05 turn_out 14 knee_r out 6 spine turn_l 7 tilt_l 7 head turn_r 6 tilt_r 7 up 3 shoulder_r up 5 arm_r up 122 forward 18 roll_out 58 elbow_r bend 58 hand_r spread 0.55 grip 0.04 tip_up 4 arm_l out 11 forward 6 elbow_l bend 26
+        0 idle face happy jaw 0 hips left 0.045 tilt_r 4 turn_l 5 foot_r out 0.05 turn_out 14 knee_r out 6 spine turn_l 7 tilt_l 7 head turn_r 6 tilt_r 7 up 3 shoulder_r up 5 arm_r up 122 forward 18 roll_out 58 elbow_r bend 46 hand_r spread 0.55 grip 0.04 tip_up 4 arm_l out 11 forward 6 elbow_l bend 26
         0.14 hand_r tip_up 14 grip 0.0
-        0.27 elbow_r bend 96 arm_r up 126 hand_r tip_up 2 spine tilt_l 5 head tilt_r 4
+        0.27 elbow_r bend 78 arm_r up 122 hand_r tip_up 2 spine tilt_l 5 head tilt_r 4
         0.41 hand_r tip_down 16 grip 0.10
-        0.54 elbow_r bend 54 arm_r up 121 hand_r tip_down 2 spine tilt_l 8 head tilt_r 8 up 5 hips left 0.050
+        0.54 elbow_r bend 40 arm_r up 117 hand_r tip_down 2 spine tilt_l 8 head tilt_r 8 up 5 hips left 0.050
         0.68 hand_r tip_up 16 grip 0.0
-        0.82 elbow_r bend 98 arm_r up 126 hand_r tip_up 2 spine tilt_l 5 head tilt_r 5
+        0.82 elbow_r bend 80 arm_r up 122 hand_r tip_up 2 spine tilt_l 5 head tilt_r 5
         0.97 hand_r tip_down 18 grip 0.12
-        1.12 elbow_r bend 56 arm_r up 120 hand_r tip_down 2 spine tilt_l 8 head nod 5 tilt_r 8 hips left 0.040
+        1.12 elbow_r bend 42 arm_r up 116 hand_r tip_down 2 spine tilt_l 8 head nod 5 tilt_r 8 hips left 0.040
         1.27 hand_r tip_up 14 grip 0.0
-        1.42 elbow_r bend 92 arm_r up 124 hand_r tip_up 2 spine tilt_l 5 head up 2 tilt_r 5
+        1.42 elbow_r bend 75 arm_r up 120 hand_r tip_up 2 spine tilt_l 5 head up 2 tilt_r 5
         1.56 hand_r tip_down 14 grip 0.10
         1.72 hold
     """)

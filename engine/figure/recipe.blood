@@ -172,8 +172,8 @@ pub fn from_text_with(name: str, text: str, o: Options, own: |mut Job, mut Sculp
         } }
         if !found { fail Bad { why: "${name} has no colour called \"${c.0}\"; it has ${std.text.join([p.0.clone() for p in j.paints], ", ")}" } }
     }
-    let b = Body { plain: j.facet || j.painted, planes: j.facet }
-    if j.look == .Real && !have_part(j.lines, "cuirass") && !have_part(j.lines, "pauldrons") { b.slope = 1.0 }
+    let b = Body { plain: j.facet || j.painted, planes: j.facet, old: j.old()? }
+    if (j.look == .Real || !b.old && (j.facet || j.painted)) && !have_part(j.lines, "cuirass") && !have_part(j.lines, "pauldrons") { b.slope = 1.0 }
     for l in j.lines { if l.part == "body" {
         b.height = if o.height > 0.0 { o.height } else { l.num("height", b.height)? }
         b.head = l.num("head", b.head)?
@@ -201,6 +201,14 @@ pub fn from_text_with(name: str, text: str, o: Options, own: |mut Job, mut Sculp
         let bones = l.word("bones", "all")
         if bones != "all" && bones != "few" { fail Bad { why: "body bones=${bones}: all, or few for people in crowds" } }
         b.crowd = bones == "few"
+        if j.facet && !b.old {
+            // Broad is told from slim by less than the numbers say, and heads are a little larger: at ten metres a frame as wide as it is written looks padded.
+            b.chest = leaner(b.chest, 0.94, 0.45)
+            b.limbs = leaner(b.limbs, 0.92, 0.50)
+            b.hips = leaner(b.hips, 1.00, 0.55)
+            b.belly *= if b.belly > 0.0 { 0.80 } else { 1.0 }
+            b.head *= 1.0 + 0.13 * (1.0 - b.baby)
+        }
     } else if l.part == "robot" { b.stiff = true } else if l.part == "face" {
         b.few = l.word("joints", "all") == "few"
         if !j.facet && !j.painted { b.long = l.num("long", 1.0)? }
@@ -223,6 +231,13 @@ pub fn from_text_with(name: str, text: str, o: Options, own: |mut Job, mut Sculp
     j.planning = false
     for f in j.levels() { j.sculpt.push(Sculpt.new(f)) }
     j
+}
+/// What of a broad frame shows in flat planes.
+fn leaner(x: f32, from: f32, share: f32) -> f32 { if x > from { from + (x - from) * share } else { x } }
+/// Whether the recipe asks for the shapes of Bones 0.7.
+fn Job.old(j: Job) -> bool fails { Bad } {
+    for l in j.lines { if l.part == "drawn" { return l.word("as", "now") == "0.7" } }
+    false
 }
 /// How a body of this build carries itself: heavy ones wide and rocking, children quick and bouncing. Large feet on short legs need room to pass.
 fn Body.gait(b: Body) -> anim.Style {
@@ -336,7 +351,7 @@ fn Job.fill_person(_j: Job, mut all: Vec<Line>, own: [Word]) {
     if whole_body(all, own) { return }
     let have = [l.part.clone() for l in all]
     if !have.contains("body") { all = first(Line { part: "body", text: "body" }, all) }
-    if !have.contains("face") { all.push(Line { part: "face", text: "face" }) }
+    if !have.contains("face") && !have.contains("animal_head") { all.push(Line { part: "face", text: "face" }) }
 }
 /// Whether lines hold clothes, and what of the body those cover.
 fn all_covers(all: [Line], look: str, o: Options) -> (bool, Vec<str>) fails { Bad } {
@@ -360,7 +375,7 @@ fn first(l: Line, rest: [Line]) -> Vec<Line> {
 /// True for characters whose body comes from one part of their own: robots and what a game brings.
 fn whole_body(all: [Line], own: [Word]) -> bool {
     for l in all {
-        if l.part == "robot" { return true }
+        if l.part == "robot" || l.part == "golem" { return true }
         for w in own { if w.part == l.part && w.group == "creature" { return true } }
     }
     false
@@ -368,7 +383,7 @@ fn whole_body(all: [Line], own: [Word]) -> bool {
 /// Hair or clothes by name, but no word about a look and none that draws who wears them: a ghost nobody asked for.
 fn someone_unseen(all: [Line], own: [Word]) -> bool {
     if whole_body(all, own) || !have_part(all, "hair") && !have_part(all, "wear") { return false }
-    for p in ["look", "seed", "face", "skin", "torso", "arms", "hands", "legs", "feet"] { if have_part(all, p) { return false } }
+    for p in ["look", "seed", "face", "animal_head", "skin", "torso", "arms", "hands", "legs", "feet"] { if have_part(all, p) { return false } }
     true
 }
 fn have_part(all: [Line], part: str) -> bool {
@@ -658,6 +673,8 @@ pub fn Job.progress(j: Job) -> f32 { ((if !j.far { j.level } else if j.level < j
     pub dangles: Vec<Dangle> = []
     /// Trunk, arms and legs with what is worn on them, for `Dangle` and `clear_arms`.
     limbs: Vec<Cone> = []
+    /// The same, fitted to the trunk that is seen: arms keep clear of these.
+    beside: Vec<Cone> = []
     /// Where braids lie on the clothes of the chest.
     rests: Vec<Pillow> = []
     /// How far a lantern in the hand reaches below its joint, and half its width.
@@ -675,6 +692,8 @@ pub fn Job.progress(j: Job) -> f32 { ((if !j.far { j.level } else if j.level < j
     pub grip: [f32; 2] = [-1.0; 2]
     /// How it walks and stands whatever its mood: the line `gait` of the recipe, or what suits such a body.
     pub gait: anim.Style = anim.Style {}
+    /// It is drawn and stands as in Bones 0.7: the recipe says `drawn as=0.7`.
+    pub old: bool = false
     pub look: Look = .Plain
     /// How it stands, moves and looks when nobody says otherwise.
     pub manner: Manner = Manner {}
@@ -720,6 +739,22 @@ fn Cast.measure(mut c: Cast) {
     c.clear = clear
     c.girth = girth
     if c.models.len() > 0 { c.shell = anim.Shell.of(c.rig, c.models[c.models.len() - 1].meshes, ["lantern", "cloak"]) }
+    // Arms keep clear of the body that is seen, which may be slimmer than the one it was cut from; a lantern at the belt swings in the room between.
+    c.beside = c.limbs.clone()
+    if c.shell.reach.len() > 0 && !c.old && c.look is .Facet && c.rig.find("lantern") < 0 { for q in mut c.beside {
+        if !(q.give is .Over) || !trunk_joint(c.rig, q.a) || !trunk_joint(c.rig, q.b) { continue }
+        for end in 0..2u32 {
+            let at = c.rig.world[(if end == 0 { q.a } else { q.b }).to_u64()]
+            let (p, r) = (at.point(if end == 0 { q.p } else { q.q }), if end == 0 { q.r0 } else { q.r1 })
+            let s: f32 = if p.x < 0.0 { -1.0 } else { 1.0 }
+            let (wide, front, back) = (c.shell.at(s, p.y, 0.0), c.shell.at(0.0, p.y, -1.0), c.shell.at(0.0, p.y, 1.0))
+            if wide <= 0.0 || front <= 0.0 || back <= 0.0 { continue }
+            r = std.f32.min(r, (front + back) * 0.5 + 0.006 * c.height)
+            p.x = s * std.f32.min(p.x.abs(), std.f32.max(wide - r, 0.0))
+            let own = at.inverse().point(p)
+            if end == 0 { q.p = own; q.r0 = r } else { q.q = own; q.r1 = r }
+        }
+    } }
     if c.models.len() == 0 { return }
     if c.models.len() > 2 { c.shell.shod(c.rig, c.models[1].meshes) }
     // What a body lies on when it has fallen, and how far a lantern reaches down.
@@ -801,7 +836,7 @@ pub fn Job.finish_with(move j: Job, mut kept: Swatches) -> Cast fails { Bad } {
     } }
     let limbs = fasten(rig, body, j.scale)
     let rests = if rig.find("braid_l1") < 0 || j.painted || j.facet { [] } else { braid_rests(rig, b, j.scale) }
-    let c = Cast { name: j.name.clone(), sockets: j.fixed(rig)?, rig, rests, models, springs, drapes: [Drape.new(rig, h, j.scale) for h in j.hangs], dangles: [Dangle.new(l, j.scale) for l in loose], limbs, height: b.height, eyes: (b.head_at().y + EYE_AT.y * b.head) * j.scale, pieces: j.pieces.clone(), parts: [l.part.clone() for l in j.lines], seed: j.seed, grip: j.grip, gait: j.gait, look: j.look, manner: j.manner.clone(), lids, smile: j.smile, weapons: weapons_in(j.weapons, j.scale), fists: [sized(b.fist(0, 0.0), j.scale), sized(b.fist(1, 0.0), j.scale)], rest: j.rest, stoop: j.stoop, coily }
+    let c = Cast { name: j.name.clone(), sockets: j.fixed(rig)?, rig, rests, models, springs, drapes: [Drape.new(rig, h, j.scale) for h in j.hangs], dangles: [Dangle.new(l, j.scale) for l in loose], limbs, height: b.height, eyes: (b.head_at().y + EYE_AT.y * b.head) * j.scale, pieces: j.pieces.clone(), parts: [l.part.clone() for l in j.lines], seed: j.seed, grip: j.grip, gait: j.gait, old: j.body.old, look: j.look, manner: j.manner.clone(), lids, smile: j.smile, weapons: weapons_in(j.weapons, j.scale), fists: [sized(b.fist(0, 0.0), j.scale), sized(b.fist(1, 0.0), j.scale)], rest: j.rest, stoop: j.stoop, coily }
     c.measure()
     c
 }
@@ -822,7 +857,18 @@ pub fn Cast.triangles(c: Cast, level: u64) -> u64 {
 }
 
 fn Job.cloak_of(j: Job, l: Line) -> Cloak fails { Bad } {
-    let k = Cloak { mat: cloth_of(l.word("of", "wool"))?, color: j.col(l, "color", "cloak")?, lining: j.col(l, "color", "cloak")?, trim: j.col(l, "trim", "trim")?, low: l.num("low", 0.28)?, flare: l.num("flare", 0.20)?, over: l.num("over", 0.0)?, wrap: l.num("wrap", 1.65)?, pleats: l.num("pleats", 9.0)?, depth: l.num("depth", 0.040)?, torn: l.num("torn", 0.0)?, gather: if j.facet { 0.38 } else { 1.0 } }
+    let k = Cloak { mat: cloth_of(l.word("of", "wool"))?, color: j.col(l, "color", "cloak")?, lining: j.col(l, "color", "cloak")?, trim: j.col(l, "trim", "trim")?, low: l.num("low", 0.28)?, flare: l.num("flare", 0.20)?, over: l.num("over", 0.0)?, wrap: l.num("wrap", 1.65)?, pleats: l.num("pleats", 9.0)?, depth: l.num("depth", 0.040)?, torn: l.num("torn", 0.0)?, gather: if !j.facet { 1.0 } else if j.body.old { 0.38 } else { 0.86 } }
+    if j.facet && !j.body.old {
+        // It lies broad on the shoulders and falls straight from there.
+        k.wrap = std.f32.min(k.wrap, 1.42)
+        k.flare *= 0.55
+        k.plumb = true
+        k.tucked = have_part(j.lines, "hood") || have_part(j.lines, "cowl")
+        // Plates on shoulders and arms need the room it had.
+        let steel = have_part(j.lines, "plates") || have_part(j.lines, "pauldrons")
+        k.over = std.f32.min(k.over, if steel { 0.046 } else { 0.026 })
+        if steel { k.flare *= 1.7 }
+    }
     for q in j.lines { if q.part == "pack" {
         k.packed = 1.185 - 0.150 * q.num("size", 1.0)?
         k.press = q.num("ease", 0.030)? - 0.014
@@ -950,7 +996,7 @@ fn Job.plan_skirt(mut j: Job) fails { Bad } {
             at = i.to_i32()
             // Flat panels need room for what is round below them.
             depth = l.num("depth", if l.part == "panels" { 0.050 } else { 0.022 })?
-            flare = l.num("flare", if clay { 0.05 } else { 0.22 })?
+            flare = l.num("flare", if clay { 0.05 } else if l.part == "panels" && !b.old { 0.15 } else { 0.22 })?
         }
     }
     if at < 0 { return }
@@ -1124,7 +1170,7 @@ fn Job.plan(mut j: Job, l: Line) fails { Bad } {
         let k = j.cloak_of(l)?
         let end = b.hip_y() * k.low - b.up
         let (rows, first) = (k.rows(end), j.joints.len().to_u32())
-        let h = Hang { base: b.j(J_CHEST), first, cols: CLOAK_COLS, rows, ring: false, pad: k.depth * 0.45 + 0.027, over: if (j.lines.any() { q => q.part == "cuirass" }) { 0.050 } else { 0.0 }, hertz: 1.5, light: 0.85, swing: if k.packed > 0.0 { 0.10 } else { 0.35 }, packed: k.packed > 0.0, under: j.bones_below(if k.packed > 0.0 { .Packed } else { .Cloak }, k.low)? }
+        let h = Hang { base: b.j(J_CHEST), first, cols: CLOAK_COLS, rows, ring: false, pad: k.depth * 0.45 + 0.027, over: if (j.lines.any() { q => q.part == "cuirass" }) { 0.050 } else { 0.0 }, hertz: 1.5, light: 0.85, swing: if k.packed > 0.0 { 0.10 } else { 0.35 }, packed: k.packed > 0.0, plumb: if k.plumb { 0.95 } else { 0.75 }, under: j.bones_below(if k.packed > 0.0 { .Packed } else { .Cloak }, k.low)? }
         for c in 0..CLOAK_COLS {
             let x = c.to_f32() / (CLOAK_COLS - 1).to_f32()
             let beta = (x * 2.0 - 1.0) * k.wrap
@@ -1265,7 +1311,7 @@ fn Job.build(mut j: Job, l: Line) fails { Bad } {
     let b = j.body
     let g = j.level
     let p = l.part
-    if p == "body" || p == "look" || p == "gait" { return }
+    if p == "body" || p == "look" || p == "gait" || p == "drawn" { return }
     if p == "face" {
         let k = j.looks_of(l)?
         j.looks = k.clone()

@@ -343,14 +343,14 @@ fn Form.skirt(f: Form, g: Garment, a: f32, y: f32, off: f32, fold: f32) -> math.
     let below = std.f32.max(WAIST - y, 0.0)
     let base = f.at(a, WAIST, g.ease + off)
     let dir = v3(base.x, 0.0, base.z - 0.006).normalize_or_zero()
-    v3(base.x, y + f.b.up + g.tilt * a.cos() * below, base.z).add(dir.scale(below * g.flare + 0.012 * anim.smooth(0.0, 0.05, below) + fold * g.depth * 1.3 * anim.smooth(0.0, 0.25, below)))
+    v3(base.x, y + f.b.up + g.tilt * a.cos() * below, base.z).add(dir.scale(below * g.flare + 0.012 * anim.smooth(0.0, 0.05, below) + fold * g.depth * 1.3 * anim.smooth(0.0, if f.b.old { 0.25 } else { 0.55 }, below)))
 }
 /// Whether a skirt that ends at `end` keeps its folds at this level, and how many planes go round it.
 /// A long one keeps them in the middle distance: its hem is most of the outline, and boots would come through fewer planes.
 fn Garment.planes(g: Garment, end: f32, level: u64) -> (bool, u32) {
     let long = end < 0.40
     let folds = level == 0 || level == 1 && long
-    (folds, if folds { std.num.max((g.pleats * 0.5).round().to_u32(), 7) * 2 } else if level == 1 { 10 } else if long { 8 } else { 6 })
+    (folds, if folds { std.num.max((g.pleats * (if long && level == 0 { g.folded } else { 0.5 })).round().to_u32(), 7) * 2 } else if level == 1 { 10 } else if long { 8 } else { 6 })
 }
 /// The heights of the rows of a skirt from the waist down to `end`, and whether the last two are the band of its hem.
 fn Garment.skirt_rows(g: Garment, end: f32, level: u64) -> (Vec<f32>, bool) {
@@ -388,6 +388,8 @@ fn Form.inside(f: Form, g: Garment, a: f32, y: f32) -> math.Vec3 {
     if k >= n.to_f32() { return f.skirt(g, a, y, off, fold) }
     f.skirt(g, g.open + k * step, y, off, fold).mix(f.skirt(g, g.open + (k + 1.0) * step, y, off, fold), round / step - k)
 }
+/// How far each ridge of a skirt stands out, in depths of a fold: some carry the shape, others hardly show.
+const RIDGES: [f32; 7] = [1.60, 0.10, 1.15, -0.10, 1.75, 0.55, 0.05]
 /// Shirts, tunics, vests, coats and robes: the trunk, and below the waist a skirt that hangs on the joints of the ring and
 /// stays inside those `over` it.
 fn Sculpt.facet_robe(mut s: Sculpt, b: Body, g: Garment, over: [Garment], level: u64) {
@@ -437,13 +439,15 @@ fn Sculpt.facet_robe(mut s: Sculpt, b: Body, g: Garment, over: [Garment], level:
         let odd = (u * n.to_f32() + 0.5).to_u32() % 2 == 1
         let rag = g.torn * anim.smooth(0.7, 1.0, v) * (anim.chance(11, (u * n.to_f32() + 0.5).to_u32() % n) - 0.3)
         // Few corners cut deep: from afar it stands off more, clear of the legs.
-        let p = f.skirt(g, a, y, if folds { 0.002f32 } else { [0.002f32, 0.012, 0.024][level] }, if !folds { 0.0 } else if odd { 0.5 } else { -0.5 }).add(v3(0.0, rag, 0.0))
+        // Folds are not alike: some carry the shape, the cloth between them lies nearly flat.
+        let ridge = if b.old { 0.5 } else { RIDGES[((u * n.to_f32() + 0.5).to_u32() / 2 % 7).to_u64()] }
+        let p = f.skirt(g, a, y, if folds { 0.002f32 } else { [0.002f32, 0.012, 0.024][level] }, if !folds { 0.0 } else if odd { ridge } else { -0.5 }).add(v3(0.0, rag, 0.0))
         for i in 0..over.len() {
             let most = f.inside(over[i], a, y)
             let k = (v3(most.x, 0.0, most.z).length() - [0.012f32, 0.024, 0.028][level] * (i + 1).to_f32()) / std.f32.max(v3(p.x, 0.0, p.z).length(), 0.001)
             if k < 1.0 { p = v3(p.x * k, p.y, p.z * k) }
         }
-        let c = if rim && j + 1 >= nv { g.trim } else { g.color.mix(dark, 0.8 * v).scale(if odd { 1.0 } else { 0.80 }) }
+        let c = if rim && j + 1 >= nv { g.trim } else { g.color.mix(dark, 0.8 * v).scale(if odd { 1.0 } else if b.old { 0.80 } else { anim.lerp(0.86, 0.60, v) }) }
         Pt { p, c, b: if y > WAIST { f.bones(p, y).mix(b.ring_bones(a, y), if still < WAIST { 0.0 } else { 0.5 }) } else if y > still { f.bones(p, y) } else { b.ring_bones(a, y) } }
     }
 }
@@ -724,7 +728,7 @@ fn Job.gown(j: Job, l: Line) -> Garment fails { Bad } {
     let p = l.part
     let coat = p == "coat"
     let c = j.col(l, "color", "main")?
-    Garment { mat: cloth_of(l.word("of", if p == "vest" { "leather" } else { "linen" }))?, color: c, trim: j.col(l, "trim", "trim")?, ease: l.num("ease", if coat { 0.024 } else if p == "vest" { 0.020 } else { 0.012 })?, low: l.num("low", low_of(p))?, flare: l.num("flare", 0.22)?, pleats: l.num("pleats", 14.0)?, depth: l.num("depth", 0.022)?, open: l.num("open", if coat { 0.28 } else { 0.0 })?, top: l.num("top", 1.468)?, trim_wide: l.num("hem", 0.018)?, tilt: l.num("tilt", 0.0)?, torn: l.num("torn", 0.0)? }
+    Garment { mat: cloth_of(l.word("of", if p == "vest" { "leather" } else { "linen" }))?, color: c, trim: j.col(l, "trim", "trim")?, ease: l.num("ease", if coat { 0.024 } else if p == "vest" { 0.020 } else { 0.012 })?, low: l.num("low", low_of(p))?, flare: l.num("flare", 0.22)?, pleats: l.num("pleats", 14.0)?, depth: l.num("depth", 0.022)?, open: l.num("open", if coat { 0.28 } else { 0.0 })?, top: l.num("top", 1.468)?, trim_wide: l.num("hem", 0.018)?, tilt: l.num("tilt", 0.0)?, torn: l.num("torn", 0.0)?, folded: if j.body.old { 0.5 } else { 0.72 } }
 }
 /// The height of the lowest skirt that is closed all round. An apron is open behind.
 fn Job.hem(j: Job) -> f32 fails { Bad } {
@@ -823,6 +827,12 @@ fn Job.build_facet(mut j: Job, l: Line) -> bool fails { Bad } {
     } else if is_gown(p) {
         let k = j.gown(l)?
         let over = j.skirts_over(j.at)?
+        // The tails of a shirt would stand out between the panels that hang over them.
+        if p == "shirt" && !b.old {
+            let panels = false
+            for q in j.at + 1..j.lines.len() { panels = panels || j.lines[q].part == "panels" }
+            if panels { k.low = std.f32.max(k.low, (WAIST - 0.03 + b.up) / b.hip_y()) }
+        }
         j.sculpt[g].facet_robe(b, k, over, g)
         let long = l.num("sleeves", if p == "vest" { 0.0 } else { 0.97 })?
         if long > 0.0 { for i in 0..2u64 { j.sculpt[g].facet_sleeve(b, k, i, cuff_at(long * (UPPER + LOWER)), l.num("wide", 0.0)?, j.bound(i)?, g) } }

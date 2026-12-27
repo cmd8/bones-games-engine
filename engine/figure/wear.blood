@@ -22,6 +22,8 @@ pub struct Garment {
     /// Metres it widens per metre below the hips.
     pub flare: f32 = 0.22
     pub pleats: f32 = 14.0
+    /// Folds for each of them in the flat planes of a long skirt.
+    folded: f32 = 0.5
     pub depth: f32 = 0.022
     pub trim_wide: f32 = 0.018
     /// What shows inside wide sleeves; without it their own colour, darker.
@@ -471,6 +473,10 @@ pub struct Cloak {
     pub arm: f32 = 0.0
     /// How much of its width it has at the neck; it leaves the shoulders narrow and opens below them.
     pub gather: f32 = 1.0
+    /// Falls straight behind instead of slanting away.
+    pub plumb: bool = false
+    /// A hood or a cowl lies over its upper edge.
+    pub tucked: bool = false
 }
 const CLOAK_COLS: u32 = 7
 /// Where a cloak is fastened: below the shoulders, or below the pack that holds it.
@@ -493,7 +499,7 @@ fn Body.cloak_at(b: Body, k: Cloak, x: f32, y: f32, off: f32) -> math.Vec3 {
     let (sn, cs) = std.f32.sin_cos(beta)
     let e: f32 = 0.9
     // It widens to the sides; behind it falls almost straight.
-    let (w, d) = (table(CLOAK_W, y) * (0.25 + 0.75 * b.chest) + out, table(CLOAK_D, y) * (0.4 + 0.6 * b.chest) + out - 0.62 * drop * k.flare * (1.0 - (k.over / 0.04).clamp(0.0, 1.0)))
+    let (w, d) = (table(CLOAK_W, y) * (0.25 + 0.75 * b.chest) + out, table(CLOAK_D, y) * (0.4 + 0.6 * b.chest) + out - (if k.plumb { 0.95 } else { 0.62 * (1.0 - (k.over / 0.04).clamp(0.0, 1.0)) }) * drop * k.flare)
     let p = v3(-std.f32.copysign(sn.abs().pow(e), sn) * w, y + b.up, cs * d + 0.010)
     if k.packed <= 0.0 {
         // Over the shoulder blades it lies on what is worn there.

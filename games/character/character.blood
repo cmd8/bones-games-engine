@@ -289,6 +289,10 @@ pub fn init() -> Game needs { rhi.Host, plat.Plat } {
     g
 }
 /// Metres per second of the ways of going; 0 for moves.
+/// Ways of going of the studio's own: standing about, turning on the spot, setting off and stopping after a second.
+fn going(name: str) -> bool { name.is_empty() || name == "stand" || name == "turn" || name == "set_off" || name == "halt" }
+/// The speed `k` ticks into it.
+fn paced(name: str, v: f32, k: u32) -> f32 { if name == "set_off" { if k >= 60 { 1.4 } else { 0.0 } } else if name == "halt" { if k < 60 { 1.4 } else { 0.0 } } else { v } }
 fn speed(name: str) -> f32 { if name.starts_with("walk") { 1.4 } else if name.starts_with("run") { 4.2 } else if name == "sprint" { 7.0 } else { 0.0 } }
 /// Lets a fresh actor live up to the moment a cell shows.
 fn Game.begin_cell(mut g: Game, c: Cell) needs { plat.Plat } {
@@ -301,14 +305,14 @@ fn Game.begin_cell(mut g: Game, c: Cell) needs { plat.Plat } {
         a.play_clip(k.clone(), false)
         own = true
     } }
-    if !c.move_name.is_empty() && v == 0.0 && !own { a.play(c.move_name, false) catch { cast.Bad { why } => give_up(why) } }
+    if v == 0.0 && !own && !going(c.move_name) { a.play(c.move_name, false) catch { cast.Bad { why } => give_up(why) } }
     // Cloth and hair settle, and nobody blinks for the picture.
     let ahead = anim.rot(math.Quat.from_rotation_y(a.walker.yaw), math.Vec3.new(0.0, a.cast.eyes, -4.0))
     let n = (c.t * 60.0).to_u32()
-    if v > 0.0 || c.move_name.is_empty() { n += 60 }
+    if v > 0.0 || going(c.move_name) { n += 60 }
     let k: u32 = 0
     while k < n || (c.move_name.is_empty() && k < n + 60 && blinks(a)) {
-        a.tick(cast.Act { go: anim.Move { forward: v }, look: if v == 0.0 { .Some(ahead) } else { .None } }, 1.0 / 60.0) { _x, _z => 0.0 }
+        a.tick(cast.Act { go: anim.Move { forward: paced(c.move_name, v, k), turn: if c.move_name == "turn" && k >= 60 { 2.6 } else { 0.0 } }, look: if v == 0.0 { .Some(ahead) } else { .None } }, 1.0 / 60.0) { _x, _z => 0.0 }
         k += 1
     }
     g.actor = [a]

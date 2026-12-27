@@ -8,7 +8,8 @@ fn on_trunk(c: Cast, level: u64, part: str, n: u32, low: f32, high: f32) -> u32 
         if seen == n && line == c.parts.len() { line = i }
         seen += 1
     } }
-    let scale = c.height / 1.857
+    // Flat people have heads an eighth larger, which makes nobody's chest lower.
+    let scale = c.height / (if c.look is .Facet { 1.886 } else { 1.857 })
     let many: u32 = 0
     for p in c.pieces[level] { if p.line.to_u64() == line {
         for m in c.models[level].meshes { if m.material == p.mat { for t in 0..p.count / 3 {

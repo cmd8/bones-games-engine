@@ -103,10 +103,10 @@ fn Canopy.past(h: Canopy, d: math.Vec3, from: f32) -> f32 {
     }
     best
 }
-/// Whether a line is hair on the scalp, or something over it. A wreath lies on the hair.
+/// Whether a line is hair on the scalp, or something over it. A wreath and a crown lie on the hair.
 fn Line.on_scalp(l: Line) -> bool { l.part == "hair" }
 fn Line.over_hair(l: Line) -> bool fails { Bad } {
-    l.part == "hat" || l.part == "helmet" || l.part == "headwear" && l.word("kind", "felt") != "wreath" || (l.part == "hood" || l.part == "cowl") && l.num("up", 0.0)? > 0.0
+    l.part == "hat" || l.part == "helmet" || l.part == "headwear" && l.word("kind", "felt") != "wreath" && l.word("kind", "felt") != "crown" || (l.part == "hood" || l.part == "cowl") && l.num("up", 0.0)? > 0.0
 }
 /// Feathers and plumes hide nothing.
 fn Line.plumed(l: Line, mat: u32) -> bool { l.part == "helmet" && mat == STRANDS || l.part == "headwear" && l.word("kind", "felt") == "felt" && mat == HAIR }

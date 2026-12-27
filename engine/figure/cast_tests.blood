@@ -481,7 +481,12 @@ test "shoulders slope in look real, and lie level under steel" {
     let (bare, clad) = ("look real\nhair crop\nwear tshirt", "look real\nhair crop\nwear tshirt\npauldrons")
     assert from_text("a", bare, Options {})?.body.slope == 1.0
     assert from_text("a", clad, Options {})?.body.slope == 0.0
-    assert from_text("a", bare.replace("look real", "look painted"), Options {})?.body.slope == 0.0
+    // Drawn and painted people have them, too, unless they are to look as before 0.8.
+    for look in ["painted", "facet"] {
+        assert from_text("a", bare.replace("look real", "look $look"), Options {})?.body.slope == 1.0
+        assert from_text("a", bare.replace("look real", "look $look\ndrawn as=0.7"), Options {})?.body.slope == 0.0
+        assert from_text("a", clad.replace("look real", "look $look"), Options {})?.body.slope == 0.0
+    }
 }
 test "random people as in life differ in every part of the face" {
     for key in ["nose", "broad", "hump", "jaw", "chin", "cheeks", "wide", "mouth", "lip"] {

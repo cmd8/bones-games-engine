@@ -156,7 +156,8 @@ fn Job.draw_blade(mut j: Job, mut s: Sculpt, l: Line) fails { Bad } {
     j.clasp(l)
     let (metal, grip) = (j.color(l, "metal", "steel")?, j.color(l, "grip", "leather")?)
     let (long, wide, u0) = (l.num("long", 0.80)? / j.scale, l.num("wide", 0.045)?, 1.0 / j.scale)
-    let at = k.at
+    // At the belt it hangs by its grip, the point down.
+    let at = if l.word("at", "").starts_with("on_belt") && !j.body.old { k.at.mul(anim.Xf { p: v3(0.0, 0.030, 0.0), q: anim.rx(180.0) }) } else { k.at }
     s.tube(LEATHER, 10, 12) { u, v =>
         let (sn, cs) = std.f32.sin_cos(u * std.f32.TAU)
         let e = if v <= 0.0 || v >= 1.0 { 0.0 } else { 0.0145 + 0.0015 * pleat(v * 8.0) }

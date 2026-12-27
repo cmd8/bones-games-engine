@@ -2,7 +2,7 @@
 namespace cast
 
 /// The word, the ready creature it starts from, and lines over that. "/" ends a line.
-const KINDRED: [(str, str, str); 50] = [
+const KINDRED: [(str, str, str); 51] = [
     ("wolf", "wolf", ""), ("fox", "fox", ""), ("dog", "hound", ""), ("cat", "cat", ""), ("tiger", "tiger", ""), ("lion", "lion", ""), ("bear", "bear", ""), ("horse", "horse", ""), ("stag", "stag", ""), ("bull", "bull", ""), ("boar", "boar", ""), ("hare", "hare", "")
     ("elephant", "elephant", ""), ("caiman", "caiman", ""), ("dragon", "dragon", ""), ("songbird", "songbird", ""), ("heron", "heron", ""), ("raptor", "raptor", "")
     ("husky", "wolf", "beast height=0.58/colours coat=#5d646c under=#f0eee8 mark=#33383f eye=#7fb4dc/coat pattern=mask/tail long=0.9 up=40")
@@ -27,6 +27,7 @@ const KINDRED: [(str, str, str); 50] = [
     ("mammoth", "elephant", "beast height=3.4/colours coat=#5e3d26 under=#4a2f1d mark=#35211a horn=#ece2c8/coat kind=shaggy/body hump=1.2/horns kind=ivory long=1.7/ears long=0.5")
     ("rhino", "bull", "beast height=1.7/colours coat=#86817a under=#9a948b mark=#5f5a54 horn=#a89c88/horns kind=single long=0.8/coat kind=hide pattern=plain/legs long=0.72 thick=1.35/body wide=1.15 hump=0.8/neck long=0.8/mane kind=none/ears kind=pointed long=0.8")
     ("lizard", "caiman", "beast height=0.10/colours coat=#4f8a3e under=#c9d08a mark=#2c5a2a/head muzzle=0.62 size=0.95/spikes kind=none/legs long=1.1/tail long=1.25/coat pattern=spots")
+    ("frog", "caiman", "beast height=0.12/colours coat=#5a8a3a under=#c9d08a mark=#2c5a2a eye=#e8b830/head muzzle=0.5 size=1.3 eyes=1.6/spikes kind=none/legs long=1.2/tail long=0.1/coat kind=hide pattern=spots")
     ("griffin", "lion", "beast height=1.25/colours coat=#b98d4e under=#e8dcc0 mark=#6d4526 horn=#d9a035/mane kind=ruff/wings kind=feathered/head muzzle=0.9/ears kind=pointed")
     ("tyrannosaur", "raptor", "beast height=3.4/colours coat=#6b5a44 under=#c2ad86 mark=#3c3026/body wide=1.25 deep=1.15/legs thick=1.35/neck thick=1.4 long=0.85/head size=1.4/coat kind=scales pattern=bands/tail thick=1.3/mane kind=none")
     ("crow", "songbird", "beast height=0.30/colours coat=#1b1b22 under=#22222a mark=#101015 horn=#1c1a1c/coat pattern=plain/head muzzle=1.35")

@@ -173,9 +173,15 @@ let t = cast.described("old blacksmith with a grey beard and a limp", "facet", 7
 let him = cast.build("smith", t.recipe, cast.Options {})?        // t.animal: then cast.creature_from
 ```
 
-It knows some 1,500 words: 34 trades, eight peoples (elf, dwarf, orc, goblin, giant …), 50 animals, ages, builds, moods, clothes, colours, hair, scars, things to hold.
+It knows some 1,600 words: 38 trades, thirteen peoples and beings (elf, dwarf, orc, goblin, giant, golem, robot, spirit, "frog man" …), 51 animals, ages, builds, moods, clothes, hats by
+their kind (brimmed, peaked, pointed, knitted, straw, top hat, turban, helmet …), colours, hair, scars, things to hold. Only who has a trade, or is said to hold something, holds something.
 Colours belong to the noun beside them ("a red hat and blue boots"), `no`, `without` and `very` count, mistyped words are guessed.
 It never fails: what the words leave open is dealt by the seed, and what it could not use stands in `t.missed`. The recipe is text like any other: keep it, change its lines.
+
+**Small and round.** "small and round knight" in a sentence, or `body proportions=round` in a recipe, is a whole way to be drawn: under three heads tall, thick limbs, large eyes, a small nose and mouth.
+It is made for `look painted` and good in `facet`; on the skin of `real` it looks strange.
+
+**As before 0.8.** `drawn as=0.7` in a recipe, or `Options { extra: "drawn as=0.7" }`, gives the shapes and arms of 0.7 again.
 
 **Of your own.** Three ways, all without a change in the engine:
 
