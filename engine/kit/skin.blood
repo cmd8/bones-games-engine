@@ -145,7 +145,7 @@ fn Level.skin(mut l: Level, b: scene.Block) -> Option<u64> needs { plat.Plat } {
 @overflow(wrap)
 fn sward(kind: str) -> Skin {
     let n: u64 = 256
-    let long: f32 = if kind == "sand" || kind == "snow" || kind == "stones" { 1.5 } else if kind == "lawn" { 7.0 } else { 13.0 }
+    let long: f32 = if kind == "sand" || kind == "snow" || kind == "stones" || kind == "earth" { 1.5 } else if kind == "leaves" { 6.0 } else if kind == "lawn" { 7.0 } else { 13.0 }
     let high: Vec<f32> = Vec.filled(n * n, 0.0f32)
     let count = (n * n * 2).to_f32() / long
     for i in 0..count.to_u32() {
@@ -160,6 +160,28 @@ fn sward(kind: str) -> Skin {
             t += 0.7
         }
     }
+    // What the wind leaves in sand and snow, and stones that lie in the ground. Everything goes over the rim of the tile without a seam.
+    let across = if kind == "sand" { 9.0f32 } else if kind == "snow" { 4.0 } else { 0.0 }
+    if across > 0.0 { for j in 0..n { for i in 0..n {
+        let (u, v) = (i.to_f32() / n.to_f32() * std.f32.TAU, j.to_f32() / n.to_f32() * std.f32.TAU)
+        let bent = 0.85 * (u + 0.6 * v.sin()).sin() + 0.45 * (2.0 * u - v + 1.0).sin() + 0.25 * (3.0 * u + 2.0 * v).sin()
+        let wave = (v * across + bent * across * 0.16).sin() * 0.5 + 0.5
+        // Steep on one side; and in places the wind left nothing.
+        let ridge = wave * wave * (0.55 + 0.45 * (u + 1.3 * v.cos() + 2.0).sin())
+        high[j * n + i] = if kind == "sand" { ridge * 0.72 + high[j * n + i] * 0.28 } else { ridge * 0.42 + high[j * n + i] * 0.10 + 0.40 }
+    } } }
+    if kind == "stones" || kind == "earth" { for s in 0..if kind == "stones" { 420u32 } else { 90u32 } {
+        let (x, y) = (scene.chance(s, 11, 7) * n.to_f32(), scene.chance(s, 12, 7) * n.to_f32())
+        let (r, q) = (2.5 + 9.0 * scene.chance(s, 13, 7) * scene.chance(s, 14, 7), 0.6 + 0.4 * scene.chance(s, 15, 7))
+        let top = 0.45 + 0.55 * scene.chance(s, 16, 7)
+        let m = r.ceil().to_i32()
+        for dy in -m..=m { for dx in -m..=m {
+            let d = ((dx * dx).to_f32() + (dy * dy).to_f32() / (q * q)).sqrt() / r
+            if d >= 1.0 { continue }
+            let at = ((y + dy.to_f32() + 512.0).to_u64() % n) * n + (x + dx.to_f32() + 512.0).to_u64() % n
+            high[at] = high[at].max(top * (1.0 - d * d * d))
+        } }
+    } }
     let (color, normal, orm): (Vec<u8>, Vec<u8>, Vec<u8>) = ([], [], [])
     for j in 0..n {
         for i in 0..n {
@@ -172,7 +194,8 @@ fn sward(kind: str) -> Skin {
         }
     }
     let side = n.to_u32()
-    Skin { key: "sward $kind", images: [geo.Image { w: side, h: side, pixels: color }, geo.Image { w: side, h: side, srgb: false, pixels: normal }, geo.Image { w: side, h: side, srgb: false, pixels: orm }], size: 2.0, traits: mat.Traits { size: 2.0 } }
+    let wide: f32 = if kind == "snow" { 4.0 } else { 2.0 }
+    Skin { key: "sward $kind", images: [geo.Image { w: side, h: side, pixels: color }, geo.Image { w: side, h: side, srgb: false, pixels: normal }, geo.Image { w: side, h: side, srgb: false, pixels: orm }], size: wide, traits: mat.Traits { size: wide } }
 }
 fn Level.sward(mut l: Level, kind: str) -> u64 {
     for i in 0..l.skins.len() { if l.skins[i].key == "sward $kind" { return i } }

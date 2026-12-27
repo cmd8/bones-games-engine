@@ -15,6 +15,10 @@ namespace kit
     flowers: f32 = 0.0
     ferns: f32 = 0.0
     stones: f32 = 0.012
+    /// Times the usual size of the stones.
+    big: f32 = 1.0
+    /// Fallen leaves, four to a place.
+    leaves: f32 = 0.0
 }
 const HAY: math.Vec3 = math.Vec3 { x: 0.46, y: 0.35, z: 0.14 }
 /// The flowers of a meadow: white, yellow, blue.
@@ -24,16 +28,18 @@ fn growth(kind: view str) -> Growth {
         "grass" => Growth {}
         "lawn" => Growth { height: 0.09, patchy: 0.0, turns: 0.3, stones: 0.0 }
         "dry" => Growth { height: 0.30, width: 0.009, thick: 0.5, patchy: 0.7, tip: HAY, turns: 0.75, stones: 0.04, ferns: 0.012 }
-        "forest" => Growth { height: 0.17, thick: 0.95, patchy: 0.8, turns: 0.3, ferns: 0.14, flowers: 0.02, stones: 0.03 }
+        "forest" => Growth { height: 0.17, thick: 0.95, patchy: 0.8, turns: 0.3, ferns: 0.14, flowers: 0.02, stones: 0.03, leaves: 0.10 }
+        "leaves" => Growth { height: 0.15, width: 0.011, thick: 0.18, patchy: 0.9, tip: HAY, turns: 0.5, ferns: 0.03, stones: 0.02, leaves: 0.75 }
+        "earth" => Growth { height: 0.16, width: 0.010, thick: 0.30, patchy: 0.95, tip: HAY, turns: 0.5, ferns: 0.01, stones: 0.07, leaves: 0.05 }
         "sand" => Growth { height: 0.42, width: 0.011, thick: 0.20, patchy: 1.0, tip: HAY, turns: 0.8, stones: 0.04 }
         "snow" => Growth { height: 0.24, width: 0.011, thick: 0.20, patchy: 1.0, tip: HAY, turns: 0.7, stones: 0.02 }
-        "stones" => Growth { thick: 0.0, stones: 0.22 }
+        "stones" => Growth { height: 0.13, width: 0.009, thick: 0.10, patchy: 1.0, tip: HAY, turns: 0.6, stones: 0.42, big: 1.7 }
         _ => Growth { height: 0.27, flowers: 0.20, ferns: 0.015 }
     }
 }
 
 const COVER: str = """
-struct CMade { land: vec4f, blade: vec4f, tip: vec4f, odds: vec4f, more: vec4f, bloom: array<vec4f, 3>, walkers: array<vec4f, 8> };  // land: corner x and z, metres a sample, samples; blade: height, half width, share, patchy; tip.w how far; odds: flowers, ferns, stones; more: metres to the last blade, share of this tier, walkers
+struct CMade { land: vec4f, blade: vec4f, tip: vec4f, odds: vec4f, more: vec4f, bloom: array<vec4f, 3>, walkers: array<vec4f, 8> };  // land: corner x and z, metres a sample, samples; blade: height, half width, share, patchy; tip.w how far; odds: flowers, ferns, stones, leaves; more: metres to the last blade, share of this tier, walkers, size of the stones
 @group(1) @binding(0) var<uniform> C: CMade;
 @group(1) @binding(1) var<storage, read> c_tiles: array<vec4f>;  // first place x and z, what it holds: 0, 1, 2 blades near to far, 3 the rest
 @group(1) @binding(2) var c_high: texture_2d<f32>;
@@ -83,12 +89,19 @@ fn c_blade(v: u32, cell: vec2f, ring: u32) -> CPlant {
 }
 fn c_other(v: u32, cell: vec2f) -> CPlant {
   var h = (bitcast<u32>(i32(cell.x)) * 0x85EBCA77u) ^ (bitcast<u32>(i32(cell.y)) * 0x9E3779B1u) ^ 77u; c_dice(&h); let xz = (cell + vec2f(c_dice(&h), c_dice(&h))) * 0.5; if (any(xz <= C.land.xy) || any(xz >= C.land.xy + (C.land.w - 1.0) * C.land.z)) { return c_none(); }
-  let r0 = c_dice(&h); let r1 = c_dice(&h); let r2 = c_dice(&h); let r3 = c_dice(&h); let g = c_ground(xz); let far = distance(g.p, bones.eye.xyz); let end = C.more.x * select(0.65, 0.45, SOFTWARE); let here = (1.0 - smoothstep(end * 0.7, end, far)) * smoothstep(0.3, 0.8, g.grows); if (here <= 0.0) { return c_none(); }
-  let field = fw_noise(xz * 0.16 + 5.0); let bloom = C.odds.x * smoothstep(0.38, 0.68, field) * 2.0; let fern = bloom + C.odds.y * smoothstep(0.35, 0.6, fw_noise(xz * 0.22 + 60.0)) * 2.0; let stone = fern + C.odds.z; if (r0 >= stone) { return c_none(); }
+  let r0 = c_dice(&h); let r1 = c_dice(&h); let r2 = c_dice(&h); let r3 = c_dice(&h); let g = c_ground(xz); let far = distance(g.p, bones.eye.xyz); let end = C.more.x * select(0.65, 0.45, SOFTWARE); let near = 1.0 - smoothstep(end * 0.7, end, far); let here = near * smoothstep(0.3, 0.8, g.grows); let rim = smoothstep(0.02, 0.07, g.grows) * (1.0 - smoothstep(0.25, 0.7, g.grows)) * min(C.odds.z * 20.0, 1.0); if (near <= 0.0 || here + rim <= 0.0) { return c_none(); }
+  let field = fw_noise(xz * 0.16 + 5.0); let some = f32(here > 0.0); let bloom = some * C.odds.x * smoothstep(0.38, 0.68, field) * 2.0; let fern = bloom + some * C.odds.y * smoothstep(0.35, 0.6, fw_noise(xz * 0.22 + 60.0)) * 2.0; let leaf = fern + some * C.odds.w * smoothstep(0.25, 0.6, fw_noise(xz * 0.27 + 17.0)); let stone = leaf + C.odds.z + 0.16 * rim; if (r0 >= stone) { return c_none(); }
   let tri = v / 3u; let e = v % 3u; let turn = r1 * 6.2831853; let push = c_push(g.p, r2);
-  if (r0 >= fern) {
+  if (r0 >= fern && r0 < leaf) {
+    // Four fallen leaves: two sides each, folded a little along the middle, flat on the ground.
+    let one = tri / 2u; var k = h ^ (one * 0x9E3779B1u); let at = vec2f(c_dice(&k), c_dice(&k)) - 0.5; let ang = c_dice(&k) * 6.2831853; let size = (0.030 + 0.030 * c_dice(&k)) * near; let tone = c_dice(&k); let lift = 0.012 + 0.02 * c_dice(&k);
+    let d = vec2f(cos(ang), sin(ang)); let s = vec2f(-d.y, d.x) * select(-1.0, 1.0, (tri & 1u) == 1u); let q = select(select(-d * size, d * size, e == 1u), s * size * 0.62, e == 2u) + at * 0.42;
+    let y = -(g.n.x * q.x + g.n.z * q.y) / max(g.n.y, 0.3) + lift + select(0.0, 0.010 + 0.012 * tone, e == 2u); let hue = mix(mix(vec3f(0.30, 0.12, 0.03), vec3f(0.46, 0.20, 0.035), smoothstep(0.2, 0.5, tone)), mix(vec3f(0.50, 0.33, 0.06), vec3f(0.17, 0.10, 0.05), smoothstep(0.7, 0.9, tone)), step(0.6, tone));
+    return CPlant(hue * mix(0.75, 1.0, f32(e == 2u)), g.p + vec3f(q.x, y, q.y), g.p, normalize(g.n + vec3f(s.x, 0, s.y) * 0.25), 0.9, true);
+  }
+  if (r0 >= leaf) {
     // A stone: eight sides that meet off the middle, lit as if it were round.
-    let size = (0.035 + 0.12 * r3 * r3 * r3) * here; let top = vec3f((r2 - 0.5) * size * 0.8, size * (0.35 + 0.25 * r1), (r1 - 0.5) * size * 0.8); var a: array<vec3f, 2>;
+    let size = (0.035 + 0.12 * r3 * r3 * r3) * C.more.w * near * min(here + rim, 1.0); let top = vec3f((r2 - 0.5) * size * 0.8, size * (0.35 + 0.25 * r1), (r1 - 0.5) * size * 0.8); var a: array<vec3f, 2>;
     for (var j = 0u; j < 2u; j++) { let k = (tri + j) % 8u; let ang = turn + f32(k) * 0.7853982; let r = size * (0.75 + 0.5 * fract(r2 * 37.0 + f32(k) * 0.618)); a[j] = vec3f(cos(ang) * r, -0.03, sin(ang) * r); }
     let q = select(select(a[0], a[1], e == 1u), top, e == 2u); let n = normalize(vec3f(q.x, size * 0.8, q.z)); let grey = dot(g.color, vec3f(0.3, 0.6, 0.1));
     return CPlant(mix(vec3f(0.30, 0.29, 0.27), vec3f(grey) + g.color * 0.4, 0.45) * (0.7 + 0.6 * r2), g.p + q, g.p, n, select(0.7, 1.0, e == 2u), true);
@@ -199,7 +212,7 @@ fn Cover.prepare(mut g: Cover, c: rhi.Cmd, share: f32) needs { rhi.Host } {
     let out: Vec<f32> = []
     for k in 0..4u64 {
         g.first[k] = (out.len() / 4).to_u32()
-        if k < 3 && g.grows.thick <= 0.0 || k == 3 && g.grows.flowers + g.grows.ferns + g.grows.stones <= 0.0 { continue }
+        if k < 3 && g.grows.thick <= 0.0 || k == 3 && g.grows.flowers + g.grows.ferns + g.grows.stones + g.grows.leaves <= 0.0 { continue }
         let r = g.rings[k]
         if r.4 == 0 { continue }
         let (w, end) = (r.0 * r.3, if k >= 2 { r.2 * far } else { r.2 })
@@ -217,7 +230,7 @@ fn Cover.prepare(mut g: Cover, c: rhi.Cmd, share: f32) needs { rhi.Host } {
     if g.first[4] == 0 { return }
     rhi.write_f32(g.tiles, 0, out)
     let w = g.grows
-    let u: Vec<f32> = [g.land.origin_x, g.land.origin_z, g.land.cell, g.land.n.to_f32(), w.height, w.width, w.thick, w.patchy, w.tip.x, w.tip.y, w.tip.z, w.turns, w.flowers, w.ferns, w.stones, 0.0, far, (if g.rings[0].4 == 0 { 1.0f32 } else { share.clamp(0.1, 1.0) }), std.num.min(g.walkers.len(), 8).to_f32(), 0.0]
+    let u: Vec<f32> = [g.land.origin_x, g.land.origin_z, g.land.cell, g.land.n.to_f32(), w.height, w.width, w.thick, w.patchy, w.tip.x, w.tip.y, w.tip.z, w.turns, w.flowers, w.ferns, w.stones, w.leaves, far, (if g.rings[0].4 == 0 { 1.0f32 } else { share.clamp(0.1, 1.0) }), std.num.min(g.walkers.len(), 8).to_f32(), w.big]
     for b in BLOOM { for q in [b.x, b.y, b.z, 0.0f32] { u.push(q) } }
     for i in 0..std.num.min(g.walkers.len(), 8) { for q in [g.walkers[i].x, g.walkers[i].y, g.walkers[i].z, g.walkers[i].w] { u.push(q) } }
     rhi.write_f32(g.made, 0, u)

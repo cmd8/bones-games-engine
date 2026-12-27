@@ -4,5 +4,6 @@ entity air
   sun azimuth=200 height=50
 entity ground
   terrain size=40 color=#4a7a30 second=#7a6a4a
+  cover none
 entity way
   path points=0,20;0,-20 width=4

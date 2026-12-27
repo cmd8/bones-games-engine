@@ -24,7 +24,7 @@ struct BonesFrame {
   sky_sh: array<vec4f, 9>,                    // sky light as spherical harmonics, already divided by pi
   lamp_shadow: array<vec4f, 16>,              // first layer, texel in radians, unused, unused
   lamp_vp: array<mat4x4f, 24>,
-  roof: vec4f, roof_look: vec4f,              // middle x and z, 1 / width, top; 1 / depth, how much roofs keep out, unused, unused
+  roof: vec4f, roof_look: vec4f,              // middle x and z, 1 / width, top; 1 / depth, how much roofs keep out, what is more than once the light of the sky, unused
   prev_inv: mat4x4f,                          // undoes prev_vp; only while something looks at the last picture
   decals: vec4u,                              // decals in view, the row of `bones_clusters` where their lists begin, and the bits of the exposure that `bones_weigh` weighs with
 //#hues
@@ -190,7 +190,7 @@ fn bones_sun_disc(d: vec3f) -> vec3f { let t = 0.0047 + 0.5 * bones.look.y; let 
 fn bones_sky(d: vec3f) -> vec3f { return textureSampleLevel(bones_env, bones_linear, d, 0.0).rgb + bones_sun_disc(d); }
 fn bones_sky_irradiance(n: vec3f, world: vec3f) -> vec3f {
   let h = bones.sky_sh; let c = h[0].rgb + h[1].rgb * n.y + h[2].rgb * n.z + h[3].rgb * n.x + h[4].rgb * (n.x * n.y) + h[5].rgb * (n.y * n.z) + h[6].rgb * (3.0 * n.z * n.z - 1.0) + h[7].rgb * (n.x * n.z) + h[8].rgb * (n.x * n.x - n.y * n.y);
-  return max(c, vec3f(0));
+  return max(c, vec3f(0)) * (1.0 + bones.roof_look.z);
 }
 fn bones_sky_reflection(r: vec3f, rough: f32, world: vec3f) -> vec3f { return textureSampleLevel(bones_env, bones_linear, r, rough * 5.0).rgb; }
 ${GI_LIGHT}

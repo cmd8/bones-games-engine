@@ -66,7 +66,10 @@ pub struct KitDesc {
     pub more_paused: Vec<str> = []
     /// False leaves out clouds and air, for games seen from above or from the side.
     pub sky: bool = true
-    /// Such as `sky.Weather.CLEAR`; `sky.Look.named` has whole looks by name. `Kit.air_now` changes it while the game runs.
+    /// Hour, weather and grading under one name: `moonlit`, `golden_hour`, `misty_night`, `snowfall` … (`sky.look_names()`). It goes before `weather`, `sun` and `bearing`, and a scene
+    /// may name another (`sky look=dawn`). `Kit.wear` changes it while the game runs.
+    pub look: str = ""
+    /// Such as `sky.Weather.CLEAR`. `Kit.air_now` changes it while the game runs.
     pub weather: sky.Weather = sky.Weather.FAIR
     /// Degrees of the sun above the horizon and clockwise from north.
     pub sun: f32 = 38.0
@@ -126,6 +129,12 @@ pub struct Kit {
     volume: Option<gfx.Baked> = Option.None
     volume_path: str = ""
     saved_ao: Option<(f32, f32)> = Option.None
+    /// The width of the sun that the scene gives; without it the hour decides.
+    scene_width: Option<f32> = Option.None
+    /// How dark the scene wants its nights, see `sky.Weather.black`.
+    scene_black: Option<f32> = Option.None
+    /// Exposure and wet ground of the look that is worn, see `Kit.wear`.
+    worn_look: Option<(f32, f32)> = Option.None
     /// Fog that the scene gives in colours of its own, in place of the weather's.
     scene_fog: Option<f32> = Option.None
     /// Seconds of sky: clouds drift with it.
@@ -328,6 +337,7 @@ pub fn Kit.open(move d: KitDesc) -> Kit needs { rhi.Host, plat.Plat } {
         k.dress.asked = app.env("BONES_STYLE") ?? k.desc.style.clone()
         let _ = k.put_on()
     }
+    if !k.desc.look.is_empty() { k.wear_named(k.desc.look.clone()) }
     k.edited = app.env("BONES_HOT").is_some()
     k.seed = seed_of(app.env("SEED"), k.agent.on || k.app.headless, plat.Plat.now_ms())
     k.asks = plat.Plat.is_web() != 0
@@ -941,11 +951,13 @@ fn Kit.weather_for(mut k: Kit, w: u32, h: u32, cam: gfx.Camera) -> gfx.Environme
         air.low.cover = k.agent.vary("clouds", air.low.cover)
         air.haze = k.agent.vary("haze", air.haze)
         if k.scene_fog is .Some(d) { air.fog = d }
+        if k.scene_black is .Some(d) { air.black = d }
         air.fog = k.agent.vary("fog", air.fog)
         air.wind = air.wind.scale(k.agent.vary("wind", 1.0))
         let heavens = sky.Heavens.angles(k.agent.vary("sun", k.desc.sun), k.agent.vary("bearing", k.desc.bearing))
         e = k.air[0].prepare(w, h, sky.View { time: k.sky_time + k.app.time, eye: cam.eye, heavens, weather: air })
-        e.sun_width = k.env.sun_width
+        let usual = gfx.Environment {}
+        e.sun_width = if k.scene_width is .Some(w0) { w0 } else if k.env.sun_width != usual.sun_width { k.env.sun_width } else { e.sun_width }
         e.contact = k.env.contact
         e.roofs = k.env.roofs
         e.mirror = k.env.mirror
@@ -954,6 +966,10 @@ fn Kit.weather_for(mut k: Kit, w: u32, h: u32, cam: gfx.Camera) -> gfx.Environme
         e.fog_far = k.env.fog_far
     }
     if k.air_now is .Some(a) { e.wetness = std.f32.max(e.wetness, a.wet) }
+    if k.worn_look is .Some(q) {
+        e.exposure *= q.0
+        e.wetness = std.f32.max(e.wetness, q.1)
+    }
     e.exposure *= k.agent.vary("exposure", 1.0)
     e.shadow_distance = std.f32.max(k.shadows * k.quality.pick([0.5, 0.75, 1.0, 1.25]), std.f32.min(k.shadows, 40.0))
     e.exposure *= 0.6 + 0.8 * k.settings.brightness

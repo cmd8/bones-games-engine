@@ -52,6 +52,9 @@ namespace sky
     pub snow: f32 = 0.0
     /// Flashes per minute.
     pub lightning: f32 = 0.0
+    /// Nights, dusks and low suns are lit so that one can still play in them: more light of the sky, softer shadows, a stronger moon. 1 leaves all of it out, as dark and
+    /// hard as before 0.8; between them is a part of it.
+    pub black: f32 = 0.0
     /// Degrees the sun should stand at for the look this preset was made for; see `Heavens.of`.
     pub sun_height: f32 = 42.0
 }
@@ -98,6 +101,7 @@ pub fn Weather.mix(a: Weather, b: Weather, t: f32) -> Weather {
         rain: lerp(a.rain, b.rain, s)
         snow: lerp(a.snow, b.snow, s)
         lightning: lerp(a.lightning, b.lightning, s)
+        black: lerp(a.black, b.black, s)
         sun_height: lerp(a.sun_height, b.sun_height, s)
     }
 }
