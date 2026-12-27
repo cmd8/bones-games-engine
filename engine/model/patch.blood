@@ -17,9 +17,9 @@ fn patch_side(size: math.Vec3) -> f32 {
     for p in PATCHES { if (p - want).abs() < (side - want).abs() { side = p } }
     fmax(side, (2.0 * (size.x * size.y + size.y * size.z + size.z * size.x) / MOST_PATCHES).sqrt())
 }
-fn Pattern.patched(p: Pattern) -> bool { p is .Render || p is .Cast || p is .Hewn }
+fn Pattern.patched(p: Pattern) -> bool { p is .Render || p is .Cast || p is .Hewn || p is .Daub || p is .Poured || p is .Weathered }
 /// Pixels a side of the pattern's textures where a bake asks for `n`: one with four patches needs more.
-fn Pattern.pixels(p: Pattern, n: u32) -> u32 { if p.patched() { n * 2 } else { n } }
+fn Pattern.pixels(p: Pattern, n: u32) -> u32 { if p.patched() || p is .Timber { n * 2 } else { n } }
 /// Metres one repeat of the look covers on a part whose patches are `side` wide; for a look with patches, one patch.
 fn Finish.span(f: Finish, side: f32) -> f32 { if f.metres > 0.0 { f.metres } else { side } }
 

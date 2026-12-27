@@ -73,6 +73,10 @@ fn Builder.line(mut b: Builder, l: Line) needs { std.tasks.Tasks } fails { Bad }
             b.mat = m.clone()
         }
         if a.word("color") is .Some(c) { b.tone = .Some(c.clone()) }
+        for i in 0..a.items.len() { if !a.used[i] && a.items[i].0.is_empty() { if a.items[i].1 is .Word { v: w } { if age_word(w) is .Some(x) {
+            b.age = x
+            a.used[i] = true
+        } } } }
         a.finish()?
         if far {
             b.styles.push((file_of(l.no), b.style()))
@@ -116,12 +120,13 @@ fn Builder.promise(mut b: Builder, l: Line) {
     for w in words { if b.known(w, file_of(l.no)) is .Some(i) { vars.push((w.clone(), b.vars[i].1.clone())) } }
     b.kit.promises.push(Promise { line: l.clone(), file: if file_of(l.no) > 0 { b.files[file_of(l.no).to_u64()].name.clone() } else { "" }, suffix: b.suffix.clone(), within: b.parent, vars })
 }
-fn Builder.style(b: Builder) -> Style { Style { soft: b.soft, detail: b.detail, curve: b.curve, seed: b.seed, mat: b.mat.clone(), tone: b.tone.clone() } }
+fn Builder.style(b: Builder) -> Style { Style { soft: b.soft, detail: b.detail, curve: b.curve, seed: b.seed, mat: b.mat.clone(), tone: b.tone.clone(), age: b.age } }
 fn Builder.wear(mut b: Builder, s: Style) {
     b.soft = s.soft
     b.detail = s.detail
     b.curve = s.curve
     b.seed = s.seed
+    b.age = s.age
     b.mat = s.mat.clone()
     b.tone = s.tone.clone()
 }
@@ -782,11 +787,11 @@ fn makers(v: [Line], mut o: Vec<(str, u32)>) { for l in v {
 fn Builder.about(mut b: Builder, r: Recipe) -> bool fails { Bad } {
     let stand = false
     for l in r.lines { if l.verb == "model" { for a in l.args {
-        if a.key != "ground" && a.key != "materials" { fail fault(l.no, "model takes a name, ground=yes and materials=2") }
+        if a.key != "ground" && a.key != "materials" { fail fault(l.no, "model takes a name, ground=yes, and materials=2 for the look of 0.7") }
         let v = b.eval(a.value, l.no)?
         if a.key == "materials" {
             let n = if v is .Num { v: x } { x } else { 0.0 }
-            if n != 1.0 && n != 2.0 { fail fault(l.no, "`materials` is 1 or 2: 2 gives plaster, concrete and stone the size of the piece, and metals fine hairlines") }
+            if n != 1.0 && n != 2.0 && n != 3.0 { fail fault(l.no, "`materials` is 1, 2 or 3: 3 is what all have that do not say, things in use; 1 and 2 are the older ones, new and clean") }
             b.edition = n.to_u32()
             continue
         }

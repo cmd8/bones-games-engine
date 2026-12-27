@@ -335,6 +335,11 @@ fn Builder.printed(mut b: Builder, on: u32, p: Print) -> u32 {
     // Worn and uneven places would change the colours of the picture.
     f.wear = 0.0
     f.uneven = 0.0
+    if f.pattern.aged() {
+        f.metres = if finish_of(f.stock, 2) is .Some(q) { q.metres } else { 0.5 }
+        f.pattern = f.pattern.younger()
+        f.age = 0.0
+    }
     b.kit.prints.push(Print { on, ..p })
     b.kit.finishes.push(move f)
     (b.kit.finishes.len() - 1).to_u32()

@@ -27,7 +27,7 @@ struct Fired { clay: Clay, cell: f32, loose: f32, body: Solid }
 /// Layers laid so far: direction in the recipe's coordinates, gap, and how high the last one reaches.
 @derive(Copy) struct Pile { dir: math.Vec3, gap: f32, top: Option<f32> }
 /// What `style` sets.
-struct Style { soft: f32, detail: f32, curve: f32, seed: u32, mat: str, tone: Option<str> }
+struct Style { soft: f32, detail: f32, curve: f32, seed: u32, mat: str, tone: Option<str>, age: f32 }
 struct Builder {
     kit: Kit = Kit {}
     /// Per part: frame in the recipe's own coordinates, before mirror and ring copies move it.
@@ -42,7 +42,9 @@ struct Builder {
     /// Every `material` line of the recipe, for one that is used above it.
     makes: Vec<(str, u32)> = []
     /// Which edition of the materials: `materials=` on the model line.
-    edition: u32 = 1
+    edition: u32 = 3
+    /// How long things have been in use: the word `old` makes it more, `new` and `clean` nothing at all.
+    age: f32 = 1.0
     /// Names with their values, and the file whose lines gave them.
     vars: Vec<(str, Value, u32)> = []
     files: Vec<Source> = []
@@ -588,6 +590,7 @@ const LOOK_KEYS: str = "color rough metal glow opacity wear uneven scale_tex cra
 fn Builder.look(mut b: Builder, mut a: Args) -> u32 fails { Bad } {
     let mat = b.mat.clone()
     let tone = b.tone.clone()
+    let age = b.age
     if a.word("mat") is .Some(m) {
         // `mat=black` means paint of that colour.
         let plain = b.finish_of(m) is .None && (b.colour_of(m) is .Some(_) || coded(m) is .Some(_))
@@ -597,7 +600,10 @@ fn Builder.look(mut b: Builder, mut a: Args) -> u32 fails { Bad } {
     for i in 0..a.items.len() {
         if a.used[i] || !a.items[i].0.is_empty() { continue }
         if a.items[i].1 is .Word { v } {
-            if b.finish_of(v) is .Some(_) {
+            if age_word(v) is .Some(x) {
+                age = x
+                a.used[i] = true
+            } else if b.finish_of(v) is .Some(_) {
                 mat = v.clone()
                 tone = .None
                 a.used[i] = true
@@ -616,6 +622,10 @@ fn Builder.look(mut b: Builder, mut a: Args) -> u32 fails { Bad } {
         fail b.no_material(a.no, mat, known)
     }
     let key = mat.clone()
+    if f.age > 0.0 && age != 1.0 {
+        f = f.at_age(age)
+        key.push("/age${age}")
+    }
     if f.pattern.patched() && f.seed == 0 && b.seed != 1 {
         f.seed = b.seed
         key.push("/seed${b.seed}")
@@ -655,6 +665,8 @@ fn Builder.look(mut b: Builder, mut a: Args) -> u32 fails { Bad } {
     b.looks.push((move key, n))
     n
 }
+/// How long something has been in use, as a word on its line or on that of `style`.
+fn age_word(w: str) -> Option<f32> { if w == "new" || w == "clean" { .Some(0.0) } else if w == "used" { .Some(1.0) } else if w == "old" { .Some(1.7) } else { .None } }
 /// What is wrong with a material that is not there: a line that makes it may only come too late.
 fn Builder.no_material(b: Builder, no: u32, name: str, known: [str]) -> Bad {
     for m in b.makes { if m.0 == name && file_of(m.1) == file_of(no) && line_of(m.1) >= line_of(no) {

@@ -171,22 +171,24 @@ fn Hide.of(p: Part, finishes: [Finish], prints: [Print], tone: f32, at: math.Tra
     q.h
 }
 /// A `Hide` on its way: normals of all corners and worn edges first, then face by face. `made`: the vertex of each kind of corner.
-struct Hiding { h: Hide, normals: Vec<math.Vec3>, edge: Vec<f32> = [], made: Keys, grain: u32, middle: math.Vec3, size: f32, tone: f32, face: u64 = 0
+struct Hiding { h: Hide, normals: Vec<math.Vec3>, edge: Vec<f32> = [], made: Keys, grain: u32, middle: math.Vec3, size: f32, tone: f32, face: u64 = 0, place: math.Transform
     /// For looks with patches: the side of one on this part, where the part stands, along its own axes, and the points that cuts have made.
-    side: f32, stands: math.Vec3, points: u32, cuts: Keys = Keys.new(1) }
+    side: f32, stands: math.Vec3, points: u32, cuts: Keys = Keys.new(1)
+    laid: Laid = Laid {} }
 /// Faces that one step takes.
 const HIDDEN: u64 = 512
 /// `at` is where the part stands in the model.
 fn Hiding.of(p: Part, tone: f32, at: math.Transform) -> Hiding {
     let b = p.body.bounds()
     let (grain, middle) = p.grain_of()
-    Hiding { h: Hide { points: p.body.p.len().to_u32() }, normals: p.body.corner_normals(p.smooth), made: Keys.new(p.body.idx.len()), grain, middle, size: fmax(b.max.sub(b.min).length(), 0.01), tone, side: patch_side(b.max.sub(b.min)), stands: at.inverse().transform_vector3(at.translation), points: p.body.p.len().to_u32() }
+    Hiding { h: Hide { points: p.body.p.len().to_u32() }, normals: p.body.corner_normals(p.smooth), made: Keys.new(p.body.idx.len()), grain, middle, size: fmax(b.max.sub(b.min).length(), 0.01), tone, place: at, side: patch_side(b.max.sub(b.min)), stands: at.inverse().transform_vector3(at.translation), points: p.body.p.len().to_u32() }
 }
 /// False when all faces are in.
 fn Hiding.step(mut q: Hiding, p: Part, finishes: [Finish], prints: [Print], whole: bool) -> bool {
     let s = p.body
     if q.edge.is_empty() {
         q.edge = s.edge_faces()
+        q.laid = Laid.of(s, (q.tone * 1000000.0).to_i32(), q.place)
         return s.faces() > 0
     }
     let h = std.mem.take(mut q.h)
@@ -211,6 +213,24 @@ fn Hiding.step(mut q: Hiding, p: Part, finishes: [Finish], prints: [Print], whol
                     h.mat.push(s.mat[f])
                 }
             } }
+            continue
+        }
+        if look.pattern.aged() && look.print < 0 {
+            let face = [Corner { p: s.p[v[i].to_u64()], n: q.normals[s.at[f].to_u64() + i], t: math.Vec2.ZERO, tint: if s.tint.len() > 0 { s.tint[v[i].to_u64()] } else { math.Vec3.ONE }, point: v[i] } for i in 0..v.len()]
+            let t = s.cut_face(f)
+            if look.pattern is .Timber {
+                for i in 0..t.len() / 3 { for piece in q.laid.boards(s, f, q.grain, look, [face[t[i * 3].to_u64()], face[t[i * 3 + 1].to_u64()], face[t[i * 3 + 2].to_u64()]], worn > 0.0) {
+                    let id = [q.vertex(mut h, c, worn, s.mat[f], look, across) for c in piece]
+                    for k in 2..id.len() {
+                        for e in [id[0], id[k - 1], id[k]] { h.tri.push(e) }
+                        h.mat.push(s.mat[f])
+                    }
+                } }
+                continue
+            }
+            let id = [q.vertex(mut h, c, worn, s.mat[f], look, across) for c in q.laid.wrapped(s, f, q.grain, look, face)]
+            for k in t { h.tri.push(id[k.to_u64()]) }
+            for _k in 0..t.len() / 3 { h.mat.push(s.mat[f]) }
             continue
         }
         let id: Vec<u32> = []
@@ -250,7 +270,7 @@ fn Hiding.vertex(mut q: Hiding, mut h: Hide, c: Corner, worn: f32, mat: u32, loo
         h.point.push(point)
         let spots = 0.55 + 0.45 * noise3(o.scale(9.0 / q.size), 5)
         let light = 1.0 + look.wear * worn * spots * 1.1 + look.uneven * (q.tone * 0.9 + noise3(o.scale(3.0 / fmax(across, 0.05)), 9) * 0.5)
-        h.col.push(c.tint.scale(light))
+        h.col.push(if look.age > 0.0 { look.used(c.tint.scale(1.0 + look.uneven * (q.tone * 0.9 + noise3(o.scale(3.0 / fmax(q.size, 0.05)), 9) * 0.5)), q.tone, worn * spots) } else { c.tint.scale(light) })
     }
     e
 }
