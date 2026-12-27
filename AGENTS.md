@@ -19,7 +19,7 @@ Making a game or asset? Start here. Changing the engine, tools, library, docs or
 | to play together, few or many | [rooms and servers](skills/bones/references/shared-worlds.md) |
 | mods · training data · all other uses | [mods](skills/bones/references/mods.md) · [data](skills/bones/references/world-data.md) · [every use](skills/bones/references/start.md#which-use-is-this) |
 
-Other starters (boat, flight, rogue, platform, click, split, coop, party, world) in `tools/bones help new`.
+More starters in `tools/bones help new`.
 
 ### Try it in the game you will deliver
 In the empty third-person game change these lines.
@@ -43,6 +43,7 @@ Your files are in `games/my_game`: rules in `tick` or `step` (60 times a second,
 ```sh
 tools/bones check my_game                            # after every edit: file, line, reason, fix; reads your recipes too (land, models, sounds, scenes …)
 tools/bones screenshot my_game --play "hold W 1s"    # open the picture and judge it
+tools/bones look at my_game              # open the sheet. Exit 1 for findings. Repeat with --web
 tools/bones test my_game                             # your own tests, for the rules
 tools/bones playtest my_game                         # plays to your goals; faults come with a picture and a replay
 tools/bones screenshot my_game --web                 # the same in a browser

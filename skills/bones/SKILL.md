@@ -22,7 +22,7 @@ Write Blood, run commands and judge the pictures. One game runs natively and in 
 | to play together, few or many | [rooms and servers](references/shared-worlds.md) |
 | mods · training data · all other uses | [mods](references/mods.md) · [data](references/world-data.md) · [every use](references/start.md#which-use-is-this) |
 
-Other starters (boat, flight, rogue, platform, click, split, coop, party, world) in `tools/bones help new`.
+More starters in `tools/bones help new`.
 
 ### Try it in the game you will deliver
 In the empty third-person game change these lines.
@@ -50,6 +50,7 @@ Run rules in `step` or `tick` at 60 Hz with seeded chance. Draw in `frame`. Try 
 ```sh
 tools/bones check my_game                # after every edit: file, line, reason, fix; recipes too
 tools/bones screenshot my_game --play "hold W 1s"    # open the picture and judge it
+tools/bones look at my_game              # open the sheet. Exit 1 for findings. Repeat with --web
 tools/bones test my_game                 # your own tests, for the rules
 tools/bones playtest my_game             # plays to your goals; faults come with a picture
 tools/bones screenshot my_game --web     # in a browser, as players have it
