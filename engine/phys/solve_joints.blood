@@ -12,8 +12,6 @@ struct JointRun {
     imp: Vec<Atomic<u64>>
     hard: Soft
 }
-/// Two floats a word, four lanes.
-const J_BLOCK: u64 = 52
 /// Joints with other rows than the first of these go into blocks together, as they come.
 const MIXES: u64 = 8
 
@@ -67,6 +65,7 @@ fn World.joints_up(w: World, mut s: Solver, moves: [bool], h: f32) -> JointRun n
             q.b[l] = jb[e]
             if moves[ja[e].to_u64()] { q.wa |= 1u32 << l.to_u32() }
             if moves[jb[e].to_u64()] { q.wb |= 1u32 << l.to_u32() }
+            q.has[l] = rows[e]
             q.rows |= rows[e]
             q.at[l] = live[e]
         }
@@ -78,50 +77,57 @@ fn World.joints_up(w: World, mut s: Solver, moves: [bool], h: f32) -> JointRun n
         for k in 0..out.len() / G_BLOCK {
             let i = c * 16 + k
             for f in k * G_BLOCK..(k + 1) * G_BLOCK { out[f] = 0.0 }
+            let kept = [[0.0f32; 4]; 25]
             for l in 0..4u64 {
                 if lanes[i].at[l] == NONE { continue }
                 let j = lanes[i].at[l].to_u64()
-                let (a, b) = (slots[lanes[i].a[l].to_u64()], slots[lanes[i].b[l].to_u64()])
-                let (ia, ib) = (w.joints[j].a.to_u64(), w.joints[j].b.to_u64())
-                // A joint may end at a body without a slot: the world, or something asleep.
-                if lanes[i].a[l] == 0 { a = Slot { x: w.pos[ia], q: w.rot[ia] } }
-                if lanes[i].b[l] == 0 { b = Slot { x: w.pos[ib], q: w.rot[ib] } }
-                fill_joint(mut out[k * G_BLOCK..(k + 1) * G_BLOCK], l, w.joints[j], joint_rows(w.joints[j].d), a, b, h)
+                let r = lanes[i].has[l]
+                fill_joint(mut out[k * G_BLOCK..(k + 1) * G_BLOCK], l, w.joints[j], r, w.stand(slots, lanes[i].a[l], w.joints[j].a), w.stand(slots, lanes[i].b[l], w.joints[j].b), h)
+                let has = joint_pushes(r)
+                for z in 0..J_KEPT { if has & (1u32 << z.to_u32()) != 0 { kept[z][l] = w.joints[j].j[z] } }
             }
-            for z in 0..J_KEPT { save_push(imp, i * J_BLOCK + z * 2, std.simd.f32x4.from_array(w.kept_pushes(lanes[i], z))) }
+            let has = joint_pushes(lanes[i].rows)
+            for z in 0..J_KEPT { if has & (1u32 << z.to_u32()) != 0 { save_push(imp, i * J_BLOCK + z * 2, std.simd.f32x4.from_array(kept[z])) } }
         }
     }
     run.live = live
     run
 }
-/// Push `z` of the four joints of a block, 0 where a joint has no such row.
-fn World.kept_pushes(w: World, q: JointLanes, z: u64) -> [f32; 4] {
-    let out = [0.0f32; 4]
-    for l in 0..4u64 { if q.at[l] != NONE && pushes(joint_rows(w.joints[q.at[l].to_u64()].d), z) { out[l] = w.joints[q.at[l].to_u64()].j[z] } }
-    out
+/// A joint may end at a body without a slot: the world, or something asleep.
+@inline(always) fn World.stand(w: World, slots: [Slot], slot: u32, body: u32) -> Stand {
+    let (s, b) = (slot.to_u64(), body.to_u64())
+    if s == 0 { Stand { im: 0.0, ii: Sym {}, x: w.pos[b], q: w.rot[b] } } else { Stand { im: slots[s].im, ii: slots[s].ii, x: slots[s].x, q: slots[s].q } }
 }
 /// One pass over one unit.
 fn JointRun.pass(r: JointRun, i: u64, op: Op, _joints: [Joint], st: [Atomic<u64>], h: f32) {
-    joints_pass(r.data[i * G_BLOCK..(i + 1) * G_BLOCK], r.lanes[i], st, r.imp, i * J_BLOCK, op, h, r.hard)
+    joints_pass(r.data[i * G_BLOCK..(i + 1) * G_BLOCK], r.lanes[i], st, r.imp[i * J_BLOCK..(i + 1) * J_BLOCK], op, h, r.hard)
 }
 /// Pushes and loads back into the joints, and those that broke into `World.broken`.
-fn World.joints_back(mut w: World, mut s: Solver, mut r: JointRun, h: f32) {
-    for i in 0..r.units {
-        let q = r.lanes[i]
-        for z in 0..J_KEPT {
-            let v = std.simd.f32x4.to_array(load_push(r.imp, i * J_BLOCK + z * 2))
-            for l in 0..4u64 { if q.at[l] != NONE { w.joints[q.at[l].to_u64()].j[z] = v[l] } }
+fn World.joints_back(mut w: World, mut s: Solver, mut r: JointRun, h: f32) needs { std.tasks.Tasks } {
+    // Where each joint was solved.
+    let home: Vec<u32> = Vec.filled(w.joints.len(), NONE)
+    for i in 0..r.units { for l in 0..4u64 { if r.lanes[i].at[l] != NONE { home[r.lanes[i].at[l].to_u64()] = (i * 4 + l).to_u32() } } }
+    let (lanes, imp) = (r.lanes.view_of(), r.imp.view_of())
+    par.chunks(mut w.joints, 64) { c, mut out =>
+        for k in 0..out.len() {
+            if home[c * 64 + k] == NONE { continue }
+            let (i, l) = (home[c * 64 + k].to_u64() / 4, home[c * 64 + k].to_u64() % 4)
+            let has = joint_pushes(lanes[i].has[l])
+            // Lanes 0 and 1 share a word, and 2 and 3.
+            for z in 0..J_KEPT {
+                let u = if has & (1u32 << z.to_u32()) == 0 { 0u64 } else { imp[i * J_BLOCK + z * 2 + l / 2].load(.Relaxed) }
+                out[k].j[z] = if l % 2 == 0 { low(u) } else { high(u) }
+            }
+            let (f, t) = joint_effort(out[k].j, h)
+            out[k].force = f
+            out[k].torque = t
         }
     }
     s.joint_lanes = std.mem.take(mut r.lanes)
     s.joint_data = std.mem.take(mut r.data)
-    // In the order of their numbers, whichever blocks they were in.
     for j in r.live {
         let k = j.to_u64()
-        let (f, t) = joint_effort(w.joints[k].j, h)
-        w.joints[k].force = f
-        w.joints[k].torque = t
         let (most, twist) = (w.joints[k].d.break_force, w.joints[k].d.break_torque)
-        if (most > 0.0 && f > most) || (twist > 0.0 && t > twist) { w.broken.push(j) }
+        if (most > 0.0 && w.joints[k].force > most) || (twist > 0.0 && w.joints[k].torque > twist) { w.broken.push(j) }
     }
 }
