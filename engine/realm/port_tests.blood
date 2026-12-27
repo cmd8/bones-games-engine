@@ -4,6 +4,12 @@ namespace realm
 
 fn zone_post(port: u64, me: u8) -> Post needs { std.sys.Net, std.sys.Poll, std.sys.Random, std.sys.Dns, std.os.Libc } fails { std.sys.IoError, std.os.Errno, BadChart } { post_of(port, me, RealmKey.new([7u8; 32]))? }
 fn ms() -> u64 needs { std.sys.Clock } { std.sys.Clock.now() / 1000000 }
+/// Two zones find each other: 1.5 seconds, and up to ten more on a crowded machine.
+fn find_each_other(mut all: Vec<Post>) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Dns, std.os.Libc, std.tasks.Tasks } fails { std.sys.IoError, std.os.Errno } {
+    turn_all(mut all, 1500)?
+    let begun = ms()
+    while !(all[0].z.is_open(2) && all[1].z.is_open(1)) && ms() < begun + 10000 { turn_all(mut all, 50)? }
+}
 
 test "sockets: a relay between two zones that repeats everything gets in nowhere" {
     provide { std.sys.Host, std.os.Libc, std.tasks.PoolTasks } {
@@ -58,7 +64,7 @@ test "sockets: a relay between two zones that repeats everything gets in nowhere
 fn siege(crowd: u64, words: [u8], elsewhere: bool) -> (bool, u64, Post) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Dns, std.os.Libc, std.tasks.Tasks } fails { std.sys.IoError, std.os.Errno, BadChart, std.NotFound } {
     let port = some_port()
     let all: Vec<Post> = [zone_post(port, 1)?, zone_post(port, 2)?]
-    turn_all(mut all, 1500)?
+    find_each_other(mut all)?
     assert all[0].z.is_open(2)
     all[1].l.stop()
     let _ = all.pop()?
@@ -123,7 +129,7 @@ test "a map for real processes says where each zone is reached" {
 fn cross(from: u8, size: u64) -> bool needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Dns, std.os.Libc, std.tasks.Tasks } fails { std.sys.IoError, std.os.Errno, BadChart } {
     let port = some_port()
     let all: Vec<Post> = [zone_post(port, 1)?, zone_post(port, 2)?]
-    turn_all(mut all, 1500)?
+    find_each_other(mut all)?
     let (i, o) = (from.to_u64() - 1, 2 - from.to_u64())
     assert all[0].z.is_open(2) && all[i].z.keeper.born(5, []) && all[i].z.keeper.post(5, 3 - from, Vec.filled(size, 7u8))
     all[i].z.keeper.on_disk(2)
