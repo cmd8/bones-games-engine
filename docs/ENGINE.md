@@ -122,7 +122,7 @@ A new Blood compiler version is a `patch`, with a line under Fixed, when games n
 - `var<workgroup>` memory does not start at zero natively (wgpu-native turns that off), though it does in browsers: clear it first, then `workgroupBarrier()`. `node tools/test/workgroup.mjs` finds shaders that forget.
 - `%` of a negative `i32` is wrong natively on NVIDIA (`-1 % 6` gives 3): wrap with `let r = a - a / n * n; select(r, r + n, r < 0)`.
 - A shader's own global must not carry the name of a WGSL function (`step`, `mix`, `sign`): the prelude uses them.
-- The `image` library's JPEG encoder and `image.resample` do not compile for wasm (`LLVM ERROR: Cannot select`, tried with LLD 23.1). Keep them out of code a browser build reaches.
+- The `image` library's JPEG encoder and `image.resample` compile for wasm and give the bits of a native build (tried with Blood 0.0.24 and LLD 23.1.7; until 0.0.20 they ended in `LLVM ERROR: Cannot select`). Code that a browser build reaches may use them, at the price of their size.
 - Builds side by side in one checkout cancel each other on macOS ("superseded by a newer owner"). Give each a store of its own: `BONES_STORE=NAME tools/blood build …`, as `tools/test.mjs` does. Four native builds with one store all finished on Linux (Blood 0.0.20), but of two `tools/blood check` at once one was cancelled there too (0.0.22).
 - What `is` binds is a copy, and since 0.0.21 changing it is refused: `if g.o is .Some(v) { v.push(2) }` never reached `g.o`. Take the value out with `std.mem.take(mut g.o)`, change it and put it back; or make your own copy, `let x = v`.
 - Since 0.0.22 a `priv` field of another package cannot be read (`sealed_field_read`): call the function it has for it, as `image.GifReader.frame()`.
