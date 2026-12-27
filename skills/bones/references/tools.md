@@ -17,6 +17,7 @@ Run from the engine folder. `tools/bones help COMMAND` prints every option; an M
 | Many moments | `tools/bones sheet NAME --times 0.5,1,2 --play "hold W 2s"` |
 | All round | `tools/bones sheet NAME --orbit 6` |
 | The browser build | `tools/bones screenshot NAME --web` |
+| The finished page, with real keys, from a script of your own | `visit` of `tools/browser.mjs`: [an example](drive.md#instead-of-a-page-of-your-own) |
 | Two pictures | `tools/bones compare build/a.png build/b.png` |
 | Play it to its goals | `tools/bones playtest NAME`; `--pad` on a gamepad alone |
 | A game for friends by one link, on one port, for a tunnel of the user's choice | `tools/bones share NAME` (goes on until it is stopped) |
@@ -56,6 +57,7 @@ tools/bones stop
 
 Input is text, one step after another: `wait 1s`, `hold W+Shift 2s`, `press Space`, `look left 90 0.5s`, `click left 640 360`, `tap 200 600`, `type "text"`,
 `3x(press E, wait 0.5s)`. Overlap with `down W, wait 1s, press Space, up W`.
+[All keys](../../../engine/input/README.md), by their words here and their constants in code: letters and digits, `Shift` is `app.KEY_LSHIFT`.
 
 ## Reading a playtest
 

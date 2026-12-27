@@ -27,7 +27,7 @@ No trial opened engine code. The missing steps above required reading the genera
 
 | Question | After `tools/bones` | Before | After |
 | --- | --- | ---: | ---: |
-| Where do I start? | `guide` | 11078 | 2546 |
+| Where do I start? | `guide` | 11078 | 2588 |
 | Which commands do I use? | `guide start` | 20554 | 2832 |
 | How do I draw in 3D? | `guide 3d` | 20387 | 2662 |
 | How do I draw in 2D? | `guide 2d` | 22349 | 2469 |
@@ -35,7 +35,7 @@ No trial opened engine code. The missing steps above required reading the genera
 | Where do I put things? | `guide scenes` | 6235 | 3577 |
 | How do I lay out controls? | `guide interface` | 16587 | 2491 |
 | How do I make sounds? | `guide sounds` | 8852 | 3065 |
-| How do I try the delivered game? | `guide web` | 35573 | 2696 |
+| How do I try the delivered game? | `guide web` | 35573 | 3230 |
 | What does the game kit offer? | `api kit` | 19891 | 2455 |
 | How do I set light and camera? | `api kit.KitDesc` | 3653 | 300 |
 | How do I move and jump? | `api kit.Hero.step` | 731 | 372 |
@@ -52,7 +52,7 @@ No trial opened engine code. The missing steps above required reading the genera
 | How do I script a picture? | `help screenshot` | 1529 | 1529 |
 | How do I play the game automatically? | `help playtest` | 1980 | 1980 |
 | What can I put in a scene? | `scene blocks` | 15425 | 15425 |
-| How do I log a press? | `api app.App.log` | 304 | 269 |
+| How do I log a press? | `api app.App.log` | 304 | 273 |
 
 | Words after `api --find` | Before | After | First answer now |
 | --- | ---: | ---: | --- |
@@ -78,13 +78,13 @@ The first count includes one reading of every generated file. The next column re
 
 | Game | Papers, answers and files | Files again | Replies | Total |
 | --- | ---: | ---: | ---: | ---: |
-| third | 45511 | 7952 | 2331 | 55794 |
-| first | 45376 | 7906 | 2181 | 55463 |
-| side | 45724 | 8238 | 2136 | 56098 |
-| top | 45515 | 7950 | 2162 | 55627 |
-| race | 46620 | 9046 | 2222 | 57888 |
-| tiles | 48835 | 11330 | 1479 | 61644 |
-| blocks | 51841 | 10087 | 2110 | 64038 |
-| board | 41137 | 3801 | 1218 | 46156 |
+| third | 50555 | 7952 | 2331 | 60838 |
+| first | 50420 | 7906 | 2181 | 60507 |
+| side | 50768 | 8238 | 2136 | 61142 |
+| top | 50559 | 7950 | 2162 | 60671 |
+| race | 51664 | 9046 | 2222 | 62932 |
+| tiles | 53879 | 11330 | 1479 | 66688 |
+| blocks | 56885 | 10087 | 2110 | 69082 |
+| board | 46181 | 3801 | 1218 | 51200 |
 
 The test measures the papers, lookups and generated files afresh. It uses the measured replies above so it can run without a browser. The first count must stay below 60,000 letters and the total below 150,000. The test also checks the 4,000-letter page limit, checks API examples in their calling scopes and compiles the eight games.
