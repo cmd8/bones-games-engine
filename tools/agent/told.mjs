@@ -1,5 +1,6 @@
 // What a run says with `mistake:` belongs into the answer of the command that ran it, not only into a log: each once, with how often it came.
 import { nearest } from './names.mjs'
+import { advised } from './wear.mjs'
 
 /// A list of more than twelve names is cut down to those nearest to the word that is not among them.
 export const brief = why => why.replace(/^(.*?)(; there are|\.? Choices:) ((?:[^,;]+, ){12,}[^,;]+?)\.?$/, (all, said, lead, list) => {
@@ -11,7 +12,7 @@ export function mistakes(log, into = new Map()) {
   for (const [t, n] of now) into.set(t, Math.max(n, into.get(t) ?? 0)); return into
 }
 /// One line for each. Only the first 40: more come from one cause.
-export const told = all => { const l = [...all].map(([t, n]) => `mistake: ${brief(t)}${n > 1 ? ` (${n} times)` : ''}`); return l.length > 40 ? [...l.slice(0, 40), `and ${l.length - 40} more mistakes`] : l }
+export const told = all => { const l = [...all].map(([t, n]) => `mistake: ${brief(advised(t))}${n > 1 ? ` (${n} times)` : ''}`); return l.length > 40 ? [...l.slice(0, 40), `and ${l.length - 40} more mistakes`] : l }
 /// The same out of lines that `told` made for several runs, among others that stay in front as they are.
 export function gathered(lines) {
   const all = new Map(), rest = []; for (const l of new Set(lines)) { const m = typeof l === 'string' && /^mistake: (.*?)(?: \((\d+) times\))?$/.exec(l); if (m) all.set(m[1], Math.max(+(m[2] ?? 1), all.get(m[1]) ?? 0)); else rest.push(l) }

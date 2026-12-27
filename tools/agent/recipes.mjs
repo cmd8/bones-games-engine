@@ -7,6 +7,7 @@ import { program } from './make.mjs'
 import { blocksOf } from './organ.mjs'
 import { names } from './names.mjs'
 import { brief } from './told.mjs'
+import { advised, lookOf, unbuilt } from './wear.mjs'
 
 /// The text literals of a source file: { text, line, tall, before, open }. `line` is the line of the source where the text begins, `tall` says that each line of the text has one of the
 /// source, `before` is the code in front of it, and `open` tells that something is filled in while the game runs.
@@ -51,6 +52,7 @@ export function kindOf({ text, before = '', open }) {
   if (/^sound [\w-]+( |$)/.test(first)) return 'sound'
   if (/^about \S/.test(first)) return 'material'
   if (/^figure [\w-]+/.test(first)) return 'puppet'
+  if (/^look (facet|painted|real)$/.test(first) && /\n\s*(body|face|hair|wear|colours)\b/.test(text)) return 'person'
   if (/^(colours|body) \w+=/.test(first) && /^\s*body \w+=/m.test(text)) return 'person'
   if (/^\d+(\.\d+)?\s+[a-z_]/.test(first) && /[;\n]\s*\d+(\.\d+)?\s+[a-z_]/.test(text)) return 'move'
 }
@@ -73,9 +75,13 @@ export async function misread(ctx, g) {
   const { lost, people } = names(g), read = recipesOf(g), all = [...read, ...people.map(p => ({ kind: 'actor', text: p.text, at: () => p.at }))]; if (!all.length) return { count: 0, wrong: [], lost }
   const assets = join(ROOT, 'games', g, 'assets'), file = ctx.session.path('work', `recipes-${process.pid}.txt`), scene = all.find(r => r.scene)?.scene
   writeFileSync(file, all.map(r => `\u0001${r.kind}${r.name ? ' ' + r.name : ''}\n${r.text}`).join('')); let r; try { r = await program(ctx, 'studio', ['recipes', file, assets], { BONES_PROJECT: ROOT, ...scene ? await blocksOf(ctx, scene) : {} }) } finally { rmSync(file, { force: true }) }
-  const wrong = r.text.split('\n').map(l => /^(\d+)\t(.*)$/.exec(l)).filter(Boolean).map(([, i, why]) => { const x = all[+i], used = x.kind === 'model' && /^(\S+\.txt) line (\d+)(?:, |: )(.*)$/.exec(why), there = used && [join(dirname(join(assets, x.name ?? '')), used[1]), join(assets, used[1]), join(ROOT, used[1])].find(existsSync)
+  const wrong = r.text.split('\n').map(l => /^(\d+)\t(.*)$/.exec(l)).filter(Boolean).map(([, i, said]) => { let why = said; const x = all[+i], used = x.kind === 'model' && /^(\S+\.txt) line (\d+)(?:, |: )(.*)$/.exec(why), there = used && [join(dirname(join(assets, x.name ?? '')), used[1]), join(assets, used[1]), join(ROOT, used[1])].find(existsSync)
     if (there) return `${rel(there)}:${used[2]} model, used by ${x.at(0)}: ${used[3]}` // the fault lies in a file that the recipe uses
+    if (x.kind === 'actor' || x.kind === 'person') why = advised(why, lookOf(x.text))
     const n = +(/\bline (\d+)/i.exec(why)?.[1] ?? 0); const at = x.at(n), told = at !== x.at(0) || n === 1 && !/ words$/.test(x.kind); return `${at} ${x.kind === 'actor' ? 'person' : x.kind}: ${told && why.match(/\bline \d+/gi).length === 1 ? why.replace(/^line \d+(, |: )/i, '') : brief(why)}` })
+  // What a look cannot build the reader finds only when the figure is made. A game with parts of its own may draw that word itself.
+  const own = readdirSync(join(ROOT, 'games', g)).some(f => f.endsWith('.blood') && /\bbuild_with\b|\bfrom_text_with\b/.test(readFileSync(join(ROOT, 'games', g, f), 'utf8')))
+  if (!own) for (const x of all) if (x.kind === 'actor' || x.kind === 'person') for (const u of unbuilt(x.text)) wrong.push(`${x.at(u.line)} person: ${u.why}`)
   if (r.sig || r.code && !wrong.length) wrong.push(`the recipes could not be read: ${r.text.slice(-400)}`)
   return { count: read.length, wrong: [...new Set(wrong)], lost }
 }
