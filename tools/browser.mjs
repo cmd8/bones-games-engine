@@ -1,5 +1,5 @@
 // Finds Chromium and starts it without a window and with WebGPU, for every tool that needs a browser.
-import { readdirSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'; import { join } from 'node:path'; import { homedir, tmpdir } from 'node:os'; import { spawnSync } from 'node:child_process'
+import { readdirSync, readFileSync, realpathSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'; import { join, sep } from 'node:path'; import { homedir, tmpdir } from 'node:os'; import { spawnSync } from 'node:child_process'; import { createServer } from 'node:http'; import { started } from './agent/web-start.mjs'
 const mac = process.platform === 'darwin', win = process.platform === 'win32', cache = process.env.PLAYWRIGHT_BROWSERS_PATH || join(homedir(), mac ? 'Library/Caches/ms-playwright' : '.cache/ms-playwright')
 const places = ['chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing', 'chrome-mac/Chromium.app/Contents/MacOS/Chromium', 'chrome-linux/chrome', 'chrome-linux64/chrome', 'chrome-linux-arm64/chrome']
 // Windows: Edge is always there. Direct3D 12 needs no flags; those for Vulkan leave WebGPU without an adapter. The profile is a new folder in TEMP.
@@ -55,6 +55,25 @@ export async function shoot(page, path) {
   await page.evaluate(() => document.getElementById('w')?.remove())  // the painted sky of rhi/web/index.html fades for 0.15 s after the first frame
   await page.screenshot({ path }); if (!mac && !win) await page.evaluate(() => document.getElementById('still')?.remove())
   return drawn
+}
+const TYPES = { html: 'text/html', js: 'text/javascript', wasm: 'application/wasm', json: 'application/json', css: 'text/css', png: 'image/png' }
+/** Opens a page that is ready to be published, such as build/web/NAME, as a player's browser does, and waits until the game runs. For a tester of one's own, with real keys: `page` is
+ *  Playwright's, `said(/words/)` waits for the next line of the console with these words and gives it, `close()` ends it all and fails when the page had an error.
+ *  `query` goes into the address (`SEED=7`), `old` as in `launch`. */
+export async function visit(dir, { size = '1280x720', query = '', old = false, patience = 30 } = {}) {
+  if (!existsSync(join(dir, 'index.html'))) throw Error(`there is no page in ${dir}. Do: tools/build-web.sh NAME`)
+  const root = realpathSync(dir), srv = createServer((q, r) => { try { const p = decodeURIComponent(new URL(q.url, 'http://x').pathname), f = realpathSync(join(root, p === '/' ? 'index.html' : p)); if (!f.startsWith(root + sep)) throw 0
+    const b = readFileSync(f); r.writeHead(200, { ...ISOLATED, 'content-type': TYPES[f.split('.').pop()] ?? 'application/octet-stream' }); r.end(b) } catch { r.statusCode = 404; r.end() } })
+  await new Promise(ok => srv.listen(0, '127.0.0.1', ok)); const [width, height] = size.split('x').map(Number), browser = await launch(old), page = await browser.newPage({ viewport: { width, height } }), lines = [], wrong = []; let at = 0, wake = () => {}
+  const end = async () => { await browser.close().catch(() => {}); srv.closeAllConnections(); srv.close() }
+  page.on('pageerror', e => { wrong.push(e.message); wake() }); page.on('console', m => { const t = m.text(); if (/^Failed to load resource\b.*\b404\b/.test(t)) return; if (m.type() === 'error') wrong.push(t); lines.push(t); wake() })
+  await page.goto(`http://127.0.0.1:${srv.address().port}/?${query}`); const why = await started(page); if (why) { await end(); throw Error(why) }
+  // A key that comes before the first pictures finds no title to act on.
+  await page.waitForFunction(() => window.bones.stands() && window.bones.frames > 10, null, { timeout: 120000 }).catch(async () => { await end(); throw Error(`the game draws no pictures. Its last lines:\n  ${lines.slice(-8).join('\n  ')}`) })
+  const said = async (words, seconds = patience) => { for (const t0 = Date.now(); ;) { while (at < lines.length) if (lines[at++].match(words)) return lines[at - 1]
+    const left = t0 + seconds * 1000 - Date.now(); if (left <= 0) { await end(); throw Error(`the console said nothing like ${words} for ${seconds} s. Its last lines:\n  ${lines.slice(-8).join('\n  ')}`) }
+    let timer; await new Promise(ok => { wake = ok; timer = setTimeout(ok, left) }); clearTimeout(timer) } }
+  return { page, lines, said, close: async () => { await end(); if (wrong.length) throw Error(`the page had errors:\n  ${wrong.join('\n  ')}`) } }
 }
 /** Where the game of a page runs: the worker of its own, or the page (docs/WEB_THREADS.md). Ask when `window.bones` is there. The workers after the first only help the game and never answer. */
 export const home = async page => await page.evaluate(() => !!window.bones?.worker) ? page.workers().find(w => w.url().startsWith('blob:')) : page

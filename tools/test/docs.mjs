@@ -63,6 +63,12 @@ game('pictures', (name, dir) => { loose(name, dir, blocks(read(refs + 'pictures.
 game('drive', (name, dir) => {   // the empty starter with the page's game in the place of its own, as the page says
   execFileSync('tools/bones', ['new', name, '--kind', 'third', '--empty'], { cwd: root, stdio: 'pipe' }); rmSync(join(dir, name + '_tests.blood'))
   writeFileSync(join(dir, name + '.blood'), blocks(read(refs + 'drive.md').replaceAll('my_moor', name))[0].code); check('drive.md, the whole game', dir)
+  if (!drawn) return
+  // Its light is turned while it runs, and its finished page tested with real keys: both as the page says, word for word.
+  const page = read(refs + 'drive.md').replaceAll('my_moor', name), part = page.slice(page.indexOf('## Instead of a page of your own')), block = kind => new RegExp('^```' + kind + '\\n([\\s\\S]*?)^```', 'm').exec(part)[1]
+  const run = (what, cmd, args, wants) => { const r = spawnSync(cmd, args, { cwd: root, encoding: 'utf8', timeout: 300000 }), t = r.stdout + r.stderr; if (r.status || !wants.every(w => w.test(t))) { bad++; console.log(`FAIL ${what}\n  ${t.split('\n').slice(-12).join('\n  ')}`) } else console.log(`ok   ${what}`) }
+  run('drive.md, light turned while it runs', 'sh', ['-ec', block('sh')], [/^sun is 6/m, /^warmth is 0\.4/m, /low_sun\.png/])
+  writeFileSync(join(root, 'build/keys.mjs'), block('js')); run('drive.md, the finished page with real keys', 'sh', ['-ec', `tools/build-web.sh ${name} > /dev/null && node build/keys.mjs`], [/^round: 5 stones/m, /^jump at tick \d+$/m])
 })
 // What an agent reads at the start must come back in one answer: some cut a command's output at 30,000 characters, and a page that is cut is read again in slices.
 if (!want.length || want.includes('size')) {
