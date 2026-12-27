@@ -71,6 +71,8 @@ fn parted(face: [Corner], v: bool, line: f32) -> (Vec<Corner>, Vec<Corner>) {
     }
     (low, high)
 }
+/// Most lines that cut one face.
+const MOST_LINES: f32 = 2000.0
 /// Cuts a face along every line of the grid that crosses it.
 fn striped(face: Vec<Corner>, v: bool) -> Vec<Vec<Corner>> {
     let (lo, hi) = (std.f32.INFINITY, -std.f32.INFINITY)
@@ -78,6 +80,8 @@ fn striped(face: Vec<Corner>, v: bool) -> Vec<Vec<Corner>> {
         lo = fmin(lo, c.along(v))
         hi = fmax(hi, c.along(v))
     }
+    // From a broken file come numbers that no count of lines reaches, and single steps no longer change.
+    if !(hi - lo < MOST_LINES) || !(lo.abs() < 1000000.0) { return [face.clone()] }
     let out: Vec<Vec<Corner>> = []
     let rest = face.clone()
     let line = (lo + ON_LINE).floor() + 1.0
@@ -90,13 +94,15 @@ fn striped(face: Vec<Corner>, v: bool) -> Vec<Vec<Corner>> {
     if rest.len() > 2 { out.push(rest) }
     out
 }
+/// The whole number below; 0 for what is too far out to have one.
+fn below(x: f32) -> i32 { if x.abs() < 1000000.0 { x.floor().to_i32() } else { 0 } }
 /// The triangle in pieces that lie in one patch each, with their texture places; `plane` tells the sides of a part apart.
 fn in_patches(tri: Vec<Corner>, plane: i32, cracks: f32, seed: u32) -> Vec<Vec<Corner>> {
     let out: Vec<Vec<Corner>> = []
     for s in striped(tri, false) { for q in striped(s, true) {
         let mid = math.Vec2.ZERO
         for c in q { mid = mid.add(c.t.scale(1.0 / q.len().to_f32())) }
-        let (k, turned) = patch_at(mid.x.floor().to_i32(), mid.y.floor().to_i32(), plane, cracks, seed)
+        let (k, turned) = patch_at(below(mid.x), below(mid.y), plane, cracks, seed)
         let (from, to) = (v2(mid.x.floor(), mid.y.floor()), v2((k % 2).to_f32(), (k / 2).to_f32()))
         out.push([Corner { t: (if turned { math.Vec2.ONE.sub(c.t.sub(from)) } else { c.t.sub(from) }).add(to).scale(0.5), ..c } for c in q])
     } }

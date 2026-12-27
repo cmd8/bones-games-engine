@@ -376,6 +376,8 @@ fn Laid.cut_of(l: Laid, g: u32, n: math.Vec3, look: Finish, tub: bool) -> Sawn {
     let side = if first { b } else { a }
     let wide = fmax(if round { around } else { axis_of(l.size, side) }, 0.000001)
     let many = if round { if around > 0.9 || planks || tub { fmax((around / 0.12).round(), 9.0) } else { 0.0 } } else if wide > if planks { 0.19f32 } else { WIDEST } { fmax((wide / if planks { 0.145f32 } else { 0.17 }).round(), 2.0) } else { 1.0 }
+    // A floor as large as a field is no pile of single boards: they get wider.
+    many = fmin(many, 200.0)
     let bw = if round && many == 0.0 { around * 0.5 } else { wide / fmax(many, 1.0) }
     let size = std.f32.clamp((bw / 0.15).sqrt(), 0.3, 1.5)
     Sawn { round, class: if round { 0 } else if first { 1 } else { 2 }, side, many, wide, pace: if look.metres > 0.0 { look.metres } else { size * 1.2 }, part: fmin(size, 0.9) }
@@ -393,7 +395,7 @@ fn Laid.on_board(l: Laid, c: Sawn, g: u32, p: math.Vec3, x: f32, i: f32) -> math
         return v2(u + l.dice(11 + c.class), (strip + 0.05 + (0.9 - c.part) * l.dice(8 + c.class) + unit(x) * c.part) / STRIPS)
     }
     // Neighbours never come from the same log, and what lies on both sides of the wood is one board.
-    let no = wrap(i.to_i32(), c.many.to_i32())
+    let no = wrap(below(i), c.many.to_i32())
     let strip = wrap(no * 3 + (l.dice(5) * 6.999).to_i32() + (hash3(l.own, no, 3, 502) * 0.5 + 0.5).round().to_i32(), 7).to_f32()
     v2(u + hash3(l.own, no, 4, 503), (strip + fmin(fmax(x - i, 0.002), 0.998)) / STRIPS)
 }

@@ -56,6 +56,12 @@ test "a face cut into patches is the same face" {
     }
     assert (sum - 2.3 * 1.7 * 0.5).abs() < 0.0005
 }
+test "a face of any size is cut in an end of time" {
+    for far in [100000.0f32, 1000000000.0f32, std.f32.INFINITY] {
+        let face = [Corner { p, n: v3(0.0, 0.0, 1.0), t: v2(p.x, p.y), tint: math.Vec3.ONE, point: NONE } for p in [math.Vec3.ZERO, v3(far, 0.0, 0.0), v3(0.0, far, 0.0)]]
+        assert in_patches(face, 1, 0.5, 3).len() == 1
+    }
+}
 test "walls have patches of a size that suits them, and a recipe has to ask for them" { provide { std.tasks.PoolTasks } {
     assert patch_side(v3(3.0, 2.8, 0.2)) == 1.2 && patch_side(v3(0.6, 0.3, 0.4)) == 0.15 && patch_side(v3(200.0, 100.0, 1.0)) > 8.0
     let wall = "wall: box (3, 2.8, 0.2) at=(0, 1.4, 0) mat=concrete\nrod: cylinder 0.1 1 at=(3, 0.5, 0) mat=brass"
