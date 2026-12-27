@@ -5,6 +5,8 @@ import { join, dirname } from 'node:path'
 import { ROOT, Refusal, inside, output, rel, games, game } from './core.mjs'
 import { program, saving } from './make.mjs'
 import { load, save, sheet, shrink } from './png.mjs'
+import { brief } from './told.mjs'
+import { advised, elsewhere, lookOf, told as wearing } from './wear.mjs'
 
 const LOOKS = ['facet', 'painted', 'real'], STUDIO = 'character', DRAWN = { BONES_HEADLESS: '1', BONES_LAZY: '1', BONES_FRAMES: '100000' }, BLIND = { BONES_HEADLESS: '1', BONES_DRAW: '0', BONES_FRAMES: '100000' }
 const shot = (ctx, name, out) => out ? output(out, '.png') : ctx.session.path('shots', `character-${name}-${Date.now().toString(36)}.png`)
@@ -53,7 +55,8 @@ async function studio(ctx, chars, env, draw = true) {
   }
   const r = await program(ctx, STUDIO, [], set, 600000); if (f) rmSync(f, { force: true })
   const wrong = [...r.text.matchAll(/^wrong\t(.*)$/gm)].map(m => m[1])
-  if (wrong.length) throw new Refusal(wrong[0], /called "|has no "|there are|did you mean/.test(wrong[0]) ? 'mend that line; every word: bones character words, every name: bones character list' : 'mend that line')
+  // The recipe a complaint begins with the name of says which look it is.
+  if (wrong.length) { const c = chars?.find(c => c.text && wrong[0].startsWith(c.name + ':')), better = advised(wrong[0], c && lookOf(c.text)); if (better !== wrong[0]) throw new Refusal(better, 'every word: bones character words'); throw new Refusal(brief(wrong[0]), /called "|has no "|there are|did you mean/.test(wrong[0]) ? 'mend that line; every word: bones character words, every name: bones character list' : 'mend that line') }
   if (r.sig || r.code || /\[bones gpu\]|^blood (trap|failure)/m.test(r.text)) throw new Refusal(`the studio failed${r.sig ? ` (${r.sig})` : ''}`, `it said:\n${r.text.slice(-1500)}`)
   return r
 }
@@ -302,13 +305,13 @@ export const CHARACTER = {
             save(out, sheet(pictures, l.map((_, i) => label(i)), w, Math.min(l.length, 6)))
           } finally { rmSync(raw, { force: true }) }
           if (to) writeFileSync(to, l.map((p, i) => `=== ${p.name}\n# ${all[i]}\n${p.text.trim()}\n`).join(''))
-          const lost = [...new Set(told.map((t, i) => t.missed && `not used in "${all[i]}": ${t.missed}`).filter(Boolean))]
+          const lost = [...new Set(told.map((t, i) => t.missed && [`not used in "${all[i]}": ${t.missed}`, ...wearing(t.missed, lookOf(l[i]?.text ?? '') ?? a.look)].join('\n')).filter(Boolean))]
           return { text: [to ? `saved ${rel(to)}` : say.length > 1 ? '' : l[0].text.trim(), ...lost, rel(out)].filter(Boolean).join('\n'), images: [out] }
         }
         case 'words': {
           const t = await words(ctx), w = a.what?.trim(); if (w === 'all') return { text: page(t) }
-          if (w && !t.word.some(x => x[1] === w)) throw new Refusal(`there is no word "${w}"`, `words: ${t.word.map(x => x[1]).join(', ')}`)
-          let group = ''; return { text: t.word.filter(x => !w || x[1] === w).map(([g, p, first, says]) => `${g !== group && !w ? `\n[${group = g}]\n` : ''}${p}${first ? ` ${first.toUpperCase()}` : ''}: ${says}${w ? '\n' + t.key.filter(k => k[0] === p).map(([, k, kind, s]) => `  ${k}=${kind}${s ? `  ${s}` : ''}`).join('\n') : ` (${t.key.filter(k => k[0] === p && k[1] !== first).map(k => k[1]).join(' ')})`}`).join('\n').trim() }
+          if (w && !t.word.some(x => x[1] === w)) { const l = wearing(w); if (l.length) return { text: l.join('\n').trim() }; throw new Refusal(`there is no word "${w}"`, `words: ${t.word.map(x => x[1]).join(', ')}`) }
+          let group = ''; return { text: t.word.filter(x => !w || x[1] === w).map(([g, p, first, says]) => `${g !== group && !w ? `\n[${group = g}]\n` : ''}${p}${first ? ` ${first.toUpperCase()}` : ''}: ${says}${w ? elsewhere(w) + '\n' + t.key.filter(k => k[0] === p).map(([, k, kind, s]) => `  ${k}=${kind}${s ? `  ${s}` : ''}`).join('\n') : ` (${t.key.filter(k => k[0] === p && k[1] !== first).map(k => k[1]).join(' ')})`}`).join('\n').trim() }
         }
         case 'adopt': {
           if (!/\.(glb|gltf|fbx)$/i.test(a.what?.trim() ?? '')) throw new Refusal('adopt takes a .glb, .gltf or .fbx file with a skeleton', 'bones character adopt games/mine/assets/hero.glb')

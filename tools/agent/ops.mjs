@@ -10,6 +10,7 @@ import { search } from './docs.mjs'
 import { apiOp } from './api.mjs'
 import { troubles, browserRules } from './shaders.mjs'
 export { TROUBLE, troubles } from './shaders.mjs'
+import { gathered } from './told.mjs'
 import { load, save, shrink, compare, sheet, suspicious } from './png.mjs'
 import { playtest } from './playtest.mjs'
 import { MAKE } from './make.mjs'
@@ -89,11 +90,11 @@ async function film(ctx, g, a, frames) {
     const log = reason(p.r); notes.push(...await verdicts(ctx, p.r)); forget(p.r); if (ctx.signal?.aborted) throw new Refusal('cancelled'); if (p.code !== 0) throw new Refusal(`${g} stopped before frame ${n} (${p.sig || 'exit code ' + p.code})`, `read what it said:\n${log}`)
     if (!existsSync(files[k + j])) throw new Refusal(`${g} ended by itself and left no picture of frame ${n}`, `is it a game with a window that runs that long? It said:\n${log}`)
   })) } finally { ctx.signal?.removeEventListener('abort', stopAll); stopAll(); if (script) rmSync(script, { force: true }) }
-  return { files, notes: [...new Set(notes)], end }
+  return { files, notes: gathered(notes), end }
 }
 /// What is worth a line but no fault of the game.
 const asides = notes => notes.filter(n => n.note).map(n => '\nnote: ' + n.note).join('')
-const verdict = (files, notes) => { const bad = [...notes.filter(n => !n.note), ...files.map(f => { const s = suspicious(load(f)); return s && `${rel(f)}: ${s}` }).filter(Boolean)]; return { ok: !bad.length, text: (bad.length ? '\nPROBLEM ' + bad.join('\nPROBLEM ') : '') + asides(notes) } }
+const verdict = (files, notes) => { const bad = [...files.map(f => { const s = suspicious(load(f)); return s && `${rel(f)}: ${s}` }).filter(Boolean), ...notes.filter(n => !n.note)]; return { ok: !bad.length, text: asides(notes) + (bad.length ? '\nPROBLEM ' + bad.join('\nPROBLEM ') : '') } }
 
 const n = x => x === null ? 'NaN' : Number.isInteger(x) ? String(x) : Math.abs(x) >= 100 ? x.toFixed(1) : String(+x.toFixed(3)), pos = p => `(${p.slice(0, 3).map(n).join(', ')})`
 /// The state of a game as a few lines of text.
@@ -140,11 +141,13 @@ export const OPS = {
       const next = a.empty ? `next: read ${main} whole, ${readFileSync(join(ROOT, main), 'utf8').split('\n').length} lines: its head says where everything goes` : `next: edit ${main}${kind === undefined ? '' : ` and ${to}/assets/`}`
       return { text: `made ${to}${a.empty ? `, an empty game of kind ${kind}` : design && kind ? ' from ' + kind : ''}${tips}\n${next}, then: bones check, bones screenshot ${a.name}, bones playtest ${a.name}${kind === 'world' ? `\nshared: bones run ${a.name} starts its server and a player, again another player, with --crowd 100 simulated ones` : ''}${blood.flat(a.name) ? `\nyour own art: put hero.png, hero.aseprite or level.tmx (Tiled) into ${to}/assets/, see it with: bones sprite show FILE, and play it with art.Shelf: bones guide art` : ''}${a.empty ? '' : `\na game of your own instead, with nothing of this one in it: bones new NAME --kind ${kind ?? 'KIND'} --empty`}` } })
   },
-  check: { about: 'Type checks the whole workspace (about a second), or one game with what it uses, so that nobody else\'s fault is in the way. Errors come as file:line:col, reason, source line and fix. Of a game it reads the recipes too, in its source and its assets: land, models, people, moves, sounds, effects, materials, scenes, and the .level, .pieces and .style files. A wrong word is told with its line and the words that exist.', args: { game: { ...GAME, required: false } }, run: async (ctx, a) => {
+  check: { about: 'Type checks the whole workspace (about a second), or one game with what it uses, so that nobody else\'s fault is in the way. Errors come as file:line:col, reason, source line and fix. Of a game it reads the recipes too, in its source and its assets: land, models, people, moves, sounds, effects, materials, scenes, and the .level, .pieces and .style files. A wrong word is told with its line and the words that exist, and so is a name that points to nothing: a sound, effect, gesture, file, place, font or material that is not there.', args: { game: { ...GAME, required: false } }, run: async (ctx, a) => {
     const text = await blood.check(ctx, a.game); if (!a.game) return { text }
     // A word that a sound or an effect does without is worth a line; anything else is a mistake that the game would hide behind flat land or a grey box.
-    const { count, wrong } = await misread(ctx, a.game), lost = wrong.filter(l => /^\S+ \w+ words: /.test(l)), bad = wrong.filter(l => !lost.includes(l)); if (bad.length) throw new Refusal(`${text}, but ${bad.length === 1 ? 'a recipe has a mistake' : `${bad.length} recipes have mistakes`}\n${bad.slice(0, 12).join('\n')}${bad.length > 12 ? `\n… ${bad.length - 12} more` : ''}${lost.length ? '\n' + lost.join('\n') : ''}`)
-    return { text: `${text}${count ? `, and ${count === 1 ? 'its recipe reads' : `its ${count} recipes read`} well` : ''}${lost.length ? '\nnote: ' + lost.join('\nnote: ') : ''}` }
+    const { count, wrong, lost } = await misread(ctx, a.game), idle = wrong.filter(l => /^\S+ \w+ words: /.test(l)), bad = [...wrong.filter(l => !idle.includes(l)), ...lost]
+    const what = [[bad.length - lost.length, 'mistake', 'in its recipes'], [lost.length, 'name', `that point${lost.length > 1 ? '' : 's'} to nothing`]].filter(x => x[0]).map(([n, one, where]) => `${n} ${one}${n > 1 ? 's' : ''} ${where}`).join(' and ')
+    if (bad.length) throw new Refusal(`${text}, but there ${bad.length === 1 ? 'is' : 'are'} ${what}\n${bad.slice(0, 16).join('\n')}${bad.length > 16 ? `\n… ${bad.length - 16} more` : ''}${idle.length ? '\n' + idle.join('\n') : ''}`)
+    return { text: `${text}${count ? `, and ${count === 1 ? 'its recipe reads' : `its ${count} recipes read`} well` : ''}${idle.length ? '\nnote: ' + idle.join('\nnote: ') : ''}` }
   } },
   test: { about: 'Runs the tests of one package, or of all.', args: { package: { type: 'string', pos: 0, about: 'engine/NAME, games/NAME or just NAME' }, name: { type: 'string', about: 'only tests whose title contains this' } }, run: async (ctx, a) => ({ text: await blood.test(ctx, a.package && pkg(a.package), a.name) }) },
   lint: { about: 'Style and correctness advice for our own files.', args: { package: { type: 'string', pos: 0, about: 'engine/NAME, games/NAME or just NAME' } }, run: async (ctx, a) => ({ text: await blood.lint(ctx, a.package && pkg(a.package)) }) },
@@ -152,7 +155,7 @@ export const OPS = {
   screenshot: {
     about: 'Builds a game, optionally plays input, and returns a picture. Reports refused shaders (also those that only a browser refuses) at their line, GPU errors, what the engine could not take of scenes, recipes and names, and black or flat pictures. Always starts fresh; to film the running game use look.',
     args: { game: GAME, frame: { type: 'number', about: 'frame to film, 60 per second; default 60, or just after the input' }, play: PLAY, script: SCRIPT, size: SIZE, web: WEB, env: ENV, camera: { type: 'string', about: 'free camera "eyeX,eyeY,eyeZ,targetX,targetY,targetZ"' }, out: OUT },
-    run: async (ctx, a) => { game(a.game); if (a.out) output(a.out, '.png'); const i = input(a), f = range(a.frame ?? (i ? i.frames + 6 : 60), 1, 108000, 'frame'), r = await film(ctx, a.game, a, [Math.round(f)]); let file = r.files[0]; if (a.out) { const o = output(a.out, '.png'); writeFileSync(o, readFileSync(file)); file = o } const v = verdict([file], r.notes); return { ok: v.ok, text: `${rel(file)}: ${a.game} at frame ${Math.round(f)}${a.web ? ', web' : ''}${v.text}${r.state ? '\n' + describe(r.state) : ''}`, images: [file] } }
+    run: async (ctx, a) => { game(a.game); if (a.out) output(a.out, '.png'); const i = input(a), f = range(a.frame ?? (i ? i.frames + 6 : 60), 1, 108000, 'frame'), r = await film(ctx, a.game, a, [Math.round(f)]); let file = r.files[0]; if (a.out) { const o = output(a.out, '.png'); writeFileSync(o, readFileSync(file)); file = o } const v = verdict([file], r.notes); return { ok: v.ok, text: `${rel(file)}: ${a.game} at frame ${Math.round(f)}${a.web ? ', web' : ''}${r.state ? '\n' + describe(r.state) : ''}${v.text}`, images: [file] } }
   },
   sheet: {
     about: 'One picture with many moments (times) or many cameras (cameras, or orbit around the player), to judge motion and shape at a glance.',
@@ -167,8 +170,8 @@ export const OPS = {
           files = []; labels = []; for (const [k, c] of cams.entries()) { await l.ask('camera ' + c.join(' ')); files.push(await liveShot(ctx, l, a.game)); labels.push(a.orbit ? `${Math.round(k / cams.length * 360)} deg` : `cam ${k + 1}`) } notes = await verdicts(ctx, r)
         })
       } else { const times = (a.times ?? '0.25,1,2,3,4,6').split(',').map(x => { const v = Number(x); if (!(v >= 0) || x.trim() === '') throw new Refusal(`"${x}" is not a time in seconds`); return v }); range(times.length, 1, 24, 'the number of times'); const r = await film(ctx, a.game, { ...a, size: sized(a.size, '960x540') }, times.map(t => Math.max(1, Math.round(range(t, 0, 1800, 'a time') * 60)))); files = r.files; notes = r.notes; labels = times.map(t => `${t} s`) }
-      const pics = files.map(load); save(out, sheet(pics, labels)); const bad = [...notes.filter(n => !n.note), ...pics.map((x, i) => { const s = suspicious(x); return s && `${labels[i]}: ${s}` }).filter(Boolean)]
-      return { ok: !bad.length, text: `${rel(out)}: ${labels.length} pictures of ${a.game}: ${labels.join(', ')}${bad.length ? '\nPROBLEM ' + bad.join('\nPROBLEM ') : ''}${asides(notes)}`, images: [out] }
+      const pics = files.map(load); save(out, sheet(pics, labels)); const bad = [...pics.map((x, i) => { const s = suspicious(x); return s && `${labels[i]}: ${s}` }).filter(Boolean), ...notes.filter(n => !n.note)]
+      return { ok: !bad.length, text: `${rel(out)}: ${labels.length} pictures of ${a.game}: ${labels.join(', ')}${asides(notes)}${bad.length ? '\nPROBLEM ' + bad.join('\nPROBLEM ') : ''}`, images: [out] }
     }
   },
   compare: {

@@ -7,6 +7,7 @@ import { sources } from '../wasm/held.mjs'
 import { signature } from './docs.mjs'
 import { tuneScene, tuneStarter } from './gameplay.mjs'
 import { writeEmpty } from './empty.mjs'
+import { habit, like } from './habits.mjs'
 
 const BLOOD = join(ROOT, 'tools/blood')
 // Advice for refusals whose own message does not say what to do.
@@ -27,7 +28,8 @@ export function shorten(d) {
   // The call being made: the signature is what the reader needs next.
   const called = src && [...src.matchAll(/([A-Za-z_][\w.]*)\s*\(/g)].map(x => x[1]).find(n => signature(hint || n)), sig = signature(hint || called || '')
   const more = d.split('\n').slice(1).filter(l => /^ at .*: `/.test(l)).map(l => l.trim().replace(/ \(expr \d+\)/, ''))
-  return [`${file}:${line}:${col} ${code}: ${why.replace(/ \(moved at expr \d+\)/, '')}`, src && `    ${src}`, ...more.map(l => '    ' + l), /did you mean|—|, so |: match/.test(why) || !FIX[code] ? null : `    fix: ${FIX[code]}`, sig && `    takes: ${sig}`].filter(Boolean).join('\n')
+  const own = like(habit(code, why, d, src, file, +line))
+  return [`${file}:${line}:${col} ${code}: ${why.replace(/ \(moved at expr \d+\)/, '')}`, src && `    ${src}`, ...more.map(l => '    ' + l), own ?? (/did you mean|—|, so |: match/.test(why) || !FIX[code] ? null : `    fix: ${FIX[code]}`), !own && sig && `    takes: ${sig}`].filter(Boolean).join('\n')
 }
 /// Pulls the compiler's refusals out of its plain output.
 export function refusals(text) {
@@ -46,7 +48,9 @@ export async function check(ctx, g) {
 /// Refuses with the errors when `dir`, or the workspace without one, does not type check.
 async function typed(ctx, dir) {
   const r = await exec(BLOOD, ['--json', 'check', '--all-errors', ...(dir ? [dir] : [])], ctx), j = json(r.out); if (r.code === 0 && j?.ok !== false) return
-  const all = j?.diagnostics?.length ? j.diagnostics.map(shorten) : refusals(r.all), syntax = all.filter(x => x.includes(' syntax_error: '))
+  // A view that is handed back is refused twice for one line.
+  const told = j?.diagnostics?.length ? j.diagnostics.map(shorten) : refusals(r.all), spot = x => /^(\S+:\d+):\d+ (\w+):/.exec(x) ?? [], live = new Set(told.map(spot).filter(m => m[2] === 'live_view').map(m => m[1]))
+  const all = told.filter(x => { const m = spot(x); return m[2] !== 'view_escapes' || !live.has(m[1]) }), syntax = all.filter(x => x.includes(' syntax_error: '))
   // A file that does not parse makes everything that uses it fail too.
   const list = syntax.length ? syntax : all, rest = all.length - list.length
   throw new Refusal(`${list.length} error${list.length > 1 ? 's' : ''}\n${list.slice(0, 12).join('\n')}${list.length > 12 ? `\n… ${list.length - 12} more` : ''}${rest ? `\n${rest} other error${rest > 1 ? 's' : ''} may only follow from this` : ''}`)

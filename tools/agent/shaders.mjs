@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { ROOT, rel } from './core.mjs'
 import { sources } from '../wasm/held.mjs'
 import { driver, installed, launch } from '../browser.mjs'
+import { mistakes, told as counted } from './told.mjs'
 
 /// A line of WGSL without its comment and with single spaces: a browser build has its shaders without comments.
 const bare = l => l.replace(/\/\/.*$/, '').replace(/\s+/g, ' ').trim()
@@ -65,16 +66,16 @@ export function causes(blocks, game) {
 /// What a log says that must not be overlooked: GPU errors, traps, page errors, whatever the author has to mend (`app.mistake`: a word, a name, a file), and models that are missing or white.
 export const TROUBLE = /\[bones gpu\]|^\[bones\] shader refused|^mistake: |^blood (trap|failure)|page error|^bones: cannot|^asset: .*\.(fbx|glb|gltf|obj|stl|ply|bvh): (?!warning: )|^asset: .*: warning: texture .*(was not found|save it as)/i
 /// A shader that does not compile says so in several lines: they stay together, as the first names only the kind of the error.
-/// Causes come first, and errors that only follow from one are counted, not listed.
+/// Causes come first, and errors that only follow from one are counted, not listed. What the author has to mend comes last, all of it, with how often it was said.
 export function troubles(log, game) {
   const all = log.split('\n'), out = [], seen = new Set()
   for (let i = 0; i < all.length; i++) {
-    if (!TROUBLE.test(all[i])) continue
+    if (!TROUBLE.test(all[i]) || all[i].startsWith('mistake: ')) continue
     const more = [], tells = /^\[bones( gpu)?\] \S/.test(all[i]); if (tells) for (let k = i + 1; k < all.length && more.length < 24 && !/^\[|^\w+: /.test(all[k]); k++) if (all[k].trim() && !/^\s*[│|]\s*$/.test(all[k])) more.push(all[k])
     const b = [all[i], ...more].join('\n'); if (seen.has(b)) continue
     seen.add(b); out.push(b)
   }
-  const told = causes(out, game); return told.length > 10 ? [...told.slice(0, 10), `and ${told.length - 10} more`] : told
+  const told = causes(out, game); return [...told.length > 10 ? [...told.slice(0, 10), `and ${told.length - 10} more`] : told, ...counted(mistakes(log))]
 }
 
 /// The texts in a file that BONES_SHADERS named, each once.

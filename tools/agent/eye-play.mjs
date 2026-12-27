@@ -2,6 +2,7 @@
 // them explicitly. Never call the kit's specimen end screen a win or a loss.
 import { join } from 'node:path'
 import { hasAgent, settings, Refusal } from './core.mjs'
+import { gathered } from './told.mjs'
 import { cardFree } from '../browser.mjs'
 import { compile, EV } from './script.mjs'
 import { labels } from './eye-layers.mjs'
@@ -52,7 +53,7 @@ export async function capture(ctx, a, info, dir, keep, { target, session, film, 
   // A game can report an unrelated mistake (a missing sound, for instance)
   // and still draw every picture. Keep the pictures and the failing status.
   const record = notes => { for (const n of notes) if (!n.note) errors.add(n) }
-  const report = () => ({ missing, errors: [...errors] })
+  const report = () => ({ missing, errors: gathered([...errors]) })
   const readyToDraw = () => {
     if (ctx.signal?.aborted) throw new Refusal('cancelled')
     cardFree()
