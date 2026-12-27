@@ -259,11 +259,10 @@ fn Sitter.trait_of(mut s: Sitter, w: str, k: f32, all: [Trait]) -> bool {
         "stone" | "icy" | "wooden" | "straw" | "straight" | "bright" | "messy" => {}
         // Small all over with a big head, as toys and picture books have them.
         "cute-round" => {
-            s.set("body", "heads", "3.1")
-            s.set("body", "legs", "0.72")
-            s.set("body", "height", "1.05")
-            for q in [("hands", "1.25"), ("feet", "1.3"), ("neck", "0.6")] { s.set("body", q.0, q.1) }
-            for q in [("eye", "1.5"), ("nose", "0.6"), ("jaw", "0.92"), ("brow", "0.8")] { s.set("face", q.0, q.1) }
+            for q in [("heads", "2.9"), ("legs", "0.80"), ("height", "1.05"), ("limbs", "1.28"), ("shoulders", "0.88"), ("waist", "1.12"), ("baby", "0.75"), ("hands", "1.25"), ("feet", "1.25"), ("neck", "0.8")] { s.set("body", q.0, q.1) }
+            for q in [("eye", "1.52"), ("nose", "0.55"), ("jaw", "0.98"), ("chin", "0.7"), ("cheeks", "1.35"), ("brow", "0.55"), ("lip", "0.7"), ("stubble", "0"), ("age", "0")] { s.set("face", q.0, q.1) }
+            // Large faces show the least frown.
+            if s.flat() { for q in [("smile", "0.9"), ("anger", "-0.8")] { s.set("face", q.0, q.1) } }
         }
         _ => { return false }
     }

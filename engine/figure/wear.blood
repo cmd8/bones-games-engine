@@ -22,6 +22,8 @@ pub struct Garment {
     /// Metres it widens per metre below the hips.
     pub flare: f32 = 0.22
     pub pleats: f32 = 14.0
+    /// Folds for each of them in the flat planes of a long skirt.
+    folded: f32 = 0.5
     pub depth: f32 = 0.022
     pub trim_wide: f32 = 0.018
     /// What shows inside wide sleeves; without it their own colour, darker.

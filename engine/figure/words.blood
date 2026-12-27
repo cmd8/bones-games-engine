@@ -37,7 +37,7 @@ const WORDS: [Word; 92] = [
         age 1..110 years, 2 to 95
         sex female|male|any
         build slim|average|athletic|strong|stout|heavy|lanky|curvy
-        proportions natural|heroic|stylised|toy
+        proportions natural|heroic|stylised|toy|round `round` is small and round all over, with a large head and the face of a child
         height 0.2..12 metres, soles to crown
         crown 0.6..1.3 height of the skull over the brows, 0.76 to 0.8 as in life, 1 as in painted people
         heads 1.5..10 how many heads tall, chin to crown without hair: 7 to 7.5 as in life, 6 stylised, 3.5 a toy

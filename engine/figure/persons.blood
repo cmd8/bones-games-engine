@@ -16,7 +16,7 @@ fn Look.of(s: str) -> Look { if s == "facet" { .Facet } else if s == "painted" {
 
 /// What a word does to the numbers of its line: (part, key, word, changes). `chest*0.9` scales, `belly+0.2` adds and
 /// `muscle=1` sets, one after the other in the order of this table. Numbers the maker writes win over all of them.
-const TRAITS: [(str, str, str, str); 27] = [
+const TRAITS: [(str, str, str, str); 29] = [
     ("body", "look", "facet", "heads=7.1 hands=1.06 feet=1.04 legs=1.06 neck=0.7")
     ("body", "look", "painted", "heads=6.9 hands=1.08 feet=1.08")
     ("body", "look", "real", "heads=7.4 crown=0.80 hands=1.0 feet=1.0 neck=0.6")
@@ -34,6 +34,7 @@ const TRAITS: [(str, str, str, str); 27] = [
     ("body", "proportions", "heroic", "heads*1.07 legs*1.05 chest*1.04 shoulders*1.05 waist*0.96 hands*1.03")
     ("body", "proportions", "stylised", "heads*0.86 hands*1.06 feet*1.08 legs*0.98")
     ("body", "proportions", "toy", "heads*0.48 hands*1.20 feet*1.25 legs*0.72 neck*0.40 limbs*1.10")
+    ("body", "proportions", "round", "heads*0.41 hands*1.16 feet*1.20 legs*0.74 neck*0.80 limbs*1.26 shoulders*0.90 waist*1.10 baby=0.75")
     ("face", "sex", "female", "jaw*0.93 chin*0.92 brow*0.78 lip*1.12 cheeks*1.10 nose*0.92 lash=0.45")
     ("face", "sex", "male", "jaw*1.06 chin*1.08 brow*1.12 lash=0.2")
     ("face", "shape", "oval", "")
@@ -44,6 +45,7 @@ const TRAITS: [(str, str, str, str); 27] = [
     ("face", "shape", "broad", "jaw*1.10 cheeks*1.30 nose*1.12")
     ("face", "look", "real", "real=1 eye=0.98")
     ("face", "look", "facet", "eye=1.05")
+    ("face", "proportions", "round", "eye*1.45 nose*0.55 chin*0.72 cheeks*1.30 brow*0.60 lip*0.72")
 ]
 /// The numbers a line starts from, before any word changes them.
 const BODY_FROM: [(str, f32); 16] = [("crown", 1.0), ("waist", 1.0), ("shoulders", 1.0), ("heads", 7.0), ("legs", 1.10), ("chest", 1.0), ("hips", 1.0), ("limbs", 1.0), ("belly", 0.0), ("hands", 1.12), ("feet", 1.08), ("neck", 1.0), ("bust", 0.0), ("baby", 0.0), ("muscle", 0.3), ("female", 0.5)]
@@ -117,11 +119,13 @@ fn Line.settle_body(mut l: Line, look: Look) fails { Bad } {
 /// The same for a `face` line, with what the `body` line says about the person.
 fn Line.settle_face(mut l: Line, look: Look, body: Option<Line>) fails { Bad } {
     let (age, sex) = if body is .Some(b) { (b.num("age", -1.0)?, b.word("sex", "any")) } else { (-1.0f32, "any") }
-    if look == .Plain && age < 0.0 && sex == "any" && !l.has("shape") { return }
+    let way = if body is .Some(b) { b.word("proportions", "") } else { "" }
+    if look == .Plain && age < 0.0 && sex == "any" && way != "round" && !l.has("shape") { return }
     let s = Sums { v: FACE_FROM.to_vec() }
     s.traits("face", "look", look.name())
     s.traits("face", "sex", sex)
     s.traits("face", "shape", l.word("shape", "oval"))
+    s.traits("face", "proportions", way)
     if age >= 0.0 {
         s.put("age", '=', if age < 14.0 { anim.lerp(-0.4, 0.0, anim.smooth(6.0, 14.0, age)) } else { anim.smooth(28.0, 78.0, age) })
         // Children have larger eyes and small noses, and noses go on growing.
