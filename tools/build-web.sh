@@ -39,6 +39,7 @@ fi
 cp "$(tools/wgsl-wasm.sh)" engine/rhi/web/webgl.js "$o/"
 cp engine/rhi/web/host.js engine/rhi/web/perf.js engine/rhi/web/perf-overlay.js engine/rhi/web/isolate.js engine/rhi/web/index.html "$o/"
 [ -f "$t" ] || { sed 's/^const THREADS = true/const THREADS = false/' engine/rhi/web/host.js > "$o/host.js"; sed 's/{const THREADS=true,/{const THREADS=false,/' engine/rhi/web/index.html > "$o/index.html"; rm "$o/isolate.js"; }
+node tools/wasm/evening.mjs "$g" "$o/index.html"
 for part in $BONES_WITHOUT; do
   if [ "$part" = link ]; then
     sed "s|^const NO_LINK = ''$|const NO_LINK = 'This page has no tool link. Rebuild with BONES_AGENT=1 tools/build-web.sh $g'|" "$o/host.js" > "$o/host.js.link"

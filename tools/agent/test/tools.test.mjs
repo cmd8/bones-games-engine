@@ -239,7 +239,8 @@ test('the message limit counts bytes for complete and split lines and accepts th
 })
 test('a suite that takes long on a busy machine has the time for it', () => {
   const list = (...a) => spawnSync(process.execPath, [join(ROOT, 'tools/test.mjs'), ...a, '--fresh', '--list', '-v'], { encoding: 'utf8' }).stdout
-  assert.equal(list('docs', 'host', 'kinds', '--no-gpu'), 'kinds (at most 40 minutes)\ndocs (at most 30 minutes)\nhost (at most 15 minutes)\n'); assert.equal(list('docs'), 'docs (at most 40 minutes)\n')
+  const most = m => `(at most ${m * (process.platform === 'win32' ? 2 : 1)} minutes)\n`  // Windows gets twice the time
+  assert.equal(list('docs', 'host', 'kinds', '--no-gpu'), `kinds ${most(40)}docs ${most(30)}host ${most(15)}`); assert.equal(list('docs'), `docs ${most(40)}`)
   const serial = list('--jobs=1')
   assert.ok(serial.match(/^cpu\d+ /gm).length > 1)
   for (const graft of ['frost_night', 'sky_whales']) assert.equal(serial.split(/\s+/).filter(s => s === graft).length, 1)
@@ -342,6 +343,14 @@ test('models need no graphics driver, and a program that does names the command 
   assert.doesNotMatch(refusals("error: native link failed\nmy.c:2:10: fatal error: 'mine.h' file not found").join(), /fetch-native/)
 })
 
+test('the picture while a page loads has the hour of the game, and every look of the sky has one', async () => {
+  const { HOURS, hour, look, paint } = await import('../../wasm/evening.mjs'), dir = mkdtempSync(join(tmpdir(), 'bones-evening-'))
+  const names = [...readFileSync(join(ROOT, 'engine/sky/look.blood'), 'utf8').matchAll(/^ {4}\("(\w+)", "/gm)].map(m => m[1]); assert.ok(names.length > 15)
+  for (const n of names) assert.ok(hour(n) !== 'evening' || ['golden_hour', 'autumn', 'noir', 'black'].includes(n), `${n} loads with the evening`)
+  const page = readFileSync(join(ROOT, 'engine/rhi/web/index.html'), 'utf8'); assert.equal(page.split(HOURS.evening).length, 2); assert.equal(paint(page, dir), page)
+  writeFileSync(join(dir, 'g.blood'), '    // sky.Look.named("desert")\n    let l = sky.Look.named("overcast")\n'); assert.equal(look(dir), 'overcast')
+  mkdirSync(join(dir, 'assets')); writeFileSync(join(dir, 'assets/world.scene'), '# sky look=dawn\nsky fog=0.1 look=moonlit\n'); assert.equal(look(dir), 'moonlit'); assert.ok(paint(page, dir).includes(HOURS.night)); rmSync(dir, { recursive: true })
+})
 test('a build that a newer one cancelled waits for it and has its turn', async () => {
   const other = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600)']), over = new Promise(ok => other.on('exit', () => ok(true))); let n = 0, free = false; over.then(() => { free = true })
   const r = await turn(async () => n++ ? { code: 0, all: 'built', free } : { code: 1, all: `error: source was superseded by a newer owner (pid ${other.pid}, build)` })
