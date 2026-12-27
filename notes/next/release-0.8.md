@@ -17,12 +17,15 @@ Bones 0.8 makes a new game look finished sooner, builds worlds by itself, and st
 **Better to play**
 - Stacks and chains stand. Edges stay calm in motion with `taa: true`.
 - Pages start sooner on their second visit. Thousands of things that all differ start up to a fifth sooner and need a third of the memory on the card. Games that need much memory start sooner in browsers on Windows.
+- A game in a frame of another site, such as a portal for games, may use several threads in Chrome and Edge, from the second visit on. Not yet tried on a real portal.
+- A second match in the same room no longer ignores its guests. A mouse that the browser refused is asked for again at the next key.
 - `tools/bones look at my_game` films your game and says what to mend first.
 
 **What you have to do**
 - `git pull`, `blood toolchain install 0.0.25`, `tools/blood pkg fetch`, then build your game again.
 - Record replays again, and raise `version` in `RoomDesc` and `RealmDesc`: 0.7 and 0.8 do not go together.
 - Look at your game once. What shall stay as it was takes one word each; the change log names them.
+- **Look through performance reports that you have shown to others.** The report that the measuring panel copies could hold what stood in a script's address, such as a token or an invitation. 0.7.0 has this fault; 0.8 leaves it out.
 
 **How fast it is**
 - Beside 0.7: the untouched starters are as fast as before, not faster (DGX Spark, Chromium); the page's thread takes up to a tenth longer, and `start_top` starts later. A game over the line is mostly 4 to 7 % larger. A start with 64,000 different things in Edge on Windows takes 6.4 s, where it took 26 s and more.
