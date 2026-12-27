@@ -5,7 +5,7 @@
 - `phys.BodyDesc.steady`: for heavy loads on light things, cranes and chains. This body, and all that hangs together with it, is worked out in smaller steps with stiffer contacts and joints: a load 100 times as heavy as the box under it sinks in 8 mm instead of 39, and a chain with such a load gives way by 8 cm instead of 31. That group takes about twice the time; all others stay as they were.
 
 ### Faster
-- `phys`: heaps, stacks and rubble, for contacts are kept while nothing moves. A tick of a settling heap of 5,000 mixed bodies takes 11 ms on one thread where it took 17, and 4.7 on ten where it took 5.2; 4,000 bodies on a triangle mesh 11 ms where it took 27, and 3.8 on ten threads where it took 5.1; a pyramid of 4,900 boxes 7.7 ms where it took 10.4 (Linux arm64, Cortex-X925).
+- `phys`: heaps, stacks and rubble, for contacts are kept while nothing moves. A tick of a settling heap of 5,000 mixed bodies takes 11 ms on one thread where it took 17, and 4.7 on ten where it took 5.2; 4,000 bodies on a triangle mesh 11 ms where it took 27, and 3.8 on ten threads where it took 5.1; a pyramid of 5,050 boxes 7.7 ms where it took 10.4 (Linux arm64, Cortex-X925).
 
 ### Fixed
 - `phys`: tall stacks stand. Towers of 20 and of 50 boxes leaned over and fell within a few seconds when their bodies were not allowed to sleep, and so did five light boxes under one that weighs 100 times as much.
