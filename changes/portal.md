@@ -1,2 +1,0 @@
-### Faster
-- **A game in a frame of another site, such as a portal for games, may use several threads**, whatever the site around it sends. It works in Chrome and Edge, from version 137 on a desktop and 146 on Android, and from the second visit on; the game needs no change, and scripts of the portal still load, though without cookies. Until now such a game had one thread. Firefox and Safari know no such way yet, and there it still has one. Not yet tried on a real portal. See `docs/WEB_THREADS.md`.
