@@ -69,6 +69,7 @@ tools/bones character describe "pirate captain, scar, one gold tooth" --save bui
 ```
 
 People and animals both. You get a picture, the recipe, and the words it had no use for. Take the recipe that comes nearest and change its lines; `--seed 5` deals others.
+Beings are made as well ("stone golem with moss", "frog man in a cloak"), and `small and round` before anybody gives a figure under three heads tall with large eyes, best with `--look painted`.
 In a game `cast.described(text, look, seed).recipe` is the same text, for a player who describes their own hero.
 
 ## How a recipe is read
@@ -94,6 +95,8 @@ trousers and boots of the knee. `ease` is the distance from the skin: write `eas
 **Collars, buttons, pockets.** Any shirt or coat in `painted` and `real` takes `collar=crew|collar|stand|lapels`, `front=buttons|zip`, `pockets=chest|hips|both|pouch`,
 `rib=0.05` (knitted ends), `hang=1` (falls straight, not to the waist) and `tuck=yes`: `wear longsleeve collar=collar front=buttons pockets=chest` is a work shirt.
 
+**An earlier look**: `drawn as=0.7` keeps the broad, level shoulders, narrow cloaks and wide arms people had before 0.8.
+
 **By chance**: `seed 12` fills in whatever the recipe does not mention. `look real`, `seed 12` is already somebody.
 
 ## Proportions: a person of 7 to 7.5 heads
@@ -112,7 +115,7 @@ wear shoes
 
 | | natural | what to write |
 | --- | --- | --- |
-| height in heads | women 7.2, men 7.4, heroes to 7.8, a child of six 5.5, a toy 3.5 | `heads=`; `age` and `proportions` set it too |
+| height in heads | women 7.2, men 7.4, heroes to 7.8, a child of six 5.5, a toy 3.5, small and round 2.9 | `heads=`; `age` and `proportions` set it too |
 | the middle | the fork of the legs is at half the height | leave `legs` alone (1.10); 1.15 looks like fashion, 1.0 stocky |
 | shoulders | two heads and a bit wide for men, two for women | `shoulders=` 0.95 to 1.1, `chest=` for the trunk with it |
 | waist against hips | clearly narrower for women, little for men | `waist=` 0.9 to 1, `hips=` 0.95 to 1.1 |

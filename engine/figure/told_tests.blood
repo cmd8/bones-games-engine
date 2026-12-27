@@ -190,3 +190,26 @@ test "a painted neck reaches down into a low neckline" {
         for l in j.lines { if l.part == "skin" { assert l.num("low", 0.80)? < (std.num.parse_f64(top) ?? 0.0).to_f32() - 0.03 } }
     }
 }
+test "small and round is a whole way to be drawn, by one word" {
+    for look in ["facet", "painted", "real"] {
+        let l = [x.clone() for x in described("small and round knight", look, 1).recipe.lines()]
+        let wanted: [(str, str, f64, f64); 4] = [("body", "heads", 2.0, 3.2), ("body", "baby", 0.6, 1.0), ("face", "eye", 1.3, 1.8), ("face", "nose", 0.3, 0.7)]
+        for q in wanted {
+            let x = std.num.parse_f64(laid(l, q.0, q.1)) ?? -1.0
+            assert x > q.2 && x < q.3
+        }
+        // In a recipe the word is `proportions=round`; numbers of your own still win.
+        let j = from_text("r", "look ${look}\nbody proportions=round\nface\nhair crop", Options {})?
+        let k = from_text("n", "look ${look}\nbody\nface\nhair crop", Options {})?
+        assert j.body.head > k.body.head * 1.6
+        assert j.body.legs < k.body.legs * 0.85
+        assert j.body.baby > 0.7
+        assert from_text("r", "look ${look}\nbody proportions=round heads=6\nface\nhair crop", Options {})?.body.head < j.body.head * 0.7
+    }
+}
+test "everything new can still be drawn as in 0.7" {
+    for look in ["facet", "painted", "real"] { for text in ["ranger with a green hood and a bow", "stone golem with moss", "frog man in a cloak", "undertaker in a top hat", "small and round queen in a long dress"] {
+        let r = described(text, look, 2).recipe
+        assert build("n", r, Options { extra: "drawn as=0.7" })?.old && !build("n", r, Options {})?.old
+    } }
+}

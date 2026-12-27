@@ -673,6 +673,8 @@ pub fn Job.progress(j: Job) -> f32 { ((if !j.far { j.level } else if j.level < j
     pub dangles: Vec<Dangle> = []
     /// Trunk, arms and legs with what is worn on them, for `Dangle` and `clear_arms`.
     limbs: Vec<Cone> = []
+    /// The same, fitted to the trunk that is seen: arms keep clear of these.
+    beside: Vec<Cone> = []
     /// Where braids lie on the clothes of the chest.
     rests: Vec<Pillow> = []
     /// How far a lantern in the hand reaches below its joint, and half its width.
@@ -737,8 +739,9 @@ fn Cast.measure(mut c: Cast) {
     c.clear = clear
     c.girth = girth
     if c.models.len() > 0 { c.shell = anim.Shell.of(c.rig, c.models[c.models.len() - 1].meshes, ["lantern", "cloak"]) }
-    // Arms and what dangles keep clear of the body that is seen, which may be slimmer than the one it was cut from.
-    if c.shell.reach.len() > 0 && !c.old && c.look is .Facet { for q in mut c.limbs {
+    // Arms keep clear of the body that is seen, which may be slimmer than the one it was cut from; a lantern at the belt swings in the room between.
+    c.beside = c.limbs.clone()
+    if c.shell.reach.len() > 0 && !c.old && c.look is .Facet && c.rig.find("lantern") < 0 { for q in mut c.beside {
         if !(q.give is .Over) || !trunk_joint(c.rig, q.a) || !trunk_joint(c.rig, q.b) { continue }
         for end in 0..2u32 {
             let at = c.rig.world[(if end == 0 { q.a } else { q.b }).to_u64()]
@@ -862,8 +865,8 @@ fn Job.cloak_of(j: Job, l: Line) -> Cloak fails { Bad } {
         k.plumb = true
         // Plates on shoulders and arms need the room it had.
         let steel = have_part(j.lines, "plates") || have_part(j.lines, "pauldrons")
-        k.over = std.f32.min(k.over, if steel { 0.035 } else { 0.026 })
-        if steel { k.flare *= 1.4 }
+        k.over = std.f32.min(k.over, if steel { 0.046 } else { 0.026 })
+        if steel { k.flare *= 1.7 }
     }
     for q in j.lines { if q.part == "pack" {
         k.packed = 1.185 - 0.150 * q.num("size", 1.0)?
@@ -942,9 +945,7 @@ fn Job.bones_below(j: Job, sort: Cloth, low: f32) -> Vec<Cone> fails { Bad } {
         let x = side(s) * b.leg_x()
         if low < 0.45 || !cloak && low < 0.65 { out.push(Cone { a: b.j(J_FOOT + s), b: b.j(J_TOE + s), p: v3(x, 0.050, 0.050 * b.feet), q: v3(x, 0.040 + 0.012 * tip, (-0.165 - 0.045 * tip) * b.feet), r0: 0.050 * b.feet + 0.014 + hem, r1: 0.046 * b.feet + 0.014 + hem * 0.5 + 0.012 * tip }) }
         // The skirt of a cuirass stands off the hips.
-        // Arms pass by it closer than a cloak does.
-        let skirt: f32 = if trunk < 0.044 { 0.0 } else if low <= 0.0 && !b.old { 0.0 } else { 0.080 }
-        let (h0, d0) = b.trunk_core(s, 0.90, if cloak { trunk + skirt } else { leg })
+        let (h0, d0) = b.trunk_core(s, 0.90, if cloak { trunk + (if trunk >= 0.044 { 0.080 } else { 0.0 }) } else { leg })
         if !cloak {
             // The seat.
             out.push(Cone { a: b.j(J_HIPS), b: b.j(J_HIPS), p: h0.add(v3(0.0, 0.03, 0.0)), q: h0.add(v3(0.0, -0.02, 0.006)), r0: d0, r1: d0 })

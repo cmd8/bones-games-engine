@@ -419,14 +419,12 @@ pub fn Actor.finish(mut a: Actor, act: Act, dt: f32) {
     let air = a.gust(at)
     for d in mut a.cast.drapes { d.air = air }
     if ring >= 0 { a.hang(ring.to_u64(), at, dt, Hem {}) }
-    // Sleeves give where they touch.
-    let thin: f32 = if a.walker.wide { 1.0 } else { 0.62 }
-    if ring < 0 { clear_arms(r, mut a.pose, mut a.world, a.cast.limbs, mut a.aside, a.new, Hem {}, 0.0, lamp, thin) } else {
+    if ring < 0 { clear_arms(r, mut a.pose, mut a.world, a.cast.beside, mut a.aside, a.new, Hem {}, 0.0, lamp) } else {
         let d = a.cast.drapes[ring.to_u64()]
         let (first, n) = (d.h.first.to_u64(), (d.h.cols * d.h.rows).to_u64())
         // Turning an arm puts all later joints where the pose has them.
         let hung = a.world[first..first + n].to_vec()
-        clear_arms(r, mut a.pose, mut a.world, a.cast.limbs, mut a.aside, a.new, Hem.of(d), if a.walker.wide { d.h.pad } else { d.h.pad * 0.3 }, lamp, thin)
+        clear_arms(r, mut a.pose, mut a.world, a.cast.beside, mut a.aside, a.new, Hem.of(d), if a.walker.wide { d.h.pad } else { d.h.pad * 0.3 }, lamp)
         a.hung = hung
     }
     a.new = false
