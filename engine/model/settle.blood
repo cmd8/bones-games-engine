@@ -19,24 +19,12 @@ fn Kit.settle(mut k: Kit, sag: [f32]) {
     } }
     if cloths.is_empty() && boards.is_empty() { return }
     let w = k.world()
-    if !boards.is_empty() {
-        // The room that each part takes is enough to know which ends are free, and is had at once.
-        let rooms: Vec<math.Aabb> = []
-        for i in 0..k.parts.len() {
-            let b = k.parts[i].body.bounds()
-            let (lo, hi) = (math.Vec3.splat(std.f32.INFINITY), math.Vec3.splat(-std.f32.INFINITY))
-            if k.parts[i].body.faces() > 0 { for c in 0..8u32 {
-                let p = w[i].transform_point3(v3(if c % 2 == 0 { b.min.x } else { b.max.x }, if c / 2 % 2 == 0 { b.min.y } else { b.max.y }, if c < 4 { b.min.z } else { b.max.z }))
-                lo = lo.min(p)
-                hi = hi.max(p)
-            } }
-            rooms.push(math.Aabb { min: lo, max: hi })
-        }
-        for i in boards { k.parts[i].body.saw(k.parts[i].grain_of().0, w[i], rooms, i, hash3(i.to_i32(), 3, 1, 77)) }
-    }
+    // The room that each part takes is enough to know which ends are free and what may hold a cloth, and is had at once.
+    let rooms = [k.parts[i].body.room(w[i]) for i in 0..k.parts.len()]
+    for i in boards { k.parts[i].body.saw(k.parts[i].grain_of().0, w[i], rooms, i, hash3(i.to_i32(), 3, 1, 77)) }
     if cloths.is_empty() { return }
     let rest = Solid {}
-    for i in 0..k.parts.len() { if !cloths.contains(i) && k.parts[i].body.faces() > 0 {
+    for i in 0..k.parts.len() { if !cloths.contains(i) && k.parts[i].body.faces() > 0 && cloths.any({ c => near_rooms(rooms[c], rooms[i], rooms[c].max.sub(rooms[c].min).length() * 0.05 * (1.0 + sag[c])) }) {
         let b = k.parts[i].body.clone()
         b.transform(w[i])
         rest.append(b)
@@ -44,6 +32,22 @@ fn Kit.settle(mut k: Kit, sag: [f32]) {
     rest.triangulate()
     let holds = rest.tree()
     for i in cloths { k.parts[i].body.drape(w[i], holds, sag[i]) }
+}
+/// The room that a body takes where it stands; none when it has no faces.
+fn Solid.room(s: Solid, at: math.Transform) -> math.Aabb {
+    let (lo, hi) = (math.Vec3.splat(std.f32.INFINITY), math.Vec3.splat(-std.f32.INFINITY))
+    if s.faces() == 0 { return math.Aabb { min: lo, max: hi } }
+    let b = s.bounds()
+    for c in 0..8u32 {
+        let p = at.transform_point3(v3(if c % 2 == 0 { b.min.x } else { b.max.x }, if c / 2 % 2 == 0 { b.min.y } else { b.max.y }, if c < 4 { b.min.z } else { b.max.z }))
+        lo = lo.min(p)
+        hi = hi.max(p)
+    }
+    math.Aabb { min: lo, max: hi }
+}
+/// Whether two rooms come nearer to each other than `far`.
+fn near_rooms(a: math.Aabb, b: math.Aabb, far: f32) -> bool {
+    a.min.x < b.max.x + far && b.min.x < a.max.x + far && a.min.y < b.max.y + far && b.min.y < a.max.y + far && a.min.z < b.max.z + far && b.min.z < a.max.z + far
 }
 /// Whether a body is a sheet: twice its volume by its surface is how thick it is.
 fn thin(s: Solid) -> bool {
@@ -138,12 +142,9 @@ fn Solid.saw(mut s: Solid, g: u32, at: math.Transform, rooms: [math.Aabb], me: u
         // What stands on something is as long as it is.
         if way.y < -0.5 { continue }
         let tip = at.transform_point3(mid.add(out.scale(long * 0.5)))
-        let near = most * 3.0
+        let end_of = math.Aabb { min: tip, max: tip }
         let free = true
-        for o in 0..rooms.len() {
-            let r = rooms[o]
-            if o != me && tip.x > r.min.x - near && tip.x < r.max.x + near && tip.y > r.min.y - near && tip.y < r.max.y + near && tip.z > r.min.z - near && tip.z < r.max.z + near { free = false }
-        }
+        for o in 0..rooms.len() { if o != me && near_rooms(rooms[o], end_of, most * 3.0) { free = false } }
         if !free { continue }
         end[k] = most * (0.2 + 0.8 * (hash3((tone * 1000000.0).to_i32(), k.to_i32(), 1, 711) * 0.5 + 0.5))
     }

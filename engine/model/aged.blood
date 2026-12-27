@@ -49,9 +49,9 @@ fn Pattern.dab(p: Pattern, u: f32, v: f32) -> Dab {
         .Bricks => bricks(u, v)
         .Mottled => mottled(u, v)
         .Hide => hide(u, v)
-        .Daub => stained(u, v, p, stains_at(u, v))
-        .Poured => stained(u, v, p, stains_at(u, v))
-        .Weathered => stained(u, v, p, stains_at(u, v))
+        .Daub => stained(u, v, p, p.stains_at(u, v))
+        .Poured => stained(u, v, p, p.stains_at(u, v))
+        .Weathered => stained(u, v, p, p.stains_at(u, v))
         _ => {
             let (tone, h, r) = p.at(u, v)
             Dab { c: math.Vec3.splat(unit(tone)), h, r }
@@ -247,12 +247,12 @@ fn hide(u: f32, v: f32) -> Dab {
     let k = tint(0.74, 0.72, 0.70).scale(0.88 + e * 0.12 + near * 0.3 - crease * 0.25).mix(tint(1.0, 0.96, 0.88), step(0.05, 0.28, cloud) * 0.5).mul(math.Vec3.ONE.mix(tint(0.62, 0.56, 0.52), step(0.05, 0.28, -cloud)))
     Dab { c: k, h: e * 0.0018 - crease * 0.003 + near * 0.003, r: (1.0 - e) * 0.1 + cloud * 0.2 + crease * 0.1 }
 }
-/// Where rain and where moss has been, about 0.
-fn stains_at(u: f32, v: f32) -> math.Vec2 {
+/// Where rain and where moss has been, about 0, and the lumps of the wall itself.
+fn Pattern.stains_at(p: Pattern, u: f32, v: f32) -> math.Vec3 {
     let (i, j) = ((u * 2.0).floor(), (v * 2.0).floor())
-    stains_in(u * 2.0 - i, v * 2.0 - j, (i + j * 2.0).to_u32())
+    p.stains_in(u * 2.0 - i, v * 2.0 - j, (i + j * 2.0).to_u32())
 }
-fn stains_in(x: f32, y: f32, k: u32) -> math.Vec2 { v2(own_clouds(x, y, k, 2, 2, 171), own_clouds(x, y, k, 3, 4, 172)) }
+fn Pattern.stains_in(p: Pattern, x: f32, y: f32, k: u32) -> math.Vec3 { v3(own_clouds(x, y, k, 2, 2, 171), own_clouds(x, y, k, 3, 4, 172), p.younger().lumps(x, y, k)) }
 /// Pixels from one place where stains are worked out to the next: between them they run evenly, and these clouds are most of the work of a wall.
 const STAIN_STEP: u64 = 4
 /// One row of a wall with stains. Each half of it is a patch of its own.
@@ -261,9 +261,9 @@ fn Pattern.stained_row(p: Pattern, v: f32, mut out: [Dab]) {
     let j = (v * 2.0).floor()
     for side in 0..2u64 {
         let k = side.to_u32() + j.to_u32() * 2
-        let near = stains_in(0.0, v * 2.0 - j, k)
+        let near = p.stains_in(0.0, v * 2.0 - j, k)
         for from in 0..half / STAIN_STEP {
-            let next = stains_in(((from + 1) * STAIN_STEP).to_f32() / half.to_f32(), v * 2.0 - j, k)
+            let next = p.stains_in(((from + 1) * STAIN_STEP).to_f32() / half.to_f32(), v * 2.0 - j, k)
             for e in 0..STAIN_STEP {
                 let i = side * half + from * STAIN_STEP + e
                 out[i] = stained((i.to_f32() + 0.5) / out.len().to_f32(), v, p, near.mix(next, (e.to_f32() + 0.5) / STAIN_STEP.to_f32()))
@@ -273,8 +273,8 @@ fn Pattern.stained_row(p: Pattern, v: f32, mut out: [Dab]) {
     }
 }
 /// A wall of the second edition with the colours that rain, soot and moss give it.
-fn stained(u: f32, v: f32, p: Pattern, stains: math.Vec2) -> Dab {
-    let (tone, h, r) = p.younger().patch(u, v)
+fn stained(u: f32, v: f32, p: Pattern, stains: math.Vec3) -> Dab {
+    let (tone, h, r) = p.younger().patch_with(u, v, stains.z)
     let much: f32 = if p is .Daub { 0.9 } else if p is .Poured { 0.7 } else { 1.0 }
     let (a, b) = (stains.x, stains.y)
     let c = math.Vec3.splat(unit(tone) * 0.92)

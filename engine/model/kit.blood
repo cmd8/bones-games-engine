@@ -219,26 +219,14 @@ fn Hiding.step(mut q: Hiding, p: Part, finishes: [Finish], prints: [Print], whol
             let a = n.abs()
             let plane = if a.x >= a.y && a.x >= a.z { 0 } else if a.y >= a.z { 1 } else { 2 }
             let t = s.cut_face(f)
-            for i in 0..t.len() / 3 { for piece in in_patches([corners[t[i * 3].to_u64()], corners[t[i * 3 + 1].to_u64()], corners[t[i * 3 + 2].to_u64()]], plane, look.cracks, look.seed) {
-                let id = [q.vertex(mut h, c, worn, s.mat[f], look, across) for c in piece]
-                for k in 2..id.len() {
-                    for e in [id[0], id[k - 1], id[k]] { h.tri.push(e) }
-                    h.mat.push(s.mat[f])
-                }
-            } }
+            for part in in_faces(corners, t, n, look.age > 0.0) { for piece in in_patches(part, plane, look.cracks, look.seed) { q.add(mut h, piece, worn, s.mat[f], look, across) } }
             continue
         }
         if look.laid_by_itself(p.unwrap) && look.print < 0 {
             let face = [Corner { p: s.p[v[i].to_u64()], n: q.normals[s.at[f].to_u64() + i], t: math.Vec2.ZERO, tint: if s.tint.len() > 0 { s.tint[v[i].to_u64()] } else { math.Vec3.ONE }, point: v[i] } for i in 0..v.len()]
             let t = s.cut_face(f)
             if look.pattern is .Timber {
-                for i in 0..t.len() / 3 { for piece in q.laid.boards(s, f, q.grain, look, [face[t[i * 3].to_u64()], face[t[i * 3 + 1].to_u64()], face[t[i * 3 + 2].to_u64()]], worn > 0.0) {
-                    let id = [q.vertex(mut h, c, worn, s.mat[f], look, across) for c in piece]
-                    for k in 2..id.len() {
-                        for e in [id[0], id[k - 1], id[k]] { h.tri.push(e) }
-                        h.mat.push(s.mat[f])
-                    }
-                } }
+                for part in in_faces(face, t, n, true) { for piece in q.laid.boards(s, f, q.grain, look, part, worn > 0.0) { q.add(mut h, piece, worn, s.mat[f], look, across) } }
                 continue
             }
             let id = [q.vertex(mut h, c, worn, s.mat[f], look, across) for c in q.laid.wrapped(s, f, q.grain, look, face)]
@@ -286,6 +274,28 @@ fn Hiding.vertex(mut q: Hiding, mut h: Hide, c: Corner, worn: f32, mat: u32, loo
         h.col.push(if look.age > 0.0 { look.used(c.tint.scale(1.0 + much), q.tone, worn * spots) } else { c.tint.scale(1.0 + look.wear * worn * spots * 1.1 + much) })
     }
     e
+}
+/// Takes in a flat, convex piece of a face.
+fn Hiding.add(mut q: Hiding, mut h: Hide, piece: [Corner], worn: f32, mat: u32, look: Finish, across: f32) {
+    let first = q.vertex(mut h, piece[0], worn, mat, look, across)
+    let last = q.vertex(mut h, piece[1], worn, mat, look, across)
+    for k in 2..piece.len() {
+        let next = q.vertex(mut h, piece[k], worn, mat, look, across)
+        for e in [first, last, next] { h.tri.push(e) }
+        h.mat.push(mat)
+        last = next
+    }
+}
+/// A face as pieces that can be cut along lines: itself when it bulges everywhere and `whole` allows it, else its triangles `t`.
+fn in_faces(face: Vec<Corner>, t: [u32], n: math.Vec3, whole: bool) -> Vec<Vec<Corner>> {
+    let k = face.len()
+    let bulges = whole
+    if whole { for i in 0..k {
+        let (a, b, c) = (face[i].p, face[(i + 1) % k].p, face[(i + 2) % k].p)
+        if b.sub(a).cross(c.sub(b)).dot(n) <= 0.0 { bulges = false }
+    } }
+    if bulges { return [face.clone()] }
+    [[face[t[i * 3].to_u64()], face[t[i * 3 + 1].to_u64()], face[t[i * 3 + 2].to_u64()]] for i in 0..t.len() / 3]
 }
 /// 1 for the narrow faces of bevels, which catch wear, 0 for the rest.
 fn Solid.edge_faces(s: Solid) -> Vec<f32> {

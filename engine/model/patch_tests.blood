@@ -71,7 +71,13 @@ test "walls have patches of a size that suits them, and a recipe has to ask for 
     for m in new.meshes { assert m.problem() == "" }
     // Who says nothing gets walls that somebody has lived with, laid in the same patches.
     let now = build_text("model a\n$wall", "")?.finish(b)
-    assert now.meshes[0].pos == new.meshes[0].pos && now.textures[0].pixels != new.textures[0].pixels
+    let (g, h) = (now.meshes[0].clone(), new.meshes[0].clone())
+    let grid = [h.at(i) for i in 0..h.vertex_count()]
+    for i in 0..g.vertex_count() { let at = g.at(i)
+        assert grid.any({ q => q.distance_sq(at) < 0.0000001 })
+    }
+    // Its sides are cut whole and not triangle by triangle.
+    assert g.vertex_count() < h.vertex_count() && now.textures[0].pixels != new.textures[0].pixels
     let (none, all) = (build_text("model a materials=2\nw: box (3, 3, 0.2) mat=plaster cracks=0", "")?.finish(b), build_text("model a materials=2\nw: box (3, 3, 0.2) mat=plaster cracks=1", "")?.finish(b))
     assert none.meshes[0].uv != all.meshes[0].uv
 } }
