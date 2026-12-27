@@ -95,18 +95,30 @@ const PATTERN: str = """
 // Not `%`: natively a remainder of a negative number is wrong on NVIDIA.
 fn wrap(i: vec2i, n: i32) -> vec2i { let r = i - i / n * n; return select(r, r + n, r < vec2i(0)); }
 fn cell(p: vec2f, n: i32, s: u32) -> vec2f {
-  let q = p * f32(n); let b = vec2i(floor(q)); var d = vec2f(9);
-  for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) { let i = b + vec2i(x, y); let w = wrap(i, n); let o = vec2f(i) + vec2f(w_unit(w_hash(w.x, w.y, s)), w_unit(w_hash(w.x, w.y, s + 1u))) - q; let e = dot(o, o); if (e < d.x) { d = vec2f(e, d.x); } else if (e < d.y) { d.y = e; } } }
-  return sqrt(d);
+  let q = p * f32(n); let b = vec2i(floor(q)); var d = vec2f(9); var third = 9.0;
+  for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) { let i = b + vec2i(x, y); let w = wrap(i, n); let o = vec2f(i) + vec2f(w_unit(w_hash(w.x, w.y, s)), w_unit(w_hash(w.x, w.y, s + 1u))) - q;
+    let e = dot(o, o); third = min(third, max(d.y, e)); d.y = min(d.y, max(d.x, e)); d.x = min(d.x, e);
+  } }
+  // Round a junction by taking the smooth minimum of the two distances competing for second place.
+  let r = sqrt(d); let k = max(0.25 - (sqrt(third) - r.y), 0.0);
+  return vec2f(r.x, r.y - k * k);
 }
 fn tiled(p: vec2f, n: i32, s: u32) -> f32 { let q = p * f32(n); let f = floor(q); let i = vec2i(f); let t = q - f; let k = t * t * (3.0 - 2.0 * t); let a = wrap(i, n); let b = (a + 1) % n;
   return mix(mix(w_unit(w_hash(a.x, a.y, s)), w_unit(w_hash(b.x, a.y, s)), k.x), mix(w_unit(w_hash(a.x, b.y, s)), w_unit(w_hash(b.x, b.y, s)), k.x), k.y); }
 fn soft(p: vec2f, n: i32, s: u32) -> f32 { return (tiled(p, n, s) * 0.5 + tiled(p, n * 2, s + 9u) * 0.27 + tiled(p, n * 4, s + 17u) * 0.15 + tiled(p, n * 8, s + 23u) * 0.08); }
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
   let p = (vec2f(id.xy) + 0.5) / vec2f(textureDimensions(pattern_out)); let w = p + 0.045 * (vec2f(soft(p, 5, 31u), soft(p, 5, 47u)) - 0.5) + 0.012 * (vec2f(soft(p, 17, 61u), soft(p, 17, 67u)) - 0.5);
-  let a = cell(w, 9, 1u); let b = cell(w, 23, 5u); let c = cell(p, 61, 9u); let wall = vec3f(1) - smoothstep(vec3f(0), vec3f(0.55, 0.6, 0.7), vec3f(a.y - a.x, b.y - b.x, c.y - c.x));
-  let lace = clamp(0.5 * max(wall.x, wall.y * 0.72) + 0.16 * wall.z + 0.5 * soft(p, 4, 77u) - 0.06, 0.0, 1.0); let bubble = clamp(0.45 * (1.0 - c.x) + 0.55 * soft(p, 32, 83u), 0.0, 1.0);
-  textureStore(pattern_out, id.xy, vec4f(lace, bubble, soft(p, 3, 91u), soft(p, 40, 97u)));
+  // Bend each wall several times along its length. All bends repeat across the tile.
+  let curl = vec2f(tiled(p, 31, 101u), tiled(p, 31, 103u)) - 0.5;
+  let fine = vec2f(tiled(p, 73, 107u), tiled(p, 73, 109u)) - 0.5;
+  let a = cell(w + 0.026 * curl + 0.007 * fine, 9, 1u); let b = cell(w + 0.012 * fine, 23, 5u);
+  let wall = vec2f(1) - smoothstep(vec2f(0), vec2f(0.55, 0.6), vec2f(a.y - a.x, b.y - b.x));
+  // The smallest holes are round. Vary their radii with the grain of the spray.
+  let c = cell(p, 61, 9u).x; let grain = soft(p, 40, 97u);
+  let beads = smoothstep(0.08, 0.48, c + (grain - 0.5) * 0.85);
+  let lace = clamp(0.5 * max(wall.x, wall.y * 0.72) + 0.16 * beads + 0.5 * soft(p, 4, 77u) - 0.084, 0.0, 1.0);
+  let bubble = clamp(0.45 * (1.0 - c) + 0.55 * soft(p, 32, 83u), 0.0, 1.0);
+  textureStore(pattern_out, id.xy, vec4f(lace, bubble, soft(p, 3, 91u), grain));
 }
 """
 const PATTERN_MIPS: str = """
