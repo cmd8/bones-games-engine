@@ -4,8 +4,12 @@ Report of the piece `screens` of `look-and-ease.md`, branch `v08/screens`. Fault
 
 ## Not done, or not known
 
-- FIRST STATE. Numbers marked "open" are still being measured; the suites of the merged state are running.
+- INTERIM STATE. Tests and pictures are still running; do not join yet.
+- `tools/bones look at` reviewed nothing: it steers a native game through a socket that Windows games do not have (`docs/WINDOWS.md`). My contrast figures come from the colours of the themes and the tests of `ui`, not from that tool. Somebody on another system should run it over the themes.
 - With several players on one screen (`start_split`) the title camera is not placed anew: the hero is still seen from behind.
+- `start_top` shows its hero from above and behind: the fixed camera of the game itself.
+- With keys or a pad the first "down" only shows where the focus is, so "down, Enter" on the title starts the game. Bones 0.7 does the same; I left it.
+- A game that draws its own counters on the title gets the title over them. `show_pixels` did; it leaves them away there now. Other people's games may need the same line, see the guide below.
 - `start_click` draws its own hearts; they are hard to see before a flame. That is the game's own code.
 - `show_styles` has a dense comparing interface of its own. It only takes the letters and colours; its order is unchanged.
 - The kit picks a theme by words, camera, art style and light. A game about something it has no word for gets a fitting colour, not a fitting subject. One line in the console says which theme and how to change it.
@@ -43,12 +47,26 @@ The folder of the empty game grows by 301 KB because it names no theme: all face
 
 ## Times
 
-- The interface on the card: 0.007 to 0.021 ms a picture at 1280x720 in the interface demo (RTX 5080).
-- Whole picture old against new, and time to the first picture: open.
+RTX 5080, 1920x1080, Bones 0.7 and now in turn, three runs each, middle value:
+
+| start_third | card, a picture | start, one picture, quit |
+|---|---|---|
+| title | 1.01 → 0.66 ms | 1360 → 1333 ms |
+| play | 1.00 → 1.00 ms | 1369 → 1360 ms |
+| pause | 1.04 → 1.05 ms | 1331 → 1333 ms |
+| end | 1.04 → 0.66 ms | 1340 → 1336 ms |
+
+- Pause is 1 % dearer, inside the limit of 2 %. The first picture is not later: the differences are smaller than those between runs.
+- Title and end are cheaper partly because the camera looks at another part of the village. That is no saving to count on.
+- Two more games: open.
+
+## Keys, gamepad, touch
+
+Tried in `start_third` with played inputs at 844x390 and 390x844. Keys and pad reach the settings and come back with Esc and B; the buttons show the sign of the pad. Under fingers title, pause and end get large buttons without key caps; a tap opens the settings.
 
 ## Changed outside my files
 
-- `tools/web-fonts.mjs`: the faces of themes go along with a page.
+- `tools/web-fonts.mjs`: the faces of themes go along with a page, also where the game names another face for one clock or sign. `tools/test/letters.mjs` follows.
 - `tools/agent/empty/*.blood`: the eight empty games no longer say `theme: "Meadow", letters: "bubble"`, which gave every one the same look.
 - `games/show_sprites` (`theme: "Arcade"`), `games/show_pixels`, `games/start_tiles`, `games/start_split` (a line of letters less), `games/ui_demo`.
 - `THIRD_PARTY.md`, `engine/ui/packs/OFL-faces.txt`.
@@ -59,5 +77,6 @@ The folder of the empty game grows by 301 KB because it names no theme: all face
 - To choose: `KitDesc { theme: "Timber", .. }`. All: Midnight, Parchment, Redline, Meadow, Relay, Lagoon, Timber, Brass, Neon, Chalk, Blocks, Comic, Arcade, Plain.
 - A theme of your own: take the lines that `ui.Theme.named("Timber").text()` gives, change some, and put them into `KitDesc.theme`. Lines left out are those of the default theme, not of Timber.
 - Your own words on the scene: `u.scene_text(words, size)`. In a panel: `u.counter(number, size)`. Do not call `u.wear` unless you want a face that differs.
+- Draw counters of your own only `if k.playing()`: title and end write their words where counters stand.
 - See every screen: `KIT_MENU=title`, `pause`, `over`, `lost`, `settings`.
 - The look of 0.7: `theme: "old"`.
