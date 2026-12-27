@@ -91,6 +91,8 @@ export const threaded = async (url, env, step = () => {}, page = { compile: (url
 // A size with at most `cap` lines (columns, where it stands upright), 0 for as many as there are: the browser enlarges the canvas for nothing.
 const RING = 32768 // frames of sound that the ring holds, a power of two: four times what the mixer ever keeps ahead
 const capped = (v, cap) => { const k = cap / Math.min(...v); return cap && k < 1 ? v.map(x => x * k) : v }
+// A quick mouse moves a thousand times in a second: moves that follow each other become one, with its place and the sum of the ways.
+const gather = (l, e) => { const m = l.length, p = l[m - 2]; if (p?.[0] === 3 && l[m - 1][0] === 4) { if (e[0] === 3) { l[m - 2] = e; return } if (e[0] === 4) { const q = l[m - 1]; for (const i of [2, 3]) q[i] = U(F(q[i]) + F(e[i])); return } } l.push(e) }
 const CARD = /^1 ([\w+/-]{4,256}) ([\w+/-]{22,256}) ([0-9a-f]{64})$/ // the first line of what one side of a direct line tells the other
 const face = canvas => {
   const params = new URLSearchParams(location.search), on = {}, events = []; let W = 1, H = 1, widest = 8192, started = false
@@ -107,7 +109,8 @@ const face = canvas => {
   const speakers = Promise.race([navigator.mediaDevices?.enumerateDevices?.().catch(() => {}), new Promise(r => setTimeout(r, 2000))])
   const size = /^([1-9]\d*)x([1-9]\d*)$/.exec(params.get('BONES_SIZE') || ''), most = v => Math.min(widest, Math.max(1, Math.round(v)))
   if (params.has('BONES_SIZE') && !size) console.warn('[bones] BONES_SIZE should look like 1280x720')
-  const ev = (k, c = 0, x = 0, y = 0) => { if (started) events.push([k, c, U(x), U(y), 0, performance.now() >>> 0]) }
+  // From the first moment, for a game may say that its title is there before this page knows that it runs: what comes before `start` waits in `events`, and the game's first `poll` finds it, in order.
+  const ev = (k, c = 0, x = 0, y = 0) => { const e = [k, c, U(x), U(y), 0, performance.now() >>> 0]; if (started) events.push(e); else gather(events, e) }
   // One pixel of the canvas is one of the screen, or pixel art goes soft. The browser says how many its box covers (`exact`), except Safari, and except where a tool
   // only plays a finer screen: there it counts CSS pixels, so it is believed only when it is near. Otherwise the canvas has the nearest whole size, and the browser may not
   // smooth away the part of a pixel that is left; ending the box on a whole pixel does not help, for Safari and Chromium lay it out in whole CSS pixels.
@@ -156,7 +159,8 @@ const face = canvas => {
       s.try = l => s.after = s.after.then(() => s.c.addIceCandidate({ candidate: line(l), sdpMid: '0' })).catch(() => {}); add.forEach(s.try) }; return s }
   const at = e => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height] }
   // A phone or tablet says so at once, as a finger lifted before the first: its title names no keys.
-  const start = () => { started = true; if (finger) ev(13) }
+  if (finger) ev(13)
+  const start = () => { started = true }
   // A phone shows its keyboard only for a text field of the page that takes the focus during a tap: `typing` is one nobody sees. It is made at the first need.
   // Such keyboards name no keys, so what changes in it is what was typed. The spaces are there to be deleted.
   // With a mouse and real keys the same field has the focus only so that an input method can work in it (Chinese, Japanese, Korean): what it composes goes to the game as events 17 and 18, plain keys as ever.
@@ -182,7 +186,9 @@ const face = canvas => {
   addEventListener('keydown', e => { if (composing || e.isComposing && !finger || e.keyCode === 229 && !finger) return wake(); if (typing && e.target === typing && finger) { if (e.key === 'Enter') { key(40); typing.blur() } if (e.key === 'Enter' || e.key.length === 1 || e.key === 'Backspace' || e.key === 'Unidentified' || e.isComposing) return wake() } wake(); finger = false; if (e.repeat) return; const k = HID[e.code]; if (k === 41 && wanted) { if (recent()) return; told = performance.now() } if (k) { ev(1, k); if (e.metaKey && k < 224) ev(2, k); if (k >= 40 && k < 83 && !e.metaKey) e.preventDefault() } if ([...e.key].length === 1 && (!e.ctrlKey || e.getModifierState?.('AltGraph')) && !e.metaKey) { ev(14, e.key.codePointAt(0)); if (e.target === typing) e.preventDefault() } else if (typing && e.target === typing && (e.ctrlKey || e.metaKey) && (/^[acxzy]$/i.test(e.key) || e.key > '~' && /^Key[ACXZY]$/.test(e.code))) e.preventDefault() })
   // A file dropped on the page reads like one of the game's own, as dropped/NAME.
   addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); for (const f of e.dataTransfer?.files ?? []) if (f.size < 64 << 20) f.arrayBuffer().then(b => { on.drop?.('dropped/' + f.name, new Uint8Array(b)) }) })
-  addEventListener('keyup', e => { if (typing && e.target === typing && finger) return; const k = HID[e.code]; if (k) ev(2, k) }); addEventListener('blur', () => { held = 0; on.blur?.(); told = performance.now(); ev(10) })
+  addEventListener('keyup', e => { if (typing && e.target === typing && finger) return; const k = HID[e.code]; if (k) ev(2, k) }); addEventListener('blur', () => { held = 0; on.blur?.(); told = performance.now(); if (started) ev(10); else loosen() })
+  // Who leaves the window before the game runs lets go of everything, and the browser tells of no key after that. The game hears only that: it was not there to be left.
+  const loosen = () => { for (const [down, up] of [[1, 2], [5, 6], [11, 13]]) for (const c of new Set(events.filter(e => e[0] === down).map(e => e[1]))) { const l = events.filter(e => (e[0] === down || e[0] === up) && e[1] === c).pop(); if (l[0] === down) ev(up, c, F(l[2]), F(l[3])) } }
   // Browsers report only the first button down and the last one up as such; the others come as moves with other `buttons`.
   let held = 0; const press = (now, x, y) => { for (const [bit, code] of [[1, 1], [4, 2], [2, 3], [8, 4], [16, 5]]) if ((now ^ held) & bit) ev(now & bit ? 5 : 6, code, x, y); held = now }
   // Browsers keep moves back until the page's next picture. A game in a worker would then miss its own by a moment, and be a picture late: `early` takes them as they come, where the browser tells (Chrome).
@@ -260,7 +266,7 @@ const hire = async (wasmUrl, canvas, stopped, page) => {
     shake: (i, kind, how) => { try { const g = page.pads().find(g => g?.index === i), p = kind ? g?.vibrationActuator?.playEffect(kind, how) : g?.hapticActuators?.[0]?.pulse(...how); p?.catch?.(() => {}) } catch { } } })
   for (const k of ['start', 'sound', 'keyboard', 'isolate', 'title', 'capture', 'typing_at', 'clip', 'save', 'stow', 'beat']) does[k] = page[k]
   // What the worker is told of the page: events as they come, the pads once a picture while there are any, the rest when it changes.
-  let batch = null; page.early(); events.push = e => { if (!batch) { batch = []; queueMicrotask(() => { post(['events', batch]); batch = null }) } batch.push(e) }
+  let batch = null; page.early(); const before = events.splice(0); events.push = e => { if (!batch) { batch = []; queueMicrotask(() => { post(['events', batch]); batch = null }) } batch.push(e) }; for (const e of before) events.push(e)
   on.blur = () => post(['on', 'blur']); on.focus = () => post(['on', 'focus']); on.beat = () => post(['on', 'beat']); on.heard = yes => post(['on', 'heard', yes]); on.drop = (name, b) => post(['on', 'drop', name, b], [b.buffer])
   on.sound = p => { const c = new MessageChannel(); p.postMessage(null, [c.port1]); post(['on', 'sound', c.port2], [c.port2]) } // straight from the worker to the sound, past this thread
   addEventListener('storage', e => { const p = page.own(''); if (e.key?.startsWith(p)) post(['other', e.key.slice(p.length), e.newValue]) })
@@ -301,9 +307,7 @@ export const serve = () => {
     full: (n, was) => { const [k, t] = owed.get(n) ?? []; if (was === undefined) full = -Infinity; else if (k) { full = Math.min(full, Math.max(1, t.length - (was?.length ?? 0))); if (kept.get(k) === t) was === null ? kept.delete(k) : kept.set(k, was) } },
     other: (k, t) => { if (t === null) kept.delete(k); else kept.set(k, t) }, line: (id, ...a) => lines.get(id)?.(...a), picture: async () => { const p = await state.picture(); post(['picture', p], [p.rgba.buffer]) }, link: (k, v) => { if (k === 'in') state.link.in.push(v); else state.link[k] = v },
     pads: l => { pads = l.map(g => g && { ...g, vibrationActuator: g.shakes ? { effects: g.shakes, playEffect: (kind, how) => post(['shake', g.index, kind, how]) } : undefined, hapticActuators: g.pulses ? [{ pulse: (...how) => post(['shake', g.index, '', how]) }] : undefined }) },
-    work: async o => { solo = o.solo; page.params = new URLSearchParams(o.search); page.home = o.home; page.base = o.base; kept = new Map(o.kept); hidden = o.hidden; room = o.size; page.origin = o.began; page.perf = o.perf; const late = performance.timeOrigin - o.began; does.events = l => { for (const e of l) { e[5] = e[5] - late >>> 0; const m = events.length, p = events[m - 2]
-          // A quick mouse moves a thousand times in a second: moves that follow each other become one, with its place and the sum of the ways.
-          if (e[0] === 3 && p?.[0] === 3 && events[m - 1][0] === 4) events[m - 2] = e; else if (e[0] === 4 && p?.[0] === 3 && events[m - 1][0] === 4) { const q = events[m - 1]; for (const i of [2, 3]) q[i] = U(F(q[i]) + F(e[i])) } else events.push(e) } }
+    work: async o => { solo = o.solo; page.params = new URLSearchParams(o.search); page.home = o.home; page.base = o.base; kept = new Map(o.kept); hidden = o.hidden; room = o.size; page.origin = o.began; page.perf = o.perf; const late = performance.timeOrigin - o.began; does.events = l => { for (const e of l) { e[5] = e[5] - late >>> 0; gather(events, e) } }
       does.leave = async () => { const at = o.last && new Uint8Array(o.last, 8); let i = 0; words = (id, k, b) => { if (!at || i + 16 + b.length > at.length) return; at.set(new Uint8Array(new Uint32Array([b.length, id, k]).buffer), i); at.set(b, i + 12); i += 12 + b.length + 3 & ~3 }
         const talked = on.leave?.(); for (const [k, t] of owed.values()) words(0, k.length, new TextEncoder().encode(k + t)); words = null; const s = at && new Int32Array(o.last, 0, 2), tell = v => { if (s) Atomics.store(s, 0, v + (talked ? 2 : 0)) }; if (s) s[1] = i; tell(1)
         await Promise.all((talked || []).map(w => new Promise(r => { w.addEventListener('close', r); w.close() }))); tell(5) }
@@ -516,6 +520,8 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   const gentle = new Set(), gently = name => { if (!joined.has(name)) gentle.add(name); part(name, true) }, waited = names => names.split(/[;,]/).filter(n => n && !gentle.has(n)).join()
   // Whether all that was drawn with so far has a part now, or never had a place for it. What nothing was drawn with since the part was asked for begins here.
   const there = name => { let all = true; for (const q of twins.values()) if (q.p && q.again && q.takes(name)) { if (q.asks !== asks) q.again(); if (!q.p || q.next) all = false } return all }
+  // Whether a picture could draw with a pipeline without waiting. One that is not made yet goes before all that no picture waits for.
+  const made_now = q => { if (q.again && q.asks !== asks) q.again(); if (q.p || q.bad) return true; if (q.start && !q.asked && !hurry.includes(q)) { for (const l of [extra, aside, spare, idle]) { const i = l.indexOf(q); if (i >= 0) l.splice(i, 1) } hurry.push(q); queueMicrotask(fill) } return false }
   // The dress of a drawn look: its functions take the place of those of the same name in every shader that has the light of the prelude, and the old ones go on as NAME_true.
   // It stands behind the text, so that messages keep their lines. The part `ink` is there as long as there is a dress. A picture waits for the pipelines that change with it.
   let gown = '', gowns = 0, gown_of = []; const WEARS = 'fn bones_light(surface', dress = text => { if (text === gown) return; gown = text; gown_of = [...text.matchAll(/^fn (bones_\w+)\(/gm)].map(m => m[1]); gowns++; if (text) joined.add('ink'); else joined.delete('ink'); asks++; unpack() }
@@ -572,7 +578,7 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   // Those a submit needs go first, in their order: the others may never be drawn with. Some at a time, or Safari's engine starts them all and each waits for all;
   // and all belong to the loading there, because pictures stand still meanwhile. Chrome (only it has `userAgentData`) shares them out well by itself and
   // makes them beside the pictures. So it gets all that is needed at once, and the others when the first picture stands, those for later when the game runs.
-  const first = [], extra = [], aside = [], spare = [], idle = [], crew = Math.min(16, 2 * (navigator.hardwareConcurrency || 8)), chrome = () => !!navigator.userAgentData && !old, fox = () => /Firefox\//.test(navigator.userAgent) && !old, bare = () => params.get('BONES_WHOLE') !== '1' && (chrome() || fox() && !starting); let making = 0, seen = performance.now(), breath = 0
+  const first = [], hurry = [], extra = [], aside = [], spare = [], idle = [], crew = Math.min(16, 2 * (navigator.hardwareConcurrency || 8)), chrome = () => !!navigator.userAgentData && !old, fox = () => /Firefox\//.test(navigator.userAgent) && !old, bare = () => params.get('BONES_WHOLE') !== '1' && (chrome() || fox() && !starting); let making = 0, seen = performance.now(), breath = 0
   const want = (q, without) => { if (!q.asked) { q.asked = true; if (!without) { if (starting) drawn[+shown].add(q.name); lacking++; q.wait.then(() => { if (!--lacking && fox() && breath < Infinity) breathe(150); queueMicrotask(fill) }) } if (q.start) { (without === 2 ? aside : without ? extra : first).push(q); queueMicrotask(fill) } } return q.wait }
   // What a picture does without waits until the first one stands, two seconds at most, for a game may show none. Work of its own that nothing is drawn from yet, such as
   // the clouds of vfx, and what nobody asked for wait 0.7 s longer: the browser makes shaders of its own when the page takes its cover away, and stood behind ours for 0.2 s.
@@ -583,11 +589,22 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   // Those that compute are made then too, with longer pauses: each takes a frame or two, but the first effect wants a dozen at once. One that paints can take half a second.
   // After each that pictures stood still for they get 0.15 s at least, or two such stops become one: dogfight stood for 0.6 s and not twice for 0.3.
   const breathe = ms => { const end = breath = performance.now() + ms; setTimeout(() => { if (breath === end) breath = 0; fill() }, ms) }
-  const calmly = () => { const from = performance.now(); if (lacking || starting || from < breath) return; let q = extra.shift() ?? aside.shift(), quick = false; if (!q) { const i = spare.findIndex(q => q.quick); if (i < 0) return; q = spare.splice(i, 1)[0]; quick = true }
+  const calmly = () => { const from = performance.now(); if (lacking || starting || from < breath) return; let q = hurry.shift() ?? extra.shift() ?? aside.shift(), quick = false; if (!q) { const i = spare.findIndex(q => q.quick); if (i < 0) return; q = spare.splice(i, 1)[0]; quick = true }
     breath = Infinity; q.wait.then(() => { const took = performance.now() - from; breathe(quick ? 4 * took : Math.max(150, took)) }); return q }
   // One that is given back before anybody asked for it is not made at all. Nobody waits for it, but draws would for their others: it leaves `last` as well.
-  const forget = q => { if (q.asked || !q.start) return; q.start = null; for (const l of [first, extra, spare, idle, q.last ?? []]) { const i = l.indexOf(q); if (i >= 0) l.splice(i, 1) } }
-  const rest = () => { if (fox()) return calmly(); if (!chrome()) return extra.shift() ?? aside.shift() ?? spare.shift() ?? idle.shift(); if (lacking) return; if (extra.length && (shown || !starting || patience)) return extra.shift()
+  const forget = q => { if (q.asked || !q.start) return; q.start = null; for (const l of [first, hurry, extra, spare, idle, q.last ?? []]) { const i = l.indexOf(q); if (i >= 0) l.splice(i, 1) } }
+  // Small ones that compute, as the dozen of the first effect are: 10 to 25 ms each, but a picture that needs them all waits for them all. The first picture waits for its longest pipeline at the end,
+  // with little beside it. They are made then, behind the loading picture, and it comes no later.
+  const small = () => { for (const l of [extra, aside, spare]) { const i = l.findIndex(q => q.quick && q.start && q.size() < 20000); if (i >= 0) return l.splice(i, 1)[0] } }
+  // On a Mac four that begin together hold up the screen for 0.13 to 0.6 s, one alone for no picture (Chromium 160, M4). So once there is something to see each is made alone, and the pictures get time after it:
+  // half of what it took. One that a picture waits for goes ahead of this.
+  const lonely = navigator.userAgentData?.platform === 'macOS'; let rested = 0
+  const singly = () => { const from = performance.now(); if (making || from < rested) return; const q = hurry.shift() ?? extra.shift() ?? (from - stood > 700 ? small() ?? aside.shift() ?? spare.shift() ?? (starting ? undefined : idle.shift()) : undefined)
+    if (q?.start) q.wait.then(() => { const took = performance.now() - from; if (took < 8) return; const n = Math.max(16, took / 2); rested = performance.now() + n; setTimeout(fill, n + 1) }); return q }
+  const rest = () => { if (fox()) return calmly(); if (!chrome()) return hurry.shift() ?? extra.shift() ?? aside.shift() ?? spare.shift() ?? idle.shift()
+    if (lacking) return starting && !shown && making < 6 ? hurry.shift() ?? small() : undefined
+    if (lonely && (shown || !starting)) return singly()
+    if (hurry.length) return hurry.shift(); if (extra.length && (shown || !starting || patience)) return extra.shift()
     if ((shown || !starting) && performance.now() - stood > 700 || patience && !shown && aside.length) return making < 4 && (aside.shift() ?? spare.shift()) || !starting && making < 2 && idle.shift() }
   // On a Mac Chrome gets ten at a time: 47 at once held up the screen for as long as 2.5 s, ten for 0.6 s, and the whole picture came just as soon.
   const most = navigator.userAgentData?.platform === 'macOS' ? 10 : Infinity
@@ -698,7 +715,7 @@ const play = async (wasmUrl, canvas, stopped, page) => {
     write_texture: (t, r, rn, p, n) => writeTex(t, [...u32(r, rn)], u8(p, n)), write_texture_f32: (t, r, rn, p, n) => writeTex(t, [...u32(r, rn)], u8(p, n * 4)),
     view: (p, n) => { const d = u32(p, n), r = get(TEX, d[0]); if (r.plain) { firm(r); r.plain = null } const t = r.t; heed(r); if (d[0] === 1) stays = true; const v = t.createView({ dimension: VD[d[1]], baseMipLevel: d[2], mipLevelCount: d[3] || undefined, baseArrayLayer: d[4], arrayLayerCount: d[5] || undefined, aspect: ['all', 'stencil-only', 'depth-only'][d[6]], format: form[d[7]] }); seenIn.set(v, t); return put(VIEW, v) },
     sampler: (p, n) => { const d = u32(p, n); return put(SAMP, D.createSampler({ addressModeU: WRAP[d[0]], addressModeV: WRAP[d[1]], addressModeW: WRAP[d[2]], magFilter: LN[d[3]], minFilter: LN[d[4]], mipmapFilter: LN[d[5]], compare: CMP[d[6]], maxAnisotropy: d[7] || 1, lodMinClamp: F(d[8]), lodMaxClamp: F(d[9]) })) },
-    shader: (p, n) => (fresh = true, put(SHAD, shader(str(p, n)))), more: () => part('more'), part: (p, n) => part(str(p, n)), part_gently: (p, n) => gently(str(p, n)), part_likely: (p, n, yes) => likely(str(p, n), yes), part_there: (p, n) => +there(str(p, n)), dress: (p, n) => dress(str(p, n)),
+    shader: (p, n) => (fresh = true, put(SHAD, shader(str(p, n)))), more: () => part('more'), part: (p, n) => part(str(p, n)), part_gently: (p, n) => gently(str(p, n)), part_likely: (p, n, yes) => likely(str(p, n), yes), part_there: (p, n) => +there(str(p, n)), ready: id => +made_now(get(PIPE, id)), dress: (p, n) => dress(str(p, n)),
     try_shader: (p, n) => { const m = shader(str(p, n)), s = { t: null }; watched(m); tried.set(m, s); trying++
       m.made.getCompilationInfo().then(i => { s.t = i.messages.filter(x => x.type === 'error').map(x => `wgsl:${x.lineNum}:${x.linePos} ${x.message}\n${x.lineNum} │ ${(m.code.split('\n')[x.lineNum - 1] ?? '').slice(0, 300)}\n│ ^`).join('\n') }, e => { s.t = String(e) }).then(() => { trying--; page.news?.() }); return put(SHAD, m) },
     shader_state: (id, p, n) => { const m = T[SHAD][id & SLOT], s = m && gen[SHAD][id & SLOT] === id >>> 20 ? tried.get(m) : { t: 'there is no such shader' }; return !s ? 0 : s.t === null ? -1 : out(s.t, p, n) },
@@ -742,6 +759,8 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   let aim = 0, screen = 0, span = 1, passed = 0, since = 0, before = 0; const lengths = []
   const beats = t0 => { const d = t0 - before; before = t0; if (!(d > 2 && d < 60)) return; lengths.push(d); if (lengths.length < 16) return; if (lengths.length > 16) lengths.shift(); const l = [...lengths].sort((a, b) => a - b), sum = f => l.reduce((s, x) => s + f(x), 0), off = one => sum(x => Math.abs(x / one - Math.round(x / one))), one = l[3] < l[8] * .7 && off(l[3]) < off(l[8]) * .5 ? l[3] : l[8], now = sum(x => x) / sum(x => Math.max(1, Math.round(x / one - .15))); screen = Math.abs(now / screen - 1) < .2 ? screen * .9 + now * .1 : now }
   const holds = t0 => { if (since !== began) { since = began; passed = 0 } passed++; const r = aim > 0 && screen > 3 ? aim / screen : 1, d = (t0 - began) / screen; if (r >= span + 1 || r < span - .1) span = Math.max(1, Math.floor(r)); return span > 1 && d >= 0 && d < span - (passed < span ? .35 : .75) }
+  // A level looks at its own file four times a second, for somebody may write it: the same words again are nothing that a game builds from.
+  const prints = new Map(), news = f => { if (!f.name || f.b.length > 1 << 18) return true; let h = f.b.length; for (const x of f.b) h = Math.imul(h ^ x, 0x01000193); const was = prints.get(f.name); prints.set(f.name, h); return was !== h }
   let fetching = 0, arrived = null // files on their way, and who waits for one
   const plat = {
     open: (p, n) => { page.title(str(p, n)); return 0 },
@@ -776,7 +795,7 @@ const play = async (wasmUrl, canvas, stopped, page) => {
     file_start: (p, n) => plat.file_open(p, n), file_time: () => -1,
     file_put: (p, n, v, vn) => { if (vn) over.set(str(p, n), u8(v, vn).slice()); else over.delete(str(p, n)) }, dir_list: () => -1,
     dropped: (p, n) => drops.length ? out(drops.shift(), p, n) : -1,
-    file_size: t => files[t]?.n ?? -2, file_read: (t, p, n) => { const f = files[t]; if (!f) return 0; files[t] = null; if (f.n === -1 && f.name) way.set(f.name, f); if (!f.b) return 0; taken = true; const b = f.b.subarray(0, n >>> 0); u8(p, n).set(b); return b.length },
+    file_size: t => files[t]?.n ?? -2, file_read: (t, p, n) => { const f = files[t]; if (!f) return 0; files[t] = null; if (f.n === -1 && f.name) way.set(f.name, f); if (!f.b) return 0; if (news(f)) taken = true; const b = f.b.subarray(0, n >>> 0); u8(p, n).set(b); return b.length },
     file_write: (p, n, d, dn) => { page.save(str(p, n).split('/').pop(), u8(d, dn).slice()); return 0 },
     store_set: (k, kn, p, n) => { try { let s = ''; for (const b of u8(p, n)) s += String.fromCharCode(b); page.keep(str(k, kn), btoa(s)); return 0 } catch { return -1 } },
     store_get: (k, kn, p, n) => { try { const s = page.kept(str(k, kn)); if (s === null) return -1; const b = Uint8Array.from(atob(s), c => c.charCodeAt(0)); if (n >= b.length) u8(p, n).set(b); return b.length } catch { return -1 } },
@@ -829,7 +848,7 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   // Those of `try_shader` are not even that: the card has to say what is wrong with them, so nothing is worked out for their pipelines.
   // In their places on the tape stands `made`, for frames that made something new count otherwise.
   const HASTE = new Set(['shader', 'try_shader', 'part', 'part_gently', 'part_likely', 'dress', 'more', 'layout', 'pipeline_layout', 'render_pipeline', 'compute_pipeline']), WORDS = new Set(['shader', 'part', 'part_gently', 'part_likely', 'dress', 'more']), done = {}, ponder = (ids, names) => { if (ids.some(id => !T[SHAD][id & SLOT])) return; const l = ids.map(id => whole({ module: get(SHAD, id) }).module); for (const m of new Set(l)) text(m, names.filter((_, i) => l[i] === m)) }, hasten = (k, id, a) => { fated = id; done[k](...a); fated = 0 }
-  const promised = () => { const n = needs(offered); return able({ features: new Set(n.requiredFeatures), limits: { minUniformBufferOffsetAlignment: 256, maxColorAttachments: 8, ...n.requiredLimits } }) }, ANSWERS = { caps: (p, n) => { const v = promised(); u32(p, n).set(v.slice(0, n)); return v.length }, error: () => 0, error_count: () => 0, shader_state: () => -1, timings: (p, n) => { f32(p, n).fill(0); return +offered.features.has('timestamp-query') }, read_poll: () => 0, part_there: () => 1 }
+  const promised = () => { const n = needs(offered); return able({ features: new Set(n.requiredFeatures), limits: { minUniformBufferOffsetAlignment: 256, maxColorAttachments: 8, ...n.requiredLimits } }) }, ANSWERS = { caps: (p, n) => { const v = promised(); u32(p, n).set(v.slice(0, n)); return v.length }, error: () => 0, error_count: () => 0, shader_state: () => -1, timings: (p, n) => { f32(p, n).fill(0); return +offered.features.has('timestamp-query') }, read_poll: () => 0, part_there: () => 1, ready: () => 0 }
   const write = (k, a) => { if (ANSWERS[k]) return ANSWERS[k](...a); const c = [k, 0, ...a], h = HOLDS[k] ?? []; for (let i = 0; i < h.length; i += 2) { const at = h[i], p = a[at], n = a[at + 1]; c[at + 2] = h[i + 1] === 4 ? u32(p, n).slice() : u8(p, h[i + 1] ? n : n * 4).slice() }
     // What `caps` tells of the pipelines and textures a game has, it tells of these too. A group is fives of numbers, and only the third can be a texture: a buffer or a slot may have the scene's number.
     if (k === 'render_pipeline') { const d = c[2], t = 13 + d[2]; for (let i = 0; i < d[t]; i++) masked(d[t + 3 + i * 3]) } else if (k === 'heed') { if (!a[0]) reads_ |= a[1]; else heeds.set(a[0], a[1]) } else if (k === 'view') reads_ |= heeds.get(c[2][0]); else if (k === 'group') c[3].forEach((v, i) => { if (i % 5 === 2 && c[3][i - 1] > 1 && v & 0x80000000) reads_ |= heeds.get(v & 0x7fffffff) })
