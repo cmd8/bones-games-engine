@@ -33,6 +33,9 @@ logic.save("slot1", s, 3); let l = logic.load("slot1", mut s); logic.dump(s); lo
 | `Health` `Inventory` `Waves` `Score` | small parts most games need |
 | `HitStop` `Strike` `squash` `Slicer` | impact pauses, one hit per target, area-preserving drawing scale and bounded work per tick |
 
+A key let go and pressed again between two ticks is a fresh press: `pressed`, `released` and `held` are then all true in that tick, and a recording keeps it. A room (`net.Room.step`) sends the number that
+the game makes of its input, so give a press a bit of its own (`if a.pressed("jump") { bits |= JUMP }`): from held keys alone the others cannot tell two quick presses from one long one.
+
 Sample input before `if stop.step() { return }` and keep drawing. On an attack's first active tick use `strike.begin(3)`.
 For each overlapping hurtbox, apply damage if `strike.touch(target)`. Call `stop.hold(2)` on a confirmed hit and `strike.step()` once after all contacts.
 Strike remembers a small list of live entity IDs per swing and scans it linearly. For a landing, draw with `logic.squash(0.2)` and ease the amount back to zero.
