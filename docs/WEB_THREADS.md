@@ -154,7 +154,8 @@ supplies them (`tools/wasm-ld-threads.sh`, `tools/wasm/`), without touching the 
 2. **A lock round the allocator**, which for wasm expects one thread. `threads.c` wraps it with the linker's `--wrap`.
 3. **A way to hand a job to other threads.** `std.tasks.PoolTasks` compiles for wasm since Blood 0.0.20, but has a width of 1 there and
    starts no thread. `par.team` does one chunk per call, and there is one for each type of the items; `par.member` does one hand of a crew, and `par.here` says how many there are;
-   `threads.mjs after` finds them all by name in the linked file. Each then leaves its arguments on the stack and calls `bones_team` of
+   `threads.mjs after` finds them all by name in the linked file, and with them `asset.team`, which has the shape of `par.team` and decodes the pictures of `asset.Store`:
+   `asset` cannot name `par`, for then it would need the capability for threads, and with it every game that names `asset`. Each then leaves its arguments on the stack and calls `bones_team` of
    `threads.c` with its number, by which the threads find the way back to it (`bones_step`).
 
 **A fault of Safari** (WebKit 26.2 on macOS 26.2; not in the WebKit 26.4 of Playwright, nor in Firefox 150): when one thread makes shared memory larger, `memory.copy` and
