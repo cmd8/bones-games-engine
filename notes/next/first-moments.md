@@ -29,3 +29,8 @@ Second visit: 38 ms before and 52 after with `third`, one stop each.
 - The 1.3 to 3 s are not explained. Whoever has seen them: `node tools/bench-loading.mjs --cold --detail --keys=Enter,KeyW GAME` on that machine lists every pipeline and every stop.
 - Not measured with a window, on another Mac, on Windows or Linux, nor in Safari and Firefox.
 - A browser that has no graphics card, and one with WebGL2, compile in another way; nothing was changed there but the keys.
+
+## State of the tests at 02:20
+- Passed before the last changes: check, lint, web-profile, no-adapter, webgl2, tiers, playtest, host, and the tests of kit, rhi, gfx, stage and app but for one; in the browser `starter`, `start_third`, `start_top`, `start_first`.
+- Failed then, and changed since: ten cases of web-host (five, each on the page and in a worker), one test of app, and `start_tiles`, where a flat game asked for shaders of the 3D frame. The web-host cases passed one by one afterwards. The test of app and `start_tiles` have not run again.
+- With `v08/calm-parts` merged only `tools/blood check` and the web-host cases for loading, parts and keys have run; no game was built. To do, a quarter of an hour: `tools/test.sh check lint web-host web-profile no-adapter webgl2 tiers playtest host app input kit rhi gfx stage`, then `tools/check-all.sh web starter start_third start_top start_tiles start_first`.
