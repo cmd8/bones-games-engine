@@ -603,14 +603,14 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   // begins. Nothing waits: one that was held back begins (`retake`) when a picture is finished, not at the next beat of the screen, or a picture that takes one and a half beats
   // came after one beat and after two by turns. Two on their way are enough, one drawn and one that waits; of short ones as many as the card draws in `AHEAD` ms, for word
   // that one is finished comes a moment late. Chrome on a Mac often says it a whole picture late, and then of two at once. So where word is overdue by
-  // more than a seventh of what a picture takes (`cost`, a mean) the next one begins without it, and two never begin at once. A single dear picture hardly moves the mean. With more than two on their way none may be 40 ms old.
+  // more than a tenth of what a picture takes (`cost`, a mean) the next one begins without it, and two never begin at once. A single dear picture hardly moves the mean. With more than two on their way none may be 40 ms old.
   // Frames that still build something at the start are not held back. Browsers hold back WebGL2 themselves.
   const flown = [], AHEAD = 16; let eager = false, cost = 0, ended = 0, went = 0, soonAt = 0
   const retake = () => { if (eager && !quit) round(performance.now()) }
   const landed = () => { const now = performance.now(), took = now - Math.max(flown.shift(), ended); ended = now; cost += cost ? (Math.min(took, cost * 2) - cost) / 8 : took; retake() }
   const fly = () => { if (D.webgl) return; flown.push(performance.now()); Q.onSubmittedWorkDone().then(landed, landed) }
   // How long until the next may begin; without end: not before a picture is finished.
-  const heldFor = () => { const now = performance.now(), n = flown.length, most = Math.max(2, Math.ceil(AHEAD / cost)); return !n ? 0 : n > most || n > 2 && now - flown[0] > 40 ? Infinity : (n < most ? went + cost * .75 : Math.max(ended, flown[0]) + cost * 1.15) - now }
+  const heldFor = () => { const now = performance.now(), n = flown.length, most = Math.max(2, Math.ceil(AHEAD / cost)); return !n ? 0 : n > most || n > 2 && now - flown[0] > 40 ? Infinity : (n < most ? went + cost * .75 : Math.max(ended, flown[0]) + cost * 1.1) - now }
   const crowded = () => { const ms = heldFor(); clearTimeout(soonAt); if (!(ms > .3)) return false; if (ms < 1e3) soonAt = setTimeout(retake, ms); return eager = true }
   const show = (cover = loads) => { if (!due) return; due = false; soonest(() => { if (cover) coming = false; else if (!shown) { shown = true; stood = performance.now(); setTimeout(fill, 710) } fill() }); step(steps.has('first picture') ? 'last picture' : 'first picture'); if (!stale) { const E = D.createCommandEncoder(); E.copyTextureToTexture({ texture: T[TEX][1].t }, { texture: glass().getCurrentTexture() }, [W, H]); post(E) } send(); fly() }
   let fence = null, refusals = 0, again = 0; const way = new Map
