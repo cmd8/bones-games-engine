@@ -1,4 +1,4 @@
-**Which goals can be reached** (Mac mini M4, the same picture): `glass` at 1.2 times three.js over the whole circle is within reach by proposal 1 alone (measured -13 % at its worst view, estimated 1.25 to 1.3 over the circle; it stands at 1.12), though at the sun's side it stays behind (0.95). `show_players` at 1.2 needs about 0.65 to 1.2 ms less of 4.5 to 4.7: proposals 1 to 4 together are estimated to give 0.5 to 0.9, so it is at the edge and **not proven**. `sparks` at 1.2 is **not reachable** with the same picture (its scene pass is 1.69 ms against 1.03 and three.js's spark is one value and one line); level is. `shadowmap_csm` and `postprocessing_ao` with TAA can come to level or a little over. `skinning_instancing` and `meshlets_city` hang on what a value from corner to pixel costs there (proposal 2), and the city on clusters (9). Pictures that stand are not the card's to win. STATE: 27 December 2026, 02:00; the M4's rows are in but for one asked last (proposal 2), the rounds of five on the RTX 5090 still wait for their turn; what is not measured says "estimated".
+**Which goals can be reached** (Mac mini M4, the same picture): `glass` at 1.2 times three.js over the whole circle is within reach by proposal 1 alone (measured -13 % at its worst view, estimated 1.25 to 1.3 over the circle; it stands at 1.12), though at the sun's side it stays behind (0.95). `show_players` at 1.2 needs about 0.65 to 1.2 ms less of 4.5 to 4.7: proposals 1 to 4 together are estimated to give 0.5 to 0.9, so it is at the edge and **not proven**. `sparks` at 1.2 is **not reachable** with the same picture (its scene pass is 1.69 ms against 1.03 and three.js's spark is one value and one line); level is. `shadowmap_csm` and `postprocessing_ao` with TAA can come to level or a little over. `skinning_instancing` and `meshlets_city` hang on what a value from corner to pixel costs there (proposal 2), and the city on clusters (9). Pictures that stand are not the card's to win. STATE: 27 December 2026, 02:45; all rounds on the RTX 5090 and all rows of the M4 are in but one asked last of the M4 (proposal 2, each value once); what is not measured says "estimated".
 
 # What the graphics card has to do for a picture, and how to ask less of it
 
@@ -17,13 +17,13 @@ Bones 19871e51 (`join/0.8`), three.js r188 `WebGPURenderer`. Here: RTX 5090, Lin
 - Could break: more kinds of shader to compile at the start; so few kinds, chosen by what the scene holds, not by thing.
 - Test: `node stress/lab.mjs glass --variants card/spared-variants.mjs --pictures DIR`, then the engine's picture tests.
 
-**2. Hand fewer values from corner to pixel.** *Middling.* **Shown from the dear side on the M4; the gain itself is asked for.**
+**2. Hand fewer values from corner to pixel.** *Middling.* **Proven on the RTX 5090, and shown from the dear side on the M4.**
 - What: Bones hands nine values (29 numbers) for a solid thing and eleven for a blended one, three.js five (15 numbers). Three of the nine (`mid`, `lay`, `spot`) say again what `w`, `n`, `uv`, `local` say, measured at the pixel's middle for steady slopes at edges. A spark of Bones hands five values, one of three.js one (`uv`).
 - Why: a card that paints in tiles keeps every corner's values in memory until the tile is painted.
 - **Measured on the M4**: three values more for solid things make the scene pass of `still` **3.12 against 2.05 ms, +52 %** (the variant `solid` below, whose pixel does less, not more). In the lab 980,000 triangles of two pixels take 1.43 ms with one value, 2.83 with two, 4.54 with three, 6.56 with four, but 3.95 with six, unexplained. And the M4's earlier rows for sparks: less handed over brings their pass from 2.66 to 2.16 to 2.24 ms (three.js 2.14).
-- Gain: if three values fewer give back what three more cost, a third of the scene pass in scenes of many small triangles: **estimated**, the run that would show it (`card/values-variants.mjs`, `once`) is asked of the M4. On the RTX 5090 the same three values more cost `still` +22.6 % (0.264 against 0.216 ms, five rounds, the picture the same to the pixel), so it is not Apple's alone; `once` there: MEASURING.
+- Gain, **measured on the RTX 5090** (`card/values-variants.mjs`, five rounds, scene pass by the card's clock): each value handed once, three fewer (`once`): `crowd` **0.406 against 0.530 ms, -23.4 %**; `copies` **1.101 against 1.308, -15.8 %**; `still` 0.215 against 0.217, -1.0 % (four rounds). Three empty values more (`more3`): `still` **+22.7 %** (0.267 against 0.217) with the picture the same to the pixel, so it is the handing over that costs and nothing else. On the M4 the gain of `once` is **estimated** at more than here, since three more cost twice as much there; that run is asked for and not in. three.js's scene pass in `crowd` is 0.252 ms.
 - Scenes: still, crowd, copies, skinning, meshlets_city, sparks, players. Both cards, Apple twice as much.
-- Could break: the doubles are there for steady slopes of textures at the edges of triangles; without them edge pixels differ (2,186 of 57,600 by at most 21 of 255 in `still`, software driver). So: slopes from the pixel's own place, or the doubles only where a texture needs them.
+- Could break: the doubles are there for steady slopes of textures at the edges of triangles; without them pixels at the edges of triangles differ: at 1920x1080 on the RTX 5090 28,996 of 2,073,600 by at most 2 of 255 in `crowd`, 4,684 by at most 23 in `still`, 176,525 by at most 13 in `copies` (triangles of a pixel's size). So `once` is an upper bound. So: slopes from the pixel's own place, or the doubles only where a texture needs them.
 - Test: `node stress/lab.mjs still --variants card/values-variants.mjs --only base,once,more3 --pictures DIR`.
 
 **3. Half precision in the lit pixel, where the card offers it.** *Middling.*
@@ -35,7 +35,7 @@ Bones 19871e51 (`join/0.8`), three.js r188 `WebGPURenderer`. Here: RTX 5090, Lin
 
 **4. Fewer and cheaper passes round the scene in `show_players`.** *Middling.*
 - What, from the budget below: the depth copied to one sample in a pass of its own (0.22 ms; three.js has no such pass) can be read where the occlusion is made; tone, edges, the finish and the second pass into the window are four whole-picture passes (0.70 ms together; three.js about 0.2 for the same steps) and can be two; what is counted and summed by compute (0.2 ms) costs three.js 0.03.
-- Why: Apple [A1]: every pass loads and keeps. **Measured on the M4** in the lab: a whole-picture pass more costs 0.11 ms in `rgba16float`, 0.05 in `rgba8unorm`, 0.29 as a compute pass (RTX 5090: about 0.011, one round).
+- Why: Apple [A1]: every pass loads and keeps. **Measured on the M4** in the lab: a whole-picture pass more costs 0.11 ms in `rgba16float`, 0.05 in `rgba8unorm`, 0.29 as a compute pass (RTX 5090: 0.008, and 0.011 as a compute pass).
 - Gain: estimated 0.3 to 0.5 ms of 4.5 in `show_players`, 0.3 of 2.66 in `postprocessing_ao` (its small passes round TAA are 0.45 against 0.15).
 - Could break: nothing in the picture if the steps stay the same; the order of passes is touched.
 - Test: `card/leave-out.mjs` before and after.
@@ -44,7 +44,7 @@ Bones 19871e51 (`join/0.8`), three.js r188 `WebGPURenderer`. Here: RTX 5090, Lin
 
 **6. Sparks: one value, a cheap pixel, moved 60 times a second.** *Small.* Apple only: on the RTX 5090 Bones's sparks are ahead by the card's clock (scene pass 0.130 against 0.157 ms, all passes 0.173 against 0.187, five rounds). M4: scene pass 1.69 against 1.03 ms, and Bones's compute passes that count and pack the sparks 0.25. Cheaper pixels and less handed over end close to three.js in the earlier rows. three.js moves them 60 times a second, Bones in every picture. Together about level. **Not** by compute, by half size or after the samples are joined: all slower on the M4 (2.66, 1.64, 1.88 against 1.30 ms).
 
-**7. Large blended things after the samples are joined.** *Middling, and another picture.* Lab: 64 panes take 1.65 against 2.26 ms on the M4 (0.73), 0.70 on the RTX 5090 (one round). But edges of panes are then not smoothed and a pane cuts a solid edge by the pixel: a gain by drawing less, so only if that is said and wanted. Wrong for sparks (1.45 times as long on the M4).
+**7. Large blended things after the samples are joined.** *Middling, and another picture.* Lab: 64 panes take 1.65 against 2.26 ms on the M4 (0.73), 0.303 against 0.435 ms on the RTX 5090 (0.70). But edges of panes are then not smoothed and a pane cuts a solid edge by the pixel: a gain by drawing less, so only if that is said and wanted. Wrong for sparks (1.45 times as long on the M4).
 
 **8. What in finding the cascade is dear: not known yet.** The M4's earlier rows put 2.71 of the 4.22 ms of a pane's shadow on finding the cascade and the place in it. My guess, the four matrices a pixel, was wrong (see "tried"). three.js picks the cascade by the depth from the eye and multiplies once (`examples/jsm/csm/CSMShadowNode.js`); that way is still untried here, and it moves the edge between two cascades, so it is another picture unless both tests are kept.
 
@@ -94,9 +94,22 @@ In `glass` everything is the lit pixel of a pane: of the 13.6 ms the sun's shado
 | 480 solid sheets 30 deep, cheap pixel: nearest first / farthest first / one sample / samples and depth kept | 0.250 / 0.254 / 0.131 / 0.272 | the order is nothing, as Apple says [A1]; four samples double a cheap pixel; keeping the samples costs 9 % |
 | the same, dear pixel: nearest / farthest / farthest with depth before | 1.807 / 1.811 / 2.070 | **a depth pass costs 15 % and gains nothing** |
 | 32 lamps on every pixel: whole precision / half | 2.575 / 1.956 | **half precision: 24 % less**, off by 0.09 (7 at most) |
-| 980,000 triangles of two pixels handing 1 / 2 / 3 / 4 / 6 / 10 values of four numbers to the pixel | 1.43 / 2.83 / 4.54 / 6.56 / 3.95 / 6.08 | values are dear where triangles are tiny, but four dearer than six is unexplained: no rule from it yet. On the RTX 5090 one round gave 0.17 / – / – / 0.24 / – / 0.37 |
+| 980,000 triangles of two pixels handing 1 / 2 / 3 / 4 / 6 / 10 values of four numbers to the pixel | 1.43 / 2.83 / 4.54 / 6.56 / 3.95 / 6.08 | values are dear where triangles are tiny, but four dearer than six is unexplained: no rule from it yet. On the RTX 5090: 0.177 / – / – / 0.255 / – / 0.430 |
 
 What follows for Bones against three.js, read from both sides' shader texts (`card/texts.mjs`): Bones hands **nine values (29 numbers)** from corner to pixel for a solid thing and eleven for a blended one, three.js **five (15 numbers)**; three of Bones's nine say again what three others say, once inside the triangle and once at the pixel's middle, for steady slopes at edges. Bones's lit shader is 57,000 letters, three.js's 21,000. And Bones makes its glow and exposure by compute passes, three.js by draw passes. Whether these are what `skinning_instancing`, `meshlets_city` and `show_players` lose on the M4 is being measured (`card/values-variants.mjs`, `card/leave-out.mjs`).
+
+## The lab on the RTX 5090
+The same lab, headless, 1920x1080, five rounds, ms (`card/rows/turn-c-5090.txt`).
+
+| What | ms | Against the M4 |
+| --- | --- | --- |
+| four whole-picture passes / one / four in `rgba8unorm` / four compute passes | 0.066 / 0.041 / 0.046 / 0.075 | a pass more costs 0.008 ms, a fourteenth of the M4's; compute hardly more than a draw pass |
+| 64 blended panes: four samples / one / after the join / half size / `rgba8unorm` / `rg11b10ufloat` | 0.435 / 0.281 / 0.303 / 0.113 / 0.240 / 0.408 | the same shares as on the M4, but `rgba8unorm` halves it here and brings nothing there (and the picture is off by 1.6) |
+| 200,000 sparks: four samples / one / after the join / half size / by compute | 0.140 / 0.107 / 0.128 / 0.137 / 0.329 | compute is 2.4 times as long here too |
+| solid sheets, cheap pixel: nearest first / farthest first / one sample | 0.057 / 0.345 / 0.097 | **the order is everything here and nothing on the M4** |
+| dear pixel: nearest / farthest / farthest with depth before / nearest with depth before | 0.073 / 1.357 / 0.210 / 0.092 | a depth pass saves a badly ordered scene here; on the M4 it only costs |
+| 32 lamps a pixel, whole precision | 0.095 | no `shader-f16` on this driver |
+| 980,000 small triangles handing 1 / 4 / 10 values | 0.177 / 0.255 / 0.430 | values cost here too, a tenth of what they cost on the M4 |
 
 ## What earlier rows already say about each loss (not measured by me)
 All on the Mac mini M4, 1920x1080, Chrome in a window; versus `bench/judge-m4`.
@@ -115,11 +128,11 @@ Two causes run through all of them: **what one lit pixel costs on Apple's card**
 
 ## Tried, and it brought nothing
 - **The place in the sun's four shadow maps worked out at the corners and handed over** (`card/seat-variants.mjs`; picture the same but for one pixel by 1 of 255): **slower on the M4**: `glass` +2.3 % for blended things, +3.8 % and +2.0 % with solid ones too (sun's side and across), `still` +52 %. The four matrices a pixel are not what is dear, and three values more from corner to pixel are (proposal 2). On the RTX 5090 (five rounds) nothing either: `glass` 0.637 against 0.636 ms for blended things, 0.641 with solid ones, `still` +22.6 %; the picture differs in 2 of 2,073,600 pixels by 1.
-- **Sparks by compute into a buffer**: 2.05 times as long as triangles on the M4, 2.3 times on the RTX 5090 (one round).
+- **Sparks by compute into a buffer**: 2.05 times as long as triangles on the M4, 2.36 times on the RTX 5090.
 - **Small sparks at half size**: 1.26 times as long on the M4, and the picture is off by 3.
 - **Sparks after the samples are joined**: 1.45 times as long on the M4 (a pass more costs more than the samples save).
 - **Smaller formats for blended things**: `rgba8unorm` 1.05, `rg11b10ufloat` 1.00 on the M4, and in the second the picture is off by 9 of 255 in the mean after 64 layers.
-- **Depth first and nearest first on Apple**: farthest first costs nothing there (0.254 against 0.250 ms, dear pixel 1.811 against 1.807) and a depth pass costs 15 % more: Apple's card removes hidden surfaces itself [A1]. On the RTX 5090 farthest first cost a dear pixel over ten times as much and a depth pass mended most of it (one round), so the order and `gfx.DepthFirst` stay right there.
+- **Depth first and nearest first on Apple**: farthest first costs nothing there (0.254 against 0.250 ms, dear pixel 1.811 against 1.807) and a depth pass costs 15 % more: Apple's card removes hidden surfaces itself [A1]. On the RTX 5090 farthest first costs a dear pixel 1.357 against 0.073 ms and a depth pass brings it to 0.210, so the order and `gfx.DepthFirst` stay right there; with the nearest first a depth pass costs a quarter more (0.092).
 - **Deferred shading, variable rate of lighting**: WebGPU offers neither tile memory nor rates, see the table.
 - **Blended things without order (WBOIT)**: two more targets at four samples on a card where a pass's memory is the price, and another picture.
 - **Upscaling over time**: draws fewer pixels, so it is no gain by our rule.
@@ -149,7 +162,7 @@ Two causes run through all of them: **what one lit pixel costs on Apple's card**
 - `card/census.mjs`: passes, targets, what is loaded and kept, calls and corners of a picture of any page. `card/texts.mjs`: the shader texts of both sides.
 - `card/leave-out.mjs`: what a pass costs, by leaving it out of the running page. It worked on the M4 in a window. **Headless on the RTX 5090 it failed**: with the gate the pages ran at 6 to 400 ms a picture and the costs are noise (`card/rows/turn-b-5090.txt`, kept as void).
 - `stress/lab.mjs` of versus `v08/blended` with `card/*-variants.mjs`: the real page with a changed shader text, by turns with the unchanged one, pictures compared pixel by pixel.
-- Every number of mine is the middle of five rounds by turns unless it says "one round"; what the M4 says was run there by judge-m4.
+- Every number of mine is the middle of five rounds by turns unless it says otherwise; what the M4 says was run there by judge-m4, five rounds too. The RTX 5090 was shared, with a load of 20 to 50 on its 24 cores while the turns ran, the measuring on cores of its own.
 
 ## Sources
 - [A1] Apple, WWDC 2020, session 10632, "Optimize Metal Performance for Apple silicon Macs": https://developer.apple.com/videos/play/wwdc2020/10632/
