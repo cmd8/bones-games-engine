@@ -27,7 +27,7 @@ pub struct Drawing {
 const MAX_WORK: u64 = 3000000000
 
 /// The words of drawings, for `model.read_recipe`, `model.collect` and `model.wants`: they read a recipe with the files that it uses.
-pub fn language() -> model.Words { model.Words { verbs: VERBS.clone(), named: "let color picture shape group repeat row grid", blocks: "group frame clip repeat row grid ring mirror if else shape", sample: "rect (20,10)", shapes: "rect, circle or path", ending: ".draw", home: "", prints: false, taken: SHAPES.clone(), sets: "let color" } }
+pub fn language() -> model.Words { model.Words { verbs: VERBS.clone(), named: "let color picture shape group repeat row grid", blocks: "group frame clip repeat row grid ring mirror if else shape", sample: "rect (20,10)", shapes: "rect, circle or path", ending: ".draw", home: "library/drawings/", prints: false, taken: SHAPES.clone(), sets: "let color" } }
 /// Reads a recipe without running it. All mistakes of its form come back at once, each with its line.
 pub fn read(text: str) -> model.Recipe fails { model.Bad } { read_files("", [model.File.of("", text)])? }
 /// The same for the recipe `name` with the files that it uses, as `model.read_recipe` reads them.
@@ -99,7 +99,7 @@ fn Builder.prepare(mut b: Builder, r: model.Recipe, settings: str, choice: style
         b.vars.push((s.name.clone(), move v, s.file))
     }
     b.choose(r, choice)?
-    b.fresh = b.look.clone()
+    b.swatches(r)?
     b.mix_palette(r, given, mut used)?
     for i in 0..given.len() {
         if used[i] { continue }
@@ -122,6 +122,10 @@ fn Builder.prepare(mut b: Builder, r: model.Recipe, settings: str, choice: style
         b.name = l.name.clone()
         let a = b.args(l)?
         if !a.has("view") { fail model.fault(l.no, "a picture needs its view, such as `picture card view=(250,350) size=500`: its width and height in units of your own") }
+        let _ = a.find("palette")
+        b.look.finish.read(mut a)?
+        b.seed = b.look.finish.seed
+        b.fresh = b.look.clone()
         let back = a.find("back")
         let ink: Option<Value> = if back is .Some(i) { b.ink_of(a.items[i].1, l.no)? } else { .None }
         let g = b.canvas(mut a, b.base, l.name)?
@@ -210,7 +214,7 @@ fn Builder.pixels_painted(b: Builder) -> u64 fails { model.Bad } {
             let w = std.f64.min((q[2] - cx) * k, g.w * 0.5) - std.f64.max((q[0] - cx) * k, -g.w * 0.5)
             let h = std.f64.min((q[3] - cy) * k, g.h * 0.5) - std.f64.max((q[1] - cy) * k, -g.h * 0.5)
             // A style paints each shape a few times over.
-            if w > 0.0 && h > 0.0 { sum += w * h * ((if b.art is .Some(_) { 5.0 } else { 1.0 }) + s.masks.len().to_f64()) }
+            if w > 0.0 && h > 0.0 { sum += w * h * ((if s.finish.active() { 32.0 } else if b.art is .Some(_) { 5.0 } else { 1.0 }) + s.masks.len().to_f64()) }
             if sum > MAX_WORK.to_f64() { fail over(s.no) }
         }
     }
@@ -287,6 +291,7 @@ fn Builder.mask(mut b: Builder, mut p: Brush, no: u32, m: u32) -> u64 fails { mo
 fn Builder.begin(mut b: Builder, mut p: Brush, i: u64, most: u64) -> Option<Reading> fails { model.Bad } {
     let no = b.shapes[i].no
     let s = p.g.scan(no, b.shapes[i].loops, b.shapes[i].holes, mut p.spent)?
+    s.moving = b.shapes[i].finish.active()
     if b.shapes[i].text {
         let q = b.shapes[i].loops.box()
         let v = p.g.view
@@ -317,6 +322,7 @@ fn Builder.begin(mut b: Builder, mut p: Brush, i: u64, most: u64) -> Option<Read
 fn Builder.row(b: Builder, mut p: Brush, mut r: Reading, y: i64) {
     r.s.row(y, p.w, p.h, mut p.line, mut p.cover)
     for q in 0..r.use.len() {
+        p.scans[r.use[q]].moving = r.s.moving
         p.scans[r.use[q]].row(y, p.w, p.h, mut p.line, mut p.part)
         let out = b.areas[b.shapes[r.i].masks[q].to_u64()].out
         for x in r.box[0].to_u64()..r.box[2].to_u64() {
@@ -327,20 +333,11 @@ fn Builder.row(b: Builder, mut p: Brush, mut r: Reading, y: i64) {
 }
 /// Paints row `y` as far as `p.cover` says.
 fn Brush.paint(mut p: Brush, ink: Ink, table: [[f32; 4]], box: [i64; 4], y: i64) {
-    let (w, h, k) = (p.w, p.h, p.k)
-    // Places count from the middle of the picture, as everywhere.
-    let v = ((y * 2 + 1 - h).to_f64() * 0.5) / k + p.cy - ink.y
+    let w = p.w
     for x in box[0]..box[2] {
         let c = p.cover[x.to_u64()]
         if c == 0 { continue }
-        let color = table[0]
-        if ink.kind > 0 {
-            let u = ((x * 2 + 1 - w).to_f64() * 0.5) / k + p.cx - ink.x
-            let t = ink.m.a * u + ink.m.c * v
-            if ink.kind == 1 { t += 0.5 } else { t = std.f64.hypot(t, ink.m.b * u + ink.m.d * v) }
-            // The odd half keeps round numbers away from the point where rounding turns.
-            color = table[(std.f64.clamp(t, 0.0, 1.0) * 1024.0 + 0.4998).floor().to_u64()]
-        }
+        let color = ink.sample(table, p, x, y)
         let o = ((y * w + x) * 4).to_u64()
         if c == FULL && color[3] == 1.0 {
             for q in 0..4u64 { p.px[o + q] = color[q] }
@@ -351,6 +348,14 @@ fn Brush.paint(mut p: Brush, ink: Ink, table: [[f32; 4]], box: [i64; 4], y: i64)
         for q in 0..4u64 { p.px[o + q] = color[q] * f + p.px[o + q] * rest }
     }
 }
+fn Builder.flat(mut b: Builder, mut p: Brush, i: u64) fails { model.Bad } {
+    let .Some(r) = b.begin(mut p, i, b.shapes[i].masks.len())? else { return }
+    let table = b.shapes[i].ink.table(b.shapes[i].opacity)
+    for y in r.box[1]..r.box[3] {
+        b.row(mut p, mut r, y)
+        p.paint(b.shapes[i].ink, table, r.box, y)
+    }
+}
 /// Paints one picture.
 fn Builder.page(mut b: Builder, at: u64, mut spent: u64) -> Picture fails { model.Bad } {
     let g = std.mem.replace(mut b.pages[at], Page { name: "", no: 0, w: 1.0, h: 1.0, view: [0.0, 0.0, 1.0, 1.0], pivot: [0.0, 0.0], shapes: [] })
@@ -359,15 +364,8 @@ fn Builder.page(mut b: Builder, at: u64, mut spent: u64) -> Picture fails { mode
     let (cx, cy) = (g.view[0] + g.view[2] * 0.5, g.view[1] + g.view[3] * 0.5)
     let all = g.shapes.clone()
     let p = Brush { g, w, h, k, cx, cy, px: Vec.filled((w * h * 4).to_u64(), 0.0f32), line: Line.new(w), cover: Vec.filled(w.to_u64() + 2, 0i32), part: Vec.filled(w.to_u64() + 2, 0i32), ready: std.Map.new(), spent }
-    if b.art is .Some(_) { b.dressed(mut p, all)? } else {
-        for n in all {
-            let .Some(r) = b.begin(mut p, n.to_u64(), b.shapes[n.to_u64()].masks.len())? else { continue }
-            let table = b.shapes[r.i].ink.table(b.shapes[r.i].opacity)
-            for y in r.box[1]..r.box[3] {
-                b.row(mut p, mut r, y)
-                p.paint(b.shapes[r.i].ink, table, r.box, y)
-            }
-        }
+    if b.art is .Some(_) || all.any({ i => b.shapes[i.to_u64()].finish.active() }) { b.dressed(mut p, all)? } else {
+        for n in all { b.flat(mut p, n.to_u64())? }
     }
     spent = p.spent
     if !p.drawn { b.note(p.g.no, 4, "nothing is seen in the picture `${model.brief(p.g.name)}`") }
@@ -380,4 +378,14 @@ fn Builder.page(mut b: Builder, at: u64, mut spent: u64) -> Picture fails { mode
         out[i * 4 + 3] = alpha
     }
     Picture { name: p.g.name.clone(), w: w.to_i32(), h: h.to_i32(), px: out, pivot_x: (w.to_f64() * 0.5 + (p.g.pivot[0] - cx) * k).to_f32(), pivot_y: (h.to_f64() * 0.5 + (p.g.pivot[1] - cy) * k).to_f32() }
+}
+
+fn Ink.sample(ink: Ink, table: [[f32; 4]], p: Brush, x: i64, y: i64) -> [f32; 4] {
+    if ink.kind == 0 { return table[0] }
+    let u = ((x * 2 + 1 - p.w).to_f64() * 0.5) / p.k + p.cx - ink.x
+    let v = ((y * 2 + 1 - p.h).to_f64() * 0.5) / p.k + p.cy - ink.y
+    let t = ink.m.a * u + ink.m.c * v
+    if ink.kind == 1 { t += 0.5 } else { t = std.f64.hypot(t, ink.m.b * u + ink.m.d * v) }
+    // The odd half keeps round numbers away from the point where rounding turns.
+    table[(std.f64.clamp(t, 0.0, 1.0) * 1024.0 + 0.4998).floor().to_u64()]
 }

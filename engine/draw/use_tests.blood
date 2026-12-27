@@ -99,9 +99,9 @@ test "faults and notes name the file" {
     let d = from([("card.draw", "${TOP}use far\nx: far\n"), ("far.draw", "\nb: rect (9,9) at=(900,0) red\nc: rect (9,9) red\n")], "")
     assert d.notes.len() == 1 && d.notes[0].starts_with("far.draw line 2: ")
     assert fault_of([("card.draw", "${TOP}use gone\n")], "").starts_with("line 2: ")
-    // There is no library of drawings, and no message speaks of one.
+    // A bare name looks next to the recipe, then in the drawing library.
     let t = fault_of([("card.draw", "${TOP}use gone\n"), ("other.draw", "")], "")
-    assert t == "line 2: there is no file gone.draw"
+    assert t == "line 2: there is no file gone.draw, nor library/drawings/gone.draw"
     assert fault_of([("card.draw", "${TOP}use a.txt\n"), ("a.txt", "")], "").contains("recipes end in .draw")
     let t = fault_of([("a.draw", "${TOP}use b\n"), ("b.draw", "use a\n")], "")
     assert t.contains("goes round in a circle: a.draw uses b.draw uses a.draw")

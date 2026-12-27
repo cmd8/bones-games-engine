@@ -164,7 +164,7 @@ fn Loops.pie(mut l: Loops, x: f64, y: f64, ux: f64, uy: f64, vx: f64, vy: f64, q
     l.piece(p)
 }
 /// The area that a pen `width` wide covers along a line.
-fn Loops.pen(mut l: Loops, t: Track, width: f64, join: Join, cap: Cap, quarter: u32) {
+fn Loops.pen(mut l: Loops, t: Track, width: f64, join: Join, cap: Cap, quarter: u32, taper: [f64], f: Finish) {
     let h = width * 0.5
     let p: Vec<f64> = []
     for i in 0..t.pts.len() / 2 {
@@ -175,6 +175,7 @@ fn Loops.pen(mut l: Loops, t: Track, width: f64, join: Join, cap: Cap, quarter: 
     }
     let closed = t.closed
     if closed && p.len() > 4 && p[0] == p[p.len() - 2] && p[1] == p[p.len() - 1] { p.truncate(p.len() - 2) }
+    if taper.len() > 2 && p.len() >= 4 { p = knots(p, closed, taper.len()) }
     let n = p.len() / 2
     if n == 0 { return }
     if n == 1 {
@@ -188,6 +189,7 @@ fn Loops.pen(mut l: Loops, t: Track, width: f64, join: Join, cap: Cap, quarter: 
     }
     if n < 3 { closed = false }
     let sides = if closed { n } else { n - 1 }
+    let force = if taper.len() > 0 || f.medium.tooth() > 0.0 { pressure(p, closed, taper, f) } else { [] }
     // The way of each side, h long.
     let way: Vec<f64> = []
     for i in 0..sides {
@@ -200,24 +202,25 @@ fn Loops.pen(mut l: Loops, t: Track, width: f64, join: Join, cap: Cap, quarter: 
     for i in 0..sides {
         let (a, b) = (i * 2, (i + 1) % n * 2)
         let (ux, uy) = (way[a], way[a + 1])
+        let (ra, rb) = if force.len() == 0 { (1.0f64, 1.0f64) } else { (force[i], force[(i + 1) % n]) }
         let (x0, y0, x1, y1) = (p[a], p[a + 1], p[b], p[b + 1])
         if cap is .Square && !closed {
             if i == 0 {
-                x0 -= ux
-                y0 -= uy
+                x0 -= ux * ra
+                y0 -= uy * ra
             }
             if i + 1 == sides {
-                x1 += ux
-                y1 += uy
+                x1 += ux * rb
+                y1 += uy * rb
             }
         }
-        l.piece([x0 - uy, y0 + ux, x1 - uy, y1 + ux, x1 + uy, y1 - ux, x0 + uy, y0 - ux])
+        l.piece([x0 - uy * ra, y0 + ux * ra, x1 - uy * rb, y1 + ux * rb, x1 + uy * rb, y1 - ux * rb, x0 + uy * ra, y0 - ux * ra])
         if i + 1 == sides && !closed { break }
         let (vx, vy) = (way[(i + 1) % sides * 2], way[(i + 1) % sides * 2 + 1])
         let (cross, dot) = (ux * vy - uy * vx, ux * vx + uy * vy)
         if cross == 0.0 && dot > 0.0 { continue }
         // The gap is on the outer side of the bend.
-        let s: f64 = if cross >= 0.0 { 1.0 } else { -1.0 }
+        let s: f64 = if cross >= 0.0 { rb } else { -rb }
         let (ax, ay, bx, by) = (uy * s, -ux * s, vy * s, -vx * s)
         // Below about ten degrees a bend belongs to a curve, and a straight piece fills it.
         let small = dot > 0.985 * h * h
@@ -236,6 +239,12 @@ fn Loops.pen(mut l: Loops, t: Track, width: f64, join: Join, cap: Cap, quarter: 
     }
     if cap is .Round && !closed {
         let (ux, uy, vx, vy) = (way[0], way[1], way[way.len() - 2], way[way.len() - 1])
+        if force.len() > 0 {
+            ux *= force[0]
+            uy *= force[0]
+            vx *= force[n - 1]
+            vy *= force[n - 1]
+        }
         let e = n * 2 - 2
         l.pie(p[0], p[1], -uy, ux, -ux, -uy, quarter)
         l.pie(p[0], p[1], -ux, -uy, uy, -ux, quarter)

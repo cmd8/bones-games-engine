@@ -177,7 +177,7 @@ tools/bones sprite draw build/cards.draw --with "only=1 suit=spades rank=12 size
 tools/bones sprite draw build/cards.draw --save build/cards.png
 ```
 The first line gives you a recipe for 52 playing cards. The second draws the queen of spades to look at. The third draws all of them into one sheet, `build/cards.png`, with `build/cards.json` beside it. For a game, save it into `games/NAME/assets`: `art.Shelf` loads the `.json`, and every card is a clip with its name, such as `hearts-7`.
-Change a colour of the palette or a number, draw again, and all cards follow. [draw](../../engine/draw/README.md) explains a card line by line.
+Change a colour of the palette or a number, draw again, and all cards follow. For a painted picture try `palette=orchard finish=gouache light=(-1,-2)` on the picture line. Put `use brush` on a separate line for parts like `spark: flame at=(50,50) hot=main glow=accent`. Draw at the size you will show. Enlarging the PNG with nearest sampling gives steps and smoothing can blur a fine line. [draw](../../engine/draw/README.md) explains a card line by line.
 
 ## Flat play in a 3D world
 
