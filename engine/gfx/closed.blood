@@ -10,11 +10,10 @@ struct Wait { part: u32, stamp: u32, step: u64 = 0, judge: geo.Judge, cost: u64,
 /// a fifth of a millisecond on one thread: what waits in the middle of a game must not be felt.
 const LOOKS: u64 = 20000
 /// Many meshes at once, as when a game starts, are through after about so many pictures; but none gets more than `LOOKS_MOST`, two milliseconds on one thread and less
-/// where a browser has several.
+/// where a browser has several. The first picture always has room for that much, about 20 small meshes, and not for more: somebody waits for it. 4,000 meshes came 0.05 s later
+/// when it looked through 400 of them, and nobody sees which are known: far sides that are drawn show nowhere, they only cost the card a little until then.
 const LOOKS_OVER: u64 = 30
 const LOOKS_MOST: u64 = 200000
-/// Before its first picture a game is still loading: there is room for about 400 small meshes, which are then known from the start.
-const LOOKS_FIRST: u64 = 4000000
 /// What is known counts so many pictures later at the latest: to ask thousands of things in every picture would cost more than it brings.
 const LOOKS_TELL: u32 = 8
 
@@ -57,7 +56,7 @@ fn Batch.look_on(mut b: Batch) {
     for w in b.waits { owed += w.cost }
     // As much in every picture as in the first, or the last ones would take for ever.
     b.looks = std.num.max(b.looks, std.num.clamp(owed / LOOKS_OVER, LOOKS, LOOKS_MOST))
-    let (left, now): (u64, Vec<Wait>) = (if b.looked == 0 { LOOKS_FIRST } else { b.looks }, [])
+    let (left, now): (u64, Vec<Wait>) = (if b.looked == 0 { LOOKS_MOST } else { b.looks }, [])
     while left > 0 && b.waits.len() > 0 {
         let w = b.waits.pop() ?? { break }
         // Its place may have gone to another by now.
