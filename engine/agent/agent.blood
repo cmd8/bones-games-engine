@@ -100,6 +100,7 @@ pub fn Agent.open() -> Agent needs { plat.Plat } {
         s.play.on = s.play.take_line("$t $t")
         s.play.untold = s.play.on
     }
+    if !held.link() { return s }
     let none: Vec<u8> = []
     if plat.Plat.link_recv(0, mut none) < 0 { return s }
     s.on = true
@@ -132,7 +133,7 @@ fn Agent.first(mut s: Agent) -> str needs { plat.Plat } {
 /// Runs the link for this frame: requests, injected input, pause, single steps and slow motion (all through `App.dt`,
 /// which is 0 while paused). Call right after `App.begin`; when it returns false, return from the frame.
 pub fn Agent.begin(mut s: Agent, mut a: app.App) -> bool needs { rhi.Host, plat.Plat } {
-    if !s.on { return !a.quit }
+    if !s.on || !held.link() { return !a.quit }
     s.close_frame()
     s.play.frame += 1
     if s.unready() && !a.quit {

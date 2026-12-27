@@ -114,7 +114,7 @@ export async function build(ctx, g, web) {
       if (r.code) throw new Refusal(`${g} does not build\n${refusals(r.all).slice(0, 8).join('\n')}`)
       return keep()
     }
-    const r = await alone(() => { begun = true; return exec(join(ROOT, 'tools/build-web.sh'), [g, dir], ctx) }, ctx.signal)
+    const r = await alone(() => { begun = true; return exec(join(ROOT, 'tools/build-web.sh'), [g, dir], { ...ctx, env: { ...ctx.env, BONES_AGENT: '1' } }) }, ctx.signal)
     if (r.code) throw new Refusal(`${g} does not build for the web\n${refusals(r.all).slice(0, 8).join('\n')}`)
     return keep()
   }, { signal: ctx.signal }) } finally { clearInterval(timer) }

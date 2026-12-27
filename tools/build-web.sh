@@ -2,6 +2,7 @@
 # tools/build-web.sh GAME [DIR]: builds games/GAME for the browser into DIR (build/web/GAME).
 # game.wasm runs everywhere. game.threads.wasm is the same game for several threads, for pages that may share memory
 # (docs/WEB_THREADS.md); a game without parallel work has none. BONES_THREADS=0 leaves it out, which halves the time to build.
+# BONES_AGENT=1 keeps the tool link, for pages driven by BONES_LINK. tools/bones sets it for its own builds.
 # BONES_KEEP_NAMES=1 keeps the names of functions in both, for tools/profile-cpu.mjs.
 set -eu
 g=${1:-}; case $g in "" | *[!a-z0-9_]*) echo "a game name has small letters, digits and _" >&2; exit 2 ;; esac
@@ -32,6 +33,12 @@ fi
 cp "$(tools/wgsl-wasm.sh)" engine/rhi/web/webgl.js "$o/"
 cp engine/rhi/web/host.js engine/rhi/web/perf.js engine/rhi/web/perf-overlay.js engine/rhi/web/isolate.js engine/rhi/web/index.html "$o/"
 [ -f "$t" ] || { sed 's/^const THREADS = true/const THREADS = false/' engine/rhi/web/host.js > "$o/host.js"; sed 's/{const THREADS=true,/{const THREADS=false,/' engine/rhi/web/index.html > "$o/index.html"; rm "$o/isolate.js"; }
+for part in $BONES_WITHOUT; do
+  if [ "$part" = link ]; then
+    sed "s|^const NO_LINK = ''$|const NO_LINK = 'This page has no tool link. Rebuild with BONES_AGENT=1 tools/build-web.sh $g'|" "$o/host.js" > "$o/host.js.link"
+    mv "$o/host.js.link" "$o/host.js"
+  fi
+done
 [ -d "games/$g/assets" ] && cp -R "games/$g/assets/." "$o/" || true
 node tools/library-files.mjs "games/$g/assets" "$o"
 tools/bake.sh "games/$g/assets" "$o"

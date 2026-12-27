@@ -57,7 +57,7 @@ async function own(verb, arg) {
 async function request(c, line) {
   const [, id, verb, arg] = /^(\d+) (\S+) ?(.*)$/.exec(line) || []; if (!id) return; const n = ++serial, no = e => say(n, { ok: false, error: e.message }); asked.set(n, { c, id, file: verb === 'shot' ? arg : '' })
   if (verb === 'frames' || verb === 'picture' || (verb === 'key' && linked)) own(verb, arg).then(o => say(n, o), no)
-  else if (!linked) no({ message: 'this game has no link' })
+  else if (!linked) no({ message: await page.evaluate(() => window.bones.noLink) || 'this game has no link' })
   else if (deaf) no({ message: deaf })
   else { if (!heard) listening ??= listen(); if (verb === 'shot') await made(); await page.evaluate(l => { const k = window.bones.link; k.in.push(l); k.hold = false; if (/^\d+ step \d+ none/.test(l)) k.fast = true }, `${n} ${verb} ${arg}`).catch(no) }
 }
