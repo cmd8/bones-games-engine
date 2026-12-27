@@ -29,10 +29,15 @@ On an M4 the built one brought the pass from 1.32 to about 0.81 and the picture 
 - **Still open:** the depth of the last frame is `Frame.scene_depth` of that frame when the scene has the size of the screen. Two of them in turns would save writing it again (0.04 here, 0.06 on the M4), but games and `vgeo` hold that texture in groups of their own.
 - **The small passes round it** (0.45 on the M4, three.js 0.15): the copy of the depth is there because of the four samples; tone could go into the pass of `taa` where no glow, lens or effect stands between, which most games have; the smoothing of the occlusion reads finished neighbours. Nothing was built.
 
+## Why kit games do not gain
+With `taa` on (`KitDesc.taa`, off by default), native on the GB10, middle of 3 rounds: `start_third` 4.84 before and 4.85 after, `start_race` 3.71 and 3.71, `show_isle` 1.34 and 1.28. The cheaper pass needs a late pass in which nothing was drawn.
+
+In both starters `Sky.draw_late` is always in it: the clouds before the scene. Without `taa`, `Kit.whole` asks whether a cloud can stand before anything (`Sky.hides`) and spares them; with `taa` `Frame.rejoins` is false and nobody asks. `start_race` has nothing else there but dust and smoke, `start_third` also flat blended sheets.
+
 ## One sample a pixel: a prototype, not built
 Branch `v08/one-sample`. It is throwaway code: `SAMPLES` is 1 for everything. **Smoke, glass, water, labels and pictures without `taa` are wrong in it.**
 
-**Speed**, native on the GB10, ms of the card with `taa`, middle of 3 rounds: `start_third` 3.65 to 3.03, `start_race` 2.56 to 2.01, `show_isle` 1.32 to 1.00.
+**Speed**, native on the GB10, ms of the card with `taa`, middle of 3 rounds: `start_third` 4.85 to 3.82, `start_race` 3.71 to 2.74, `show_isle` 1.32 to 1.00.
 
 **Picture**, 640x400, distance to the truth / flicker (how much that error changes from frame to frame), rms of 0 to 255. The truth is a picture of twice the size; for the wood the mean of 16 pictures shifted within a pixel, as at twice the size other levels of detail are drawn.
 
