@@ -34,6 +34,7 @@ struct Sight {
     index: u32 = 0
     last_time: f64 = 0.0
     last_eye: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+    last_sun: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
     last_east: f64 = 0.0
     last_south: f64 = 0.0
     last_flash: f32 = 0.0
@@ -68,6 +69,7 @@ pub fn Sky.trade(mut s: Sky, mut f: gfx.Frame, mut e: Eye, again: bool) needs { 
     std.mem.swap(mut s.index, mut m.index)
     std.mem.swap(mut s.last_time, mut m.last_time)
     std.mem.swap(mut s.last_eye, mut m.last_eye)
+    std.mem.swap(mut s.last_sun, mut m.last_sun)
     std.mem.swap(mut s.last_east, mut m.last_east)
     std.mem.swap(mut s.last_south, mut m.last_south)
     std.mem.swap(mut s.last_flash, mut m.last_flash)

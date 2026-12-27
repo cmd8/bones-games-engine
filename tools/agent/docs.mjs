@@ -39,7 +39,7 @@ function build() {
   for (const f of [...walk(join(ROOT, 'engine'), '.blood'), ...walk(join(ROOT, 'organs'), '.blood'), ...walk(join(ROOT, 'games'), '.blood')]) if (!f.endsWith('package.blood')) all.push(...items(textOf(f), rel(f)))
   for (const l of libs(ROOT)) if (l.here) for (const f of walk(l.dir, '.blood')) if (!f.endsWith('package.blood')) all.push(...items(textOf(f), 'library').map(x => ({ ...x, lib: true })))
   const text = []
-  for (const f of [join(ROOT, 'AGENTS.md'), ...walk(join(ROOT, 'docs'), '.md'), ...walk(join(ROOT, 'engine'), '.md'), ...walk(join(ROOT, 'organs'), '.md'), ...walk(join(ROOT, 'games'), '.md')]) {
+  for (const f of [join(ROOT, 'AGENTS.md'), ...walk(join(ROOT, 'docs'), '.md'), ...walk(join(ROOT, 'skills/bones/references'), '.md'), ...walk(join(ROOT, 'engine'), '.md'), ...walk(join(ROOT, 'organs'), '.md'), ...walk(join(ROOT, 'games'), '.md')]) {
     let head = '', from = 1, buf = [], code = false; const flush = () => { const t = buf.join('\n').trim(); if (t) text.push({ head, text: t, file: rel(f), line: from }); buf = [] }
     textOf(f).split('\n').forEach((l, i) => { if (l.startsWith('```')) code = !code; if (!code && /^#+ /.test(l)) { flush(); head = l.replace(/^#+ /, ''); from = i + 1 } else buf.push(l) }); flush()
   }
@@ -61,7 +61,7 @@ export function search(query, limit = 8) {
   const own = exact.filter(x => !x.lib), pick = (own.length ? own : exact).slice(0, 6), out = []
   if (pick.length) { for (const x of pick) { out.push(show(x, true)); if (x.kind !== 'fn') { const m = all.filter(y => y.kind === 'fn' && y.name.startsWith(x.name + '.')); if (m.length) out.push('  methods:\n' + m.slice(0, 40).map(y => '    ' + y.sig + (y.doc ? '  // ' + y.doc.split(/(?<=\.) /)[0].slice(0, 110) : '')).join('\n')) } } if (own.length) return out.join('\n') }
   // A package name lists what the package offers.
-  const members = all.filter(x => !x.lib && x.name.startsWith(q + '.') && x.file.startsWith('engine/')); if (members.length && !pick.length) out.push(`${q} offers:\n` + members.slice(0, 60).map(x => '  ' + x.sig.slice(0, 160)).join('\n') + `\n  … all of it, with fields and comments: bones api ${q}`)
+  const members = all.filter(x => !x.lib && x.name.startsWith(q + '.') && x.file.startsWith('engine/')); if (members.length && !pick.length) out.push(`${q} offers:\n` + members.slice(0, 60).map(x => '  ' + x.sig.slice(0, 160)).join('\n') + `\n  … all of it, with fields and comments: bones api ${q} --all`)
   const words = q.toLowerCase().split(/[^a-z0-9_]+/).filter(w => w.length > 1 && !/^(how|to|do|does|the|an?|is|are|in|on|of|for|and|or|with|what|can|my|it|use|using|i)$/.test(w)).map(w => w.length > 4 ? w.replace(/(ing|es|s|ed)$/, '') : w), score = (name, body) => { let s = 0, n = 0; for (const w of words) { const a = name.toLowerCase().includes(w), b = body.toLowerCase().split(w).length - 1; if (a || b) n++; s += (a ? 4 : 0) + Math.min(b, 4) } return n === words.length ? s + 6 : n > words.length / 2 ? s * n / words.length : 0 }
   const rank = (l, f) => l.map(x => [f(x), x]).filter(([s]) => s > 0).sort((a, b) => b[0] - a[0]).map(([, x]) => x)
   if (!pick.length && !members.length) out.push(...rank(all.filter(x => !x.lib), x => score(x.name, x.doc + ' ' + x.sig)).slice(0, limit).map(x => show(x)))
