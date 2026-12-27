@@ -16,7 +16,7 @@ Bones 0.8 makes a new game look finished sooner, builds worlds by itself, and st
 
 **Better to play**
 - Stacks and chains stand. Edges stay calm in motion with `taa: true`.
-- Pages start sooner on their second visit. Thousands of things that all differ start up to a fifth sooner and need a third of the memory on the card; with 90,000 of them a start still takes long.
+- Pages start sooner on their second visit. Thousands of things that all differ start up to a fifth sooner and need a third of the memory on the card. Games that need much memory start sooner in browsers on Windows.
 - `tools/bones look at my_game` films your game and says what to mend first.
 
 **What you have to do**

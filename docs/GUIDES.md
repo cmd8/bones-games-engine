@@ -353,13 +353,13 @@ about: measuring, and the budget
 `bones profile GAME --save` measures CPU zones and GPU passes and names the worst; the next run compares. `bones profile GAME --web` does it in Chrome, as a player has it (`docs/PERFORMANCE.md`). Goal: 16 ms for a whole frame at 1080p on an M4.
 Measure only while the machine is quiet; the report says when it is not.
 **Edges in motion** cost: `KitDesc.taa: true` keeps them calm for about half a million pixels more. `one_sample: true` beside it takes a sixth to a fifth off the graphics card's time (measured on an RTX 5090 only), and thin bright lines flicker more while the camera turns: for dense scenes on weak cards, not for wires and grass.
-**Without a graphics card** the game draws plainer by itself, natively too, and one line of the console says so. To see there what players with a card see, only slowly: `BONES_GPU=card tools/shot.sh GAME build/a.png 60`, or the same word in front of the built game. `bones screenshot` does not hand it on.
+**Without a graphics card** the game draws plainer by itself, natively too, and one line of the console says so. To see there what players with a card see, only slowly: `BONES_GPU=card tools/shot.sh GAME build/a.png 60`, or the same word in front of the built game. `bones screenshot` hands it on too.
 
 ## many things
 packages: gfx, mat
 about: thousands of copies, or thousands of things that each have a shape of their own
 - **Copies of one shape**: `k.batch.push_all(id, n) { … }` for what moves in every picture, `batch.place(id, places)` once for what stands. Coarser meshes for the far ones come by themselves.
-- **Different things, each with a mesh or a material of its own**: give all of them to `batch.add_mesh` or `batch.add` before the first picture and `place` them in one go; what comes by the hundred shares its buffers. Some thousands are fine; with 64,000 a start takes six seconds or, on Windows, twenty and more, so make meshes and materials shared where the eye does not see it.
+- **Different things, each with a mesh or a material of its own**: give all of them to `batch.add_mesh` or `batch.add` before the first picture and `place` them in one go; what comes by the hundred shares its buffers. Some thousands are fine; with 64,000 a start takes six seconds, on Windows [0.8: s], so make meshes and materials shared where the eye does not see it.
 - **Shaders of your own on many things**: `mat.Painter`, with `place` for what stands and `push_all` for what moves. It sends only what changed.
 - **What stands stays cheap**: a shadow map that would show the same again is not drawn again.
 - **Many different meshes, made by you**: `geo.Mesh.settle` before the game starts settles whether far sides may be left out, or the batch looks at each in the first half second.

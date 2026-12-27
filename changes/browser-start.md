@@ -11,6 +11,7 @@
 - The pictures of a `.glb` or `.gltf` are decoded apart from the model, on several threads where there are some. The helmet of the glTF example of three.js, five pictures of 2048 px, is whole in a browser after 433 ms where it took 504. Without threads a model that a running game asks for is decoded one picture in a tick, so the game no longer stops for all of them at once.
 - `gfx` and `ui` ask for memory of the card when something needs it: a scene without refraction saves up to 22 MB at 1920 x 1080, one without frosted glass 2.8 MB.
 - Without a graphics card a native game shows its first picture much sooner: `start_third` after 9 s instead of 21, `start_top` after 8 instead of 13 (SwiftShader, 10 cores, 589 x 331).
+- Games that need much memory start sooner in browsers on Windows, and where a page has no threads: the page sets memory aside by the lot, where the game asked for 64 KB at a time. In Edge 159 on Windows the way to 224 MB took 0.7 to 0.8 s and takes 4 ms, to 900 MB 11 to 14 s and takes 0.05 s.
 
 ### Added
 - `gltf.coded`, `Coded.decode`, `gltf.read_with` and `gltf.read_any_with` decode the pictures of a model where and when you like.
@@ -25,3 +26,6 @@
 - Browsers: a loop that waits for its file with `app.load_now` no longer hangs the page. Where a loop can never end, the page says so and stops.
 - Browsers that have WebGPU but find no graphics card for it: after some seconds the picture froze. The game goes on by WebGL2 now.
 - Browsers on Linux with an NVIDIA card: when the graphics process dies before the first picture stood, as driver 620.85 sometimes does, the page loads itself anew, once, in place of "The GPU was reset"; and what keeps the driver from it works at every visit, not only at the first.
+
+### Known limits
+- The first visit in Safari stays slow. In its engine on a Mac mini M4 `start_third` shows its first picture after 12 to 17 s, nearly all of it for making shaders ready, with 0.7.0 as with 0.8. Later visits take 1.0 s.
