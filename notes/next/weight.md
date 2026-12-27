@@ -241,7 +241,78 @@ A separate trace logged WebGPU allocations and explicit destruction for a minute
 | kinds | 3498 | 253.71 | 253.71 | 32.11 | 4.88 | 1.90 |
 | glass | 3516 | 238.80 | 238.81 | 2.16 | 5.79 | 4.27 |
 
+## Player builds after the changes
+
+The table compares `770f30a62` with the one-thread player builds from `232790b5b`, in bytes of `game.wasm`. The latter includes `exchange/join/0.8` at `3300d1c80`. Files sent alongside the Wasm are counted separately.
+
+| Page | Wasm | gzip 9 | Brotli 11 | Brotli saved |
+|---|---|---|---|---|
+| starter | 5653231 → 5654531 | 2226518 → 2226969 | 1661260 → 1662238 | -978 |
+| start_blocks | 5092344 → 4980850 | 2021139 → 1974742 | 1492322 → 1462510 | 29812 |
+| start_boat | 3873224 → 3761691 | 1472600 → 1425289 | 1106637 → 1076833 | 29804 |
+| start_click | 7578626 → 7469476 | 3016582 → 2968941 | 2215409 → 2185100 | 30309 |
+| start_coop | 12112046 → 12025474 | 4774762 → 4743309 | 3458980 → 3436227 | 22753 |
+| start_first | 7198503 → 7089320 | 2866823 → 2821460 | 2106964 → 2077236 | 29728 |
+| start_flight | 3874054 → 3762550 | 1474519 → 1427072 | 1108260 → 1077962 | 30298 |
+| start_party | 8773804 → 8664569 | 3474470 → 3427681 | 2539592 → 2513674 | 25918 |
+| start_platform | 2494007 → 2014530 | 985576 → 831689 | 758855 → 642245 | 116610 |
+| start_race | 3956976 → 3845440 | 1504365 → 1458888 | 1131757 → 1100744 | 31013 |
+| start_rogue | 2422313 → 2112383 | 970531 → 871083 | 749405 → 671952 | 77453 |
+| start_side | 7173485 → 7064319 | 2862265 → 2816109 | 2102585 → 2073764 | 28821 |
+| start_split | 7907189 → 7797998 | 3148218 → 3103631 | 2312295 → 2281984 | 30311 |
+| start_third | 7996283 → 7887130 | 3184869 → 3138442 | 2338414 → 2308514 | 29900 |
+| start_tiles | 2016645 → 1537338 | 783654 → 630779 | 603110 → 487067 | 116043 |
+| start_top | 11326411 → 11222410 | 4503003 → 4468424 | 3270974 → 3248205 | 22769 |
+| start_world | 11379521 → 11276823 | 4519467 → 4486260 | 3287310 → 3264744 | 22566 |
+
+### Other games and probes
+
+| Page | Wasm | gzip 9 | Brotli 11 | Brotli saved |
+|---|---|---|---|---|
+| Empty third-person kit | 5852616 → 5743477 | 2330012 → 2283784 | 1724411 → 1694485 | 29926 |
+| gfx only | 605007 → 605417 | 219202 → 219401 | 179243 → 179620 | -377 |
+| show_isle | 2540596 → 2426335 | 957549 → 910793 | 732338 → 702071 | 30267 |
+| show_players | 7468661 → 7425741 | 2958633 → 2941834 | 2171531 → 2160442 | 11089 |
+| show_worlds | 3188294 → 3076207 | 1237056 → 1190313 | 939001 → 908105 | 30896 |
+| stress | 1867942 → 1869208 | 714075 → 714818 | 556814 → 557595 | -781 |
+
+### Cost of the same set of first-minute files
+
+| Page | All files | gzip 9 | Brotli 11 |
+|---|---|---|---|
+| Empty third-person kit | 6024965 → 5917161 | 2398843 → 2353080 | 1784753 → 1755216 |
+| start_third | 8227180 → 8119367 | 3286400 → 3240437 | 2428107 → 2398695 |
+| start_tiles | 2188882 → 1710915 | 852828 → 700419 | 663732 → 548158 |
+| gfx only | 735616 → 737359 | 265832 → 266494 | 219807 → 220585 |
+
+### Holding resolution still
+
+During the first run, automatic quality drew `show_players` at 1344 × 756 inside the 1080p page. On the repeat it chose 1920 × 1080. For a comparison at the same resolution the three shows ran again with `BONES_QUALITY=2`. The two stress scenes already draw at 1920 × 1080. These are MB at 60 seconds, before → after. The peak includes the time before the game starts.
+
+| Scene | Live card | Peak card | Wasm | JS | Embedder | Card saved |
+|---|---|---|---|---|---|---|
+| show_isle | 289.61 → 260.99 | 289.61 → 260.99 | 46.60 → 46.79 | 7.33 → 6.66 | 6.75 → 4.67 | 28.62 |
+| show_players | 440.80 → 414.95 | 440.80 → 414.95 | 44.76 → 44.76 | 19.73 → 14.30 | 11.24 → 2.83 | 25.86 |
+| show_worlds | 463.72 → 460.96 | 504.17 → 501.41 | 78.84 → 78.84 | 14.25 → 17.06 | 1.46 → 13.59 | 2.76 |
+| kinds | 253.71 → 223.70 | 253.71 → 223.70 | 32.11 → 32.11 | 4.88 → 5.50 | 1.90 → 1.85 | 30.00 |
+| glass | 238.80 → 208.79 | 238.81 → 208.80 | 2.16 → 2.16 | 5.79 → 6.23 | 4.27 → 4.54 | 30.00 |
+
+The unused opaque copy costs 22,096,320 bytes. A grid for lights costs 3,760,128. Two half-size targets for occlusion cost 4,147,200 together. The blur pyramid under a frosted panel costs 2,762,400. The panes of `glass` use alpha blending and never ask for the opaque copy. The buffers that `show_worlds` prepares for the next view stay available. A minute with no consumer does not guarantee the next view will skip them.
+
+In the smaller flat build the GPU allocations for `start_tiles` fell from 68.48 MB to 34.63 MB before the separate change to the UI blur. The first minute included the title and a game in motion. It used the blur, so the UI change targets other pages. JS and embedder memory are single snapshots, sensitive to garbage collection. For instance, both readings went up in `show_worlds`. They do not establish a change in retained memory.
+
+### What stays
+
+- `starter`, the bare gfx page and the two stress scenes already had no tool imports. In these builds the new checks and delayed allocations cost a little code. The host script is about 450 bytes larger with gzip.
+- The comparison keeps the sky, particle and glass pipelines ready in any game that can open a scene. This costs more upfront but avoids making a player wait for a shader the first time the camera turns. A texture can wait until the first command that uses it. Even the engine cannot always predict that command when it prepares the view. A later decision to combine two passes can remove the copy.
+- Light lists, procedural shapes and model readers that a scene can request later stay. So do the default text faces. The title alone cannot predict player names, translations or the contents of text fields. The two default faces together cost about 65 kB with gzip. Cutting either to the literal text of the game would need a fallback ready for the very first new character.
+- Much of the empty kit is model and scene code. An unentered function in this trace may still handle a restart or a different level. The map gives the package to inspect next. The binary tables and repeated specializations are smaller opportunities than the 3D shaders in a flat game. There is no new startup table generator or change to the compiler.
+
+## Allocation inventory
+
 ### Every allocation of at least one MB
+
+The inventory below uses the original binaries. The three shows use the fixed quality described in the comparison so their internal resolution also stays at 1080p.
 
 Texture columns give format, width, height, layers, samples and mip levels. The first named function made the request. A second gives the caller. The screen belongs to the host. “Read” means a copy source, attachment load, vertex, index or indirect use. “Bound” means available to a shader, which may skip it or write through it. “Target” means a render attachment or resolve destination seen only as output. A multisample colour target can feed a resolve in the same pass. “None” means no recorded consumer. Writes by the queue alone do not count as reads. Freed objects are included. IDs are local to each run.
 
@@ -254,41 +325,22 @@ Texture columns give format, width, height, layers, samples and mip levels. The 
 | 8 | 4193280 | rgba16float 256 256 6 1 6 | gfx.SkyMap.new ← gfx.Frame.bare | Bound | live |
 | 11 | 3760128 | rgba32uint 544 432 1 1 1 | gfx.Frame.bare ← show_isle.init | Bound | live |
 | 40 | 4194304 | r8unorm 2048 2048 1 1 1 | ui.Painter.new ← show_isle.init | Bound | live |
-| 45 | 16777216 | depth32float 1024 1024 4 1 1 | gfx.Frame.make_sun ← gfx.Frame.begin | Bound | freed |
-| 46 | 32514048 | rgba16float 1344 756 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | Target | freed |
-| 47 | 16257024 | depth32float 1344 756 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | Bound | freed |
-| 48 | 10826592 | rgba16float 1344 756 1 1 5 | gfx.Frame.resize ← gfx.Frame.begin | None | freed |
-| 49 | 4064256 | r32float 1344 756 1 1 1 | gfx.Frame.resize ← gfx.Frame.begin | Bound | freed |
-| 50 | 8128512 | rgba16float 1344 756 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 51 | 4064256 | rgba8unorm 1344 756 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 54 | 2707656 | rgba16float 672 378 1 1 6 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 55 | 2705808 | rgba16float 672 378 1 1 5 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 56 | 4064256 | rgba8unorm 1344 756 1 1 1 | gfx.Chain.picture ← gfx.Chain.pair | Bound | freed |
+| 45 | 67108864 | depth32float 2048 2048 4 1 1 | gfx.Frame.make_sun ← gfx.Frame.begin | Bound | live |
+| 46 | 66355200 | rgba16float 1920 1080 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | Target | live |
+| 47 | 33177600 | depth32float 1920 1080 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | Bound | live |
+| 48 | 22096320 | rgba16float 1920 1080 1 1 5 | gfx.Frame.resize ← gfx.Frame.begin | None | live |
+| 49 | 8294400 | r32float 1920 1080 1 1 1 | gfx.Frame.resize ← gfx.Frame.begin | Bound | live |
+| 50 | 16588800 | rgba16float 1920 1080 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
+| 51 | 8294400 | rgba8unorm 1920 1080 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
+| 52 | 2073600 | rg16float 960 540 1 1 1 | gfx.Chain.resize ← gfx.Frame.resize | Bound | live |
+| 53 | 2073600 | rg16float 960 540 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
+| 54 | 5527200 | rgba16float 960 540 1 1 6 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
+| 55 | 5523360 | rgba16float 960 540 1 1 5 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
+| 56 | 8294400 | rgba8unorm 1920 1080 1 1 1 | gfx.Chain.picture ← gfx.Chain.pair | Bound | live |
 | 57 | 2073600 | rgba8unorm 960 540 1 1 1 | ui.Painter.draw ← show_isle.frame | None | live |
 | 66 | 2171808 | buffer | show_isle.corners_of ← show_isle.Paint.add | Read (vertex) | live |
 | 198 | 1305864 | buffer | show_isle.corners_of ← show_isle.Paint.add | Read (vertex) | live |
 | 206 | 1357488 | buffer | show_isle.corners_of ← show_isle.Paint.add | Read (vertex) | live |
-| 342 | 51376000 | rgba16float 1690 950 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | Target | freed |
-| 343 | 25688000 | depth32float 1690 950 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | Bound | freed |
-| 344 | 17103856 | rgba16float 1690 950 1 1 5 | gfx.Frame.resize ← gfx.Frame.begin | None | freed |
-| 345 | 6422000 | r32float 1690 950 1 1 1 | gfx.Frame.resize ← gfx.Frame.begin | Bound | freed |
-| 346 | 12844000 | rgba16float 1690 950 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 347 | 6422000 | rgba8unorm 1690 950 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 350 | 4274832 | rgba16float 845 475 1 1 6 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 351 | 4271920 | rgba16float 845 475 1 1 5 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 352 | 6422000 | rgba8unorm 1690 950 1 1 1 | gfx.Chain.picture ← gfx.Chain.pair | Bound | freed |
-| 353 | 67108864 | depth32float 2048 2048 4 1 1 | gfx.Frame.make_sun ← gfx.Frame.set_shadow_size | Bound | live |
-| 354 | 66355200 | rgba16float 1920 1080 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | Target | live |
-| 355 | 33177600 | depth32float 1920 1080 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | Bound | live |
-| 356 | 22096320 | rgba16float 1920 1080 1 1 5 | gfx.Frame.resize ← gfx.Frame.begin | None | live |
-| 357 | 8294400 | r32float 1920 1080 1 1 1 | gfx.Frame.resize ← gfx.Frame.begin | Bound | live |
-| 358 | 16588800 | rgba16float 1920 1080 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
-| 359 | 8294400 | rgba8unorm 1920 1080 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
-| 360 | 2073600 | rg16float 960 540 1 1 1 | gfx.Chain.resize ← gfx.Frame.resize | Bound | live |
-| 361 | 2073600 | rg16float 960 540 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
-| 362 | 5527200 | rgba16float 960 540 1 1 6 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
-| 363 | 5523360 | rgba16float 960 540 1 1 5 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
-| 364 | 8294400 | rgba8unorm 1920 1080 1 1 1 | gfx.Chain.picture ← gfx.Chain.pair | Bound | live |
 
 #### show_players
 
@@ -304,11 +356,11 @@ Texture columns give format, width, height, layers, samples and mip levels. The 
 | 36 | 8388608 | rgba8unorm 128 128 128 1 1 | sky.Sky.new ← kit.Kit.open | Bound | live |
 | 37 | 2097152 | rgba8unorm 1024 512 1 1 1 | sky.Sky.new ← kit.Kit.open | Bound | live |
 | 40 | 1179648 | rgba16float 384 384 1 1 1 | sky.Sky.new ← kit.Kit.open | Bound | live |
-| 43 | 8294400 | rgba16float 160 90 72 1 1 | sky.Sky.new ← kit.Kit.open | None | freed |
-| 44 | 8294400 | rgba16float 160 90 72 1 1 | sky.Sky.new ← kit.Kit.open | None | freed |
-| 45 | 8294400 | rgba16float 160 90 72 1 1 | sky.Sky.new ← kit.Kit.open | None | freed |
-| 46 | 8294400 | rgba16float 160 90 72 1 1 | sky.Sky.new ← kit.Kit.open | None | freed |
-| 47 | 8294400 | rgba16float 160 90 72 1 1 | sky.Sky.new ← kit.Kit.open | None | freed |
+| 43 | 8294400 | rgba16float 160 90 72 1 1 | sky.Sky.new ← kit.Kit.open | Bound | live |
+| 44 | 8294400 | rgba16float 160 90 72 1 1 | sky.Sky.new ← kit.Kit.open | Bound | live |
+| 45 | 8294400 | rgba16float 160 90 72 1 1 | sky.Sky.new ← kit.Kit.open | Bound | live |
+| 46 | 8294400 | rgba16float 160 90 72 1 1 | sky.Sky.new ← kit.Kit.open | Bound | live |
+| 47 | 8294400 | rgba16float 160 90 72 1 1 | sky.Sky.new ← kit.Kit.open | Bound | live |
 | 51 | 2097152 | rgba16float 64 64 64 1 1 | vfx.Vfx.bare ← kit.Kit.open | Bound | live |
 | 53 | 4194304 | rgba8unorm 128 128 64 1 1 | vfx.Vfx.bare ← kit.Kit.open | Bound | live |
 | 54 | 4194304 | rgba8unorm 128 128 64 1 1 | vfx.Vfx.bare ← kit.Kit.open | Bound | live |
@@ -323,117 +375,26 @@ Texture columns give format, width, height, layers, samples and mip levels. The 
 | 99 | 2796192 | rgba8unorm 256 256 8 1 9 | gfx.Shelf.reserve ← gfx.Shelf.add | Bound | live |
 | 111 | 2796200 | rgba8unorm-srgb 512 512 2 1 10 | gfx.Shelf.reserve ← gfx.Shelf.add | Bound | live |
 | 113 | 2796200 | rgba8unorm 512 512 2 1 10 | gfx.Shelf.reserve ← gfx.Shelf.add | Bound | live |
-| 614 | 1228800 | rgba16float 80 48 40 1 1 | sky.Sky.new_sight ← sky.Sky.grade | Bound | freed |
-| 615 | 1228800 | rgba16float 80 48 40 1 1 | sky.Sky.new_sight ← sky.Sky.grade | Bound | freed |
-| 616 | 1228800 | rgba16float 80 48 40 1 1 | sky.Sky.new_sight ← sky.Sky.grade | Bound | freed |
-| 617 | 1228800 | rgba16float 80 48 40 1 1 | sky.Sky.new_sight ← sky.Sky.grade | Bound | freed |
-| 618 | 1228800 | rgba16float 80 48 40 1 1 | sky.Sky.new_sight ← sky.Sky.grade | Bound | freed |
-| 627 | 4677120 | rgba16float 720 406 2 1 1 | sky.Sky.prepare ← kit.Kit.weather_for | Bound | freed |
-| 628 | 4677120 | rgba16float 720 406 2 1 1 | sky.Sky.prepare ← kit.Kit.weather_for | Bound | freed |
-| 630 | 16777216 | depth32float 1024 1024 4 1 1 | gfx.Frame.make_sun ← gfx.Frame.begin | Bound | freed |
-| 631 | 32514048 | rgba16float 1344 756 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | Target | freed |
-| 632 | 16257024 | depth32float 1344 756 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | Bound | freed |
-| 633 | 10826592 | rgba16float 1344 756 1 1 5 | gfx.Frame.resize ← gfx.Frame.begin | None | freed |
-| 634 | 4064256 | r32float 1344 756 1 1 1 | gfx.Frame.resize ← gfx.Frame.begin | Bound | freed |
-| 635 | 8128512 | rgba16float 1344 756 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 636 | 4064256 | rgba8unorm 1344 756 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 639 | 2707656 | rgba16float 672 378 1 1 6 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 640 | 2705808 | rgba16float 672 378 1 1 5 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 641 | 4064256 | rgba8unorm 1344 756 1 1 1 | gfx.Chain.picture ← gfx.Chain.pair | Bound | freed |
-| 642 | 2073600 | rgba8unorm 960 540 1 1 1 | ui.Painter.resize ← ui.Painter.upload | Bound | live |
-| 652 | 1398080 | rgba8unorm 128 128 16 1 8 | gfx.Shelf.reserve ← gfx.Shelf.add | Read (copied) | freed |
-| 696 | 2796160 | rgba8unorm 128 128 32 1 8 | gfx.Shelf.reserve ← gfx.Shelf.add | Bound | live |
-| 723 | 1036800 | rgba16float 480 270 1 1 1 | sky.Sky.prepare ← kit.Kit.weather_for | Bound | freed |
-| 724 | 1036800 | rgba16float 480 270 1 1 1 | sky.Sky.prepare ← kit.Kit.weather_for | Bound | freed |
-| 725 | 8294400 | rgba16float 960 540 2 1 1 | sky.Sky.prepare ← kit.Kit.weather_for | Bound | freed |
-| 726 | 8294400 | rgba16float 960 540 2 1 1 | sky.Sky.prepare ← kit.Kit.weather_for | Bound | freed |
-| 728 | 51376000 | rgba16float 1690 950 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | Target | freed |
-| 729 | 25688000 | depth32float 1690 950 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | Bound | freed |
-| 730 | 17103856 | rgba16float 1690 950 1 1 5 | gfx.Frame.resize ← gfx.Frame.begin | None | freed |
-| 731 | 6422000 | r32float 1690 950 1 1 1 | gfx.Frame.resize ← gfx.Frame.begin | Bound | freed |
-| 732 | 12844000 | rgba16float 1690 950 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 733 | 6422000 | rgba8unorm 1690 950 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 736 | 4274832 | rgba16float 845 475 1 1 6 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 737 | 4271920 | rgba16float 845 475 1 1 5 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 738 | 6422000 | rgba8unorm 1690 950 1 1 1 | gfx.Chain.picture ← gfx.Chain.pair | Bound | freed |
-| 748 | 67108864 | depth32float 2048 2048 4 1 1 | gfx.Frame.make_sun ← gfx.Frame.set_shadow_size | Bound | live |
-| 749 | 8294400 | rgba16float 160 90 72 1 1 | sky.Sky.new_sight ← sky.Sky.grade | Bound | live |
-| 750 | 8294400 | rgba16float 160 90 72 1 1 | sky.Sky.new_sight ← sky.Sky.grade | Bound | live |
-| 751 | 8294400 | rgba16float 160 90 72 1 1 | sky.Sky.new_sight ← sky.Sky.grade | Bound | live |
-| 752 | 8294400 | rgba16float 160 90 72 1 1 | sky.Sky.new_sight ← sky.Sky.grade | Bound | live |
-| 753 | 8294400 | rgba16float 160 90 72 1 1 | sky.Sky.new_sight ← sky.Sky.grade | Bound | live |
-| 755 | 1036800 | rgba16float 480 270 1 1 1 | sky.Sky.prepare ← kit.Kit.weather_for | Bound | live |
-| 756 | 1036800 | rgba16float 480 270 1 1 1 | sky.Sky.prepare ← kit.Kit.weather_for | Bound | live |
-| 757 | 8294400 | rgba16float 960 540 2 1 1 | sky.Sky.prepare ← kit.Kit.weather_for | Bound | live |
-| 758 | 8294400 | rgba16float 960 540 2 1 1 | sky.Sky.prepare ← kit.Kit.weather_for | Bound | live |
-| 760 | 66355200 | rgba16float 1920 1080 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | Target | freed |
-| 761 | 33177600 | depth32float 1920 1080 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | Bound | freed |
-| 762 | 22096320 | rgba16float 1920 1080 1 1 5 | gfx.Frame.resize ← gfx.Frame.begin | None | freed |
-| 763 | 8294400 | r32float 1920 1080 1 1 1 | gfx.Frame.resize ← gfx.Frame.begin | Bound | freed |
-| 764 | 16588800 | rgba16float 1920 1080 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 765 | 8294400 | rgba8unorm 1920 1080 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 766 | 2073600 | rg16float 960 540 1 1 1 | gfx.Chain.resize ← gfx.Frame.resize | Bound | freed |
-| 767 | 2073600 | rg16float 960 540 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 768 | 5527200 | rgba16float 960 540 1 1 6 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 769 | 5523360 | rgba16float 960 540 1 1 5 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 770 | 8294400 | rgba8unorm 1920 1080 1 1 1 | gfx.Chain.picture ← gfx.Chain.pair | Bound | freed |
-| 796 | 26214400 | depth32float 512 512 25 1 1 | gfx.Frame.begin ← kit.Kit.open_view | Bound | live |
-| 798 | 32514048 | rgba16float 1344 756 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | Target | freed |
-| 799 | 16257024 | depth32float 1344 756 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | Bound | freed |
-| 800 | 10826592 | rgba16float 1344 756 1 1 5 | gfx.Frame.resize ← gfx.Frame.begin | None | freed |
-| 801 | 4064256 | r32float 1344 756 1 1 1 | gfx.Frame.resize ← gfx.Frame.begin | Bound | freed |
-| 802 | 8128512 | rgba16float 1344 756 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 803 | 4064256 | rgba8unorm 1344 756 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 804 | 1016064 | rg16float 672 378 1 1 1 | gfx.Chain.resize ← gfx.Frame.resize | Bound | freed |
-| 805 | 1016064 | rg16float 672 378 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 806 | 2707656 | rgba16float 672 378 1 1 6 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 807 | 2705808 | rgba16float 672 378 1 1 5 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 808 | 4064256 | rgba8unorm 1344 756 1 1 1 | gfx.Chain.picture ← gfx.Chain.pair | Bound | freed |
-| 809 | 66355200 | rgba16float 1920 1080 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | Target | freed |
-| 810 | 33177600 | depth32float 1920 1080 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | Bound | freed |
-| 811 | 22096320 | rgba16float 1920 1080 1 1 5 | gfx.Frame.resize ← gfx.Frame.begin | None | freed |
-| 812 | 8294400 | r32float 1920 1080 1 1 1 | gfx.Frame.resize ← gfx.Frame.begin | Bound | freed |
-| 813 | 16588800 | rgba16float 1920 1080 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 814 | 8294400 | rgba8unorm 1920 1080 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 815 | 2073600 | rg16float 960 540 1 1 1 | gfx.Chain.resize ← gfx.Frame.resize | Bound | freed |
-| 816 | 2073600 | rg16float 960 540 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 817 | 5527200 | rgba16float 960 540 1 1 6 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 818 | 5523360 | rgba16float 960 540 1 1 5 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 819 | 8294400 | rgba8unorm 1920 1080 1 1 1 | gfx.Chain.picture ← gfx.Chain.pair | Bound | freed |
-| 820 | 32514048 | rgba16float 1344 756 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | Target | freed |
-| 821 | 16257024 | depth32float 1344 756 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | Bound | freed |
-| 822 | 10826592 | rgba16float 1344 756 1 1 5 | gfx.Frame.resize ← gfx.Frame.begin | None | freed |
-| 823 | 4064256 | r32float 1344 756 1 1 1 | gfx.Frame.resize ← gfx.Frame.begin | Bound | freed |
-| 824 | 8128512 | rgba16float 1344 756 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 825 | 4064256 | rgba8unorm 1344 756 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 826 | 1016064 | rg16float 672 378 1 1 1 | gfx.Chain.resize ← gfx.Frame.resize | Bound | freed |
-| 827 | 1016064 | rg16float 672 378 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 828 | 2707656 | rgba16float 672 378 1 1 6 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 829 | 2705808 | rgba16float 672 378 1 1 5 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 830 | 4064256 | rgba8unorm 1344 756 1 1 1 | gfx.Chain.picture ← gfx.Chain.pair | Bound | freed |
-| 831 | 66355200 | rgba16float 1920 1080 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | Target | freed |
-| 832 | 33177600 | depth32float 1920 1080 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | Bound | freed |
-| 833 | 22096320 | rgba16float 1920 1080 1 1 5 | gfx.Frame.resize ← gfx.Frame.begin | None | freed |
-| 834 | 8294400 | r32float 1920 1080 1 1 1 | gfx.Frame.resize ← gfx.Frame.begin | Bound | freed |
-| 835 | 16588800 | rgba16float 1920 1080 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 836 | 8294400 | rgba8unorm 1920 1080 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 837 | 2073600 | rg16float 960 540 1 1 1 | gfx.Chain.resize ← gfx.Frame.resize | Bound | freed |
-| 838 | 2073600 | rg16float 960 540 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 839 | 5527200 | rgba16float 960 540 1 1 6 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 840 | 5523360 | rgba16float 960 540 1 1 5 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 841 | 8294400 | rgba8unorm 1920 1080 1 1 1 | gfx.Chain.picture ← gfx.Chain.pair | Bound | freed |
-| 843 | 32514048 | rgba16float 1344 756 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | None | freed |
-| 844 | 16257024 | depth32float 1344 756 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | Read (load) | live |
-| 845 | 10826592 | rgba16float 1344 756 1 1 5 | gfx.Frame.resize ← gfx.Frame.begin | Bound | live |
-| 846 | 4064256 | r32float 1344 756 1 1 1 | gfx.Frame.resize ← gfx.Frame.begin | Bound | live |
-| 847 | 8128512 | rgba16float 1344 756 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
-| 848 | 4064256 | rgba8unorm 1344 756 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
-| 849 | 1016064 | rg16float 672 378 1 1 1 | gfx.Chain.resize ← gfx.Frame.resize | Bound | live |
-| 850 | 1016064 | rg16float 672 378 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
-| 851 | 2707656 | rgba16float 672 378 1 1 6 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
-| 852 | 2705808 | rgba16float 672 378 1 1 5 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
-| 853 | 4064256 | rgba8unorm 1344 756 1 1 1 | gfx.Chain.picture ← gfx.Chain.pair | Bound | live |
-| 854 | 32514048 | rgba16float 1344 756 1 4 1 | rhi.Cmd.submit ← kit.Kit.show_flat | Read (load) | live |
+| 619 | 1036800 | rgba16float 480 270 1 1 1 | sky.Sky.prepare ← kit.Kit.weather_for | Bound | live |
+| 620 | 1036800 | rgba16float 480 270 1 1 1 | sky.Sky.prepare ← kit.Kit.weather_for | Bound | live |
+| 621 | 8294400 | rgba16float 960 540 2 1 1 | sky.Sky.prepare ← kit.Kit.weather_for | Bound | live |
+| 622 | 8294400 | rgba16float 960 540 2 1 1 | sky.Sky.prepare ← kit.Kit.weather_for | Bound | live |
+| 624 | 67108864 | depth32float 2048 2048 4 1 1 | gfx.Frame.make_sun ← gfx.Frame.begin | Bound | live |
+| 625 | 66355200 | rgba16float 1920 1080 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | Target | live |
+| 626 | 33177600 | depth32float 1920 1080 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | Bound | live |
+| 627 | 22096320 | rgba16float 1920 1080 1 1 5 | gfx.Frame.resize ← gfx.Frame.begin | None | live |
+| 628 | 8294400 | r32float 1920 1080 1 1 1 | gfx.Frame.resize ← gfx.Frame.begin | Bound | live |
+| 629 | 16588800 | rgba16float 1920 1080 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
+| 630 | 8294400 | rgba8unorm 1920 1080 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
+| 631 | 2073600 | rg16float 960 540 1 1 1 | gfx.Chain.resize ← gfx.Frame.resize | Bound | live |
+| 632 | 2073600 | rg16float 960 540 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
+| 633 | 5527200 | rgba16float 960 540 1 1 6 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
+| 634 | 5523360 | rgba16float 960 540 1 1 5 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
+| 635 | 8294400 | rgba8unorm 1920 1080 1 1 1 | gfx.Chain.picture ← gfx.Chain.pair | Bound | live |
+| 636 | 2073600 | rgba8unorm 960 540 1 1 1 | ui.Painter.resize ← ui.Painter.upload | Bound | live |
+| 646 | 1398080 | rgba8unorm 128 128 16 1 8 | gfx.Shelf.reserve ← gfx.Shelf.add | Read (copied) | freed |
+| 690 | 2796160 | rgba8unorm 128 128 32 1 8 | gfx.Shelf.reserve ← gfx.Shelf.add | Bound | live |
+| 751 | 26214400 | depth32float 512 512 25 1 1 | gfx.Frame.begin ← kit.Kit.open_view | Bound | live |
 
 #### show_worlds
 
@@ -468,43 +429,27 @@ Texture columns give format, width, height, layers, samples and mip levels. The 
 | 252 | 1835008 | buffer | vfx.Vfx.bare ← show_worlds.market.Play.new | Bound | live |
 | 258 | 1048576 | buffer | vfx.Vfx.bare ← show_worlds.market.Play.new | None | live |
 | 286 | 8294400 | rgba8unorm 1920 1080 1 1 1 | show_worlds.Glass.fit ← show_worlds.draw | Bound | live |
-| 291 | 32514048 | rgba16float 1344 756 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | None | freed |
-| 292 | 16257024 | depth32float 1344 756 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | Read (load) | freed |
-| 293 | 10826592 | rgba16float 1344 756 1 1 5 | gfx.Frame.resize ← gfx.Frame.begin | Bound | freed |
-| 294 | 4064256 | r32float 1344 756 1 1 1 | gfx.Frame.resize ← gfx.Frame.begin | Bound | freed |
-| 295 | 8128512 | rgba16float 1344 756 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 296 | 4064256 | rgba8unorm 1344 756 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 299 | 2707656 | rgba16float 672 378 1 1 6 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 300 | 2705808 | rgba16float 672 378 1 1 5 | gfx.Chain.picture ← gfx.Chain.resize | Bound | freed |
-| 302 | 16257024 | rgba32uint 1344 756 1 1 1 | gfx.Frame.begin ← show_worlds.market.Night.picture | Bound | freed |
-| 303 | 16257024 | rgba32uint 1344 756 1 1 1 | gfx.Frame.begin ← show_worlds.market.Night.picture | Bound | freed |
-| 304 | 16257024 | rgba32float 1344 756 1 1 1 | gfx.Frame.begin ← show_worlds.market.Night.picture | Bound | freed |
-| 305 | 4064256 | depth32float 1344 756 1 1 1 | gfx.Frame.begin ← show_worlds.market.Night.picture | Target | freed |
-| 306 | 2032128 | rgba16float 672 378 1 1 1 | show_worlds.market.Night.picture ← show_worlds.one | Bound | freed |
-| 307 | 1016064 | depth32float 672 378 1 1 1 | show_worlds.market.Night.picture ← show_worlds.one | Target | freed |
-| 312 | 4064256 | rgba8unorm 1344 756 1 1 1 | gfx.Chain.picture ← gfx.Chain.pair | Bound | freed |
-| 313 | 32514048 | rgba16float 1344 756 1 4 1 | rhi.Cmd.submit ← kit.Kit.show_flat | Read (load) | freed |
+| 291 | 66355200 | rgba16float 1920 1080 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | None | freed |
+| 292 | 33177600 | depth32float 1920 1080 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | Read (load) | live |
+| 293 | 22096320 | rgba16float 1920 1080 1 1 5 | gfx.Frame.resize ← gfx.Frame.begin | Bound | live |
+| 294 | 8294400 | r32float 1920 1080 1 1 1 | gfx.Frame.resize ← gfx.Frame.begin | Bound | live |
+| 295 | 16588800 | rgba16float 1920 1080 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
+| 296 | 8294400 | rgba8unorm 1920 1080 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
+| 297 | 2073600 | rg16float 960 540 1 1 1 | gfx.Chain.resize ← gfx.Frame.resize | Bound | live |
+| 298 | 2073600 | rg16float 960 540 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
+| 299 | 5527200 | rgba16float 960 540 1 1 6 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
+| 300 | 5523360 | rgba16float 960 540 1 1 5 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
+| 302 | 33177600 | rgba32uint 1920 1080 1 1 1 | gfx.Frame.begin ← show_worlds.market.Night.picture | Bound | live |
+| 303 | 33177600 | rgba32uint 1920 1080 1 1 1 | gfx.Frame.begin ← show_worlds.market.Night.picture | Bound | live |
+| 304 | 33177600 | rgba32float 1920 1080 1 1 1 | gfx.Frame.begin ← show_worlds.market.Night.picture | Bound | live |
+| 305 | 8294400 | depth32float 1920 1080 1 1 1 | gfx.Frame.begin ← show_worlds.market.Night.picture | Target | live |
+| 306 | 4147200 | rgba16float 960 540 1 1 1 | show_worlds.market.Night.picture ← show_worlds.one | Bound | live |
+| 307 | 2073600 | depth32float 960 540 1 1 1 | show_worlds.market.Night.picture ← show_worlds.one | Target | live |
+| 312 | 8294400 | rgba8unorm 1920 1080 1 1 1 | gfx.Chain.picture ← gfx.Chain.pair | Bound | live |
+| 313 | 66355200 | rgba16float 1920 1080 1 4 1 | rhi.Cmd.submit ← kit.Kit.show_flat | Read (load) | live |
 | 314 | 26214400 | depth32float 512 512 25 1 1 | gfx.Frame.begin ← show_worlds.market.Night.picture | Bound | live |
 | 317 | 18742656 | buffer | show_worlds.Next.work ← show_worlds.prepare | None | live |
 | 318 | 7128432 | buffer | show_worlds.Next.work ← show_worlds.prepare | None | live |
-| 320 | 66355200 | rgba16float 1920 1080 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | None | freed |
-| 321 | 33177600 | depth32float 1920 1080 1 4 1 | gfx.Frame.resize ← gfx.Frame.begin | Read (load) | live |
-| 322 | 22096320 | rgba16float 1920 1080 1 1 5 | gfx.Frame.resize ← gfx.Frame.begin | Bound | live |
-| 323 | 8294400 | r32float 1920 1080 1 1 1 | gfx.Frame.resize ← gfx.Frame.begin | Bound | live |
-| 324 | 16588800 | rgba16float 1920 1080 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
-| 325 | 8294400 | rgba8unorm 1920 1080 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
-| 326 | 2073600 | rg16float 960 540 1 1 1 | gfx.Chain.resize ← gfx.Frame.resize | Bound | live |
-| 327 | 2073600 | rg16float 960 540 1 1 1 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
-| 328 | 5527200 | rgba16float 960 540 1 1 6 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
-| 329 | 5523360 | rgba16float 960 540 1 1 5 | gfx.Chain.picture ← gfx.Chain.resize | Bound | live |
-| 330 | 33177600 | rgba32uint 1920 1080 1 1 1 | gfx.Frame.begin ← show_worlds.market.Night.picture | Bound | live |
-| 331 | 33177600 | rgba32uint 1920 1080 1 1 1 | gfx.Frame.begin ← show_worlds.market.Night.picture | Bound | live |
-| 332 | 33177600 | rgba32float 1920 1080 1 1 1 | gfx.Frame.begin ← show_worlds.market.Night.picture | Bound | live |
-| 333 | 8294400 | depth32float 1920 1080 1 1 1 | gfx.Frame.begin ← show_worlds.market.Night.picture | Target | live |
-| 334 | 4147200 | rgba16float 960 540 1 1 1 | show_worlds.market.Night.picture ← show_worlds.one | Bound | live |
-| 335 | 2073600 | depth32float 960 540 1 1 1 | show_worlds.market.Night.picture ← show_worlds.one | Target | live |
-| 336 | 8294400 | rgba8unorm 1920 1080 1 1 1 | gfx.Chain.picture ← gfx.Chain.pair | Bound | live |
-| 337 | 66355200 | rgba16float 1920 1080 1 4 1 | rhi.Cmd.submit ← kit.Kit.show_flat | Read (load) | live |
 
 #### kinds
 
