@@ -40,17 +40,31 @@ const json = t => { try { return JSON.parse(t.slice(t.indexOf('{'))) } catch { r
 /// The whole workspace, or one game with what it uses.
 export async function check(ctx, g) {
   if (g) game(g)
-  const t0 = Date.now(), r = await exec(BLOOD, ['--json', 'check', '--all-errors', ...(g ? [`games/${g}`] : [])], ctx), j = json(r.out)
-  if (r.code === 0 && j?.ok !== false) return `ok: ${g || 'everything'} type checks (${((Date.now() - t0) / 1000).toFixed(1)} s)`
+  const t0 = Date.now(); await typed(ctx, g && `games/${g}`); return `ok: ${g || 'everything'} type checks (${((Date.now() - t0) / 1000).toFixed(1)} s)`
+}
+/// Refuses with the errors when `dir`, or the workspace without one, does not type check.
+async function typed(ctx, dir) {
+  const r = await exec(BLOOD, ['--json', 'check', '--all-errors', ...(dir ? [dir] : [])], ctx), j = json(r.out); if (r.code === 0 && j?.ok !== false) return
   const all = j?.diagnostics?.length ? j.diagnostics.map(shorten) : refusals(r.all), syntax = all.filter(x => x.includes(' syntax_error: '))
   // A file that does not parse makes everything that uses it fail too.
   const list = syntax.length ? syntax : all, rest = all.length - list.length
   throw new Refusal(`${list.length} error${list.length > 1 ? 's' : ''}\n${list.slice(0, 12).join('\n')}${list.length > 12 ? `\n… ${list.length - 12} more` : ''}${rest ? `\n${rest} other error${rest > 1 ? 's' : ''} may only follow from this` : ''}`)
 }
+/// The compiler refuses to test where no test is asked for, as it does where something is wrong: `none` tells the two apart.
+const none = j => j?.refusals?.length > 0 && j.refusals.every(x => x.why === 'no matching tests')
 export async function test(ctx, pkg, name) {
-  const r = await exec(BLOOD, ['--json', 'test', ...(pkg ? [pkg] : []), ...(name ? ['-k', name] : [])], { ...ctx, timeout: 900000, limit: 8 << 20 }), j = json(r.out)
-  if (j?.refusals?.length) throw new Refusal(`${pkg || 'the workspace'} does not compile, so no test ran\n${refusals(j.refusals.map(x => x.why).join('\n')).slice(0, 12).join('\n')}`)
-  if (!j?.choices?.length) { if (j && !j.diagnostics?.length && r.code !== 1) return `no tests${pkg ? ` in ${pkg}` : ''}`; throw new Refusal(refusals(j?.diagnostics?.join('\n') || r.all).slice(0, 12).join('\n')) }
+  const ask = async (...more) => { const r = await exec(BLOOD, ['--json', 'test', ...(pkg ? [pkg] : []), ...more], { ...ctx, timeout: 900000, limit: 8 << 20 }); return [r, json(r.out)] }
+  const where = pkg || 'the workspace', broken = j => { if (j?.refusals?.length && !none(j)) throw new Refusal(`${where} does not compile, so no test ran\n${refusals(j.refusals.map(x => x.why).join('\n')).slice(0, 12).join('\n')}`) }
+  const [r, j] = await ask(...(name ? ['-k', name] : [])); broken(j)
+  if (none(j) || j && !j.choices?.length && !j.diagnostics?.length && r.code !== 1) {
+    if (name && !pkg) throw new Refusal(`no test has "${name}" in its title, so none ran`)
+    if (name) { const [, all] = await ask('--list'); broken(all); const t = (all?.choices ?? []).filter(c => c.depth === 0).map(c => c.name.slice(c.name.indexOf('.') + 1))
+      if (t.length) throw new Refusal(`no test of ${pkg} has "${name}" in its title, so none ran. It has ${t.length}:\n${t.slice(0, 12).map(x => '    ' + x).join('\n')}${t.length > 12 ? `\n    … ${t.length - 12} more` : ''}`) }
+    // That there is no test says nothing about the rest.
+    try { await typed(ctx, pkg) } catch (e) { if (e.refusal) e.message = `${where} does not compile, and it has no tests\n${e.message}`; throw e }
+    const own = pkg?.split('/').at(-1); return `${where} compiles and has no tests yet${own ? `. A first one goes into ${pkg}/${own}_tests.blood:\n    namespace ${own}\n\n    test "two and two make four" { assert 2u32 + 2 == 4 }` : ''}`
+  }
+  if (!j?.choices?.length) throw new Refusal(refusals(j?.diagnostics?.join('\n') || r.all).slice(0, 12).join('\n'))
   const bad = j.choices.filter(c => !c.cached && !c.replay_passed && c.observation?.stop !== 'Complete'), ok = j.choices.length - bad.length
   if (r.code === 0 && !bad.length) return `ok: ${j.choices.length} tests pass${pkg ? ` in ${pkg}` : ''}`
   throw new Refusal(`${bad.length} of ${j.choices.length} tests fail\n` + bad.slice(0, 10).map(c => {
