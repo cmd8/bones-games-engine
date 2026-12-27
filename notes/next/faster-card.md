@@ -160,7 +160,7 @@ Two causes run through all of them: **what one lit pixel and its corners cost on
 ## How it was measured
 - `card/card-lab.mjs`: no engine, the same work sent in several ways by turns, the picture of each way set against the first.
 - `card/census.mjs`: passes, targets, what is loaded and kept, calls and corners of a picture of any page. `card/texts.mjs`: the shader texts of both sides.
-- `card/leave-out.mjs`: what a pass costs, by leaving it out of the running page. It worked on the M4 in a window. **Headless on the RTX 5090 it failed**: with the gate the pages ran at 6 to 400 ms a picture and the costs are noise (`card/rows/turn-b-5090.txt`, kept as void).
+- `card/leave-out.mjs`: what a pass costs, by leaving it out of the running page. It worked on the M4 in a window. **Headless on the RTX 5090 it failed**: with the gate the pages ran at 6 to 400 ms a picture and the costs are noise (`card/rows/turn-b-5090.txt` and `leave-out-5090-void.jsonl`, kept as void).
 - `stress/lab.mjs` of versus `v08/blended` with `card/*-variants.mjs`: the real page with a changed shader text, by turns with the unchanged one, pictures compared pixel by pixel.
 - Every number of mine is the middle of five rounds by turns unless it says otherwise; what the M4 says was run there by judge-m4, five rounds too. The RTX 5090 was shared, with a load of 20 to 50 on its 24 cores while the turns ran, the measuring on cores of its own.
 
