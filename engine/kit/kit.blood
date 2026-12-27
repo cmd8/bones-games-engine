@@ -273,6 +273,8 @@ pub struct Kit {
     solid_to: u64 = 0
     seam: Option<u64> = Option.None
     bare: u64 = 0
+    /// Whether clouds may stand before what is solid in this view.
+    veiled: bool = false
     /// Where the late things begin that `sheer` told of.
     sheer_from: u64 = 0
     /// How high the solid things reach that were drawn since `solids`, and how far: land and cells know it. Without it nobody does.
@@ -1002,7 +1004,8 @@ pub fn Kit.clear_things(mut k: Kit, mut c: rhi.Cmd) {
     k.seam = k.frame.seam(c)
     c.end()
     k.frame.begin_late(mut c)
-    for s in k.air { s.draw_late(mut c) }
+    k.veiled = k.clouded()
+    for s in k.air { if k.veiled { s.draw_late(mut c) } else { s.draw_bolt(mut c) } }
     k.bare = c.words.len()
     k.sheer_from = k.bare
 }
@@ -1013,11 +1016,15 @@ pub fn Kit.sheer(mut k: Kit, c: rhi.Cmd) { k.bare = c.words.len() }
 /// heat and no drops, no cloud before anything, and nothing of the game's own in the late pass, for that may read whatever it likes.
 fn Kit.whole(k: Kit, c: rhi.Cmd) -> bool needs { rhi.Host } {
     if k.seam.is_none() || !k.frame.rejoins() || c.words.len() != k.bare || k.pools.shows(c) || k.batch.looks_through(c) || !k.fx.within(k.frame) { return false }
-    if k.air.is_empty() { return true }
+    !k.veiled
+}
+/// Whether a cloud may stand before something solid that this view shows. Ask when all of that is drawn.
+fn Kit.clouded(k: Kit) -> bool {
+    if k.air.is_empty() { return false }
     let eye = k.frame.camera.eye
     let (top, far) = k.batch.reach(eye, k.air[0].clouds_from())
     let (more, wide) = k.tall ?? (top, far)
-    !k.air[0].hides(eye, std.f32.max(top, more), std.f32.max(far, wide))
+    k.air[0].hides(eye, std.f32.max(top, more), std.f32.max(far, wide))
 }
 /// Glass, particles, the picture's finish, the interface; then the frame ends.
 pub fn Kit.close_scene(mut k: Kit, mut c: rhi.Cmd) needs { rhi.Host, plat.Plat } {
