@@ -194,9 +194,9 @@ fn Finishing.take(mut f: Finishing, k: Kit, done: Shade, to: u64) {
             // Materials never share a vertex, so one number per vertex is enough.
             if used[v] == NONE {
                 let q = place.transform_point3(h.pos[v])
-                let n = place.transform_vector3(h.nrm[v])
                 let look = k.finishes[own]
                 let old = look.age > 0.0 && !b.flat && !printed
+                let n = place.transform_vector3(if old { look.untrue(h.pos[v], h.nrm[v], done.size, i) } else { h.nrm[v] })
                 let at = world.transform_point3(h.pos[v])
                 used[v] = if printed { f.m.meshes[g].add(q, n, fit.x + h.uv[v].x * fit.z, fit.y + h.uv[v].y * fit.w) } else { f.m.meshes[g].add(q, n, h.uv[v].x, h.uv[v].y) }
                 let up = unit((at.y - box.min.y) / fmax(box.max.y - box.min.y, 0.0001))
@@ -205,7 +205,7 @@ fn Finishing.take(mut f: Finishing, k: Kit, done: Shade, to: u64) {
                 if old {
                     // In the colour of the whole surface, and back to what this corner multiplies.
                     let a = look.mat.albedo.max(math.Vec3.splat(0.004))
-                    let splash = std.f32.clamp((box.max.y - box.min.y) * 0.16, 0.02, 0.35)
+                    let splash = std.f32.clamp((box.max.y - box.min.y) * 0.2, 0.02, 0.8)
                     let foot = if b.ground { 1.0 - step(0.0, splash, at.y - box.min.y) } else { 0.0 }
                     let d = look.dirty(c.mul(a), h.ao[v], foot, world.transform_vector3(h.nrm[v]), at.scale(5.0 / fmax(done.size, 0.05)))
                     c = v3(d.x / a.x, d.y / a.y, d.z / a.z)

@@ -494,6 +494,8 @@ fn Builder.settle(mut b: Builder, name: str, mut a: Args, move s: Solid, line_up
     if a.word("grain") is .Some(w) { p.grain = (axis_word(w) ?? 1).to_i32() }
     if a.key("skin", 0.0)? != 0.0 { p.skinned = true }
     p.keep = a.keep(b.keep)?
+    let sag = a.key("sag", 1.0)?
+    if !(sag >= 0.0 && sag <= 4.0) { fail fault(a.no, "`sag` says how far a cloth hangs down between what holds it: 0 not at all, 1 as usual, up to 4") }
     let hold: i32 = -1
     if a.word("bone") is .Some(w) {
         hold = b.bone_named(w, a.no)?.to_i32()
@@ -502,6 +504,10 @@ fn Builder.settle(mut b: Builder, name: str, mut a: Args, move s: Solid, line_up
     a.finish()?
     let i = b.push(name, parent, logic, pivot, move s, p)
     b.kit.parts[i.to_u64()].hold = hold
+    if sag != 1.0 {
+        while b.gives.len() < b.kit.parts.len() { b.gives.push(1.0) }
+        b.gives[i.to_u64()] = sag
+    }
 }
 fn Builder.instance(mut b: Builder, def: Line, name: str, mut a: Args) needs { std.tasks.Tasks } fails { Bad } {
     let set: Vec<(str, Value)> = []
@@ -776,6 +782,7 @@ fn assembled(r: Recipe, move b: Builder, choice: style.Choice) -> (Kit, Tape) ne
         for q in mut b.kit.bones { q.head = q.head.add(down) }
     }
     b.dress()
+    b.kit.settle([if i < b.gives.len() { b.gives[i] } else { 1.0 } for i in 0..b.kit.parts.len()])
     (std.mem.replace(mut b.kit, Kit {}), std.mem.take(mut b.tape))
 }
 /// Every line that makes a material, in blocks too.

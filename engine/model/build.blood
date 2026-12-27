@@ -38,6 +38,8 @@ struct Builder {
     flipped: Vec<bool> = []
     base: Vec<str> = []
     looks: Vec<(str, u32)> = []
+    /// `sag=` of parts, as far as one was given.
+    gives: Vec<f32> = []
     customs: Vec<Finish> = []
     /// Every `material` line of the recipe, for one that is used above it.
     makes: Vec<(str, u32)> = []
@@ -641,6 +643,10 @@ fn Builder.look(mut b: Builder, mut a: Args) -> u32 fails { Bad } {
             f.mat.alpha = .Blend
         }
         if !style.ROLES.split(" ").contains(tint) { v = b.toned(f.mat, v) }
+        // A word means that colour after years in the sun; a code is what it says.
+        if f.age > 0.0 && b.kit.art is .None && f.mat.emissive == math.Vec3.ZERO && !tint.starts_with("#") { v = faded(v) }
+        // Bricks of one colour of one's own have no colours of the fire in them.
+        if f.pattern is .Bricks { f.pattern = .Brick }
         if f.mat.emissive.length() > 0.0 { f.mat.emissive = v.scale(fmax(f.mat.emissive.x, fmax(f.mat.emissive.y, f.mat.emissive.z))) }
         f.mat.albedo = v
         key.push("/${c}")

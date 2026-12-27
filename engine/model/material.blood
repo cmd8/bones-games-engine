@@ -120,7 +120,7 @@ plaster #ece2cc 0.93 0 render 0 0.12 0.06 cracks=0.35
 /// The third edition, the default: colours as age leaves them. `grime` is what gathers in corners, `bare` what shows at edges.
 const THIRD: str = """
 steel #a3a4a4 0.42 1 tarnished 0.5 0.3 0.05 grime=#4a3524
-iron #67625d 0.62 0.55 forged 0.5 0.35 0.12 grime=#4b2c1a bare=#9a948c
+iron #55504b 0.62 0.6 forged 0.5 0.35 0.12 grime=#4b2c1a bare=#9a948c
 aluminium #bfc1c2 0.46 1 tarnished 0.5 0.2 0.04 grime=#4c4a46
 gunmetal #474a4e 0.46 0.85 tarnished 0.4 0.4 0.06 grime=#3a2a1e bare=#8c8c8a
 silver #cfccc2 0.26 1 tarnished 0.6 0.2 0.04 grime=#2c2620
@@ -128,30 +128,30 @@ gold #d9a441 0.28 1 tarnished 0.8 0.2 0.04 grime=#4a2f12
 brass #b8924e 0.4 1 tarnished 0.5 0.3 0.06 grime=#3d3a24
 copper #a8694a 0.4 1 tarnished 0.5 0.3 0.08 grime=#3f5a4c
 bronze #7d6240 0.46 0.9 tarnished 0.5 0.3 0.1 grime=#3a4a3c
-rust #6b4530 0.92 0 rusted 0.7 0.1 0.25 grime=#23150f bare=#7b5d4a
+rust #573c2d 0.92 0 rusted 0.7 0.1 0.25 grime=#23150f bare=#7b5d4a
 paint #b9b8b2 0.5 0 coated 0.8 0.45 0.07 grime=#40362a bare=#7a6e62
 plastic #4d7296 0.46 0 coated 1.2 0.05 0.03 grime=#3a352e
-oak #93703f 0.7 0 timber 0 0.1 0.22 grime=#2f2013
-pine #b08d5c 0.72 0 timber 0 0.1 0.2 grime=#3d2b1a
-birch #c2ab86 0.68 0 timber 0 0.1 0.14 grime=#43321f
-walnut #5d422c 0.6 0 timber 0 0.1 0.2 grime=#1d130c
+oak #80603d 0.7 0 timber 0 0.1 0.22 grime=#2f2013
+pine #a28258 0.72 0 timber 0 0.1 0.2 grime=#3d2b1a
+birch #b7a283 0.68 0 timber 0 0.1 0.14 grime=#43321f
+walnut #543c2a 0.6 0 timber 0 0.1 0.2 grime=#1d130c
 ebony #2d2520 0.5 0 timber 0 0.1 0.12 grime=#120d0a
 mahogany #6b3a28 0.52 0 timber 0 0.1 0.16 clearcoat=0.2 grime=#24110b
-driftwood #938a7e 0.88 0 timber 0 0.1 0.25 grime=#4a443a
+driftwood #8c857b 0.88 0 timber 0 0.1 0.25 grime=#4a443a
 bark #6a5746 0.96 0 bark 0.6 0.1 0.25 grime=#2b2a1c
-planks #84694a 0.8 0 timber -1 0.1 0.24 grime=#2b2014
-brick #93503c 0.92 0 bricks 0.9 0.15 0.16 grime=#3a3528
+planks #78604a 0.8 0 timber -1 0.1 0.24 grime=#2b2014
+brick #8a4d3c 0.92 0 bricks 0.9 0.15 0.16 grime=#3a3528
 stone #96928a 0.9 0 weathered 0 0.25 0.2 cracks=0.5 grime=#454a2f bare=#a9a59b
 darkstone #5f5e5f 0.88 0 weathered 0 0.3 0.2 cracks=0.5 grime=#2e3322 bare=#807e7c
 sandstone #bda27c 0.92 0 weathered 0 0.25 0.2 cracks=0.35 grime=#5a4c34 bare=#cbb594
 granite #858280 0.6 0 weathered 0 0.15 0.12 cracks=0.1 grime=#3c3a34
 marble #dcd8cf 0.3 0 marble 1.5 0.08 0.06 clearcoat=0.2 grime=#6b6252
 concrete #9d9a92 0.94 0 poured 0 0.2 0.1 cracks=0.35 grime=#4a463a
-terracotta #b0714f 0.86 0 clay 0.6 0.12 0.12 grime=#4a2f20
-plaster #ddd3bd 0.95 0 daub 0 0.1 0.06 cracks=0.35 grime=#6a5c46
-thatch #97824f 1 0 straw 0.7 0.1 0.16 grime=#33301c
+terracotta #a5694b 0.86 0 clay 0.6 0.12 0.12 grime=#4a2f20
+plaster #d3cab6 0.95 0 daub 0 0.1 0.06 cracks=0.35 grime=#6a5c46
+thatch #8d7a56 1 0 straw 0.7 0.1 0.16 grime=#33301c
 fabric #743640 0.97 0 cloth 0.45 0.1 0.08 sheen=0.35 grime=#2f2622
-canvas #cfc4aa 0.95 0 cloth 0.45 0.1 0.1 sheen=0.1 translucency=0.3 grime=#5e5240
+canvas #c6bba3 0.95 0 cloth 0.45 0.1 0.1 sheen=0.1 translucency=0.3 grime=#5e5240
 wool #cbc0ae 1 0 cloth 0.35 0 0.12 sheen=0.5 grime=#5e5343
 leather #6b4a32 0.62 0 hide 0.35 0.35 0.12 grime=#21160e bare=#a08058
 paper #e4d9bd 0.96 0 mottled 0.4 0.1 0.08 grime=#7a6646

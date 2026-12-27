@@ -146,19 +146,19 @@ fn rusted(u: f32, v: f32) -> Dab {
     let (wide, near) = (tile_fractal(u, v, 3, 3, 81), tile_fractal(u, v, 11, 11, 82))
     let fine = tile_noise(u, v, 80, 80, 83) - 0.5
     let old = step(0.36, 0.56, wide * 0.62 + near * 0.38)
-    let fresh = step(0.56, 0.72, near * 0.7 + wide * 0.2 + fine * 0.12 + 0.04)
+    let fresh = step(0.55, 0.74, near * 0.75 + wide * 0.2 + fine * 0.22 + 0.02)
     let bare = step(0.60, 0.68, tile_fractal(u, v, 5, 5, 84) + fine * 0.05)
-    let c = tint(0.24, 0.24, 0.27).mix(tint(0.52, 0.42, 0.38), old).mix(tint(1.0, 0.86, 0.66), fresh * 0.62).mix(tint(0.30, 0.42, 0.56), bare * 0.55)
+    let c = tint(0.24, 0.24, 0.27).mix(tint(0.52, 0.42, 0.38), old).mix(tint(0.86, 0.66, 0.46), fresh * 0.42).mix(tint(0.30, 0.42, 0.56), bare * 0.55)
     Dab { c: c.scale(1.0 + fine * 0.34), h: (near - 0.5) * 0.007 + fine * 0.0006 - bare * 0.002, r: 0.04 - bare * 0.22 }
 }
 /// Paint that has been touched for years: hardly any relief, dull and shiny places, scuffs and a few chips.
 fn coated(u: f32, v: f32) -> Dab {
     let (cloud, fine) = (tile_fractal(u, v, 3, 3, 91) - 0.5, tile_noise(u, v, 60, 60, 92) - 0.5)
-    let a = tile_cells(u, v, 7, 93)
+    let a = tile_cells(u, v, 13, 93)
     let torn = tile_noise(u, v, 40, 40, 94) - 0.5
     // Only every fourth or so has a chip, and none is round.
-    let some = step(0.60, 0.66, tile_noise(u, v, 4, 4, 95))
-    let chip = (1.0 - step(0.10, 0.14, a.0 + torn * 0.24)) * some
+    let some = step(0.66, 0.72, tile_noise(u, v, 6, 6, 95))
+    let chip = (1.0 - step(0.10, 0.14, a.0 + torn * 0.34)) * some
     let scuff = step(0.62, 0.78, tile_noise(u, v, 5, 70, 96) * 0.6 + tile_noise(u, v, 4, 5, 97) * 0.5)
     let c = math.Vec3.ONE.scale(0.90 + cloud * 0.22 + fine * 0.02).mul(math.Vec3.ONE.mix(tint(0.88, 0.84, 0.78), step(0.05, 0.3, -cloud)))
     c = c.scale(1.0 + scuff * 0.07).mix(tint(0.34, 0.29, 0.25), chip * 0.85)
@@ -191,19 +191,19 @@ fn woven_cloth(u: f32, v: f32) -> Dab {
     let (fade, near) = (tile_fractal(u, v, 2, 2, 113) - 0.5, tile_fractal(u, v, 6, 6, 114) - 0.5)
     let w = tile_noise(u + (near * 0.08), v, 3, 3, 115) - 0.5
     let fold = 1.0 - step(0.0, 0.2, w.abs())
-    let c = tint(0.86, 0.86, 0.86).scale(1.0 + thread * 0.07 + slub * 0.16 - fold * 0.05).mix(tint(1.0, 1.0, 0.97), step(0.0, 0.22, fade) * 0.4).mul(math.Vec3.ONE.mix(tint(0.76, 0.70, 0.62), step(0.04, 0.26, -fade)))
+    let c = tint(0.86, 0.86, 0.86).scale(1.0 + thread * 0.07 + slub * 0.16 - fold * 0.05).mix(tint(1.0, 1.0, 0.97), step(0.0, 0.22, fade) * 0.4).mul(math.Vec3.ONE.mix(tint(0.82, 0.78, 0.71), step(0.04, 0.3, -fade)))
     Dab { c, h: fold * 0.006 + near * 0.012 + thread * 0.0003 + slub * 0.0004, r: 0.0 }
 }
 /// Reed or straw, laid in courses, weathered to grey; u runs along the stalks.
 fn straw(u: f32, v: f32) -> Dab {
-    let ragged = tile_noise(u, v, 2, 64, 121) * 0.24 + tile_noise(u, v, 2, 16, 122) * 0.16
+    let ragged = tile_noise(u, v, 2, 96, 121) * 0.34 + tile_noise(u, v, 2, 22, 122) * 0.22 + tile_noise(u, v, 2, 5, 126) * 0.3
     let q = u * 2.0 + ragged
     let course = q - q.floor()
-    let stalk = tile_noise(u, v, 5, 110, 123) * 0.6 + tile_noise(u, v, 9, 47, 124) * 0.4 - 0.5
+    let stalk = tile_noise(u, v, 6, 120, 123) * 0.6 + tile_noise(u, v, 10, 53, 124) * 0.4 - 0.5
     let cloud = tile_fractal(u, v, 3, 3, 125) - 0.5
-    let shade = step(0.0, 0.18, course)
-    let c = tint(0.80, 0.79, 0.77).scale(1.0 + stalk * 0.85 + course * 0.10).mix(tint(0.62, 0.68, 0.76), step(-0.05, 0.25, cloud) * 0.6).scale(0.42 + 0.58 * shade)
-    Dab { c, h: stalk * 0.007 + (1.0 - course) * 0.004, r: 0.0 }
+    let shade = step(0.0, 0.3, course)
+    let c = tint(0.74, 0.73, 0.71).scale(1.0 + stalk * 1.15 + course * 0.08).mix(tint(0.52, 0.56, 0.62), step(-0.08, 0.22, cloud) * 0.7).mul(math.Vec3.ONE.mix(tint(0.80, 0.76, 0.70), step(0.0, 0.25, -cloud)))
+    Dab { c: c.scale(0.64 + 0.36 * shade), h: stalk * 0.009 + (1.0 - course) * 0.003, r: 0.0 }
 }
 /// Bark: deep furrows along the trunk, plates between them, lichen.
 fn bark(u: f32, v: f32) -> Dab {
@@ -252,11 +252,11 @@ fn stained(u: f32, v: f32, p: Pattern, much: f32) -> Dab {
     let (tone, h, r) = p.younger().patch(u, v)
     let (i, j) = ((u * 2.0).floor(), (v * 2.0).floor())
     let (x, y, k) = (u * 2.0 - i, v * 2.0 - j, (i + j * 2.0).to_u32())
-    let (a, b) = (own_clouds(x, y, k, 2, 2, 171), own_clouds(x, y, k, 5, 5, 172))
+    let (a, b) = (own_clouds(x, y, k, 2, 2, 171), own_clouds(x, y, k, 3, 4, 172))
     let c = math.Vec3.splat(unit(tone) * 0.92)
-    c = c.mul(if a > 0.0 { math.Vec3.ONE.mix(tint(1.05, 0.93, 0.76), unit(a * 2.4) * much) } else { math.Vec3.ONE.mix(tint(0.80, 0.86, 0.86), unit(a * -2.4) * much) })
-    let spot = step(0.07, 0.24, b)
-    Dab { c: c.mul(math.Vec3.ONE.mix(tint(0.66, 0.67, 0.58), spot * 0.7 * much)), h: h * 0.85, r }
+    c = c.mul(if a > 0.0 { math.Vec3.ONE.mix(tint(1.04, 0.95, 0.82), unit(a * 2.0) * much) } else { math.Vec3.ONE.mix(tint(0.84, 0.87, 0.85), unit(a * -2.0) * much) })
+    let spot = step(0.0, 0.42, b)
+    Dab { c: c.mul(math.Vec3.ONE.mix(tint(0.74, 0.72, 0.64), spot * 0.75 * much)), h: h * 0.85, r }
 }
 
 /// How the look of a part lies on it, found once for a part.
@@ -322,7 +322,10 @@ fn there_and_back(x: f32) -> f32 {
 /// Widest single board; what is wider is made of several.
 const WIDEST: f32 = 0.3
 /// Where the corners of a face lie on the pile of boards, cut into boards where it needs more than one.
-fn Laid.boards(l: Laid, s: Solid, f: u64, g: u32, look: Finish, face: Vec<Corner>, worn: bool) -> Vec<Vec<Corner>> {
+fn Laid.boards(l: Laid, s: Solid, f: u64, grain: u32, look: Finish, face: Vec<Corner>, worn: bool) -> Vec<Vec<Corner>> {
+    // Tubs and barrels are staves, also where they are wider than high. A disc is sawn from a board.
+    let tub = l.round < 3 && axis_of(l.size, l.round) > l.radius * 0.8 && axis_of(l.size, l.round) < l.radius * 5.0 && l.radius > 0.05
+    let g = if tub { l.round } else { grain }
     let n = s.normal(f)
     let (a, b) = ((g + 1) % 3, (g + 2) % 3)
     let (na, nb, ng) = (axis_of(n, a).abs(), axis_of(n, b).abs(), axis_of(n, g).abs())
@@ -357,7 +360,7 @@ fn Laid.boards(l: Laid, s: Solid, f: u64, g: u32, look: Finish, face: Vec<Corner
     let around = 6.2831853 * l.radius
     let wide = if round { around } else { axis_of(l.size, if na >= nb { b } else { a }) }
     let one = if planks { fmin(0.145, fmax(wide, 0.001)) } else { 0.17 }
-    let many = if round { if around > 0.9 || planks { fmax((around / 0.15).round(), 6.0) } else { 0.0 } } else if wide > if planks { 0.19f32 } else { WIDEST } { fmax((wide / one).round(), 2.0) } else { 1.0 }
+    let many = if round { if around > 0.9 || planks || tub { fmax((around / 0.12).round(), 9.0) } else { 0.0 } } else if wide > if planks { 0.19f32 } else { WIDEST } { fmax((wide / one).round(), 2.0) } else { 1.0 }
     let near = if round { l.middle_turn(g, s, f) } else { 0.0 }
     let bw = if round && many == 0.0 { around * 0.5 } else { wide / fmax(many, 1.0) }
     let pace = if look.metres > 0.0 { look.metres } else { std.f32.clamp((bw / 0.15).sqrt(), 0.3, 1.5) * 1.2 }
@@ -413,14 +416,16 @@ fn Laid.wrapped(l: Laid, s: Solid, f: u64, g: u32, look: Finish, face: Vec<Corne
     let (a, b) = ((along + 1) % 3, (along + 2) % 3)
     let (na, nb, ng) = (axis_of(n, a).abs(), axis_of(n, b).abs(), axis_of(n, along).abs())
     let (u, v) = if ng > na && ng > nb { (a, b) } else if na >= nb { (along, b) } else { (along, a) }
-    [Corner { t: v2(axis_of(c.p, u) / m + x0, axis_of(c.p, v) / m + y0), ..c } for c in face]
+    // Straw is far longer than it is thick: across it the picture may be wide, and comes again less often.
+    let across = if look.pattern is .Straw { m * 2.4 } else { m }
+    [Corner { t: v2(axis_of(c.p, u) / m + x0, axis_of(c.p, v) / across + y0), ..c } for c in face]
 }
 
 /// What years do to the colour of a corner. `c` is the colour without shade, with the material's own in it; `open` how much of the sky it sees, `foot`
 /// 1 on the ground and 0 above the reach of splashes, `way` its normal in the model.
 fn Finish.dirty(f: Finish, c: math.Vec3, open: f32, foot: f32, way: math.Vec3, at: math.Vec3) -> math.Vec3 {
     let spots = noise3(at, 601) * 0.5 + 0.5
-    let deep = unit(step(0.12, 0.8, 1.0 - open) * (0.55 + spots * 0.5) + foot * (0.3 + spots * 0.5)) * fmin(f.age, 1.6) * 0.62
+    let deep = unit(step(0.06, 0.7, 1.0 - open) * (0.6 + spots * 0.5) + foot * (0.3 + spots * 0.6)) * fmin(f.age, 1.6) * 0.72
     let out = c.mix(f.grime, fmin(deep, 0.9))
     // Dust and sun on what looks up.
     if way.y > 0.6 && f.mat.metal < 0.5 { out = out.mix(tint(0.34, 0.31, 0.27), (way.y - 0.6) * 0.3 * f.age * spots) }
@@ -447,4 +452,17 @@ fn Finish.at_age(f: Finish, age: f32) -> Finish {
     if m.clearcoat == was.mat.clearcoat { m.clearcoat = q.mat.clearcoat }
     if m.sheen == was.mat.sheen { m.sheen = q.mat.sheen }
     Finish { mat: m, pattern: q.pattern, metres: if f.metres == was.metres { q.metres } else { f.metres }, wear: if f.wear == was.wear { q.wear } else { f.wear }, uneven: if f.uneven == was.uneven { q.uneven } else { f.uneven }, age: 0.0, ..f.clone() }
+}
+/// Paint and dye after years: the strongest colours go first.
+fn faded(c: math.Vec3) -> math.Vec3 {
+    let (high, low) = (fmax(c.x, fmax(c.y, c.z)), fmin(c.x, fmin(c.y, c.z)))
+    let strong = (high - low) / fmax(high, 0.0001)
+    let grey = c.x * 0.2126 + c.y * 0.7152 + c.z * 0.0722
+    c.mix(math.Vec3.splat(grey * 1.1 + 0.012), 0.2 * strong).scale(1.0 - 0.3 * strong)
+}
+/// The normal of a corner of a surface that is not quite flat: light then runs over a board, and no two shine alike. The shape stays.
+fn Finish.untrue(f: Finish, p: math.Vec3, n: math.Vec3, size: f32, part: u64) -> math.Vec3 {
+    let much = (if f.pattern is .Tarnished || f.pattern is .Coated { 0.012 } else { 0.035f32 }) * fmin(f.age, 1.5)
+    let (q, k) = (p.scale(6.0 / fmax(size, 0.05)), part.to_i32().to_f32() * 3.7)
+    n.add(v3(noise3(v3(q.x + k, q.y, q.z), 721), noise3(v3(q.x + k, q.y, q.z), 722), noise3(v3(q.x + k, q.y, q.z), 723)).scale(much)).normalize_or_zero()
 }
