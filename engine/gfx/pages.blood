@@ -19,6 +19,7 @@ struct Page {
     ib: rhi.Buffer
     /// The triangles once more for shadow maps, as in `Part.outline`.
     outline: rhi.Buffer = rhi.Buffer {}
+    /// 0: nobody has this page. Its buffers do not tell, for with `BONES_DRAW=0` none has a name.
     room: u32
     room_idx: u32
     /// How much of both is taken, but for what was given back.
@@ -67,7 +68,7 @@ fn Batch.paged(b: Batch, m: geo.Mesh, kind: u64, look: u32) -> bool needs { rhi.
     let (at, base, first): (u64, u32, u32) = (b.pages.len(), 0, 0)
     let all: u32 = 0
     for i in 0..b.pages.len() {
-        if b.pages[i].kin != kin || b.pages[i].vb.id == 0 { continue }
+        if b.pages[i].kin != kin || b.pages[i].room == 0 { continue }
         all = std.num.min(all + b.pages[i].room, PAGE_MOST)
         if b.pages[i].claim(n, t) is .Some(row) {
             at = i
@@ -81,7 +82,7 @@ fn Batch.paged(b: Batch, m: geo.Mesh, kind: u64, look: u32) -> bool needs { rhi.
         let room_idx = std.num.max(room * PAGE_STEP, t)
         let (vb, ib) = (rhi.BUF_VERTEX | rhi.BUF_COPY_DST | rhi.BUF_COPY_SRC, rhi.BUF_INDEX | rhi.BUF_COPY_DST | rhi.BUF_COPY_SRC)
         let page = Page { kin, room, room_idx, vb: rhi.buffer(room.to_u64() * 32, vb), ib: rhi.buffer(room_idx.to_u64() * 2, ib), outline: if p.look == 0 && p.casts { rhi.buffer(room_idx.to_u64() * 2, ib) } else { rhi.Buffer {} } }
-        for i in 0..b.pages.len() { if b.pages[i].vb.id == 0 { at = i } }
+        for i in 0..b.pages.len() { if b.pages[i].room == 0 { at = i } }
         if at < b.pages.len() { b.pages[at] = page } else { b.pages.push(page) }
     }
     b.pages[at].house(mut p, base, first, n, t)

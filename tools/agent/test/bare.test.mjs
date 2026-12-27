@@ -23,3 +23,7 @@ for (const demo of ['terrain_demo', 'town_demo']) test(`${demo} tells no times w
   const exe = await build(ctx, demo, false), look = env => sh([exe], { BONES_HEADLESS: '1', BONES_FRAMES: '3', ...env }), none = await look({ BONES_GPU: 'none' }), blind = await look({ BONES_DRAW: '0' })
   assert.equal(none.code, 69, none.out + none.err); assert.doesNotMatch(none.out + none.err, /cpu |gpu least|triangles in all/); assert.equal(blind.code, 0, blind.out + blind.err); assert.doesNotMatch(blind.out + blind.err, /gpu least/)
 })
+// Without a card no buffer has a name. A game that takes models away asks whose room they had, and one with many copies of a mesh wants to read it back from the card.
+test('a game that puts models away and takes new ones is played without drawing, for a minute of its time', async () => {
+  const exe = await build(ctx, 'show_endless', false), r = await sh([exe], { BONES_HEADLESS: '1', BONES_DRAW: '0', BONES_FRAMES: '3600' }); assert.equal(r.code, 0, (r.out + r.err).slice(-600))
+})

@@ -87,7 +87,8 @@ fn Batch.neediest(b: Batch) -> Option<u32> {
     for p in 0..b.parts.len() {
         let q = b.parts[p]
         let all = load[p] * q.count.to_u64() / 3
-        if all > most && !q.asked && !q.hidden && q.stamp != 0 {
+        // With `BONES_DRAW=0` there is no buffer to read a mesh back from.
+        if all > most && !q.asked && !q.hidden && q.stamp != 0 && q.vb.id != 0 {
             best = .Some(p.to_u32())
             most = all
         }
