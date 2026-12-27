@@ -73,9 +73,9 @@ fn c_push(p: vec3f, r: f32) -> vec3f {
 struct CPlant { color: vec3f, w: vec3f, root: vec3f, n: vec3f, ao: f32, grows: bool };
 fn c_none() -> CPlant { return CPlant(vec3f(0), vec3f(0), vec3f(0), vec3f(0), 0.0, false); }
 fn c_blade(v: u32, cell: vec2f, ring: u32) -> CPlant {
-  let row = select(array<vec3f, 3>(vec3f(0.11, 0.0, 10.0), vec3f(0.2, 8.0, 26.0), vec3f(0.42, 21.0, 1.0))[ring], select(vec3f(0.33, 0.0, 26.0), vec3f(0.84, 21.0, 1.0), ring == 2u), SOFTWARE); var h = (bitcast<u32>(i32(cell.x)) * 0x9E3779B1u) ^ (bitcast<u32>(i32(cell.y)) * 0x85EBCA77u) ^ (ring * 0x27D4EB2Fu); c_dice(&h);
+  let row = select(array<vec3f, 3>(vec3f(0.11, 0.0, 8.0), vec3f(0.2, 6.4, 26.0), vec3f(0.42, 21.0, 1.0))[ring], select(vec3f(0.33, 0.0, 26.0), vec3f(0.84, 21.0, 1.0), ring == 2u), SOFTWARE); var h = (bitcast<u32>(i32(cell.x)) * 0x9E3779B1u) ^ (bitcast<u32>(i32(cell.y)) * 0x85EBCA77u) ^ (ring * 0x27D4EB2Fu); c_dice(&h);
   let xz = (cell + vec2f(c_dice(&h), c_dice(&h))) * row.x; if (any(xz <= C.land.xy) || any(xz >= C.land.xy + (C.land.w - 1.0) * C.land.z)) { return c_none(); }
-  let r1 = c_dice(&h); let r2 = c_dice(&h); let r3 = c_dice(&h); let g = c_ground(xz); let far = distance(g.p, bones.eye.xyz); let end = select(row.z, C.more.x, ring == 2u);
+  let r1 = c_dice(&h); if (r1 >= C.blade.z * C.more.y) { return c_none(); } let r2 = c_dice(&h); let r3 = c_dice(&h); let g = c_ground(xz); let far = distance(g.p, bones.eye.xyz); let end = select(row.z, C.more.x, ring == 2u);
   var here = 1.0 - smoothstep(end * 0.8, end, far); if (ring > 0u && row.y > 0.0) { here *= smoothstep(row.y, row.y * 1.25, far); }
   let clump = fw_noise(xz * 0.55) * 0.55 + fw_noise(xz * 1.9 + 9.0) * 0.45; let alive = C.blade.z * C.more.y * smoothstep(0.15, 0.6, g.grows) * mix(1.0, smoothstep(0.42, 0.62, clump), C.blade.w); if (r1 >= alive || here <= 0.0) { return c_none(); }
   let push = c_push(g.p, r2); let tall = C.blade.x * (0.55 + 0.75 * clump) * (0.7 + 0.6 * r3) * smoothstep(0.0, 0.25, (alive - r1) / alive + 0.05) * here * (1.0 - 0.65 * push.z) * mix(0.6, 1.0, g.grows);
@@ -89,7 +89,7 @@ fn c_blade(v: u32, cell: vec2f, ring: u32) -> CPlant {
 }
 fn c_other(v: u32, cell: vec2f) -> CPlant {
   var h = (bitcast<u32>(i32(cell.x)) * 0x85EBCA77u) ^ (bitcast<u32>(i32(cell.y)) * 0x9E3779B1u) ^ 77u; c_dice(&h); let xz = (cell + vec2f(c_dice(&h), c_dice(&h))) * 0.5; if (any(xz <= C.land.xy) || any(xz >= C.land.xy + (C.land.w - 1.0) * C.land.z)) { return c_none(); }
-  let r0 = c_dice(&h); let r1 = c_dice(&h); let r2 = c_dice(&h); let r3 = c_dice(&h); let g = c_ground(xz); let far = distance(g.p, bones.eye.xyz); let end = C.more.x * select(0.65, 0.45, SOFTWARE); let near = 1.0 - smoothstep(end * 0.7, end, far); let here = near * smoothstep(0.3, 0.8, g.grows); let rim = smoothstep(0.02, 0.07, g.grows) * (1.0 - smoothstep(0.25, 0.7, g.grows)) * min(C.odds.z * 20.0, 1.0); if (near <= 0.0 || here + rim <= 0.0) { return c_none(); }
+  let r0 = c_dice(&h); if (r0 >= 2.0 * (C.odds.x + C.odds.y) + C.odds.w + C.odds.z + 0.16) { return c_none(); } let r1 = c_dice(&h); let r2 = c_dice(&h); let r3 = c_dice(&h); let g = c_ground(xz); let far = distance(g.p, bones.eye.xyz); let end = C.more.x * select(0.5, 0.45, SOFTWARE); let near = 1.0 - smoothstep(end * 0.7, end, far); let here = near * smoothstep(0.3, 0.8, g.grows); let rim = smoothstep(0.02, 0.07, g.grows) * (1.0 - smoothstep(0.25, 0.7, g.grows)) * min(C.odds.z * 20.0, 1.0); if (near <= 0.0 || here + rim <= 0.0) { return c_none(); }
   let field = fw_noise(xz * 0.16 + 5.0); let some = f32(here > 0.0); let bloom = some * C.odds.x * smoothstep(0.38, 0.68, field) * 2.0; let fern = bloom + some * C.odds.y * smoothstep(0.35, 0.6, fw_noise(xz * 0.22 + 60.0)) * 2.0; let leaf = fern + some * C.odds.w * smoothstep(0.25, 0.6, fw_noise(xz * 0.27 + 17.0)); let stone = leaf + C.odds.z + 0.16 * rim; if (r0 >= stone) { return c_none(); }
   let tri = v / 3u; let e = v % 3u; let turn = r1 * 6.2831853; let push = c_push(g.p, r2);
   if (r0 >= fern && r0 < leaf) {
@@ -136,7 +136,7 @@ const COVER_LABEL: str = """
 """
 const TILES: u64 = 2048
 /// Metres between two places, metres from and to, places along a tile, corners of each. The numbers of the shader.
-const RINGS: [(f32, f32, f32, f32, u32); 4] = [(0.11, 0.0, 10.0, 16.0, 9), (0.2, 8.0, 26.0, 16.0, 3), (0.42, 21.0, 1.0, 16.0, 3), (0.5, 0.0, 0.65, 8.0, 24)]
+const RINGS: [(f32, f32, f32, f32, u32); 4] = [(0.11, 0.0, 8.0, 16.0, 9), (0.2, 6.4, 26.0, 16.0, 3), (0.42, 21.0, 1.0, 16.0, 3), (0.5, 0.0, 0.5, 8.0, 24)]
 /// Where the processor draws (`rhi.Caps.software`): a corner costs it as much as many pixels, and a place that stays empty as much as a blade. So it has an eighth
 /// of the places, all of them used, with wider blades, and none for the nearest ring.
 const FEW: [(f32, f32, f32, f32, u32); 4] = [(0.11, 0.0, 0.0, 16.0, 0), (0.33, 0.0, 26.0, 16.0, 3), (0.84, 21.0, 1.0, 16.0, 3), (0.5, 0.0, 0.45, 8.0, 24)]

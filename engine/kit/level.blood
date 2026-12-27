@@ -546,7 +546,19 @@ fn Level.grained(mut l: Level, mut k: Kit, move m: geo.Mesh, skin: u64) -> u32 n
         m.uv[v * 2] = p.x + 3.0 * noise(p.x * 0.13, p.z * 0.13, 81)
         m.uv[v * 2 + 1] = p.z + 3.0 * noise(p.x * 0.13, p.z * 0.13, 82)
     }
-    l.add_model(mut k, grain.on(m, math.Vec3.splat(lift)))
+    let made = grain.on(m, math.Vec3.splat(lift))
+    if l.skins[skin].key.starts_with("sward ") {
+        // Rough alike all over: with its shade in the colour it needs a texture less.
+        made.materials[0].rough = made.textures[2].pixels[1].to_f32() / 255.0
+        made.materials[0].metal = 0.0
+        made.materials[0].orm_tex = -1
+        for i in 0..made.textures[2].pixels.len() / 4 {
+            let shade = std.f32.pow(made.textures[2].pixels[i * 4].to_f32() / 255.0, 0.4545)
+            for c in 0..3u64 { made.textures[0].pixels[i * 4 + c] = (made.textures[0].pixels[i * 4 + c].to_f32() * shade).to_u8() }
+        }
+        made.textures.truncate(2)
+    }
+    l.add_model(mut k, made)
 }
 /// The ground for physics, for walking and for the eye. True when it changed.
 fn Level.shape_ground(mut l: Level, mut k: Kit, f: scene.Flat) -> bool needs { rhi.Host, plat.Plat } {
