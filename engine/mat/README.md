@@ -104,6 +104,10 @@ M4, taken while about 25 other builds shared the machine: the fastest of many ru
 | Memory at 256, `Raw` / `Fine` / `Small` | 1.78 / 0.45 / 0.37 MB |
 | Fidelity of `Fine` / `Small` against `Raw`, worst of three materials | 34 / 32 dB |
 
+Many materials, in a browser (RTX 5090, Chromium 148, 1080p in a window, three pictures on their way, a busy machine; the middle of 5 rounds by turns, from picture to picture):
+4,000 things with a material each take 1.17 ms, and took 2.43 while each material had a buffer of its own (three.js r188 with the same scene: 2.48). With 1,000 it is 0.77 against 0.84,
+with 100, 10 or 3 the same as before (0.63, 0.58, 0.57 ms).
+
 ## Limits
 
 - Without WebGPU the processor bakes the recipes, 256 texels a side at most.
