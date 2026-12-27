@@ -87,10 +87,16 @@ Helpers need shared memory. Browsers share memory only on pages sent with these 
 - **A server of your own**: send them with the page. Files from other addresses then need `Cross-Origin-Resource-Policy: cross-origin`.
 - **GitHub Pages and others that let you set no headers**: nothing to do. `isolate.js`, a service worker beside the game, adds
   them to pages, and to nothing else. The first visit runs on one thread, later ones on several; the page never reloads itself.
-  It needs https or localhost, stays away in a frame, and leaves a page alone that has a service worker already.
+  It needs https or localhost, and leaves a page alone that has a service worker already.
 - **itch.io**: switch on "SharedArrayBuffer support" in the page's embed options. Without it the game runs on one thread.
   This has not been tried with a Bones game yet.
 - **In a frame of your own page**: the page around it must be isolated as well.
+- **In a frame of another site**, such as a portal for games: nothing to do in Chrome and Edge, from version 137 on a desktop and 146 on
+  Android. There `isolate.js` sends another header instead, `Document-Isolation-Policy: isolate-and-credentialless`, which isolates the game's page alone,
+  whatever the site around it sends. Again from the second visit on. A server of your own can send that header itself, and then the first visit has
+  threads too. In Firefox and Safari such a game stays on one thread. So it does where the portal's frame has a `sandbox` without
+  `allow-same-origin`, and where the browser forbids storage in frames of other sites. Files and scripts from other addresses, such as the portal's own
+  script, still load, but are asked for without cookies. Tried in Chromium 151 on Linux with a page of ours around the game; not yet on a real portal.
 
 ## What it gives
 The scenes of the page as a visitor meets them, from the press of Play until the last heavy stretch of loading is over. Chromium, 1280x800,

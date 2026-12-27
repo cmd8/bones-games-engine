@@ -91,7 +91,7 @@ What a player presses, clicks or touches while the page loads is not lost: a `ki
 Publish the whole folder, `fonts/` too: letters that the build found no use for lie there and are fetched when they are drawn after all.
 
 Any static host will do. All paths are relative, so a sub-folder works. Requirements: https (or localhost), and compression, which more than halves the wasm. Let it send `.wasm` as `application/wasm`: with another name the game starts too, but Chrome compiles it anew at every visit.
-No special headers are needed. For threads the page must be isolated: `isolate.js`, which lies beside the game, sees to that from the second visit on; or send `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. On itch.io switch on "SharedArrayBuffer support". Without them the game runs on one thread.
+No special headers are needed. For threads the page must be isolated: `isolate.js`, which lies beside the game, sees to that from the second visit on; or send `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. On itch.io switch on "SharedArrayBuffer support". Without them the game runs on one thread. In a frame of another site (a portal for games) `isolate.js` also sees to it, in Chrome and Edge only, from the second visit on.
 
 ## Size
 
