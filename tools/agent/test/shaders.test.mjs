@@ -78,7 +78,7 @@ test('a shader that only a browser refuses is named after a native run, and a go
   const text = entry('return vec4f(my_light(p.x, p), 1.0);').replace(/fn my_other[^]*?\n}\n/, ''); writeFileSync(file, asLeft([fine, text])); const said = await browserRules(GAME, file, keep); assert.equal(said.length, 1, JSON.stringify(said))
   assert.match(said[0], new RegExp(`^${DIR}/game/light\\.blood:4: natively this shader runs, but a browser refuses it: 'fwidth' must only be called from uniform control flow`)); assert.match(said[0], /write instead/)
 })
-test('a picture of a page waits for the shaders that are being made, and an error with 404 in it is no missing file', async () => {
+test('a picture of a page waits for the shaders that are being made, and an error with 404 in it is no missing file', { skip: process.platform === 'win32' && 'the program that holds the page is reached by a Unix socket in a folder, which Node on Windows refuses (EACCES)' }, async () => {
   mkdirSync(at('page'), { recursive: true })
   writeFileSync(at('page/index.html'), `<!doctype html><body style="margin:0;height:100vh;background:#f0f"><script>
     const t0 = performance.now(), late = () => performance.now() - t0 > 2500
