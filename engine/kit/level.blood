@@ -268,7 +268,7 @@ fn Level.fetch(mut l: Level, mut k: Kit, d: scene.Doc) -> bool needs { rhi.Host,
     // The card needs long for the shader of the plants. Asked for now, it is made while the files come and the world is built, and not after both.
     if held.greens() && k.cover.is_empty() && sown(flat, l.schemas) { k.cover.push(Cover.new(k.frame)) }
     for i in flat.items { for b in i.blocks {
-        if b.word == "model" && b.raw("file").ends_with(".txt") { want.push(baked_file(l.path)) }
+        if (b.word == "model" || b.word == "building") && !want.contains(baked_file(l.path)) { want.push(baked_file(l.path)) }
         if b.word == "model" || b.word == "sound" || b.word == "material" || b.word == "decal" || b.word == "effect" || b.word == "standee" {
             if !b.raw("file").is_empty() { want.push(b.raw("file").to_owned()) }
         }
@@ -304,6 +304,9 @@ fn Level.fetch(mut l: Level, mut k: Kit, d: scene.Doc) -> bool needs { rhi.Host,
         a.state = if n < 0 { 2 } else { 1 }
         if n > 0 && a.name == baked_file(l.path) {
             l.shelf = kept.Shelf.read(a.bytes)
+            // Files made before 0.8 have none.
+            let known = kept.read<Vec<u64>>(l.shelf.find(sides_key())) ?? []
+            k.batch.know(known)
             a.bytes = []
         }
         if n == 0 { app.mistake("level: ${a.name} cannot be read: it is empty; fetch or export it again") }
@@ -354,25 +357,81 @@ fn baked_file(scene: str) -> str { "$scene.baked" }
 pub const PRICE: f32 = 320.0
 /// What `Level` finds beside the scene `text` as SCENE.baked: the costly answers of every recipe that the scene names, `libs` being the scenes it
 /// includes and `read` giving the files of the game. `tools/build-web.sh` and `tools/pack.sh` do this for every game. An answer is kept when
-/// the work counted for it comes to `price` nanoseconds for each of its bytes: no clock, so the same scene gives the same bytes. Also the number
-/// of recipes.
+/// the work counted for it comes to `price` nanoseconds for each of its bytes: no clock, so the same scene gives the same bytes. With them lies what is
+/// known of the far sides of all models and houses of the scene (`geo.Mesh.settle`), eight bytes for each mesh of which `gfx.Batch` would have to find it out.
+/// Also the number of recipes. No bytes at all for a scene without models and houses, for which `Level` asks for no such file.
 pub fn bake(text: str, libs: [str], price: f32, read: |str| -> Vec<u8> from {}) -> (Vec<u8>, u64) needs { std.tasks.Tasks } {
     let s = schemas()
     let d = scene.parse(text, s)
     for t in libs { d.link(scene.parse(t, s)) }
     let (shelf, n): (kept.Shelf, u64) = (kept.Shelf {}, 0)
-    let (seen, woven): (Vec<str>, model.Weaves) = ([], model.Weaves {})
+    let (seen, woven, sides): (Vec<str>, model.Weaves, Sides) = ([], model.Weaves {}, Sides {})
     for i in d.flatten(s).items { for b in i.blocks {
-        if b.word != "model" || !b.raw("file").ends_with(".txt") || seen.contains(prop_key(b)) { continue }
+        if b.word == "building" {
+            let h = house_of(b, s)
+            let key = "house ${h.kind}, ${h.style}, ${h.seed}, ${h.name}, ${h.storeys}, ${h.ruined}"
+            if seen.contains(key) || !h.problem().is_empty() { continue }
+            seen.push(key)
+            for m in built(h).models { sides.note(m) }
+        }
+        if b.word == "mesh" { sides.note_solid(b, s) }
+        if b.word != "model" || seen.contains(prop_key(b)) { continue }
         seen.push(prop_key(b))
+        if !b.raw("file").ends_with(".txt") {
+            sides.note_file(b.raw("file").to_owned(), read)
+            continue
+        }
         // One that cannot be built says so when the level loads.
         let files = recipe_files(b, read)
         let styles = [model.File { name: s.clone(), bytes: read(s) } for s in model.style_files(files)]
         let (key, made) = make_prop(b, files, kept.Shelf {}, mut woven, price, styles) catch { model.Bad { .. } => continue }
         shelf.add(key, made.kept)
+        sides.note(still(made.model))
         n += 1
     } }
+    if seen.is_empty() { return ([], 0) }
+    if sides.known.len() > 0 { shelf.add(sides_key(), kept.write(sides.known)) }
     (shelf.write(), n)
+}
+/// Under this key lie the verdicts of all meshes of a scene, for `gfx.Batch.know`.
+fn sides_key() -> kept.Key { kept.key("far sides") }
+struct Sides { known: Vec<u64> = [], solids: Vec<str> = [] }
+/// Settles the meshes of a model as a level gives them to its batch. What the batch sees at once is left out, and so is what brings its verdict along or needs none.
+fn Sides.note(mut s: Sides, m: geo.Model) { for g in m.meshes {
+    if g.material.to_u64() < m.materials.len() {
+        let k = m.materials[g.material.to_u64()]
+        if !(k.alpha is .Opaque) || k.transmission > 0.0 || k.sides is .Front && !k.double_sided { continue }
+    }
+    s.note_mesh(g)
+} }
+fn Sides.note_mesh(mut s: Sides, g: geo.Mesh) {
+    let first = geo.places_of(g.pos, [])
+    if g.idx.len() == 0 || g.settled().is_some() || !geo.seamless(g.idx, first) || geo.outward(g.idx, g.pos, first) { return }
+    let m = g.clone()
+    let _ = m.settle()
+    if !s.known.contains(m.verdict) { s.known.push(m.verdict) }
+}
+/// The same for a model of another program, and for its coarser versions. One that cannot be read says so when the level loads.
+fn Sides.note_file(mut s: Sides, file: str, read: |str| -> Vec<u8> from {}) {
+    if !held.models() { return }
+    let bytes = read(file)
+    if bytes.is_empty() { return }
+    let files: Vec<gltf.File> = if fbx(file) { [gltf.File { name: w.clone(), bytes: read(beside(file, w)) } for w in gltf.depends_any(file, bytes) ?? []] } else { [] }
+    for i in 0..gltf.levels(bytes) ?? 1 {
+        let m = (gltf.read_any(file, bytes, gltf.Options { files: files.clone(), textures: false, level: i }) ?? { return }).model
+        gltf.turn(mut m)
+        s.note(still(move m))
+    }
+}
+/// The same for a plain solid, as `Level.solid_model` makes it, with a skin and without.
+fn Sides.note_solid(mut s: Sides, b: scene.Block, all: scene.Schemas) {
+    let (kind, size) = (scene.Shape.from_text(all.value(b, "kind")), all.vec(b, "size"))
+    let key = "${shape_word(kind)} ${scene.vec3_text(size)}"
+    if s.solids.contains(key) { return }
+    s.solids.push(key)
+    let m = solid_mesh(kind, size)
+    s.note_mesh(m)
+    s.note_mesh(apart(m))
 }
 /// The files that the recipes of a scene need and nobody has asked for yet.
 fn Level.recipe_wants(l: Level, f: scene.Flat) -> Vec<str> {
@@ -827,6 +886,7 @@ fn Level.solid_shape(mut l: Level, kind: scene.Shape, s: math.Vec3) -> (u32, f32
     (q, up)
 }
 fn shape_word(k: scene.Shape) -> str { match k { .Box => "box", .Sphere => "sphere", .Cylinder => "cylinder", .Cone => "cone", .Capsule => "capsule", .Dome => "dome", .Wedge => "wedge", .Roof => "roof", .Arch => "arch", .Tube => "tube", .Rock => "rock" } }
+fn solid_mesh(kind: scene.Shape, size: math.Vec3) -> geo.Mesh { kind.mesh(size, if size.x.max(size.z) > 0.6 { 40 } else { 16 }) }
 /// The batch model of a `mesh` block, shared by all that look alike.
 fn Level.solid_model(mut l: Level, mut k: Kit, kind: scene.Shape, b: scene.Block, worn: Option<u64>) -> u32 needs { rhi.Host } {
     let s = l.schemas
@@ -837,7 +897,7 @@ fn Level.solid_model(mut l: Level, mut k: Kit, kind: scene.Shape, b: scene.Block
     if l.models.get_cloned(key) is .Some(m) { return m }
     let (c, alpha) = (s.color(b, "color"), s.num(b, "alpha"))
     let m = geo.Material { albedo: c, rough: s.num(b, "rough"), metal: s.num(b, "metal"), emissive: c.scale(s.num(b, "glow")), opacity: alpha, alpha: if alpha < 1.0 { .Blend } else { .Opaque }, groups: s.num(b, "groups").to_u32_sat() }
-    let mesh = kind.mesh(size, if size.x.max(size.z) > 0.6 { 40 } else { 16 })
+    let mesh = solid_mesh(kind, size)
     let made = if worn is .Some(n) {
         let q = apart(mesh)
         metre_uv(mut q, size)
@@ -1018,16 +1078,24 @@ fn Level.give_body(mut l: Level, mut t: Thing, i: scene.Item, parts: [(u32, math
         t.fixed.push((id, p.1, p.2))
     }
 }
+fn house_of(g: scene.Block, s: scene.Schemas) -> town.House {
+    town.House { kind: s.value(g, "kind"), style: s.value(g, "style"), seed: s.num(g, "seed").to_u32(), name: g.raw("name").to_owned(), storeys: s.num(g, "storeys").to_u32(), ruined: s.num(g, "ruined") }
+}
+/// The house in as few models as can be.
+fn built(h: town.House) -> town.Town {
+    let q = h.build()
+    q.pack(48.0)
+    q
+}
 /// A house: merged into a few models, solid, with doors that open for whoever comes near.
 fn Level.build_house(mut l: Level, mut k: Kit, mut t: Thing, i: scene.Item, g: scene.Block, carried: bool) needs { rhi.Host, plat.Plat } {
     let s = l.schemas
-    let h = town.House { kind: s.value(g, "kind"), style: s.value(g, "style"), seed: s.num(g, "seed").to_u32(), name: g.raw("name").to_owned(), storeys: s.num(g, "storeys").to_u32(), ruined: s.num(g, "ruined") }
+    let h = house_of(g, s)
     let bad = h.problem()
     if !bad.is_empty() { return app.mistake("level: ${i.name}: $bad") }
     let breaks = s.value(g, "breaks")
     if breaks != "no" && !carried && !l.whole && held.wrecks() && l.build_wreck(mut k, mut t, i, h, breaks == "open") { return }
-    let q = h.build()
-    q.pack(48.0)
+    let q = built(h)
     let ids: Vec<u32> = []
     for m in q.models {
         ids.push(l.add_model(mut k, m))
