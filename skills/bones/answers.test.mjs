@@ -77,9 +77,10 @@ function put(name, game) {
 try {
   for (const kind of games) {
     const text = await ask(kind), name = scratch(kind), game = files(kind, name)
-    // A page that is one whole game comes in one answer and names what nearly every small game calls; the others are a screen long.
+    // A page that is one whole game comes in one answer and names what nearly every small game calls; the others are a screen
+    // of commands and changes, with the game those make printed between: its own file and its scene, read there and not again.
     const whole = wholes.includes(kind)
-    assert.ok(letters(text) <= (whole ? 24000 : 4000) && !text.includes('--page '), kind)
+    assert.ok(letters(text) <= (whole ? 24000 : 13000) && !text.includes('--page '), kind)
     if (whole) for (const call of NEEDED) assert.ok(text.includes(call), kind + ' no longer shows ' + call)
     else for (const k of ['Hero', 'Place', 'Light', 'Camera', 'Goal', 'Foes', 'Words', 'End', 'Sound', 'Keys']) assert.ok(text.includes('**' + k + '**'), kind + ' ' + k)
     assert.match(text, new RegExp('node skills/bones/game.mjs ' + kind + ' '))
@@ -87,7 +88,8 @@ try {
     const own = Object.values(files(kind, printed))
     // The files of a whole game are its page: read once. That page stands where the small game of drive.md stood,
     // which the first page now names for later: it counts with the second reading, not before the first line.
-    const path = whole ? [...common.filter(t => t !== drive), text] : [...common, text, ...own]
+    if (!whole) assert.ok(own.filter(f => text.includes(f.trimEnd())).length >= 1 && text.indexOf('```blood') < text.indexOf('**Hero**'), kind + ' begins with its game')
+    const path = whole ? [...common.filter(t => t !== drive), text] : [...common, text, ...own.filter(f => !text.includes(f.trimEnd()))]
     for (const [, name] of text.matchAll(/tools\/bones api ([\w.]+)`/g)) path.push(api(name))
     for (const [, topic] of text.matchAll(/tools\/bones guide ([a-z ]+)`/g)) path.push(await ask(topic))
     const n = path.reduce((sum, s) => sum + letters(s), 0)
