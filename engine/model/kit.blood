@@ -67,6 +67,8 @@ pub struct Motion {
     Short
     /// A cut. `got` is how many of its copies took something away.
     Cut
+    /// `bevel=0` or `round=0` on an `edit` line, which comes too late to leave an edge sharp.
+    Late
 }
 /// The same slip of all copies of a line.
 pub struct Slipped {

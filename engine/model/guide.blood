@@ -111,9 +111,10 @@ Two files must not give the same name to a shape or a material. A fault in a use
 const GUIDE_SHAPES: str = """
 Sizes may be given in this order or by name. Shapes are centred on their origin.
   box (x,y,z)            bevel=w or round=w softens edges (a small bevel is automatic; bevel=0 for none)
-  ball r | (rx,ry,rz)
+  ball r | (rx,ry,rz)    sides=16 round its middle, in eights: 8 is coarse, 48 fine
   cylinder r h           top= bottom= radii, sides=, round=w rim     cone r h     prism sides r h     pyramid r h
   capsule r h            torus r tube turn=360 (lies flat)           tube r inner h
+                         torus: sides= round the ring, ring= round its tube: torus 0.3 0.05 sides=24 ring=8
   wedge (x,y,z)          ramp, tall at the front                      poly 4|6|8|12|20 r     rock r seed=
   text "ABC" h depth     weight=0.15 pen width as a part of h
   extrude DRAWING depth  star points r inner depth                    gear teeth r depth tooth= bore=
@@ -132,7 +133,8 @@ Written on a part's line (or `edit PART: …`), run from left to right:
   taper=0.5 | (z,1,0.8,0) sizes from the low to the high end along an axis (y unless named)
   twist=90 | (x,90)       bend=(y,x,45)  bends the y axis towards x      noise=(height,bump size,seed)
   subdiv=1 | (2,40)       rounder; edges sharper than 40 degrees stay    relax=5    decimate=0.5    remesh=0.05
-  mirror=x                array=(5, 0.2,0,0)      slices=(y,8)     lattice=[8 moves]     flip=1
+  mirror=x                array=(5, 0.2,0,0)      lattice=[8 moves]     flip=1
+  slices=(y,8)            cuts across, so that a bend, twist or taper behind it runs smoothly; it changes no shape. Coarser or rounder: sides=
   smooth=30               shading: edges sharper than this look hard (45 unless given)
   keep                    thin trim, rims, inlays: coarser levels of detail leave this part's shape whole. keep=0.5: at least half of its
                           triangles stay. Also on a group or a shape of your own, for all its parts, and in `edit PART: keep`

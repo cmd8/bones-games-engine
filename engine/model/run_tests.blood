@@ -146,3 +146,21 @@ test "keep marks parts, groups and shapes of one's own, and travels in the finis
         assert try_build("a: box 1\nb: box 1 keep=2", "").1.contains("keep=0.5")
     }
 }
+fn faces_of(t: str) -> u64 needs { std.tasks.Tasks } { try_build(t, "").0.solid().faces() }
+test "bevel=0 leaves every shape sharp, and where it comes too late the report says so" {
+    provide { std.tasks.PoolTasks } {
+        for (sharp, n) in [("box (1,0.2,1)", 6u64), ("cylinder 0.3 1 sides=12", 14), ("prism 6 0.3 1", 8), ("wedge 1", 5), ("tube 0.3 0.2 1 sides=12", 48), ("extrude points=[(0,0),(1,0),(1,1),(0,1)] 0.1", 6), ("star 5 0.5 0.2 0.1", 12), ("pipe [(0,0,0),(0,1,0)] flat=(0.2,0.1)", 6)] {
+            assert faces_of("a: $sharp bevel=0") == n
+            assert faces_of("a: $sharp") > n
+        }
+        assert faults_of("a: box 1 at=(0,0.5,0)\nedit a: bevel=0").contains("has its bevel from the line that makes it")
+        assert faults_of("a: box 1 at=(0,0.5,0) bevel=0") == ""
+    }
+}
+test "sides= makes a ball coarser or finer, ring= the tube of a torus" {
+    provide { std.tasks.PoolTasks } {
+        assert faces_of("a: ball 0.3 sides=8") < faces_of("a: ball 0.3 sides=16") && faces_of("a: ball 0.3 sides=16") < faces_of("a: ball 0.3 sides=48")
+        assert faces_of("a: ball 0.3 sides=32") == faces_of("a: ball 0.3 detail=8") && faces_of("style curve=0.0001\na: ball 0.3 sides=8") == faces_of("a: ball 0.3 sides=8")
+        assert faces_of("a: torus 0.3 0.05 sides=12 ring=5") == 60
+    }
+}

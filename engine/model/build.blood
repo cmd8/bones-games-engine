@@ -167,6 +167,8 @@ fn Args.key(mut a: Args, key: str, none: f32) -> f32 fails { Bad } {
     if a.items[i].1 is .Word { v } { if v == "yes" || v == "true" || v == "on" { return 1.0 } else if v == "no" || v == "false" || v == "off" { return 0.0 } }
     fail a.wrong(i, "a number")
 }
+/// Whether the line says `key=0`. The setting still waits for whoever runs it.
+fn Args.is_zero(a: Args, key: str) -> bool { a.items.any({ q => q.0 == key && (numbers(q.1) ?? [1.0]).all({ n => n == 0.0 }) }) }
 /// The mark `keep`, or `keep=0.5`: how much of a part's shape `lods` must leave.
 fn Args.keep(mut a: Args, none: f32) -> f32 fails { Bad } {
     for i in 0..a.items.len() { if !a.used[i] && a.items[i].0.is_empty() { if a.items[i].1 is .Word { v } { if v == "keep" {
