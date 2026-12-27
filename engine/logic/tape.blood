@@ -14,7 +14,8 @@ namespace logic
     names: Vec<str> = []
     fields: Vec<str> = []
     start: Vec<u8> = []
-    /// Changes: ticks to wait, how many, then (action, new value), in variable-length numbers.
+    /// Changes: ticks to wait, how many, then (action, new value), in variable-length numbers. An action plus the number of all actions: it was also let go and
+    /// pressed again within that tick. Tapes from before 0.8 have none of these.
     input: Vec<u8> = []
     hashes: Vec<u32> = []
     /// Per tick: which fields changed, as bits, then one byte of each one's hash. Tells which part went astray.
@@ -117,11 +118,12 @@ pub fn Recorder.step(mut r: Recorder, mut a: Actions) {
         let n: u64 = 0
         let v: Vec<u8> = []
         for k in 0..r.values.len() {
-            if now[k] == r.values[k] { continue }
-            r.values[k] = now[k]
+            let again = now.again.contains(k)
+            if now.values[k] == r.values[k] && !again { continue }
+            r.values[k] = now.values[k]
             n += 1
-            put_var(mut v, k)
-            put_var(mut v, zig(now[k]))
+            put_var(mut v, if again { k + r.values.len() } else { k })
+            put_var(mut v, zig(now.values[k]))
         }
         if n > 0 {
             put_var(mut r.tape.input, r.wait)
@@ -132,22 +134,27 @@ pub fn Recorder.step(mut r: Recorder, mut a: Actions) {
         r.wait += 1
     }
     if r.mode == .Play && !r.done {
+        let (all, again): (u64, Vec<u64>) = (r.values.len(), [])
         if r.wait == 0 && r.at < r.tape.input.len() {
             for _ in 0..r.var() {
                 // A damaged tape may claim any count.
                 if r.at >= r.tape.input.len() { break }
                 let k = r.var()
                 let v = zag(r.var())
-                if k < r.values.len() { r.values[k] = v }
+                if k >= all && k - all < all { again.push(k - all) }
+                if all > 0 && k / all < 2 { r.values[k % all] = v }
             }
             r.wait = r.var()
         }
         if r.wait > 0 { r.wait -= 1 }
-        now = Vec.filled(a.list.len(), 0i32)
+        now = Given { values: Vec.filled(a.list.len(), 0i32) }
         // By name, so a game that gained an action still plays old tapes.
         for k in 0..r.values.len() {
             let j = a.find(r.tape.names[k])
-            if j < now.len() { now[j] = r.values[k] }
+            if j < now.values.len() {
+                now.values[j] = r.values[k]
+                if again.contains(k) { now.again.push(j) }
+            }
         }
     }
     a.advance(now)
