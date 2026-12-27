@@ -64,6 +64,9 @@ namespace gfx
     /// leaves and highlights hold still in motion. Takes the place of `fxaa`, and fills up a `scale` below 1. Not while `Frame.blur_from` is set.
     /// Call `Frame.cut` where the picture jumps to another place. See the README for what it costs.
     pub taa: bool = false
+    /// `taa` from one sample a pixel instead of four. It saves a sixth to a fifth of the card's time, and thin bright lines flicker 3.5 times as much while the camera
+    /// turns, as much as without `taa`, and a little while it stands: for dense scenes on weak cards, not for wires, blades of grass or thin bright bars. Never switched on by itself, and without `taa` it does nothing.
+    pub one_sample: bool = false
     /// 0..1. 0 also leaves out what makes a smaller `scale` crisp: the picture is only stretched, which costs next to nothing.
     pub sharpen: f32 = 0.35
     /// A smaller `scale` is enlarged without looking for edges: a little softer, and next to free (0.03 ms instead of 0.8 at 1080p on a GB10). `Frame.grade` sets it, but on Ultra.
@@ -452,6 +455,10 @@ struct Chain {
     grid: rhi.Texture
     grid_blank: rhi.Texture
     depth: rhi.Pipeline = rhi.Pipeline {}
+    /// The scene has one sample a pixel, see `Post.one_sample`: then `mean` is the scene itself, and `depth_one` copies its depth.
+    one: bool = false
+    depth_one: rhi.Pipeline = rhi.Pipeline {}
+    depth_one_io: rhi.Layout = rhi.Layout {}
     shrink: rhi.Pipeline = rhi.Pipeline {}
     copy: rhi.Pipeline = rhi.Pipeline {}
     /// For a lens behind `taa`, made when the two first meet.
@@ -707,8 +714,8 @@ fn Chain.resize(mut p: Chain, s: Post, whole: bool, mirrors: bool, ao_step: u32,
     }
     let grid = p.grid
     let own = p.taa.on && (sw != w || sh != h)
-    p.mean = if own { p.target(sw, sh, 1, HDR) } else { p.hdr[0] }
-    if p.taa.on { p.taa.resize(sw, sh, w, h, ms, ms_depth, p.mean, p.haze[0], depth, p.meter) }
+    p.mean = if p.one { ms } else if own { p.target(sw, sh, 1, HDR) } else { p.hdr[0] }
+    if p.taa.on { p.taa.resize(sw, sh, w, h, ms, ms_depth, p.mean, p.haze[0], depth, p.meter, p.one) }
     p.glow = glow
     p.far = depth
     p.read_all()
@@ -716,11 +723,16 @@ fn Chain.resize(mut p: Chain, s: Post, whole: bool, mirrors: bool, ao_step: u32,
     p.h = h
     p.ao_first = p.reader(none.view(), depth, none, flat)
     p.mean_read = p.reader(p.mean.view(), depth, none, flat)
-    p.resolve_group = rhi.group(p.resolve_io, [rhi.Bind.texture(0, ms), rhi.Bind.buffer(1, p.meter), rhi.Bind.texture(2, ms_depth)])
-    p.depth_group = rhi.group(p.depth_io, [rhi.Bind.texture(2, ms_depth)])
+    if p.one {
+        p.resolve_group = rhi.Group {}
+        p.depth_group = rhi.group(p.depth_one_io, [rhi.Bind.texture(0, ms_depth)])
+    } else {
+        p.resolve_group = rhi.group(p.resolve_io, [rhi.Bind.texture(0, ms), rhi.Bind.buffer(1, p.meter), rhi.Bind.texture(2, ms_depth)])
+        p.depth_group = rhi.group(p.depth_io, [rhi.Bind.texture(2, ms_depth)])
+        p.groups.push(p.resolve_group)
+    }
     let from = if levels > 1 { p.bloom[1] } else if p.lit { p.bloom[0] } else { p.blank.view() }
     p.meter_group = rhi.group(p.meter_io, [rhi.Bind.buffer(0, p.uni), rhi.Bind.view(1, from), rhi.Bind.buffer(2, p.bins), rhi.Bind.buffer(3, p.meter), rhi.Bind.buffer(4, p.cells), rhi.Bind.texture(5, grid)])
-    p.groups.push(p.resolve_group)
     p.groups.push(p.depth_group)
     p.groups.push(p.meter_group)
     p.twin_groups = [rhi.Group {}, rhi.Group {}]
@@ -829,9 +841,23 @@ fn Post.local(s: Post) -> bool { s.highlights != 1.0 || s.shadows != 1.0 }
 fn Post.meters(s: Post) -> bool { s.auto_exposure > 0.0 || s.local() }
 /// Something reads the light of the picture made smaller: the glow, or the meter.
 fn Post.spreads(s: Post) -> bool { s.bloom > 0.0 || s.meters() }
+/// Writes the depth of the scene to `to`, that of the first sample of each pixel.
+fn Chain.copy_deep(p: Chain, mut c: rhi.Cmd, to: rhi.View, timer: u32) { draw_to(mut c, to, false, if p.one { p.depth_one } else { p.depth }, p.depth_group, timer) }
+/// Scenes have one sample a pixel from the next `resize` on, or four again.
+fn Chain.be_one(mut p: Chain, one: bool) needs { rhi.Host } {
+    p.one = one
+    if !one || p.depth_one_io.id != 0 { return }
+    p.depth_one_io = rhi.layout([rhi.Slot.depth(0, rhi.FRAGMENT, .D2)])
+    p.depth_one = post_pipe(rhi.shader(DEPTH_ONE_WGSL), "depth", p.depth_one_io, rhi.Format.R32F, .None)
+}
+const DEPTH_ONE_WGSL: str = """
+@group(0) @binding(0) var deep: texture_depth_2d;
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0, 0.0, 1.0); }
+@fragment fn depth(@builtin(position) p: vec4f) -> @location(0) vec4f { return vec4f(textureLoad(deep, vec2i(p.xy), 0), 0, 0, 1); }
+"""
 /// Depth copy, and blurred mips of the opaque picture for rough glass.
 fn Chain.before_late(p: Chain, mut c: rhi.Cmd, depth: rhi.Texture) {
-    draw_to(mut c, depth.view(), false, p.depth, p.depth_group, TIMER_COPY)
+    p.copy_deep(mut c, depth.view(), TIMER_COPY)
     for i in 1..p.haze.len() { draw_to(mut c, p.haze[i], false, p.shrink, p.haze_read[i - 1], 0) }
 }
 /// From here on the passes read the look of this frame.
@@ -848,8 +874,8 @@ fn Chain.finish(p: Chain, mut c: rhi.Cmd, s: Post, depth: bool, whole: bool, res
     let from = set
     if p.taa.on {
         p.sent.hand(mut c, p.taa.at, p.taa.uni, TAA_BYTES)
-        if p.taa.way == .Deeper { draw_to(mut c, p.taa.deep.view(), false, p.depth, p.depth_group, 0) }
-        p.taa.record(mut c)
+        if p.taa.way == .Deeper { p.copy_deep(mut c, p.taa.deep.view(), 0) }
+        p.taa.record(mut c, p.one)
         at = 1
         from = set + 6
     } else if !resolved { draw_to(mut c, p.hdr[0].view(), false, p.made[RESOLVE], p.resolve_group, TIMER_RESOLVE) }

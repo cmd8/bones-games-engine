@@ -161,6 +161,9 @@ fn flowing(p: vec3f, v: vec3f, scale: f32) -> f32 {
 }
 @fragment fn solid_(@builtin(position) fp: vec4f) -> Out {
   let uv = fp.xy * bones.screen.zw; let s = fetch(uv); if (s.cover < 0.3) { discard; }
+//#single
+  if (smoothstep(0.3, 0.75, s.cover) <= bones_noise(fp.xy)) { discard; }
+//#end
   let p = point(uv, s.z); let clip = bones.vp * vec4f(p, 1); let v = bones_to_eye(p); var n = smoother(surface_normal(uv, s.z, p), p, v);
   let e = 0.35 / L.grain; let f0 = flowing(p, s.a.yzw, L.grain); let g = vec3f(flowing(p + vec3f(e, 0, 0), s.a.yzw, L.grain), flowing(p + vec3f(0, e, 0), s.a.yzw, L.grain), flowing(p + vec3f(0, 0, e), s.a.yzw, L.grain)) - f0;
   n = normalize(n - (g - n * dot(g, n)) * L.sparkle * 1.6); let ao = mix(0.35, 1.0, saturate(1.25 - through(p + n * L.cell, n, L.cell * 4.0, 3) / (L.cell * 2.0)));

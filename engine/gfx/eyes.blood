@@ -66,6 +66,7 @@ struct Sight {
     late: rhi.Group = rhi.Group {}
     ms_color: rhi.Texture = rhi.Texture {}
     ms_depth: rhi.Texture = rhi.Texture {}
+    samples: u32 = 0
     prev: math.Mat4 = math.Mat4.IDENTITY
     index: u32 = 0
     time: f64 = 0.0
@@ -143,6 +144,7 @@ fn Frame.swap_sight(mut f: Frame, mut s: Sight) needs { rhi.Host } {
     std.mem.swap(mut f.late, mut s.late)
     std.mem.swap(mut f.ms_color, mut s.ms_color)
     std.mem.swap(mut f.ms_depth, mut s.ms_depth)
+    std.mem.swap(mut f.samples, mut s.samples)
     std.mem.swap(mut f.prev, mut s.prev)
     std.mem.swap(mut f.index, mut s.index)
     std.mem.swap(mut f.time, mut s.time)
@@ -193,6 +195,7 @@ fn Frame.new_sight(f: Frame) -> Sight needs { rhi.Host } {
     p.lens.groups = []
     p.lens.of = 0
     p.taa = p.taa.tools()
+    p.one = false
     p.mean = rhi.Texture {}
     let t = f.track
     Sight {
@@ -227,6 +230,16 @@ fn lend_tools(mut a: Chain, mut b: Chain) {
     if a.twin.is_none() { a.twin = b.twin } else { b.twin = a.twin }
     if b.lens.layout.id == 0 { b.lens = Lens { maps: [], groups: [], of: 0, ..a.lens.clone() } }
     if b.taa.uni.id == 0 { b.taa = Taa { on: b.taa.on, ..a.taa.tools() } }
+    if a.depth_one.id == 0 { a.depth_one = b.depth_one } else { b.depth_one = a.depth_one }
+    if a.depth_one_io.id == 0 { a.depth_one_io = b.depth_one_io } else { b.depth_one_io = a.depth_one_io }
+    if a.taa.pipe.id == 0 {
+        a.taa.pipe = b.taa.pipe
+        a.taa.plain = b.taa.plain
+    } else {
+        b.taa.pipe = a.taa.pipe
+        b.taa.plain = a.taa.plain
+    }
+    if a.taa.one.settle.id == 0 && (a.taa.one.pipe.id == 0 || b.taa.one.settle.id != 0) { a.taa.one = b.taa.one } else { b.taa.one = a.taa.one }
     if a.taa.settle.id == 0 { a.taa.settle = b.taa.settle } else { b.taa.settle = a.taa.settle }
 }
 fn lend_covers(mut a: Behind, mut b: Behind) {

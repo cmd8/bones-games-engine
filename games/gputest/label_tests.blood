@@ -79,48 +79,51 @@ test "label: labels give the distance, number, class and normal of what the midd
         assert wrong == 0 && doors > 500 && skies > 1000
     }
 }
+fn flow_leads_back(mut f: gfx.Frame) needs { rhi.Host } {
+    let b = gfx.Batch.new(f)
+    let cube = b.add_mesh(geo.box(math.Vec3.ONE), geo.Material {})
+    let wall = b.add_mesh(geo.box(math.Vec3.new(8.0, 8.0, 0.5)), geo.Material {})
+    let m = [math.Mat4.from_translation(math.Vec3.new(0.02 * i, 0.0, 1.0)).mul(math.Mat4.from_rotation_y(0.05 * i)) for i in [0.0f32, 1.0f32]]
+    let cam = [gfx.Camera { eye: math.Vec3.new(0.1 * i, 0.3, 4.0) } for i in [0.0f32, 1.0f32]]
+    let shots: Vec<gfx.Shot> = []
+    for i in 0..2u64 {
+        b.clear()
+        b.push(wall, placed_at(0.0, 0.0, -1.0))
+        b.push(cube, m[i])
+        shots.push(labelled(mut f, mut b, cam[i], SIDE, SIDE, i.to_f64() / 60.0))
+    }
+    let s = shots[1].clone()
+    let o = shots[0].clone()
+    let own = f.label_things()[1].id
+    let (wrong, moved, hidden, cubes): (u32, u32, u32, u32) = (0, 0, 0, 0)
+    let worst: f32 = 0.0
+    for y in 0..SIDE { for x in 0..SIDE {
+        let i = (y * SIDE + x).to_u64()
+        if s.ids[i] == 0 { continue }
+        let p = s.camera.pos.add(ray_of(s.camera, x, y).scale(s.depth[i]))
+        let was = if s.ids[i] == own { m[0].mul(m[1].try_inverse() ?? math.Mat4.IDENTITY).transform_point3(p) } else { p }
+        let v = o.camera.rot.conjugate().mul_vec3(was.sub(o.camera.pos))
+        let (qx, qy) = (o.camera.k[2] - v.x / v.z * o.camera.k[0], o.camera.k[3] + v.y / v.z * o.camera.k[1])
+        let e = std.f32.max((x.to_f32() + 0.5 + s.flow[i * 3] - qx).abs(), (y.to_f32() + 0.5 + s.flow[i * 3 + 1] - qy).abs())
+        worst = std.f32.max(worst, e)
+        if e > 0.005 { wrong += 1 }
+        if s.ids[i] == own { cubes += 1 }
+        if s.flow[i * 3 + 2] == 1.0 {
+            moved += 1
+            // What was seen there has the same number and lies where it should.
+            let j = (qy.to_u32() * SIDE + qx.to_u32()).to_u64()
+            if o.ids[j] != s.ids[i] || (o.depth[j] + v.z).abs() > 0.15 { wrong += 1 }
+        } else { hidden += 1 }
+    } }
+    dbg((wrong, moved, hidden, cubes))
+    dbg(worst)
+    assert wrong == 0 && cubes > 300 && moved > 6000 && hidden > 20 && hidden < 1500
+}
 test "label: flow leads back to the same spot of a thing that moved and turned" {
     provide { rhi.Host, plat.Plat } {
         assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
         let f = plain()
-        let b = gfx.Batch.new(f)
-        let cube = b.add_mesh(geo.box(math.Vec3.ONE), geo.Material {})
-        let wall = b.add_mesh(geo.box(math.Vec3.new(8.0, 8.0, 0.5)), geo.Material {})
-        let m = [math.Mat4.from_translation(math.Vec3.new(0.02 * i, 0.0, 1.0)).mul(math.Mat4.from_rotation_y(0.05 * i)) for i in [0.0f32, 1.0f32]]
-        let cam = [gfx.Camera { eye: math.Vec3.new(0.1 * i, 0.3, 4.0) } for i in [0.0f32, 1.0f32]]
-        let shots: Vec<gfx.Shot> = []
-        for i in 0..2u64 {
-            b.clear()
-            b.push(wall, placed_at(0.0, 0.0, -1.0))
-            b.push(cube, m[i])
-            shots.push(labelled(mut f, mut b, cam[i], SIDE, SIDE, i.to_f64() / 60.0))
-        }
-        let s = shots[1].clone()
-        let o = shots[0].clone()
-        let own = f.label_things()[1].id
-        let (wrong, moved, hidden, cubes): (u32, u32, u32, u32) = (0, 0, 0, 0)
-        let worst: f32 = 0.0
-        for y in 0..SIDE { for x in 0..SIDE {
-            let i = (y * SIDE + x).to_u64()
-            if s.ids[i] == 0 { continue }
-            let p = s.camera.pos.add(ray_of(s.camera, x, y).scale(s.depth[i]))
-            let was = if s.ids[i] == own { m[0].mul(m[1].try_inverse() ?? math.Mat4.IDENTITY).transform_point3(p) } else { p }
-            let v = o.camera.rot.conjugate().mul_vec3(was.sub(o.camera.pos))
-            let (qx, qy) = (o.camera.k[2] - v.x / v.z * o.camera.k[0], o.camera.k[3] + v.y / v.z * o.camera.k[1])
-            let e = std.f32.max((x.to_f32() + 0.5 + s.flow[i * 3] - qx).abs(), (y.to_f32() + 0.5 + s.flow[i * 3 + 1] - qy).abs())
-            worst = std.f32.max(worst, e)
-            if e > 0.005 { wrong += 1 }
-            if s.ids[i] == own { cubes += 1 }
-            if s.flow[i * 3 + 2] == 1.0 {
-                moved += 1
-                // What was seen there has the same number and lies where it should.
-                let j = (qy.to_u32() * SIDE + qx.to_u32()).to_u64()
-                if o.ids[j] != s.ids[i] || (o.depth[j] + v.z).abs() > 0.15 { wrong += 1 }
-            } else { hidden += 1 }
-        } }
-        dbg((wrong, moved, hidden, cubes))
-        dbg(worst)
-        assert wrong == 0 && cubes > 300 && moved > 6000 && hidden > 20 && hidden < 1500
+        flow_leads_back(mut f)
     }
 }
 /// One column of two joints, the upper bent by `a`.
@@ -155,50 +158,53 @@ test "label: a spot that was almost at the lens has a flow that fits into two by
         assert wrong == 0 && most > 100
     }
 }
+fn motion_alone(mut f: gfx.Frame) needs { rhi.Host } {
+    let b = gfx.Batch.new(f)
+    let who = b.add_mesh(column(), geo.Material {})
+    let wall = b.add_mesh(geo.box(math.Vec3.new(8.0, 8.0, 0.5)), geo.Material {})
+    let _ = b.place(wall, [placed_at(0.0, 0.0, -1.0)], [])
+    f.motion = true
+    let bent = [[math.Mat4.IDENTITY, math.Mat4.from_translation(math.Vec3.new(a, 0.0, 0.0))] for a in [0.0f32, 0.05f32]]
+    for i in 0..2u64 {
+        b.clear()
+        b.push_skinned(who, placed_at(0.0, 0.03 * i.to_f32(), 0.0), bent[i])
+        b.upload()
+        f.begin(SIDE, SIDE, i.to_f64() / 60.0, gfx.Camera { eye: math.Vec3.new(0.0, 0.0, 4.0) }, dim(), [])
+        assert f.before().is_some() == (i > 0)
+        let c = rhi.Cmd.new()
+        f.begin_opaque(mut c)
+        b.draw(mut c)
+        c.end()
+        f.begin_late(mut c)
+        c.end()
+        f.finish(mut c)
+        assert c.submit()
+    }
+    assert rhi.take_error() == ""
+    let row: u32 = (SIDE * 16 + 255) / 256 * 256
+    let to = rhi.buffer((row * SIDE).to_u64(), rhi.BUF_COPY_DST | rhi.BUF_COPY_SRC)
+    let c = rhi.Cmd.new()
+    c.copy_to_buffer(f.was_map(), rhi.Region { w: SIDE, h: SIDE }, to, 0, row)
+    assert c.submit()
+    let raw = rhi.read_now(to, 0, (row * SIDE).to_u64())
+    // The front of the column is at z = 0.2: what is seen in a pixel stood lower by 0.03, and further left by up to 0.05 the higher it is.
+    let wrong: u32 = 0
+    for y in 10..SIDE - 10 {
+        let i = (y * row + SIDE / 2 * 16).to_u64()
+        let v = [f32.from_bits(raw[i + k * 4].to_u32() | (raw[i + k * 4 + 1].to_u32() << 8) | (raw[i + k * 4 + 2].to_u32() << 16) | (raw[i + k * 4 + 3].to_u32() << 24)) for k in 0..4u64]
+        let size = 2.0 * (0.45f32).tan() * 3.8 / SIDE.to_f32()
+        let (px, py) = (0.5 * size, (SIDE.to_f32() * 0.5 - y.to_f32() - 0.5) * size)
+        let up = (py - 0.03 + 1.0) * 0.5
+        if up < 0.0 || up > 1.0 { continue }
+        if (v[0] - (px - 0.05 * up)).abs() > 0.0001 || (v[1] - (py - 0.03)).abs() > 0.0001 || (v[2] - 0.2).abs() > 0.0001 || v[3] != 1.0 { wrong += 1 }
+    }
+    assert wrong == 0
+}
 test "label: motion alone gives the former place of joints, moved and placed things" {
     provide { rhi.Host, plat.Plat } {
         assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
         let f = plain()
-        let b = gfx.Batch.new(f)
-        let who = b.add_mesh(column(), geo.Material {})
-        let wall = b.add_mesh(geo.box(math.Vec3.new(8.0, 8.0, 0.5)), geo.Material {})
-        let _ = b.place(wall, [placed_at(0.0, 0.0, -1.0)], [])
-        f.motion = true
-        let bent = [[math.Mat4.IDENTITY, math.Mat4.from_translation(math.Vec3.new(a, 0.0, 0.0))] for a in [0.0f32, 0.05f32]]
-        for i in 0..2u64 {
-            b.clear()
-            b.push_skinned(who, placed_at(0.0, 0.03 * i.to_f32(), 0.0), bent[i])
-            b.upload()
-            f.begin(SIDE, SIDE, i.to_f64() / 60.0, gfx.Camera { eye: math.Vec3.new(0.0, 0.0, 4.0) }, dim(), [])
-            assert f.before().is_some() == (i > 0)
-            let c = rhi.Cmd.new()
-            f.begin_opaque(mut c)
-            b.draw(mut c)
-            c.end()
-            f.begin_late(mut c)
-            c.end()
-            f.finish(mut c)
-            assert c.submit()
-        }
-        assert rhi.take_error() == ""
-        let row: u32 = (SIDE * 16 + 255) / 256 * 256
-        let to = rhi.buffer((row * SIDE).to_u64(), rhi.BUF_COPY_DST | rhi.BUF_COPY_SRC)
-        let c = rhi.Cmd.new()
-        c.copy_to_buffer(f.was_map(), rhi.Region { w: SIDE, h: SIDE }, to, 0, row)
-        assert c.submit()
-        let raw = rhi.read_now(to, 0, (row * SIDE).to_u64())
-        // The front of the column is at z = 0.2: what is seen in a pixel stood lower by 0.03, and further left by up to 0.05 the higher it is.
-        let wrong: u32 = 0
-        for y in 10..SIDE - 10 {
-            let i = (y * row + SIDE / 2 * 16).to_u64()
-            let v = [f32.from_bits(raw[i + k * 4].to_u32() | (raw[i + k * 4 + 1].to_u32() << 8) | (raw[i + k * 4 + 2].to_u32() << 16) | (raw[i + k * 4 + 3].to_u32() << 24)) for k in 0..4u64]
-            let size = 2.0 * (0.45f32).tan() * 3.8 / SIDE.to_f32()
-            let (px, py) = (0.5 * size, (SIDE.to_f32() * 0.5 - y.to_f32() - 0.5) * size)
-            let up = (py - 0.03 + 1.0) * 0.5
-            if up < 0.0 || up > 1.0 { continue }
-            if (v[0] - (px - 0.05 * up)).abs() > 0.0001 || (v[1] - (py - 0.03)).abs() > 0.0001 || (v[2] - 0.2).abs() > 0.0001 || v[3] != 1.0 { wrong += 1 }
-        }
-        assert wrong == 0
+        motion_alone(mut f)
     }
 }
 
@@ -302,40 +308,45 @@ test "label: a meadow has the plane's distance between the blades, and is the sa
 }
 
 /// Labels are drawn by shaders of their own, made of parts of those that draw the picture: this finds a part that is missing.
+/// A sea, a lake and the land beside them say what they are, in a drawn look as well.
+fn sea_and_land(styled: bool) needs { rhi.Host, plat.Plat } {
+    for (ocean, shore_detail) in [(true, 0.0f32), (true, 1.0), (false, 0.0)] {
+        let f = plain()
+        if styled { put_on(mut f) }
+        let land = geo.Heights.from_fn(129, 1.0) { x, _z => x * 0.1 - 1.0 }
+        let turf = foliage.Turf.new(f, land, foliage.TurfDesc {}) { _x, _z => (0.5, 0.0, 0.0, 0.0) }
+        let w = water.Water.new(f, water.WaterDesc { ocean, shore_detail, surf: 0.5 })
+        if ocean { w.set_ground(land, .None) } else { w.set_inland([], [water.Lake { outline: [math.Vec2.new(-60.0, -60.0), math.Vec2.new(60.0, -60.0), math.Vec2.new(60.0, 60.0), math.Vec2.new(-60.0, 60.0)], level: 0.0 }], .Some(land)) }
+        let shot: Vec<gfx.Shot> = []
+        for i in 0..2u32 {
+            let cam = gfx.Camera { eye: math.Vec3.new(0.0, 5.0, 30.0) }
+            f.labels(gfx.Layers.ALL, SIDE, SIDE, i.to_u64())
+            f.begin(SIDE, SIDE, i.to_f64() / 20.0, cam, dim(), [])
+            turf.upload(f)
+            w.upload(cam, SIDE, SIDE)
+            let c = rhi.Cmd.new()
+            w.compute(mut c)
+            f.begin_opaque(mut c)
+            turf.draw(mut c)
+            c.end()
+            f.begin_late(mut c)
+            w.draw_late(mut c)
+            c.end()
+            f.finish(mut c)
+            assert c.submit()
+            if f.take_labels(true) is .Some(s) { shot.push(s) }
+            assert rhi.take_error() == ""
+        }
+        let s = shot[shot.len() - 1].clone()
+        let (wet, dry, unsaid) = (s.classes.count { x => x == 3 }, s.classes.count { x => x == 2 }, s.classes.count { x => x == 1 })
+        dbg((wet, dry, unsaid))
+        assert wet > 100 && dry > 100 && unsaid == 0
+    }
+}
 test "label: a sea, a lake, the fine shore of films and ground to the horizon compile and are told" {
     provide { rhi.Host, plat.Plat } {
         assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
-        for (ocean, shore_detail) in [(true, 0.0f32), (true, 1.0), (false, 0.0)] {
-            let f = plain()
-            let land = geo.Heights.from_fn(129, 1.0) { x, _z => x * 0.1 - 1.0 }
-            let turf = foliage.Turf.new(f, land, foliage.TurfDesc {}) { _x, _z => (0.5, 0.0, 0.0, 0.0) }
-            let w = water.Water.new(f, water.WaterDesc { ocean, shore_detail, surf: 0.5 })
-            if ocean { w.set_ground(land, .None) } else { w.set_inland([], [water.Lake { outline: [math.Vec2.new(-60.0, -60.0), math.Vec2.new(60.0, -60.0), math.Vec2.new(60.0, 60.0), math.Vec2.new(-60.0, 60.0)], level: 0.0 }], .Some(land)) }
-            let shot: Vec<gfx.Shot> = []
-            for i in 0..2u32 {
-                let cam = gfx.Camera { eye: math.Vec3.new(0.0, 5.0, 30.0) }
-                f.labels(gfx.Layers.ALL, SIDE, SIDE, i.to_u64())
-                f.begin(SIDE, SIDE, i.to_f64() / 20.0, cam, dim(), [])
-                turf.upload(f)
-                w.upload(cam, SIDE, SIDE)
-                let c = rhi.Cmd.new()
-                w.compute(mut c)
-                f.begin_opaque(mut c)
-                turf.draw(mut c)
-                c.end()
-                f.begin_late(mut c)
-                w.draw_late(mut c)
-                c.end()
-                f.finish(mut c)
-                assert c.submit()
-                if f.take_labels(true) is .Some(s) { shot.push(s) }
-                assert rhi.take_error() == ""
-            }
-            let s = shot[shot.len() - 1].clone()
-            let (wet, dry, unsaid) = (s.classes.count { x => x == 3 }, s.classes.count { x => x == 2 }, s.classes.count { x => x == 1 })
-            dbg((wet, dry, unsaid))
-            assert wet > 100 && dry > 100 && unsaid == 0
-        }
+        sea_and_land(false)
     }
 }
 
@@ -674,5 +685,82 @@ test "label: truth drawn live is that of the recording, at the size of the scene
         f.truth = false
         f.begin(SIDE, SIDE, 1.0, cam, dim(), [])
         assert f.truth_maps().is_none()
+    }
+}
+/// A drawn look worn by a frame of its own, with every number a look may ask for.
+fn put_on(mut f: gfx.Frame) needs { rhi.Host } {
+    let s = style.parse("style tells version=1\nabout Tells what a thing is.\nfor 3d\nground=#cfe6f2 paper=#ffffff ink=#241a28 main=#e2574c second=#3f7fbf accent=#ffc83d light=#ffffff dark=#3a3350\ngame line=1\n") catch { style.Bad { text } => {
+        assert text == ""
+        return
+    } }
+    let g = s.play("") catch { style.Bad { text } => {
+        assert text == ""
+        return
+    } }
+    f.wear(.Some(gfx.Ink { name: "tells", code: TELLS, set: numbers(g) }))
+}
+test "label: a drawn look changes neither the labels nor the motion of what it draws, nor what taa does with it" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        for one in [false, true] {
+            let f = timed(one)
+            put_on(mut f)
+            let b = gfx.Batch.new(f)
+            let brick = b.add_mesh(geo.box(math.Vec3.splat(0.7)), geo.Material {})
+            for i in 0..8u32 {
+                b.clear()
+                b.push(brick, placed_at(i.to_f32() * 0.09 - 0.4, 0.0, 0.4))
+                let _ = taken(mut f, mut b, i, facing(0.0))
+            }
+        }
+        for motion in [false, true] {
+            let f = plain()
+            put_on(mut f)
+            if motion { motion_alone(mut f) } else { flow_leads_back(mut f) }
+        }
+    }
+}
+test "label: a sea, a lake and land tell what they are in a drawn look, too" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        sea_and_land(true)
+    }
+}
+test "label: a kit game in a drawing style is recorded with labels, as `watch rgb,ids,depth` does" {
+    provide { rhi.Host, plat.Plat, std.tasks.PoolTasks } {
+        let k = kit.Kit.open(kit.KitDesc { title: "t", assets: "games/gputest/assets", sky: false, mouse_look: false, pause_away: false, style: "cel" })
+        still(mut k)
+        k.view.eye = math.Vec3.new(0.0, 1.2, 4.0)
+        let slab = k.batch.add_mesh(geo.box(math.Vec3.new(6.0, 0.2, 6.0)), geo.Material { rough: 0.9 })
+        k.batch.is_ground(slab)
+        let last: Option<gfx.Shot> = .None
+        // The files of a style come when they come: four pictures count from then on.
+        let (i, dressed) = (0u64, 0u32)
+        while dressed < 4 && i < 2000 {
+            if k.worn().id == "cel" { dressed += 1 }
+            k.frame.labels(gfx.Layers.ALL, k.app.w, k.app.h, i)
+            i += 1
+            assert k.begin()
+            while k.tick() {}
+            k.batch.push(slab, math.Mat4.from_translation(math.Vec3.new(0.0, -0.2, 0.0)))
+            k.show()
+            if k.frame.take_labels(true) is .Some(s) { last = .Some(s) }
+        }
+        assert rhi.take_error() == ""
+        assert k.worn().id == "cel"
+        // The slab has a class of its own in the picture, not that of what nobody labels.
+        assert last is .Some(s) && s.classes.count { x => x > 1 } > 1000
+    }
+}
+test "a fault of the graphics card is still there to be taken after an app has shown its picture" {
+    provide { rhi.Host, plat.Plat } {
+        let a = app.App.open("test", SIDE, SIDE)
+        for i in 0..3u32 {
+            assert a.begin()
+            if i == 1 { let _ = rhi.shader("this is no shader") }
+            a.end()
+        }
+        assert rhi.take_error() != ""
+        assert rhi.take_error() == ""
     }
 }

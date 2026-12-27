@@ -214,6 +214,17 @@ Why a few: four that began together held up the page for 0.13 to 0.6 s on an M4,
 
 A picture with `App.loading` set, as `agent.loading` sets it, is a loading screen and not that first picture. A world that is first drawn after it would hold the last loading screen still until all its pipelines are there, a third to half a second for a street in the rain. `App.rehearse` lets a game draw its world unseen for three frames instead. What these submits still lack they wait for in `late`, and the frames of the loading screen are sent above them, writes and all (`above` in `host.js`), until `App.making` is 0. Only Chrome does this; elsewhere `making` stays 0 and all is as without it.
 
+## Pictures of one sample
+A pipeline with `samples: 4` may also be drawn into a pass whose pictures have one sample a pixel. The host then takes a second version of it, which it makes when that is first drawn, so nothing needs its pipelines twice and nobody pays for what is not used. `gfx.Post.one_sample` lives on this.
+
+Such a version has no `alpha_to_coverage`, for one sample is covered or not. What stands between a line `//#single` and a line `//#end` is in the shader of this version alone. A cut-out throws its pixels away there, by chance and in proportion:
+```wgsl
+//#single
+  if (alpha <= bones_noise(i.p.xy)) { discard; }
+//#end
+```
+`rhi.single(true)` says that such pictures are coming: from then on the pipelines of a scene, those with the format of its colour and its depth, are made in this version, and the one for four samples waits until somebody draws with it. The new version has the other's place in the order in which a browser makes them, and `rhi.ready` answers for it. The answer of `single` is whether all that was drawn with so far is there for one sample; what is not is begun, so ask again in the next frame. `rhi.single(false)` is the way back. Natively the answer is always yes, and what is missing is made when it is drawn.
+
 ## Other light for every shader
 `rhi.dress(wgsl)` puts a text into every shader with the light of `gfx.PRELUDE`, those of packages and games too, and opens their parts `//#ink`. A function `fn bones_NAME(` in it takes the place of the shader's own, which goes on as `bones_NAME_true`. Pipelines are made anew when they are next used, natively a hitch, in a browser a moment before the next picture. `rhi.dress("")` takes it off again. `gfx.Frame.wear` is what a game calls.
 

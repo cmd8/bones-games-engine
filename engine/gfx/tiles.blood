@@ -37,6 +37,8 @@ fn samples_to(mut c: rhi.Cmd, scene: u32, to: rhi.View, asks: bool) {
     c.words[last + 5] = 0
     if !asks { c.words[last + 12] = 0 }
 }
+/// The last pass in `c` that draws into the scene does not keep its depth.
+fn drop_deep_at_last(mut c: rhi.Cmd, scene: u32) { if scene_pass(c, scene) is .Some(at) { c.words[at + 12] = 0 } }
 /// Whether something set after the opaque pass leaves its depth in the scene: water does, glass and smoke do not.
 fn late_deepens(c: rhi.Cmd, scene: u32) -> bool {
     let at: u64 = 0
@@ -53,7 +55,9 @@ fn Frame.drop_late(f: Frame, mut c: rhi.Cmd) -> bool needs { rhi.Host } {
     let end = lone_end(c, f.ms_color.view().id, made, f.chain.uni.id, f.level.id)
     if end == 0 { return false }
     c.back_to(end)
-    draw_to(mut c, f.scene_depth.view(), false, f.chain.depth, f.chain.depth_group, TIMER_COPY)
+    // With one sample a pixel no card has averaged the scene for whoever reads it plain.
+    if f.chain.one && f.weight <= 0.0 { f.plain_scene(mut c) }
+    f.chain.copy_deep(mut c, f.scene_depth.view(), TIMER_COPY)
     true
 }
 /// The word after the pass that clears the scene, when all that follows is passes that draw one of `made`, copies into the buffer `look`, and passes that go on with the scene

@@ -175,6 +175,9 @@ struct T { @location(0) colour: vec4f, @builtin(frag_depth) depth: f32 };
   let p = picture(m, i.a.xy, i.eye, ray, foot); let q = picture(m, i.a.zw, i.eye, ray, foot); let r = picture(m, i.b, i.eye, ray, foot); let c = p.colour * i.w.x + q.colour * i.w.y + r.colour * i.w.z;
   // Far things are thinner than their pixels: let coverage through as it is instead of cutting at half.
   let sharp = saturate((c.a - 0.5) / max(fwidth(c.a), 0.05) + 0.5); let alpha = mix(sharp, saturate(c.a * 1.3), saturate(wide * m.e.z * 0.25 - 0.5)); if (alpha < 0.02) { discard; }
+//#single
+  if (alpha <= bones_noise(i.p.xy)) { discard; }
+//#end
   let k = 1.0 / max(c.a, 0.01); let n = p.n * i.w.x + q.n * i.w.y + r.n * i.w.z; let world = place(t, m.a.xyz + (p.at * i.w.x + q.at * i.w.y + r.at * i.w.z) * k * m.a.w); let extra = (p.extra * i.w.x + q.extra * i.w.y + r.extra * i.w.z) * k; let base = c.rgb * k * tint_of(t).rgb;
   var s = bones_surface(base, normalize(vec3f(dot(cross(t.y.xyz, t.z.xyz), n), dot(cross(t.z.xyz, t.x.xyz), n), dot(cross(t.x.xyz, t.y.xyz), n)) + vec3f(0, 1e-6, 0)), m.b.x, m.b.y);
   if (m.e.y > 0.5) { s.emissive = base * extra * m.e.x; s.albedo *= 1.0 - saturate(extra * 20.0); } else { s.translucency = extra; }

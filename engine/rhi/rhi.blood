@@ -280,6 +280,11 @@ pub fn ready(p: Pipeline) -> bool needs { Host } { p.id == 0 || Host.ready(p.id)
 /// made again when they are next used, as with `part`; an empty text brings the old ones back. `gfx.Frame.wear` is what a game calls.
 pub fn dress(wgsl: str) needs { Host } { Host.dress(wgsl) }
 
+/// Pictures with one sample a pixel come from now on, or those of four again, as `gfx.Post.one_sample` has it. A pipeline with `samples` 4 also draws into a pass whose targets have one: then without
+/// `alpha_to_coverage`, and with the parts of its shader between `//#single` and `//#end`, where a cut-out throws away what coverage would have thinned. Says whether all that was drawn with
+/// so far is there for that: a running game in a browser asks again in every frame, and goes on as before until then. Said before the pipelines are made it spares those that nobody will draw with.
+pub fn single(on: bool) -> bool needs { Host } { Host.single(flag(on)) != 0 }
+
 @derive(Eq) pub enum ShaderState { Pending, Ready, Failed { why: str } }
 /// Compiles WGSL written by someone else: mistakes do not reach `take_error`, they are answered by `shader_state` and stand in the log.
 /// Do not build pipelines from it before it is `Ready`.
@@ -386,6 +391,8 @@ pub struct PipelineDesc {
 /// For the host: from now on `Caps.plain_scene`, or `Caps.cover_scene`.
 const PLAIN: u32 = 256
 const COVERS: u32 = 512
+/// Beside `alpha_to_coverage`: it draws into the scene, so pictures of one sample will want it as well.
+const SCENE: u32 = 2
 /// How a pipeline draws into a scene whose alpha holds a weight, which is 1 everywhere while the scene is plain.
 fn in_scene(t: Target, weighs: bool) -> Target {
     match t.blend {
@@ -416,8 +423,8 @@ fn Shader.tell(s: Shader, framed: bool) needs { Host } {
 pub fn pipeline(d: PipelineDesc) -> Pipeline needs { Host } {
     let w: Vec<u32> = [d.vs.id, d.fs.id, d.layouts.len().to_u32()]
     for l in d.layouts { w.push(l.id) }
-    for v in [d.topology.code(), d.cull.code(), 0, d.depth_format.code, flag(d.depth_write), d.depth_cmp.code(), i32_bits(d.depth_bias), d.depth_slope.to_bits(), d.samples, flag(d.alpha_to_coverage), d.targets.len().to_u32()] { w.push(v) }
     let scene = d.samples > 1 && d.layouts.len() > 0 && d.layouts[0].scene && d.targets.len() > 0 && d.targets[0].format.code == Format.RGBA16F.code
+    for v in [d.topology.code(), d.cull.code(), 0, d.depth_format.code, flag(d.depth_write), d.depth_cmp.code(), i32_bits(d.depth_bias), d.depth_slope.to_bits(), d.samples, flag(d.alpha_to_coverage) | if scene { SCENE } else { 0 }, d.targets.len().to_u32()] { w.push(v) }
     if d.fs.marks && scene { Host.part("written") }
     // What draws into the scene reads it in the late pass, and that is known from what is recorded there.
     let framed = d.layouts.len() > 0 && d.layouts[0].scene

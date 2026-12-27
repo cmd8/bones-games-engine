@@ -101,6 +101,9 @@ fn strand(col: vec3f, t: vec3f, v: vec3f, l: vec3f, h: f32, open: f32) -> vec3f 
   let n = normalize(v - t * sv + vec3f(1e-5)); let wrap = saturate((dot(n, l) + 1.0) * 0.25) / 3.1416 * 1.6; let lum = max(dot(col, vec3f(0.3, 0.6, 0.1)), 1e-3); return (c * cl + sqrt(col) * wrap * pow(max(col / lum, vec3f(0.05)), vec3f(1.0 - open)) * 0.8 * mix(0.6, 1.0, cl)) * open;
 }
 @fragment fn fs(i: O) -> @location(0) vec4f {
+//#single
+  if (i.c.a <= min(bones_noise(i.p.xy), 0.98)) { discard; }
+//#end
   let n21 = fract(52.9829189 * fract(dot(i.p.xy, vec2f(0.06711056, 0.00583715))) + i.k.y * 7.0); let v = bones_to_eye(i.w); let t = normalize(i.t); let g = textureSampleLevel(lit, bones_linear, (i.w - S.lo) / S.size, 0.0); let col = i.c.rgb;
   let skin = mix(0.35, 1.0, smoothstep(0.0, 0.55, i.k.x)); var c = vec3f(0);
   if (bones.sun_dir.w > 0.0) { let open = exp(-g.x) * bones_shadow(i.w + bones.sun_dir.xyz * S.reach, vec3f(0)) * mix(0.7, 1.0, skin); c += strand(col, t, v, bones.sun_dir.xyz, i.k.z, open) * bones.sun_color.rgb; }

@@ -266,6 +266,8 @@ pub struct Frame {
     late: rhi.Group = rhi.Group {}
     ms_color: rhi.Texture = rhi.Texture {}
     ms_depth: rhi.Texture = rhi.Texture {}
+    /// Of each pixel of these two.
+    samples: u32 = 0
     prev: math.Mat4 = math.Mat4.IDENTITY
     index: u32 = 0
     time: f64 = 0.0
@@ -557,13 +559,18 @@ fn Frame.group0(f: Frame, color: rhi.Texture, depth: rhi.Texture, cells: rhi.Tex
 /// The size of the picture after a scene of `w` x `h`: with `taa` that of the screen, unless a film draws larger.
 fn Frame.shown(f: Frame, w: u32, h: u32) -> (u32, u32) { if f.chain.taa.on && w <= f.out_w && h <= f.out_h { (f.out_w, f.out_h) } else { (w, h) } }
 fn Frame.resize(mut f: Frame, w: u32, h: u32) needs { rhi.Host } {
-    // While the size stays, so do the four: games and other packages hold groups with them, and look only at the size.
+    let samples = if f.chain.one { 1 } else { SAMPLES }
+    if w != f.w || h != f.h || samples != f.samples {
+        if f.w != 0 { for t in [f.ms_color, f.ms_depth] { rhi.destroy_texture(t) } }
+        f.samples = samples
+        f.ms_color = rhi.texture(rhi.TextureDesc { w, h, samples, format: HDR, usage: rhi.TEX_RENDER | rhi.TEX_BIND })
+        f.ms_depth = rhi.texture(rhi.TextureDesc { w, h, samples, format: DEPTH, usage: rhi.TEX_RENDER | rhi.TEX_BIND })
+    }
+    // While the size stays, so do these: games and other packages hold groups with them, and look only at the size.
     if w != f.w || h != f.h {
-        if f.w != 0 { for t in [f.ms_color, f.ms_depth, f.scene_color, f.scene_depth] { rhi.destroy_texture(t) } }
+        if f.w != 0 { for t in [f.scene_color, f.scene_depth] { rhi.destroy_texture(t) } }
         f.w = w
         f.h = h
-        f.ms_color = rhi.texture(rhi.TextureDesc { w, h, samples: SAMPLES, format: HDR, usage: rhi.TEX_RENDER | rhi.TEX_BIND })
-        f.ms_depth = rhi.texture(rhi.TextureDesc { w, h, samples: SAMPLES, format: DEPTH, usage: rhi.TEX_RENDER | rhi.TEX_BIND })
         f.scene_color = rhi.texture(rhi.TextureDesc { w, h, mips: scene_mips(w, h), format: HDR, usage: rhi.TEX_RENDER | rhi.TEX_BIND | rhi.TEX_COPY_SRC | rhi.TEX_COPY_DST })
         f.fresh_deep = true
         f.scene_depth = rhi.texture(rhi.TextureDesc { w, h, format: rhi.Format.R32F, usage: rhi.TEX_RENDER | rhi.TEX_BIND | rhi.TEX_COPY_SRC })
@@ -728,6 +735,14 @@ pub fn Frame.rebase(mut f: Frame, m: math.Mat4) {
     f.roof_drawn = 0
     f.track.moved(m)
 }
+/// Whether this picture has one sample a pixel, see `Post.one_sample`. While a game runs it goes over when every pipeline that draws its scene is there for that, and back likewise.
+fn Frame.picks_one(mut f: Frame) -> bool needs { rhi.Host } {
+    let p = f.look()
+    let want = p.taa && p.one_sample
+    if want == f.chain.one { return want }
+    let ready = rhi.single(want)
+    if ready || f.index == 0 || f.book.asked { want } else { f.chain.one }
+}
 //# The passes of a frame, in this order
 /// Uploads camera, sun, cascades and lights, updates the sky capture and light clusters. Call before recording passes.
 pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, given: Camera, env: Environment, lights: [Light]) needs { rhi.Host } {
@@ -741,10 +756,14 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, given: Camera, env: 
     f.out_w = std.num.max(w, 1)
     f.out_h = std.num.max(h, 1)
     let (rw, rh) = steady_size((share_of(f.out_w, f.scale), share_of(f.out_h, f.scale)), (f.w, f.h), (f.out_w, f.out_h))
-    let swap = f.look().taa != f.chain.taa.on
-    if swap {
+    let one = f.picks_one()
+    // On one sample a picture without `taa` would be bare steps, so it goes on until the four are there again.
+    let taa = f.look().taa || one
+    let swap = taa != f.chain.taa.on || one != f.chain.one
+    if taa != f.chain.taa.on {
         if f.chain.taa.on { f.chain.taa.free() } else { f.chain.taa.on = true }
     }
+    if one != f.chain.one { f.chain.be_one(one) }
     if rw != f.w || rh != f.h || swap || f.shown(rw, rh) != (f.chain.w, f.chain.h) || f.look().ao_apart(rh) != f.chain.ao_step || (f.look().spreads() && !f.chain.lit) {
         f.chain.lit = f.look().spreads()
         f.resize(rw, rh)
@@ -773,8 +792,8 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, given: Camera, env: 
     let fine: f32 = 1.0
     if f.chain.taa.on {
         let share = std.f32.max(f.chain.w.to_f32() / rw.to_f32(), 1.0)
-        let (x, y) = jitter_of(f.index, (8.0 * share * share).ceil().to_u32())
-        let far = taa_reach(share).0
+        let (x, y) = jitter_of(f.index, ((if one { 16.0f32 } else { 8.0 }) * share * share).ceil().to_u32())
+        let far = taa_reach(share, one).0
         shift = (x * far, y * far)
         fine = TAA_FINE / share
         if camera.wide > 0.0 {
@@ -1100,7 +1119,7 @@ fn Frame.weighs(f: Frame) -> f32 needs { rhi.Host } {
 pub fn Frame.begin_opaque(f: Frame, mut c: rhi.Cmd) {
     // `begin` captured a lent sky before the first `compute` had filled it: without this the first picture has no ambient light.
     if f.lent is .Some(_) && f.moment == 1 && !f.guest { f.sky.record(mut c, f.sky.capture, f.build, f.uni, SH_AT) }
-    c.render([rhi.Color { view: f.ms_color.view(), resolve: f.scene_mean(), clear: .Some((0.0f32, 0.0f32, 0.0f32, 1.0f32)) }], .Some(rhi.Depth { view: f.ms_depth.view(), clear: .Some(0.0f32) }), TIMER_OPAQUE)
+    c.render([rhi.Color { view: f.ms_color.view(), resolve: if f.chain.one { rhi.View {} } else { f.scene_mean() }, clear: .Some((0.0f32, 0.0f32, 0.0f32, 1.0f32)) }], .Some(rhi.Depth { view: f.ms_depth.view(), clear: .Some(0.0f32) }), TIMER_OPAQUE)
     c.group(0, f.early)
     if f.lent is .None {
         c.at_last(f.sky.draw, f.early, f.sky.own())
@@ -1130,7 +1149,7 @@ pub fn Frame.resolve_scene(f: Frame, mut c: rhi.Cmd) {
 /// Where the samples of the scene are averaged into before the late pass: weighed light goes where the finished scene will be, and is made plain from there.
 fn Frame.scene_mean(f: Frame) -> rhi.View { if f.weight > 0.0 { f.chain.mean.view() } else { f.chain.haze[0] } }
 fn Frame.plain_scene(f: Frame, mut c: rhi.Cmd) {
-    if f.weight <= 0.0 { return }
+    if f.weight <= 0.0 && !f.chain.one { return }
     f.chain.look_now(mut c)
     draw_to(mut c, f.chain.haze[0], false, f.chain.copy, f.chain.mean_read, 0)
 }
@@ -1154,7 +1173,8 @@ fn Frame.level_cover(f: Frame, mut c: rhi.Cmd) {
 pub fn Frame.skip_late(f: Frame, mut c: rhi.Cmd) {
     // Nobody will read the mean of the samples that a late pass would have found in `bones_scene_color`.
     if f.weight <= 0.0 && !f.track.on { drop_mean(mut c, f.ms_color.view().id) }
-    draw_to(mut c, f.scene_depth.view(), false, f.chain.depth, f.chain.depth_group, 0)
+    if f.weight <= 0.0 && f.chain.one { f.plain_scene(mut c) }
+    f.chain.copy_deep(mut c, f.scene_depth.view(), 0)
 }
 /// Whether something may read `scene_depth` once the scene is drawn. That `group(true)` is bound or the texture copied, `drop_deep` sees for itself.
 fn Frame.reads_deep(f: Frame, look: Post) -> bool needs { rhi.Host } {
@@ -1174,7 +1194,7 @@ pub fn Frame.finish(mut f: Frame, mut c: rhi.Cmd) needs { rhi.Host } {
     if f.chain.taa.on {
         let quick = f.weight > 0.0
         let way: Settling = if !quick { .Samples } else if alone { .Ready } else if late_deepens(c, f.ms_color.view().id) { .Deeper } else { .Over }
-        if quick { samples_to(mut c, f.ms_color.view().id, if alone { f.chain.taa.now.view() } else { f.chain.mean.view() }, way != .Over) }
+        if f.chain.one { if way == .Over { drop_deep_at_last(mut c, f.ms_color.view().id) } } else if quick { samples_to(mut c, f.ms_color.view().id, if alone { f.chain.taa.now.view() } else { f.chain.mean.view() }, way != .Over) }
         f.send_taa(way, moves)
     }
     // A mirror reads the last picture in that very pass, so the new one cannot end in its place.

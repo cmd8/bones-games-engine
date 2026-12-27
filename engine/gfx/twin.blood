@@ -264,6 +264,9 @@ fn Frame.draw_solid(f: Frame, mut c: rhi.Cmd, notes: [rhi.Note], all: u64) {
     }
     c.end()
 }
+/// A twin tells what is there and where it was, and draws no light: it wears no look (`Frame.wear`), whose words for what a thing is (`BONES_THING`, `BONES_GROUND`) are other numbers than those of labels.
+/// The hosts dress every text with the light of the prelude, which they know by this line, and open its parts `ink` with it.
+fn undressed(wgsl: str) -> str { wgsl.replace("fn bones_light(surface", "fn bones_light( surface").replace("//#ink", "//#undressed") }
 fn Frame.build_twin(mut f: Frame, pipe: u32, t: rhi.Twin, things: bool) needs { rhi.Host } {
     let labels = f.track.labels
     let i: u64 = 0
@@ -272,7 +275,7 @@ fn Frame.build_twin(mut f: Frame, pipe: u32, t: rhi.Twin, things: bool) needs { 
     // What only repeats colours has no motion to tell either.
     f.track.twins[i].still = t.still || t.plain
     if f.track.twins[i].still && f.track.lean { return }
-    let s = rhi.shader(if t.plain { "${PRELUDE}${t.wgsl}" } else if labels { "${PRELUDE}${TWIN_WGSL}${TWIN_LABEL}${t.wgsl}" } else { "${PRELUDE}${TWIN_WGSL}${TWIN_MOTION}${t.wgsl}" })
+    let s = rhi.shader(if t.plain { "${PRELUDE}${t.wgsl}" } else { undressed("${PRELUDE}${TWIN_WGSL}${if labels { TWIN_LABEL } else { TWIN_MOTION }}${t.wgsl}") })
     let d = t.desc
     let layouts: Vec<rhi.Layout> = [f.layout]
     for l in d.layouts { layouts.push(l) }
