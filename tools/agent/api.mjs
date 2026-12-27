@@ -149,10 +149,21 @@ const field = (f, most) => f.text ?? `${f.name}: ${f.type}${brief(f.def, most)}`
 const constant = (x, most = 30) => { const m = /^pub const (\S+): ([^=]*?)\s*=\s*([\s\S]*)$/.exec(x.sig); return m ? `${m[1]}: ${m[2]}${brief(flat(m[3]), most)}` : flat(x.sig.replace(/^pub (const )?/, '')) }
 /// Texts put side by side until a line is full.
 function packed(parts, before = '', wide = 120) { const out = []; let l = ''; for (const p of parts) if (l && l.length + p.length > wide) { out.push(before + l); l = p } else l += (l ? ', ' : '') + p; if (l) out.push(before + l); return out }
+/// True when the first sentence of a comment says no more than the name and its owner do: "Creates a hero" on `Hero.new`.
+const EMPTY = new Set('a an the of to for in on at its it this that is are and or with from by as new make makes create creates return returns give gives get gets set sets one value'.split(' '))
+function echo(x) { const have = new Set(`${x.name} ${x.pkg}`.replace(/([a-z\d])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(stem)); const said = first(x.doc).toLowerCase().split(/[^a-z0-9]+/).filter(w => w && !EMPTY.has(w)); return said.every(w => have.has(stem(w))) }
+/// What the pages with a whole game show in use, by the last part of its name: such a call is only named in the answer about its type.
+const PAGES = ['third', 'first', 'side'], HOLDER = { Kit: 'k', Level: 'level', Hero: 'hero|friend', Ui: 'ui', Being: 'b', Actions: 'actions', Agent: 'agent', Look: 'dusk|night' }
+let shown
+function onPage(x) {
+  if (x.kind !== 'fn' || !ownerOf(x)) return false
+  shown ??= PAGES.map(k => textOf(join(ROOT, 'skills/bones/references', k + '.md'))).join('\n')
+  const o = last(ownerOf(x)), n = last(x.name); return new RegExp(`\\b(?:${o}${HOLDER[o] ? '|' + HOLDER[o] : ''})\\.${n}\\(`).test(shown)
+}
 /// One item in a list: 1 its name, 2 with its signature or fields, 3 with comments.
 function row(x, level, before = '', alone = false) {
   if (level === 1) return last(x.name)
-  const note = level > 2 && x.doc ? '  // ' + first(x.doc) : ''
+  const note = level > 2 && x.doc && !echo(x) ? '  // ' + first(x.doc) : ''
   if (x.kind === 'fn') return call(x, alone) + note
   if (x.kind === 'const') return constant(x) + note
   const shown = x.fields.filter(f => f.pub)
@@ -176,16 +187,17 @@ function groups(items) {
 }
 /// As much as fits one reading, in characters.
 const dependency = p => Object.entries(read.deps[p.folders[0].split('/')[1]] ?? {}).sort((a, b) => b[1] - a[1])[0]?.[0] ?? (p.lib ? `Dep { name: "${p.name}", source: .Blood }` : `Dep { name: "${p.folders[0].split('/')[1]}" }`)
-const PAGE = 20000
+/// Most letters of a package's list: with --more, and with --all.
+const PAGE = 5000, ALL = 6500
 const line = p => p.lib ? `a library of Blood that Bones uses` : p.folders.map(f => summary(f)).join('\n  and ')
-export function list(p, every, most = PAGE) {
+export function list(p, every, most = every ? ALL : PAGE) {
   const mine = p.items.filter(x => every || !x.inside), left = p.items.filter(x => !every && x.inside), level = new Map(mine.map(x => [x, 1])), all = groups(mine); let size = mine.reduce((n, x) => n + last(x.name).length + 2, 0) + left.reduce((n, x) => n + x.name.length + 2, 0) + all.length * 12
   // What games use most is told most fully. Signatures of all come before the comments of any.
   const by = [...mine].sort((a, b) => b.use - a.use); let short = 0
-  for (const to of [2, 3]) for (const x of by) if (level.get(x) === to - 1) { const more = row(x, to).length + 3 - row(x, to - 1).length; if (every || size + more <= most) { level.set(x, to); size += more } else short++ }
+  for (const to of [2, 3]) for (const x of by) if (level.get(x) === to - 1) { const more = row(x, to).length + 3 - row(x, to - 1).length; if (size + more <= most) { level.set(x, to); size += more } else short++ }
   const dep = dependency(p)
-  const out = [`${p.name}: ${line(p)}`, `In package.blood: ${dep}. ${p.lib ? '' : `By example: ${p.name === 'kit' ? 'skills/bones/references/drive.md, one whole small game in the order of its calls; ' : ''}bones guide ${p.folders[0].split('/')[1]}. `}In full: bones api ${p.name}.NAME …`, `.f(x) is called on a value of the type above it; T.f(x), f(x), T {} from outside are ${p.name}.T.f(x), ${p.name}.f(x), ${p.name}.T {}.${/\[[RPT]+\]$/m.test(all.flatMap(g => g.items).filter(x => x.kind === 'fn').map(x => call(x)).join('\n')) ? ' [RPT]: whoever calls it says needs { rhi.Host, plat.Plat, std.tasks.Tasks }.' : ''}`]
-  if (short) out.push(`To fit one reading the comments of ${short} less used names are left out: ask for them by name, or for all with --all.`)
+  const out = [`${p.name}: ${line(p)}`, `In package.blood: ${dep}. ${p.lib ? '' : `By example: ${p.name === 'kit' ? 'bones guide third, one whole game; ' : ''}bones guide ${p.folders[0].split('/')[1]}. `}In full: bones api ${p.name}.NAME …`, `.f(x) is called on a value of the type above it; T.f(x), f(x), T {} from outside are ${p.name}.T.f(x), ${p.name}.f(x), ${p.name}.T {}.${/\[[RPT]+\]$/m.test(all.flatMap(g => g.items).filter(x => x.kind === 'fn').map(x => call(x)).join('\n')) ? ' [RPT]: whoever calls it says needs { rhi.Host, plat.Plat, std.tasks.Tasks }.' : ''}`]
+  if (short) out.push(`To fit one reading, what games use most is told most fully and the rest by name: ask for one by its name.`)
   for (const g of all) {
     out.push(`\n## ${g.title}`); const names = [], parts = new Map(); for (const x of g.items) if (level.get(x) === 1) names.push(last(x.name)); else { const k = x.kind === 'fn' ? x.part : ''; if (!parts.has(k)) parts.set(k, []); parts.get(k).push(x) }
     for (const [k, l] of [...parts].sort((a, b) => !!a[0] - !!b[0])) { if (k) out.push(`- ${k}:`); let plain = []; const flush = () => { out.push(...packed(plain)); plain = [] }; for (const x of l) if (x.kind === 'const' && !(level.get(x) > 2 && x.doc)) plain.push(constant(x)); else { flush(); out.push(row(x, level.get(x))) } flush() }
@@ -269,13 +281,14 @@ function description(x, context) {
   return 'The ' + x.kind + ' for ' + words + ' in ' + context
 }
 export const readField = f => 'let _ = value.' + f.name
-function short(x, query) {
+function short(x, query, lean = false) {
   const name = qualified(x), part = last(clean(query)).toLowerCase()
   const f = last(x.name).toLowerCase() !== part && x.fields.find(f => f.pub && f.name?.toLowerCase() === part)
   const sig = f ? field(f) : x.kind === 'const' ? 'const ' + constant(x, 80) : x.sig.replace(/^pub /, '')
   const doc = f ? f.doc || (x.kind === 'enum' ? 'One of the choices for ' : 'The ' + f.name.replaceAll('_', ' ') + ' of ') + name : note[name] || x.doc
   const context = x.part || ownerOf(x) || x.pkg
-  const what = doc ? first(doc, 210).split(/(?<=[.?!]) (?=[A-Z`])/)[0].replace(/\.$/, '') : description(x, context)
+  // A field asked for by its name is told whole: its type shows only the first sentence of each.
+  const what = f && f.doc ? flat(f.doc).slice(0, 1500).replace(/\.$/, '') : doc ? first(doc, 210).split(/(?<=[.?!]) (?=[A-Z`])/)[0].replace(/\.$/, '') : description(x, context)
   const near = new Set()
   for (const [, pkg, type] of sig.matchAll(/(?<![\w.])(?:([a-z]\w*)\.)?([A-Z]\w*)/g)) {
     const p = pkg ?? x.pkg
@@ -288,7 +301,8 @@ function short(x, query) {
   const e = f && x.kind === 'struct' ? { code: readField(f) } : sample(x, f)
   const out = ['# ' + name + (f ? '.' + f.name : ''), sig, what.replace(/^[a-z]/, c => c.toUpperCase()) + (/[?!…]$/.test(what) ? '' : '.'), (e.entry ? 'Program entry point. Check: ' : 'Example: ') + e.code]
   if (!near.size) near.add(x.pkg)
-  out.push('Near: ' + [...near].slice(0, 7).join(', '))
+  // Asked for with others, a name is told alone: what stands near it is one more question away.
+  if (!lean) out.push('Near: ' + [...near].slice(0, 7).join(', '))
   if (x.kind !== 'fn' && x.kind !== 'const') out.push('The whole type: bones api ' + name)
   return out.join('\n')
 }
@@ -307,7 +321,7 @@ function mapOf(p) {
     const names = rest.slice(0, 8).map(x => ownerOf(x) === g.title ? '.' + last(x.name) : x.name).join(', ')
     const doc = note[qualified(head)] ?? head.doc
     const row = g.title + (g.title === head.name && doc ? ' — ' + first(doc, 70) : '') + (names ? '\n  ' + names : '')
-    if (out.join('\n').length + row.length > 3300) { out.push('Other types and calls: bones api ' + p.name + ' --more'); break }
+    if (out.join('\n').length + row.length > 1900) { out.push('Other types and calls: bones api ' + p.name + ' --more'); break }
     out.push(row)
   }
   return out.join('\n')
@@ -319,33 +333,36 @@ function beside(x, texts) {
   return out
 }
 /// Most letters that one name in full may take: a type with a hundred calls is told as far as games use it, the rest by name.
-const FULL = 8000
+const MORE = 'A call or field in full: bones api '
+const FULL = 2700, CALL = 4300
 function full(x, most = FULL) {
   const p = all().by[x.pkg], put = d => d.trim().split('\n').map(l => '/// ' + l.trim()).join('\n'), name = `${x.pkg}.${x.name}`, out = [`# ${name}${p.lib ? ' (a library of Blood)' : ''}`]; if (x.doc) out.push(put(x.doc))
-  let cut = false
+  let cut = false, paged = []
   if (x.kind === 'fn') out.push(x.sig.replace(/^pub /, ''))
   else if (x.kind === 'const') out.push(x.sig.length > 2500 ? x.sig.slice(4, 2500) + ' …' : x.sig.slice(4))
   else {
-    const shown = x.fields.filter(f => f.pub), fns = groups(p.items).find(g => g.items[0] === x)?.items.filter(y => y.kind === 'fn' && !y.inside) ?? []
+    const shown = x.fields.filter(f => f.pub), every = groups(p.items).find(g => g.items[0] === x)?.items.filter(y => y.kind === 'fn' && !y.inside) ?? [], fns = every.filter(y => !onPage(y)).sort((a, b) => b.games - a.games || b.use - a.use)
+    paged = every.filter(onPage)
     const whole = f => f.text ?? `${f.name}: ${f.type}${f.def === undefined ? '' : ' = ' + f.def}`, wide = shown.reduce((n, f) => n + whole(f).length + (f.doc ? f.doc.length + 14 : 2), 0) + fns.reduce((n, y) => n + row(y, 3).length + 3, 0)
     // In full when it fits. Else what games use most keeps its comment, in the order of the source, and the rest is told shortly: fields a third, calls the rest.
     cut = wide + out.join('\n').length > most; const told = new Set(), level = new Map(fns.map(y => [y, cut ? 1 : 3]))
     if (cut) {
       const { games } = all(), often = f => games.get('.' + f.name) ?? 0; let size = shown.reduce((n, f) => n + field(f, 24).length + 2, 0)
-      for (const f of [...shown].filter(f => f.doc).sort((a, b) => often(b) - often(a))) { const more = first(f.doc, 90).length + 12; if (size + more > most / 3) break; told.add(f); size += more }
+      for (const f of [...shown].filter(f => f.doc).sort((a, b) => often(b) - often(a))) { const more = first(f.doc, 90).length + 12; if (size + more > (every.length ? most / 3 : most - 400)) break; told.add(f); size += more }
       size = out.join('\n').length + size + fns.reduce((n, y) => n + last(y.name).length + 2, 0)
       const by = [...fns].sort((a, b) => b.games - a.games || b.use - a.use), raise = (l, to) => { for (const y of l) { const more = row(y, to).length + 3 - (to === 2 ? last(y.name).length + 2 : row(y, 2).length + 3); if (level.get(y) === to - 1 && size + more <= most - 300) { level.set(y, to); size += more } } }
       raise(by.filter(y => y.games), 2); raise(by, 3); raise(by, 2)
     }
     out.push(`${x.sig.replace(/^pub /, '')} {${shown.length ? '' : x.fields.length ? ' /* its fields are its own: make it with a function below */ }' : ' }'}`)
-    if (shown.length) { let plain = []; const flush = () => { out.push(...packed(plain, '    ')); plain = [] }; for (const f of shown) { if (cut) { if (told.has(f)) { flush(); out.push(`    ${field(f, 24)}  // ${first(f.doc, 90)}`) } else plain.push(field(f, 24)) } else if (f.doc) { flush(); out.push(`    /// ${f.doc}`, `    ${whole(f)}`) } else plain.push(whole(f)) } flush(); out.push('}') }
+    if (shown.length) { let plain = []; const flush = () => { out.push(...packed(plain, '    ')); plain = [] }; for (const f of shown) { if (cut) { if (told.has(f)) { flush(); out.push(`    ${field(f, 24)}  // ${first(f.doc, 90)}`) } else plain.push(field(f, 24)) } else if (f.doc) { flush(); out.push(`    ${whole(f)}  // ${first(f.doc, 90)}`) } else plain.push(whole(f)) } flush(); out.push('}') }
     const rows = fns.filter(y => level.get(y) > 1), names = fns.filter(y => level.get(y) === 1)
     if (rows.length) out.push('With it:', ...rows.map(y => '  ' + row(y, fns.length > 60 && !y.use ? Math.min(2, level.get(y)) : level.get(y))))
     if (names.length) out.push(...packed(names.map(y => last(y.name)), '  also: '))
+    if (paged.length) out.push('  on the page with its use (bones guide third, first or side):', ...packed(paged.map(y => last(y.name)), '    '))
   }
-  const near = beside(x, x.kind === 'fn' ? [x.sig.slice(4)] : x.fields.filter(f => f.pub).map(f => f.type ?? f.text)); let size = out.join('\n').length; for (const n of near) if (size + n.length < most + 1500) { out.push(n); size += n.length }
+  const near = beside(x, x.kind === 'fn' ? [x.sig.slice(4)] : x.fields.filter(f => f.pub).map(f => f.type ?? f.text)); let size = out.join('\n').length; for (const n of near) if (size + n.length < most) { out.push(n); size += n.length }
   const e = sample(x); out.push(e.entry ? 'Program entry point. Check: ' + e.code : 'In a game: ' + e.code)
-  if (cut) out.push(`This is what games use of ${name}, enough to write with. A call or field in full: bones api ${name}.NAME`)
+  if (cut || paged.length) out.push(MORE + name + '.NAME')
   return out.join('\n')
 }
 
@@ -433,7 +450,7 @@ export function api(names = [], every = false, more = true) {
     const folder = n.replace(/^(engine|organs)\//, ''), p = by[n.toLowerCase()] ?? Object.values(by).find(p => p.folders.some(f => f.split('/')[1] === folder))
     if (p) { out.push(more || every ? list(p, every) : mapOf(p)); continue }
     const hit = meant(n); if (!hit.length) { bad.push(n); continue }
-    if (hit.length > 3) out.push(`${n} is the name of ${hit.length} things; ask for one of them:\n${hit.sort((a, b) => b.use - a.use).slice(0, 20).map(x => '  ' + told(x)).join('\n')}`); else out.push(...hit.map(x => more || every || whole(x, n) ? full(x, Math.max(2500, Math.min(FULL, Math.floor(24000 / names.length)))) : short(x, n)))
+    if (hit.length > 3) out.push(`${n} is the name of ${hit.length} things; ask for one of them:\n${hit.sort((a, b) => b.use - a.use).slice(0, 20).map(x => '  ' + told(x)).join('\n')}`); else out.push(...hit.map(x => more || every || whole(x, n) ? { x } : short(x, n, names.length > 3)))
   }
   for (const n of bad) {
     const why = `there is no public name "${n}"`
@@ -442,13 +459,17 @@ export function api(names = [], every = false, more = true) {
     if (!out.length && bad.length === 1) throw new Refusal(why, todo)
     out.push(`${why}\nDo: ${todo}`)
   }
-  return out.join('\n\n')
+  // One call is one reading: the short answers first, and the types share what is left of it.
+  const types = out.filter(o => typeof o !== 'string'), left = CALL - out.reduce((n, o) => n + (typeof o === 'string' ? o.length + 2 : 0), 0), each = Math.max(700, Math.min(FULL, Math.floor(left / Math.max(1, types.length))))
+  // What every type would say at its end is said once.
+  const said = out.map(o => typeof o === 'string' ? o : full(o.x, each)), end = new RegExp('\\n' + MORE + '\\S+$'), ends = said.filter(t => end.test(t)).length
+  return (ends > 1 ? said.map(t => t.replace(end, '')) : said).join('\n\n') + (ends > 1 ? '\n\n' + MORE + 'TYPE.NAME' : '')
 }
 /// Names that fit a wish in plain words.
 export function finds(text, limit) { const l = find(text, limit); if (!l.length) throw new Refusal(`nothing fits "${text}"`, 'try other words for what it does, or list a package: bones api kit'); return l.map(told).join('\n') + '\nExample: bones api NAME' }
 /// The operation of `tools/bones` and of the MCP server.
 export const apiOp = {
-  about: 'A map (api kit), a type with its fields, defaults and calls (api kit.Hero), a signature and call (api kit.Hero.step), several names at once (api kit.Hero kit.Level.take ui.Area), or a search by purpose (api --find "shake the camera"). Never more than fits one reading. --more adds the types a call takes, --all is the whole package.',
+  about: 'A map (api kit), a type with its fields, defaults and calls (api kit.Hero), a signature and call (api kit.Hero.step), a field with all its choices (api kit.KitDesc.theme), several names at once (api kit.Hero kit.Level.take ui.Area), or a search by purpose (api --find "shake the camera"). One call is one reading: what games use most is told first, what a page with a whole game shows in use is only named. --more is a package with signatures, --all with what only the engine uses.',
   args: { names: { type: 'string', pos: 0, rest: true, about: 'packages or names, with spaces between; nothing lists the packages' }, find: { type: 'string', many: true, about: 'what it should do, in plain words, such as: draw a line' }, more: { type: 'boolean', about: 'show related fields, defaults, methods and comments' }, all: { type: 'boolean', about: 'the whole list with every comment, and what so far only the engine itself uses' } },
   run: (ctx, a) => { if (a.find !== undefined) return { text: finds([a.find, a.names ?? ''].join(' ').slice(0, 300), a.more || a.all ? 12 : 6) }; return { text: api((a.names ?? '').split(/[\s,]+/).filter(Boolean).slice(0, 20), a.all, !!a.more) } }
 }
