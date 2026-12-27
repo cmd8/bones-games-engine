@@ -99,7 +99,7 @@ fn sheet_around(n: vec3f, world: vec3f) -> vec3f {
   return sheet_sky;
 }
 """
-const AROUND: str = "let around = bones_irradiance(s.normal, world); let ahead"
+const AROUND: str = "let around = bones_irradiance(s.normal, world); ahead = "
 fn sheet_text() -> str {
     let draw = "${PRELUDE.replace(AROUND, AROUND.replace("bones_irradiance", "sheet_around"))}${BATCH_IO}${BATCH_DRAW}${SHEET_SKY}"
     for w in SHEET_WORDS { draw = draw.replace(w.0, w.1) }

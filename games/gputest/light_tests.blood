@@ -183,3 +183,41 @@ test "lamps that rest, leave and come back light the first picture like that of 
         assert rhi.take_error() == ""
     }
 }
+/// `n` lamps of all kinds around a ball on a floor, then as many `idle` ones that reach nothing.
+fn few_lamps(n: u64, idle: u64) -> Vec<gfx.Light> {
+    let all = [
+        gfx.Light { pos: math.Vec3.new(0.8, 1.2, 1.4), color: math.Vec3.new(6.0, 3.0, 1.0), range: 5.0 },
+        gfx.Light { pos: math.Vec3.new(-1.6, 2.2, 0.8), dir: math.Vec3.new(0.6, -0.8, -0.2), color: math.Vec3.new(2.0, 5.0, 9.0), range: 7.0, spot: true, angle: 0.5, shadow: true },
+        gfx.Light { pos: math.Vec3.new(0.2, 0.3, -1.4), color: math.Vec3.new(1.0, 8.0, 2.0), range: 2.0 },
+        gfx.Light { pos: math.Vec3.new(1.5, 1.6, -0.4), color: math.Vec3.new(5.0, 1.0, 6.0), range: 4.0, shadow: true }
+    ]
+    let out = [all[i] for i in 0..n]
+    for i in 0..idle { out.push(gfx.Light { pos: math.Vec3.new(0.0, 900.0 + i.to_f32(), 0.0), color: math.Vec3.ONE, range: 0.5 }) }
+    out
+}
+test "a few lamps light a scene without their lists as they do with them" {
+    // Up to four are tried one after the other at every point; from the fifth on the cells of the view are read. The idle ones only change which of the two it is.
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let f = plain()
+        let b = gfx.Batch.new(f)
+        for m in [(geo.box(math.Vec3.new(8.0, 0.2, 8.0)), math.Vec3.new(0.0, -0.6, 0.0), 0.8f32, 0.0f32), (geo.sphere(0.5, 32), math.Vec3.ZERO, 0.3f32, 0.0f32), (geo.sphere(0.4, 32), math.Vec3.new(1.0, 0.0, 0.3), 0.2f32, 1.0f32)] {
+            let id = b.add_mesh(m.0, geo.Material { albedo: math.Vec3.new(0.8, 0.7, 0.5), rough: m.2, metal: m.3 })
+            b.push(id, math.Mat4.from_translation(m.1))
+        }
+        b.upload()
+        let eye = math.Vec3.new(0.5, 1.4, 3.2)
+        let dark = first_of(mut f, mut b, eye, [])
+        for n in 1..5u64 {
+            let want = first_of(mut f, mut b, eye, few_lamps(n, 5))
+            let got = first_of(mut f, mut b, eye, few_lamps(n, 0))
+            let off: u64 = 0
+            for i in 0..got.len() { if got[i] != want[i] { off += 1 } }
+            assert off == 0
+            assert want != dark
+            // The lists rested meanwhile, and are right again after it.
+            assert first_of(mut f, mut b, eye, few_lamps(n, 5)) == want
+        }
+        assert rhi.take_error() == ""
+    }
+}

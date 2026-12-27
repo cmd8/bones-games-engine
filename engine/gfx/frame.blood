@@ -242,6 +242,12 @@ pub struct Frame {
     /// The sun has shone, and a lamp has thrown a shadow: until then shaders may lack the parts for them.
     sunny: bool = false
     shady: bool = false
+    /// There have been more than `FEW` lamps, and something but blackness around the scene.
+    listed: bool = false
+    skylit: bool = false
+    /// A sky that waits for `ambient`, and since when: it is not seen before its light is.
+    dawn: Option<Sky> = Option.None
+    dawned: f64 = 0.0
     chain: Chain
     cast_group: rhi.Group
     lean: rhi.Group
@@ -312,7 +318,7 @@ pub fn Frame.new() -> Frame needs { rhi.Host } {
 pub fn Frame.bare() -> Frame needs { rhi.Host } {
     if rhi.caps().software { rhi.part("software") }
     // The first `begin` says which of these its picture does without: together they take a driver as long as all the rest of a plain lit surface.
-    for n in ["sunlit", "lampshade"] { rhi.part_likely(n) }
+    for n in ["sunlit", "lampshade", "lamplist", "ambient"] { rhi.part_likely(n) }
     // Natively a part that comes later holds up a picture, for nothing is compiled beside it: so the rain is there from the start.
     if std.os.target() is .Wasm {} else {
         rhi.part("wet")
@@ -420,8 +426,21 @@ pub fn Frame.pack_textures(mut f: Frame) needs { rhi.Host } {
     let format = press.format_of(rhi.caps(), .Data)
     if f.press is .None && format.code != 0 && rhi.caps().compute { f.press = .Some(press.Press.new([format])) }
 }
-/// Replaces the sky everywhere: background, ambient light, reflections, fog. Any compile error is in `rhi.take_error()`.
-pub fn Frame.set_sky(mut f: Frame, move s: Sky) needs { rhi.Host } { f.sky.set(f.layout, move s, f.lent.is_none()) }
+/// Replaces the sky everywhere: background, ambient light, reflections, fog. Any compile error is in `rhi.take_error()`. In a browser the first sky after a
+/// black one comes a moment later, together with its light: no picture waits for the shaders that have it.
+pub fn Frame.set_sky(mut f: Frame, move s: Sky) needs { rhi.Host } {
+    f.dawn = .None
+    if f.index > 0 && !f.skylit && f.lent.is_none() && !is_black(s.wgsl) {
+        rhi.part_gently("ambient")
+        f.skylit = true
+        if !rhi.part_there("ambient") {
+            f.dawn = .Some(s)
+            f.dawned = f.time
+            return
+        }
+    }
+    f.sky.set(f.layout, move s, f.lent.is_none())
+}
 /// Forgets every frame drawn so far, as if the next were the first: exposure, occlusion, shadows that are drawn in turns. For a new scene, or after going back
 /// to a copy of the game, whose textures hold what came later.
 pub fn Frame.renew(mut f: Frame) {
@@ -458,6 +477,9 @@ pub fn Frame.set_lamp_size(mut f: Frame, size: u32) needs { rhi.Host } {
 }
 /// Lends the frame the textures of a sky system: call once, when the game starts. `Sky` then draws the background itself.
 pub fn Frame.use_sky(mut f: Frame, v: SkyViews) needs { rhi.Host } {
+    rhi.part("ambient")
+    f.skylit = true
+    f.dawn = .None
     f.lent = .Some(v)
     f.sky.set(f.layout, Sky { wgsl: SKY_LENT, layout: f.lent_layout, group: rhi.group(f.lent_layout, [rhi.Bind.view(0, v.env)]), every: 3 }, false)
     if f.w != 0 { f.regroup() }
@@ -763,6 +785,10 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, given: Camera, env: 
     f.chain.prepare(f.look(), f.looks_back, f.whole())
     // Each joins with the first frame that has it, and brings nothing else with it: together they take a driver twice as long as all the light of a plain surface.
     if !f.sunny { f.sunny = f.needs("sunlit", std.f32.smoothstep(-0.07, 0.0, sun.y) > 0.0 && env.sun_color.length_sq() > 0.0) }
+    if !f.listed { f.listed = f.needs("lamplist", n - shaped > FEW) }
+    // Longer than a second no sky is held back.
+    if f.dawn is .Some(_) && (rhi.part_there("ambient") || (time - f.dawned).abs() > 1.0) { if f.dawn.take() is .Some(s) { f.sky.set(f.layout, move s, f.lent.is_none()) } }
+    if !f.skylit { f.skylit = f.needs("ambient", !f.sky.dark() || f.gi_input.is_some() || env.mirror > 0.0) }
     if !f.shapes && shaped > 0 {
         rhi.part_gently("shaped")
         f.shapes = true
@@ -878,9 +904,13 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, given: Camera, env: 
     // Where the processor draws, every cell lists every light: see `CLUSTER_TWIN`.
     let plain = f.soft && !rhi.caps().compute
     if plain { sent = [n.to_f32(), shaped.to_f32()] }
-    let lamps = if some || plain { f.celled || sent != f.sorted } else { f.celled || f.sorted.len() > 0 }
-    f.celled = false
-    f.sorted = if some || plain { sent } else { [] }
+    // Nobody reads them where lamps are few: then they are left as they are, until somebody does.
+    let read = n - shaped > FEW || shaped > 0
+    let lamps = read && if some || plain { f.celled || sent != f.sorted } else { f.celled || f.sorted.len() > 0 }
+    if read {
+        f.celled = false
+        f.sorted = if some || plain { sent } else { [] }
+    }
     if lamps || marks > 0 {
         c.compute(TIMER_CLUSTERS)
         c.group(0, f.build)

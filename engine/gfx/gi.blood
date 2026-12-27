@@ -99,7 +99,11 @@ fn bones_reflection(r: vec3f, rough: f32, world: vec3f) -> vec3f {
 
 /// Switches the inputs of `bones_irradiance` and `bones_reflection`; `.None` means sky only. Call only when one changed.
 pub fn Frame.set_gi(mut f: Frame, g: Option<GiInput>) needs { rhi.Host } {
-    if g is .Some(_) { rhi.part("gi") }
+    if g is .Some(_) {
+        rhi.part("gi")
+        rhi.part("ambient")
+        f.skylit = true
+    }
     f.gi_input = g
     if f.w != 0 { f.regroup() }
 }

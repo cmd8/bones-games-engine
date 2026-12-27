@@ -269,6 +269,9 @@ pub fn part_likely(name: str) needs { Host } { Host.part_likely(name, 1) }
 /// The first picture does without a part of `part_likely`. In a browser it is left out if nobody has asked for it with `part`. What was compiled with it by then goes on in
 /// Chrome until the one without is ready, which no picture waits for; in other browsers and natively it stays, and does no harm.
 pub fn part_spared(name: str) needs { Host } { Host.part_likely(name, 0) }
+/// Whether everything drawn so far would now be drawn with a part of `part_gently`: for what must not be seen before it, as a new sky before the light it throws.
+/// In a browser asking also begins those pipelines that nobody has drawn with since. Natively it is always so.
+pub fn part_there(name: str) -> bool needs { Host } { Host.part_there(name) != 0 }
 /// WGSL that joins every shader with the light of `gfx.PRELUDE`, those made already too: each `fn bones_NAME(` in it, at the start of a line, takes the place
 /// of the prelude's own, which goes on as `bones_NAME_true`. As long as there is a dress, parts between `//#ink` and `//#end` are there as well. Pipelines are
 /// made again when they are next used, as with `part`; an empty text brings the old ones back. `gfx.Frame.wear` is what a game calls.
