@@ -36,7 +36,7 @@ Keep the order of your loop from picture to picture; a thing that goes from the 
 as `gfx.Batch.place` does, `clear` leaves it, and `paint.unplace(h)` takes it away.
 Thousands that all move: `paint.push_all(fish, skin, n) { _, mut r => for i in r[0].from..r[0].to { r[0].put(at(i), tint(i)) } }` shares your own sums for them among the threads.
 
-**Many materials** lie together in few buffers on the card, 256 to each, for a browser pays for every buffer that a picture reads. The first buffers are small: three materials have 2 KB.
+**Many materials** lie together in few buffers on the card, 256 to each, for a browser pays for every buffer that a picture reads. The first buffers are small: one material has the 512 bytes it always had, three have 2 KB.
 A material that is changed sends its own 384 bytes and no other's, and one that is not sends nothing: `paint.sent_material_bytes()` says how much the last `upload` sent.
 `mat.Painter.free(move paint)` gives back all that a painter has on the card. The textures you baked are yours: `baked.destroy()`.
 

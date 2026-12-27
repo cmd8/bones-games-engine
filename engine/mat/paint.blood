@@ -113,20 +113,19 @@ const PIECES: u64 = 2048
 @derive(Copy) struct Run { mesh: u32, skin: u32, first: u32, count: u32, front: bool = false }
 /// Bytes that the numbers of a material have on the card, a multiple of every `caps().uniform_align`.
 const SKIN_BYTES: u64 = 512
-/// Materials lie together in few buffers, for each buffer that a picture reads costs a browser time, 4,000 of them more than their draws. The first buffer holds `FIRST` materials, the
-/// second as many, each next one twice as many as the one before, until `MOST` are held: from there on each holds `MOST`. `FOLD` is the last that is smaller.
-const FIRST: u64 = 4
+/// Materials lie together in few buffers, for each buffer that a picture reads costs a browser time, 4,000 of them more than their draws. The first buffer holds one material, as
+/// every buffer did before, the second one more, and each next one as many as all before it, until `MOST` are held: from there on each holds `MOST`. `FOLD` is the last that is smaller.
 const MOST: u64 = 256
-const FOLD: u64 = 6
+const FOLD: u64 = 8
 /// Where the numbers of material `i` lie: which buffer of `Painter.pools`, and from which byte on.
 fn spot(i: u64) -> (u64, u64) {
     if i >= MOST { return (i / MOST + FOLD, i % MOST * SKIN_BYTES) }
     let pool: u64 = 0
-    while i >= FIRST << pool { pool += 1 }
-    (pool, (if pool == 0 { i } else { i - (FIRST << (pool - 1)) }) * SKIN_BYTES)
+    while i >= 1 << pool { pool += 1 }
+    (pool, (if pool == 0 { 0 } else { i - (1 << (pool - 1)) }) * SKIN_BYTES)
 }
 /// How many materials buffer `pool` holds.
-fn pool_room(pool: u64) -> u64 { if pool == 0 { FIRST } else if pool <= FOLD { FIRST << (pool - 1) } else { MOST } }
+fn pool_room(pool: u64) -> u64 { if pool == 0 { 1 } else if pool <= FOLD { 1 << (pool - 1) } else { MOST } }
 
 /// Draws meshes with baked materials and with your own surface shaders. See the README for a frame.
 pub struct Painter {
@@ -681,7 +680,7 @@ pub fn Painter.draw(p: Painter, mut c: rhi.Cmd) { p.run(mut c, .Solid) }
 pub fn Painter.draw_late(p: Painter, mut c: rhi.Cmd) { p.run(mut c, .Clear) }
 
 test "materials lie one after the other in buffers that begin small, and none on another" {
-    assert spot(0) == (0, 0) && spot(3) == (0, 3 * SKIN_BYTES) && spot(4) == (1, 0) && spot(8) == (2, 0)
+    assert spot(0) == (0, 0) && spot(1) == (1, 0) && spot(2) == (2, 0) && spot(3) == (2, SKIN_BYTES) && spot(4) == (3, 0)
     assert spot(MOST - 1) == (FOLD, (MOST / 2 - 1) * SKIN_BYTES) && spot(MOST) == (FOLD + 1, 0) && spot(4000) == (4000 / MOST + FOLD, 4000 % MOST * SKIN_BYTES)
     let (pool, at): (u64, u64) = (0, 0)
     for i in 0..5000u64 {
@@ -693,8 +692,8 @@ test "materials lie one after the other in buffers that begin small, and none on
         assert spot(i) == (pool, at)
         at += SKIN_BYTES
     }
-    // Three materials have 2 KB, 4,000 have 22 buffers.
-    assert pool_room(0) * SKIN_BYTES == 2048 && spot(3999).0 == 21
+    // One material has what it had when each had a buffer of its own, 4,000 have 24 buffers.
+    assert pool_room(0) * SKIN_BYTES == 512 && spot(3999).0 == 23
     let held: u64 = 0
     for k in 0..=FOLD { held += pool_room(k) }
     assert held == MOST && pool_room(FOLD + 1) == MOST
