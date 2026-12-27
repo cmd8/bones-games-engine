@@ -31,4 +31,4 @@ Until then a game that takes models away cannot be played blind.
 
 ## Smaller things
 - A recipe with `style art=` that a running game makes through `Kit.model` or `Stage.build` gets no style: `Making` passes on an empty `style.Choice`. `bones check` accepts such a recipe, for the command line makes it with its style.
-- `skills/bones/references/frame.md` shows "soft fire whoosh" as a sound. It is heard as fire. `bones check` now says so. And "bow" is no word at all, so "bow shot" is a gunshot.
+- "bow" is no word for a sound at all, so "bow shot" is a gunshot. `bones check` says so.

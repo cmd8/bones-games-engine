@@ -447,13 +447,18 @@ pub fn Sfx.doubt(text: str) -> str {
     let by = ""
     for n in h.named { if by.is_empty() && n.1 == h.heard { by = n.0.clone() } }
     // A door is only where it creaks or somebody knocks.
-    for n in h.named { if n.1 != h.heard && n.1 != "door" { said.push("`$by` and `${n.0}` name two sounds, ${h.heard} and ${n.1}, and only ${h.heard} is heard: leave out the word you do not mean") } }
+    for n in h.named { if n.1 != h.heard && n.1 != "door" && !alike(n.1, h.heard) { said.push("`$by` and `${n.0}` name two sounds, ${h.heard} and ${n.1}, and only ${h.heard} is heard: leave out the word you do not mean") } }
     std.text.join(said, "; ")
+}
+/// Sounds so much alike that whoever names both misses nothing.
+fn alike(a: str, b: str) -> bool {
+    for p in [("sparkle", "bell"), ("explosion", "thunder"), ("alarm", "siren"), ("zap", "laser")] { if a == p.0 && b == p.1 || a == p.1 && b == p.0 { return true } }
+    false
 }
 test "two words that pull towards different sounds are named, and one that nobody knows" {
     assert Sfx.doubt("sword whoosh") == "`sword` and `whoosh` name two sounds, sword and whoosh, and only sword is heard: leave out the word you do not mean"
     assert Sfx.doubt("bow shot") == "not understood: bow; heard as gunshot"
-    for w in ["creaking wooden door", "knock on a door", "heavy wood thud", "footsteps running on gravel", "metal door slam", "gunshot", "heavy metal door slam with long echo", "tiny glass bell"] { assert Sfx.doubt(w) == "" }
+    for w in ["creaking wooden door", "knock on a door", "heavy wood thud", "footsteps running on gravel", "metal door slam", "gunshot", "heavy metal door slam with long echo", "tiny glass bell", "magic chime", "explosion with a deep rumble"] { assert Sfx.doubt(w) == "" }
     for w in PRESETS { assert Sfx.doubt(w) == "" }
 }
 
