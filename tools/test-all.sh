@@ -25,7 +25,8 @@ tools/blood test --list > "$out/list.txt" 2> "$out/list.err" || { cat "$out/list
 sed -n 's/ (depth [0-9]*, [A-Za-z]*) [a-z]*$//p' "$out/list.txt" > "$out/names.txt"
 if [ $gpu = 0 ]; then
   for f in $draws; do
-    sed -n "s/^ *test \"\(.*\)\".*{.*/$(basename "$(dirname "$f")").\1/p" "$f"
+    # A name ends at its first quote: a test on one line may hold more of them.
+    [ -f "$f" ] && sed -n "s/^ *test \"\([^\"]*\)\".*{.*/$(basename "$(dirname "$f")").\1/p" "$f"
   done > "$out/skip.txt"
   grep -vxFf "$out/skip.txt" "$out/names.txt" > "$out/kept.txt"; mv "$out/kept.txt" "$out/names.txt"
 fi
