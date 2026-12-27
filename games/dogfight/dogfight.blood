@@ -9,7 +9,6 @@ namespace dogfight
 /// The one player of a match without a room.
 const ALONE: u32 = 1
 /// Asks a friend along, in the middle of the fight too.
-const KEY_I: u32 = 12
 /// The camera: metres behind the plane and above it, and its field of view.
 const TAIL: f32 = 15.0
 const OVER: f32 = 4.2
@@ -446,7 +445,7 @@ pub fn frame(mut g: Game) needs { rhi.Host, plat.Plat, plat.Net, std.tasks.Tasks
         _ => {}
     } }
     if !together && g.k.starting() && g.k.playing() { g.fresh(g.luck()) }
-    if g.k.playing() && !g.k.writing() && g.k.app.input.hit(KEY_I) { g.lobby.invite(mut g.k) }
+    if g.k.playing() && !g.k.writing() && g.k.app.input.hit(app.KEY_I) { g.lobby.invite(mut g.k) }
     g.look(g.k.app.dt)
     // The mouse is heard once a frame, keys once a tick.
     g.seeker = g.seeker || g.k.playing() && !g.k.ui.touch && g.k.app.input.button_pressed[3]
