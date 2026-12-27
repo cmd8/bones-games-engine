@@ -53,9 +53,12 @@ async function typed(ctx, dir) {
 }
 /// The compiler refuses to test where no test is asked for, as it does where something is wrong: `none` tells the two apart.
 const none = j => j?.refusals?.length > 0 && j.refusals.every(x => x.why === 'no matching tests')
+/// While other games are built at the same moment it may lose track of which tests belong to a game (Blood 0.0.25), and then asks for those of the whole workspace. A second question gets the right answer.
+export const lost = j => !!j?.refusals?.length && j.refusals.every(x => x.name === 'selection' && /^over \d+ tests; pass --all-reaching$|^incomplete .* dependency evidence$/.test(x.why))
 export async function test(ctx, pkg, name) {
-  const ask = async (...more) => { const r = await exec(BLOOD, ['--json', 'test', ...(pkg ? [pkg] : []), ...more], { ...ctx, timeout: 900000, limit: 8 << 20 }); return [r, json(r.out)] }
-  const where = pkg || 'the workspace', broken = j => { if (j?.refusals?.length && !none(j)) throw new Refusal(`${where} does not compile, so no test ran\n${refusals(j.refusals.map(x => x.why).join('\n')).slice(0, 12).join('\n')}`) }
+  const once = async more => { const r = await exec(BLOOD, ['--json', 'test', ...(pkg ? [pkg] : []), ...more], { ...ctx, timeout: 900000, limit: 8 << 20 }); return [r, json(r.out)] }
+  const ask = async (...more) => { const a = await once(more); return pkg && lost(a[1]) ? once(more) : a }
+  const where = pkg || 'the workspace', broken = j => { if (lost(j) && pkg) throw new Refusal(`the compiler could not tell which tests belong to ${where}, so none ran. Do it again when no other build runs`); if (j?.refusals?.length && !none(j)) throw new Refusal(`${where} does not compile, so no test ran\n${refusals(j.refusals.map(x => x.why).join('\n')).slice(0, 12).join('\n')}`) }
   const [r, j] = await ask(...(name ? ['-k', name] : [])); broken(j)
   if (none(j) || j && !j.choices?.length && !j.diagnostics?.length && r.code !== 1) {
     if (name && !pkg) throw new Refusal(`no test has "${name}" in its title, so none ran`)

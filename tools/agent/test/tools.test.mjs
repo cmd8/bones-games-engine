@@ -15,7 +15,7 @@ import { compile, toFile, fromFile, isFile, chunks, EV, PADS, PAD_NUMBERS, padNa
 import { encode, decode, compare, sheet, suspicious, shrink } from '../png.mjs'
 import { items, search, signature } from '../docs.mjs'
 import { plan, techniques } from '../gameplay.mjs'
-import { shorten, refusals, create, kinds, test as tested } from '../build.mjs'
+import { shorten, refusals, create, kinds, lost, test as tested } from '../build.mjs'
 import { digest, report, regressions, saveBaseline, trace } from '../profile.mjs'
 import { checked, OPS, TROUBLE, unmet } from '../ops.mjs'
 import { difference, address } from '../browser.mjs'
@@ -340,6 +340,13 @@ test('models need no graphics driver, and a program that does names the command 
     const r = refusals(`error: native link failed for studio.main\n${t}`); assert.equal(r.length, 1); assert.match(r[0], /fix: sh tools\/fetch-native\.sh/)
   }
   assert.doesNotMatch(refusals("error: native link failed\nmy.c:2:10: fatal error: 'mine.h' file not found").join(), /fetch-native/)
+})
+
+test('tests are asked for a second time only where the compiler lost track of them', () => {
+  const wide = { name: 'selection', why: 'over 500 tests; pass --all-reaching' }, gap = { name: 'selection', why: 'incomplete K2 dependency evidence' }
+  for (const refusals of [[wide], [gap], [gap, wide]]) assert.ok(lost({ refusals }))
+  for (const refusals of [[], [{ name: '', why: 'no matching tests' }], [wide, { name: 'my_game', why: 'unknown name `foo`' }]]) assert.ok(!lost({ refusals }))
+  assert.ok(!lost(undefined))
 })
 test('compiler errors shrink to place, reason and fix', () => {
   const s = shorten('[check] rejected type_mismatch: expected `str`, found `u64` (hello.init) at games/hello/hello.blood:38:25 (expr 7)\n  --> games/hello/hello.blood:38:25\n   |\n38 |     let sh = rhi.shader(3)\nerror: 1 definition(s) refused')
