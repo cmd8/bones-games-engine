@@ -57,7 +57,7 @@ The folder of the empty game grows by 301 KB because it names no theme: all face
 
 - Say nothing and the kit dresses your game: title, menus, counters and end in one look. The console names it.
 - To choose: `KitDesc { theme: "Timber", .. }`. All: Midnight, Parchment, Redline, Meadow, Relay, Lagoon, Timber, Brass, Neon, Chalk, Blocks, Comic, Arcade, Plain.
-- To change one thing, write the lines of a theme of your own over a named one; see `engine/ui/README.md`.
+- A theme of your own: take the lines that `ui.Theme.named("Timber").text()` gives, change some, and put them into `KitDesc.theme`. Lines left out are those of the default theme, not of Timber.
 - Your own words on the scene: `u.scene_text(words, size)`. In a panel: `u.counter(number, size)`. Do not call `u.wear` unless you want a face that differs.
 - See every screen: `KIT_MENU=title`, `pause`, `over`, `lost`, `settings`.
 - The look of 0.7: `theme: "old"`.
