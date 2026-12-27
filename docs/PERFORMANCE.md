@@ -224,9 +224,9 @@ The aim for 0.7 was 1.2 times as many pictures a second in every scene, and a st
 
 **The start and the memory**, with 0.7:
 - **`show_players` on the RTX 5080**: its picture is at rest after 2.69 against 1.90 s on a first visit and after 0.79 against 0.49 on the second.
-- **The second visit** of `show_sprites` (0.23 against 0.19 s on the RTX 5080, at rest after 0.27 against 0.20; 0.15 against 0.07 on the M4, 0.46 against 0.35 on the RTX 5090, where its picture is at rest 14 % later) and of `show_players` on the M4 (0.51 against 0.21).
+- **The second visit** of `show_sprites` (0.23 against 0.19 s on the RTX 5080, at rest after 0.27 against 0.20; 0.15 against 0.07 on the M4) and of `show_players` on the M4 (0.51 against 0.21).
 - **The longest gap in the first seconds of a first visit**, on the M4: `show_worlds` stands still for 0.9 to 1.1 s behind its loading screen, `show_players` for 0.18 to 0.23 s in play (0.10 to 0.17 with 0.6.0), `show_isle` for 0.10 s. three.js stays at 0.02, in `show_worlds` at 0.08. On the RTX 5080 `show_worlds` has 0.15 against 0.06, `show_players` 0.08 against 0.05.
-- **The first picture of very small pages** on the RTX 5090: `instance_mesh` 0.28 against 0.19 s, `mesh_batch` 0.28 against 0.19, `skinning_instancing` 0.36 against 0.28, `shadowmap_csm` 0.31 against 0.24, and as much later on the second visit. [All of them](#the-start-and-the-size-of-the-examples). Bones makes pipelines that a game may need, three.js only those that it draws with. Compiling a lit material takes 39 ms now where it took 80; in three.js it takes 18.
+- **The first picture of very small pages** on the RTX 5090: `instance_mesh` 0.28 against 0.19 s, `mesh_batch` 0.28 against 0.19, `skinning_instancing` 0.36 against 0.28, `shadowmap_csm` 0.31 against 0.24. [All of them](#the-start-and-the-size-of-the-examples). Bones makes pipelines that a game may need, three.js only those that it draws with. Compiling a lit material takes 39 ms now where it took 80; in three.js it takes 18.
 - **Memory of the card** on the RTX 5080: `show_players` 551 against 326 MB, `show_worlds` 540 against 434, `show_isle` 360 against 286 and `show_sprites` 129 against 75. Only `dogfight` is level, 774 against 835. On the M4 only `show_players` holds more, 529 against 374.
 - **`show_sprites`** also sends more, 1.28 against 0.90 MB, and its page holds more memory, 104 against 58 MB on the RTX 5080 and 96 against 59 on the M4.
 - **The work of the card** in `show_players`: 0.83 against 0.59 ms on the RTX 5090, 5.2 against 4.3 on the M4.
@@ -441,6 +441,8 @@ In motion at 3840x2160, three rounds, it is 1.88 times in `show_sprites`, 1.51 i
 
 2. With an opaque canvas three.js is at rest after 0.71 s on the second visit, and Bones is 10 % later than that.
 
+**The second visits in this table are those of somebody whose graphics driver keeps nothing**, for both sides alike: our tool named the driver a folder that was not there, so it compiled every shader anew. That was found after the measuring, on 26 December 2026. With a driver that keeps them, as players have it, a second visit begins sooner; by how much is measured with the next version. First visits and the other machines are not touched.
+
 **The start and the memory with 0.7**, Bones / three.js; the better one is **bold**, less than 8 % is no difference.
 
 RTX 5080, Windows, a17a22cc, the middle of three visits a side. In each column three.js has the better of its two canvases. *At rest* is the last large change of the picture:
@@ -577,6 +579,8 @@ RTX 5090, Chromium 148 without a window, a17a22cc, seconds to the first picture,
 | `ocean` | `gfx` | 0.33 / 0.32 | 0.31 / 0.32 | – |
 | `postprocessing_ao` | as the page | 0.33 / 0.35 | 0.33 / 0.34 | – |
 | `performance_renderbundle` | as many materials | 0.31 / 0.38 | 0.30 / 0.39 | **553** / 245 |
+
+**The second visits in this table are those of somebody whose graphics driver keeps nothing**, for both sides alike: our tool named the driver a folder that was not there, so it compiled every shader anew. That was found after the measuring, on 26 December 2026. With a driver that keeps them, as players have it, a second visit begins sooner; by how much is measured with the next version. First visits and the other machines are not touched.
 
 - **Four of these pages start later with Bones**, by 0.07 to 0.10 s with the drawing a game has by itself, where the aim was at most 8 %. The small ones are about twice as large. The 4,000 materials are there sooner.
 - **With 0.6.0**, first visit: `instance_mesh` 0.56 s, `skinning_instancing` 0.58, `loader_gltf` 0.90.
