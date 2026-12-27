@@ -21,6 +21,11 @@ test('a sound, an effect, a mark and a gesture that nobody made are told with th
   one(says('k.effect("puff", "small dust")\nlet _ = k.burst("pufff", at)'), /^4 effect: .*near it: puff/); one(says('h.learn("slash", kit.SLASH)\n}\nfn f(mut h: kit.Hero) { h.act("slsh")'), /gesture: .*near it: slash/)
   one(says('k.mark("scorch", at, up, 0.0)'), /decal: no decal is called "scorch"/); one(says('k.shake("bang", 1.0)'), /there is no shake "bang"; there are tap, hit/)
 })
+test('every move of the engine is known, also one that is written in a single line', () => {
+  // `nod`, `sit` and nine more stand in one line in engine/anim/moves.blood; the long ones span several.
+  assert.deepEqual(says('h.learn_whole("yes", "nod", false)\nh.learn_whole("rest", "sit", false)\nh.learn_whole("hello", "wave", false)\n}\nfn f(mut h: kit.Hero) { h.act("yes")\nh.act("rest")\nh.act("hello")'), [])
+  one(says('h.learn_whole("yes", "nodd", false)\n}\nfn f(mut h: kit.Hero) { h.act("yes")'), /there is no move "nodd"; near it: nod/)
+})
 test('a name is followed through functions, lists, constants and fields', () => {
   one(says('cue(mut k, "win")\ncue(mut k, "wni")\nk.sound("win", "fanfare")\n}\nfn cue(mut k: kit.Kit, name: str) { k.hear(name)'), /^4 sound: .*"wni"/)
   one(says('for t in LOOPS { play_loop(k, t) }\n}\nconst LOOPS: [str; 2] = ["night"\n  "river"]\nfn play_loop(k: kit.Kit, name: str) { let _ = app.load_now(k.path("loops/$name.ogg"))', { 'assets/loops/night.ogg': 'x' }), /^6 file: there is no assets\/loops\/river\.ogg/)

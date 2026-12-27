@@ -128,7 +128,7 @@ export function nearest(word, list) {
 const engine = f => read(join(ROOT, 'engine', f)), quoted = t => [...t.matchAll(/"([^"\n]+)"/g)].map(m => m[1])
 const LISTS = {
   look: once(() => [...(/const LOOKS[^=]*= \[([\s\S]*?)\n\]/.exec(engine('sky/look.blood'))?.[1] ?? '').matchAll(/^ {4}\("(\w+)"/gm)].map(m => m[1])),
-  move: once(() => [...engine('anim/moves.blood').matchAll(/^ {4}\("(\w+)", (?:"""|[A-Z])/gm)].map(m => m[1])),
+  move: once(() => [...engine('anim/moves.blood').matchAll(/^ {4}\("(\w+)", (?:"|[A-Z])/gm)].map(m => m[1])),
   shake: once(() => quoted(/const SHAKES[^\n]*/.exec(engine('input/pads.blood'))?.[0] ?? '')),
   face: once(() => (/const FACES: str = """\n([\s\S]*?)"""/.exec(engine('ui/faces.blood'))?.[1] ?? '').split(/\s+/).filter(Boolean)),
   effect: once(() => [...(/const PRESETS[^\n]*/.exec(engine('vfx/presets.blood'))?.[0] ?? '').matchAll(/\("(\w+)"/g)].map(m => m[1])),

@@ -82,6 +82,16 @@ try {
     const whole = wholes.includes(kind)
     assert.ok(letters(text) <= (whole ? 24000 : 13000) && !text.includes('--page '), kind)
     if (whole) for (const call of NEEDED) assert.ok(text.includes(call), kind + ' no longer shows ' + call)
+    // The moves, whole poses and verbs that such a page names are those of the engine, each verb with a part that has it.
+    if (whole) {
+      const anim = f => read('engine/anim/' + f), moves = [...anim('moves.blood').matchAll(/^ {4}\("(\w+)", /gm)].map(m => m[1]), poses = [...anim('recipe.blood').matchAll(/^ {4}\("(\w+)", "/gm)].map(m => m[1])
+      const verbs = new Map(); for (const [, part, verb] of anim('recipe.blood').matchAll(/Verb \{ part: "(\w+)", verb: "(\w+)"/g)) verbs.set(part, [...(verbs.get(part) ?? []), verb])
+      const row = name => text.match(new RegExp('^\\| ' + name + ' \\| (.*) \\|$', 'm'))[1]
+      const named = row('a move').match(/`act\(name\)`: ([\w ]+)/)[1].split(' '); assert.ok(named.length > 30); for (const m of named) assert.ok(moves.includes(m), kind + ' names the move ' + m)
+      for (const p of row('a pose of your own').match(/a whole pose \(([\w ]+)\)/)[1].split(' ')) assert.ok(poses.includes(p), kind + ' names the pose ' + p)
+      const by = row('a pose of your own').match(/Verbs: (.*)$/)[1].split(' · '); assert.ok(by.length >= 8)
+      for (const l of by) { const [parts, list] = l.split(': '); for (const part of parts.split(', ')) for (const v of list.split(' ')) assert.ok(verbs.get(part)?.includes(v), `${kind}: ${part} has no verb ${v}`) }
+    }
     else for (const k of ['Hero', 'Place', 'Light', 'Camera', 'Goal', 'Foes', 'Words', 'End', 'Sound', 'Keys']) assert.ok(text.includes('**' + k + '**'), kind + ' ' + k)
     assert.match(text, new RegExp('node skills/bones/game.mjs ' + kind + ' '))
     const printed = text.match(/node skills\/bones\/game.mjs \w+ (\w+)/)[1]
