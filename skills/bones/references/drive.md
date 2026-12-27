@@ -27,7 +27,7 @@ fn rise(kind: u64, t: f32) -> f32 {
 }
 
 struct Stone { at: math.Vec3, kind: u64, taken: bool = false }
-pub struct Game { pub k: kit.Kit, land: kit.Country, world: phys.World, hero: kit.Hero, stones: Vec<Stone> = [], ball: u32, dice: logic.Rng }
+pub struct Game { pub k: kit.Kit, land: kit.Country, world: phys.World, hero: kit.Hero, stones: Vec<Stone> = [], ball: u32, green: f32 = 1.0, dice: logic.Rng }
 
 pub fn init() -> Game needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
     let k = kit.Kit.open(kit.KitDesc {
@@ -66,16 +66,27 @@ fn Game.step(mut g: Game) needs { std.tasks.Tasks } {
     if g.k.ticks == 1 { g.restart() }
     g.hero.step(mut g.world, g.k.move_world(), g.k.actions.held("run"), g.k.actions.pressed("jump"), true)
     g.world.step()                                          // the hero first, then the world; `level.step(mut k, feet)` does it for a level
+    if g.k.actions.pressed("jump") { g.k.app.log("jump at tick ${g.k.ticks}") }    // the terminal; in a browser the page's console, in the picture that shows the jump
     let feet = g.hero.body.pos
     for i in 0..g.stones.len() {
         if g.stones[i].taken || g.stones[i].at.distance(feet) > 1.2 { continue }
         g.stones[i].taken = true
         g.k.hear_at("touch", g.stones[i].at)
-        g.k.app.log("touched ${kinds()[g.stones[i].kind].name} at ${g.k.ticks}")    // the terminal; in a browser the page's console
+        g.k.app.log("touched ${kinds()[g.stones[i].kind].name} at tick ${g.k.ticks}")
     }
     if g.left() == 0 { g.k.ended("All five", "The moor is quiet again.", true, [ui.Score { label: "Time", value: "${g.k.ticks / 60} s" }]) }
 }
 fn Game.left(g: Game) -> u64 { [s.kind for s in g.stones if !s.taken].len() }
+
+/// Light, camera and colour, to be turned while the game runs: `tools/bones set sun 8`. The values you like then go into `open` above.
+fn Game.tune(mut g: Game) {
+    g.k.agent.tune("sun", mut g.k.desc.sun, -20.0, 90.0)                        // below 0 is night
+    g.k.agent.tune("bearing", mut g.k.desc.bearing, 0.0, 360.0)
+    g.k.agent.tune("fog", mut g.k.desc.weather.fog, 0.0, 0.1)
+    g.k.agent.tune("warmth", mut g.k.frame.post.temperature, -1.0, 1.0)         // `tools/bones api gfx.Post`: contrast, saturation, bloom …
+    g.k.agent.tune("distance", mut g.k.rig.desc.distance, 2.0, 12.0)
+    g.k.agent.tune("green", mut g.green, 0.0, 2.0)
+}
 
 /// The page behind "How to play". The kit shows no menu while `aside` is true.
 fn Game.page(mut g: Game) {
@@ -90,6 +101,7 @@ fn Game.page(mut g: Game) {
 pub fn frame(mut g: Game) needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
     if !g.k.begin() { return }                              // 1. input, menus. With a level: `if level.follow(mut k) { restart }` next
     if g.k.picked == .Some(0) { g.k.aside = true }
+    g.tune()
     if g.k.aside { g.page() }                               // over a round: `k.lay_aside(true)`, and `false` to go on
     while g.k.tick() { g.step() }                           // 2. the rules
     g.land.tick(g.k.ticks.to_f64() / 60.0)                  //    its sea
@@ -102,11 +114,40 @@ pub fn frame(mut g: Game) needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
     if !g.k.drawing() { return }                            // 4. a tool may want the rules only
     g.hero.draw(mut g.k)                                    // 5. everything into `k.batch`, `k.light`, `k.burst`
     let t = g.k.app.time.to_f32()
-    for s in g.stones { if !s.taken { g.k.batch.push(g.ball, math.Mat4.from_translation(s.at.add(math.Vec3.new(0.0, rise(s.kind, t), 0.0)))) } }
+    for s in g.stones { if !s.taken { g.k.batch.push_tinted(g.ball, math.Mat4.from_translation(s.at.add(math.Vec3.new(0.0, rise(s.kind, t), 0.0))), math.Vec4.new(1.0, g.green, 1.0, 1.0)) } }
     if g.k.playing() { g.k.caption("${g.left()} left") }    //    and words; lists: `tools/bones api ui`
     g.land.show(mut g.k, [])                                // 6. ends the picture. Without a `Country`: `g.k.show()`
 }
 ```
+
+## Instead of a page of your own
+Three things for which people leave the engine and write a page with sliders and a tester. The game above has them.
+
+**Turn light, camera and colours while it runs**, and look, without building again. Scene files, and recipes in files, are read again when you save them.
+```sh
+tools/bones run my_moor
+tools/bones play "wait 1s"                             # it stands still between two commands
+tools/bones set sun 6
+tools/bones set warmth 0.4
+tools/bones look --out build/low_sun.png
+tools/bones stop my_moor
+```
+For somebody at the screen the same value is a line on a page of the game: `let _ = g.k.ui.slider("Sun", mut g.k.desc.sun, -20.0, 90.0, 1.0)`.
+
+**Test the page you deliver, with real keys.** After `tools/build-web.sh my_moor` write this to `build/keys.mjs` and run `node build/keys.mjs`:
+```js
+import { visit } from '../tools/browser.mjs'
+const v = await visit('build/web/my_moor')                          // the finished page in a browser that has WebGPU, as players have it
+await v.page.keyboard.press('Enter')                                // from the title into the round
+console.log(await v.said(/round: 5 stones/))                        // waits for that line of the console
+await v.page.keyboard.press('Space')
+console.log(await v.said(/jump at tick/))                           // written in the picture in which the key arrived
+await v.page.keyboard.down('KeyW'); await v.page.waitForTimeout(1000); await v.page.keyboard.up('KeyW')
+await v.page.screenshot({ path: 'build/keys.png' })
+await v.close()                                                     // fails when the page or the graphics card reported an error
+```
+
+**A line in the console** in the same picture as the key: `app.log` where `pressed` is asked, as in `step` above.
 
 ## What is asked most
 - **Keys** are `app.KEY_P`, `app.KEY_7`, `app.KEY_F1`, `app.KEY_LSHIFT`, `app.KEY_UP` and so on: [the table](../../../engine/input/README.md).

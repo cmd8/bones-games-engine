@@ -14,7 +14,11 @@ Read this screen before your first line; each row is a mistake that agents made.
 | `t.slice(0, 2)`, `&xs[1..]` | `t[0..2]` (bytes), `xs[1..xs.len()]`; there is no `&` |
 | `hit \|= x`, `i++`, `c ? a : b`, `switch` | `hit = hit \|\| x`, `i += 1`, `if c { a } else { b }`, `match` |
 | `xs.iter().map(…).collect()` | `[x * 2 for x in xs if x > 1]`, `xs.any { x => x > 1 }`. That is a `Vec`; for `[f32; 5]` write `let a: [f32; 5] = [0.0; 5]` and fill it |
-| `const add = (x) => x + k` | a closure that uses a variable around it stands only in the call that takes it; else write an `fn` |
+| `const add = (x) => x + k` | a closure that uses a variable around it cannot be stored: it stands only in the call that takes it. One that uses none can: `let f: fn(u64) -> u64 = { x => x + 1 }`. Else write an `fn` |
+| `let n = 5`, then `"$n"` or `n * 2.0` | a number alone has no type (`untyped_literal`), and a whole one never becomes an `f32`: `let n: u64 = 5` or `5u64`, and `5.0` for an `f32`, in lists too |
+| `"$name"`, with a dollar sign to be seen | it puts the value in. `$$` is the sign: `"$$$n"` gives `$5` |
+| `let n = std.num.parse_u64(t)`, `xs.get(9)` | what may fail is handled where it stands (`unhandled_failure`): `… ?? 0`, `… ?? return .None`, or `…?` in an `fn` that says `fails { … }` |
+| `let r = try { .Some(f()?) } catch …` | `.Some` and `.None` do not know their type there: `let r: Option<u64> = try f()`, which is `.None` for every failure |
 | `null`, `o!`, `o?.x`, `if let` | `.None`, `o ?? 0`, `if o is .Some(x) { … }`, `let .Some(x) = o else { return }`. Give `.Some(x)` back, not `x` |
 | `catch (e)`, `Err(e) =>` | `load() catch { model.Bad { text } => return text.clone() }`; the names are the error's own fields. Or `load() ?? other` |
 | `list[i] = p`, then `p.x` | `use_after_move`: write `@derive(Copy)` above a struct of plain numbers, else `p.clone()` |
@@ -54,6 +58,13 @@ fn take(mut coins: Vec<Coin>, p: math.Vec3) -> bool {                           
     let .Some(i) = nearest(coins, p) else { return false }
     coins[i].taken = true
     true
+}
+fn price(t: str) -> Option<str> {
+    let n: u64 = 5                                                                    // a number alone has no type
+    let some: Option<u64> = try std.num.parse_u64(t)                                  // `.None` when it fails; the type must stand there
+    let most = std.num.parse_u64(t) ?? return .None                                   // or leave, or `?? 0`
+    let twice: fn(u64) -> u64 = { x => x * 2 }                                        // can be stored, for it uses nothing around it
+    .Some("$$$n, $$${twice(some ?? most)}")                                           // "$5, $14" for "7"
 }
 fn say(m: Mood) -> str { match m { .Calm => "calm", .Hunting(id) => "hunting ${id}" } }
 fn speed(name: str) -> f32 needs { plat.Plat } { (std.num.parse_f64(app.env(name) ?? "") ?? 5.0).to_f32() }

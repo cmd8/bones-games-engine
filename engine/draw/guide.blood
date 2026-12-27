@@ -14,6 +14,9 @@ fn about(t: str) -> str {
 /// What an agent needs before its first picture, on one page. The first block, up to the empty line, is enough to begin: `tools/agent/make.mjs` prints
 /// the page without building anything, and puts that block into the description of the MCP tool.
 const GUIDE_CARD: str = """
+For flat, clean art with exact colours: icons, badges, cards, tiles, signs, pixel sprites. Not for paint, photographs or print. A painted
+look? If your session has a tool of its own that makes pictures, paint there. Then use ours: `sprite pack` cuts files and gathers them in one
+sheet, `sprite check` holds them to a palette and a size, `sprite draw` makes the frames, plates and words that lie over them.
 A picture is text, one statement a line; x runs right, y runs DOWN, in units of your own; turns are clockwise. `# ` starts a comment.
   picture NAME view=(250,350) size=500      needed once: the view in your units, the width in pixels; back=COLOUR, else see-through
   color ruby = #c01830                      a name for a colour, for a gradient too: color dusk = linear(90, navy, orange)

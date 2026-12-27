@@ -88,6 +88,7 @@ for s in level.spots { … }                                      // foes, chest
 packages: draw
 about: transparent 2D pictures and sheets from text recipes: cards, badges, icons
 Write a recipe, draw it, look, read the notes, change one line, draw again. `bones sprite guide example` prints a pack of 52 cards to begin with.
+For flat, clean art. For a painted look use a tool of your own session that makes pictures, if it has one, and ours to cut (`sprite pack`), check and frame what it made.
 ```
 bones sprite guide
 bones sprite draw build/card.draw --with "rank=7 size=512"      --draft: a small preview
