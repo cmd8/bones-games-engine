@@ -248,8 +248,8 @@ fn clear_elbow(r: anim.Rig, mut pose: [anim.Xf], mut world: [anim.Xf], limbs: [C
 }
 
 /// Keeps forearms and hands out of the trunk and what is worn there: turns an arm outwards at the shoulder as far as needed.
-/// Hands may rest on thighs, but not in them. `skirt` is the one that hung there a moment ago, `lamp` the joint of a lantern in a hand, or -1. `limbs` are those of `Cast.limbs`; `eased` holds how far each arm is turned, from tick to tick.
-fn clear_arms(r: anim.Rig, mut pose: [anim.Xf], mut world: [anim.Xf], limbs: [Cone], mut eased: [math.Vec3; 2], fresh: bool, skirt: Hem, pleat: f32, lamp: i32) {
+/// Hands may rest on thighs, but not in them. `thin` is the share of an arm's room that must stay free. `skirt` is the one that hung there a moment ago, `lamp` the joint of a lantern in a hand, or -1. `limbs` are those of `Cast.limbs`; `eased` holds how far each arm is turned, from tick to tick.
+fn clear_arms(r: anim.Rig, mut pose: [anim.Xf], mut world: [anim.Xf], limbs: [Cone], mut eased: [math.Vec3; 2], fresh: bool, skirt: Hem, pleat: f32, lamp: i32, thin: f32) {
     let chest = r.of(anim.CHEST)
     // Who rolls over the shoulders has no side for an arm to hang at.
     let share: f32 = if chest >= 0 { anim.smooth(-0.55, -0.15, anim.rot(world[chest.to_u64()].q.mul(r.stand[chest.to_u64()].conjugate()), math.Vec3.Y).y) } else { 1.0 }
@@ -282,7 +282,7 @@ fn clear_arms(r: anim.Rig, mut pose: [anim.Xf], mut world: [anim.Xf], limbs: [Co
                     let (a, b) = (world[c.a.to_u64()].point(c.p), world[c.b.to_u64()].point(c.q))
                     for m in 0..4u32 {
                         let t = m.to_f32() / 3.0
-                        let (p, fat) = (a.mix(b, t), anim.lerp(c.r0, c.r1, t))
+                        let (p, fat) = (a.mix(b, t), anim.lerp(c.r0, c.r1, t) * thin)
                         if skirt.n > 0 && !fresh { for held in 0..(if m == 3 && lamp >= 0 && r.parent[lamp.to_u64()] == c.b.to_i32() { 2u32 } else { 1 }) {
                             // What hangs from the hand keeps clear as well.
                             let (x, f) = if held == 0 { (p, fat) } else { (world[lamp.to_u64()].p.add(v3(0.0, -4.2 * fat, 0.0)), fat * 3.5) }

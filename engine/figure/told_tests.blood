@@ -123,7 +123,7 @@ test "what is said to be bare is bare" {
 }
 test "beings are what they are called" {
     let g = told_lines("a stone golem with moss on its shoulders", "facet")
-    assert g.contains("moss=1.0") && g.contains("color=#8a8c86") && !g.contains("face") && !g.contains("trousers") && !g.contains("hair")
+    assert g.contains("moss=1.0") && g.contains("color=#8a8c86") && !g.contains("/face") && !g.contains("trousers") && !g.contains("hair")
     let f = described("a frog man in a cloak", "facet", 1)
     assert !f.animal && f.recipe.contains("animal_head kind=frog") && !f.recipe.contains("\nface") && f.recipe.contains("cloak")
     assert described("a frog", "facet", 1).animal

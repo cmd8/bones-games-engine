@@ -737,6 +737,21 @@ fn Cast.measure(mut c: Cast) {
     c.clear = clear
     c.girth = girth
     if c.models.len() > 0 { c.shell = anim.Shell.of(c.rig, c.models[c.models.len() - 1].meshes, ["lantern", "cloak"]) }
+    // Arms and what dangles keep clear of the body that is seen, which may be slimmer than the one it was cut from.
+    if c.shell.reach.len() > 0 && !c.old && c.look is .Facet { for q in mut c.limbs {
+        if !(q.give is .Over) || !trunk_joint(c.rig, q.a) || !trunk_joint(c.rig, q.b) { continue }
+        for end in 0..2u32 {
+            let at = c.rig.world[(if end == 0 { q.a } else { q.b }).to_u64()]
+            let (p, r) = (at.point(if end == 0 { q.p } else { q.q }), if end == 0 { q.r0 } else { q.r1 })
+            let s: f32 = if p.x < 0.0 { -1.0 } else { 1.0 }
+            let (wide, front, back) = (c.shell.at(s, p.y, 0.0), c.shell.at(0.0, p.y, -1.0), c.shell.at(0.0, p.y, 1.0))
+            if wide <= 0.0 || front <= 0.0 || back <= 0.0 { continue }
+            r = std.f32.min(r, (front + back) * 0.5 + 0.006 * c.height)
+            p.x = s * std.f32.min(p.x.abs(), std.f32.max(wide - r, 0.0))
+            let own = at.inverse().point(p)
+            if end == 0 { q.p = own; q.r0 = r } else { q.q = own; q.r1 = r }
+        }
+    } }
     if c.models.len() == 0 { return }
     if c.models.len() > 2 { c.shell.shod(c.rig, c.models[1].meshes) }
     // What a body lies on when it has fallen, and how far a lantern reaches down.
@@ -927,7 +942,9 @@ fn Job.bones_below(j: Job, sort: Cloth, low: f32) -> Vec<Cone> fails { Bad } {
         let x = side(s) * b.leg_x()
         if low < 0.45 || !cloak && low < 0.65 { out.push(Cone { a: b.j(J_FOOT + s), b: b.j(J_TOE + s), p: v3(x, 0.050, 0.050 * b.feet), q: v3(x, 0.040 + 0.012 * tip, (-0.165 - 0.045 * tip) * b.feet), r0: 0.050 * b.feet + 0.014 + hem, r1: 0.046 * b.feet + 0.014 + hem * 0.5 + 0.012 * tip }) }
         // The skirt of a cuirass stands off the hips.
-        let (h0, d0) = b.trunk_core(s, 0.90, if cloak { trunk + (if trunk >= 0.044 { 0.080 } else { 0.0 }) } else { leg })
+        // Arms pass by it closer than a cloak does.
+        let skirt: f32 = if trunk < 0.044 { 0.0 } else if low <= 0.0 && !b.old { 0.0 } else { 0.080 }
+        let (h0, d0) = b.trunk_core(s, 0.90, if cloak { trunk + skirt } else { leg })
         if !cloak {
             // The seat.
             out.push(Cone { a: b.j(J_HIPS), b: b.j(J_HIPS), p: h0.add(v3(0.0, 0.03, 0.0)), q: h0.add(v3(0.0, -0.02, 0.006)), r0: d0, r1: d0 })
@@ -977,7 +994,7 @@ fn Job.plan_skirt(mut j: Job) fails { Bad } {
             at = i.to_i32()
             // Flat panels need room for what is round below them.
             depth = l.num("depth", if l.part == "panels" { 0.050 } else { 0.022 })?
-            flare = l.num("flare", if clay { 0.05 } else { 0.22 })?
+            flare = l.num("flare", if clay { 0.05 } else if l.part == "panels" && !b.old { 0.15 } else { 0.22 })?
         }
     }
     if at < 0 { return }
@@ -1292,7 +1309,7 @@ fn Job.build(mut j: Job, l: Line) fails { Bad } {
     let b = j.body
     let g = j.level
     let p = l.part
-    if p == "body" || p == "look" || p == "gait" { return }
+    if p == "body" || p == "look" || p == "gait" || p == "drawn" { return }
     if p == "face" {
         let k = j.looks_of(l)?
         j.looks = k.clone()

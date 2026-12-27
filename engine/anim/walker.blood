@@ -306,7 +306,7 @@ fn Walker.react(mut w: Walker, go: Move, moving: f32, dt: f32, mut c: Controls) 
     // Hanging arms swing at about one hertz and settle after two swings.
     let f: f32 = 6.0
     w.swinging.x += ((push.x * (if push.x > 0.0 { 1.0 } else { 2.4 }) - w.swing.x) * f * f - 2.0 * 0.42 * f * w.swinging.x) * step
-    w.swinging.y += ((push.y * 1.3 - w.swing.y) * f * f - 2.0 * 0.42 * f * w.swinging.y) * step
+    w.swinging.y += ((push.y * (if w.wide { 1.3 } else { 0.7 }) - w.swing.y) * f * f - 2.0 * 0.42 * f * w.swinging.y) * step
     w.swing = w.swing.add(w.swinging.scale(step))
     // The whole trunk goes back over the braking feet.
     let brake = std.f32.min(w.surge, 0.0) * smooth(0.5, 2.5, w.pace)
@@ -325,9 +325,11 @@ fn Walker.react(mut w: Walker, go: Move, moving: f32, dt: f32, mut c: Controls) 
     // Hips and shoulders turn against each other: arms give way.
     for s in 0..2u64 {
         // Standing, no further than still looks at ease.
-        let give = std.f32.min(w.clear[s], if w.wide { lerp(15.0, 32.0, moving) } else { lerp(9.0, 16.0, moving) }) + std.f32.max((if w.wide { 11.0 } else { 2.5 }) * smooth(0.6, 2.5, go.turn.abs()), 6.0 * smooth(0.3, 1.2, go.right.abs()) * (1.0 + smooth(0.30, 0.42, w.hips[s])))
+        let give = std.f32.min(w.clear[s], if w.wide { lerp(15.0, 32.0, moving) } else { lerp(4.0, 7.0, moving) }) + std.f32.max((if w.wide { 11.0 } else { 2.5 }) * smooth(0.6, 2.5, go.turn.abs()), 6.0 * smooth(0.3, 1.2, go.right.abs()) * (1.0 + smooth(0.30, 0.42, w.hips[s])))
         let q = 1.0 - c.c[arm(s, HAND_IK)]
         w.loose[s] = q
+        // An empty hand hangs half closed, with its fingers together.
+        if !w.wide { c.c[arm(s, GRIP)] = std.f32.max(c.c[arm(s, GRIP)], lerp(c.c[arm(s, GRIP)], 0.46, q)) }
         // Something bulky hangs at that side, a quiver or a pouch: whoever stands lets the hand hang before it, not around it,
         // further yet when the trunk turns that shoulder back.
         let back = c.c[SPINE_TURN].abs() * 1.2

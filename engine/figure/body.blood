@@ -322,7 +322,7 @@ fn Body.veiled(b: Body, p: math.Vec3) -> bool {
     let a = std.f32.atan2(p.x, 0.006 - p.z)
     let core = b.trunk(a, y, 0.0)
     let inside = std.f32.hypot(p.x, p.z - 0.006) < std.f32.hypot(core.x, core.z - 0.006) + 0.10
-    if t > 0.04 && b.arm_gap(s, p).d < 0.075 && !(inside && b.armhole(a, y, 0.0) > (if b.planes && !b.old { 0.008 } else { 0.02 })) { return b.hid_arm(t) }
+    if t > 0.04 && b.arm_gap(s, p).d < 0.075 && !(inside && b.armhole(a, y, 0.0) > 0.02) { return b.hid_arm(t) }
     if y > 0.86 && inside {
         if b.hid_trunk(a, y) { return true }
         for c in b.over { if c.steel && y > c.low + 0.02 && y < c.high - 0.030 && b.armhole(a, y, 0.0) > 0.012 { return true } }
