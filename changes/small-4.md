@@ -5,3 +5,4 @@
 ### Fixed
 - `bones model export` says how many of its triangles are cuts for the baked shade, which `look` does not count, and that the top node is turned by 180 degrees.
 - Model recipes: `bevel=0` on a strap (`pipe … flat=(w,h)`) leaves its edges sharp, as on every other shape. On an `edit` line, where it comes too late and did nothing without a word, `check` and `look` say where to write it.
+- Model recipes: `uv=cylinder` on a thin ring wound the pattern about the wrong axis, on a cone it lay askew, and one strip at the seam was smeared. It goes straight round now, about the axis the part is round about (`grain=y` still names another), and meets itself at the seam. No recipe of the library uses it.

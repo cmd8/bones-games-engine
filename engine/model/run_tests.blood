@@ -164,3 +164,27 @@ test "sides= makes a ball coarser or finer, ring= the tube of a torus" {
         assert faces_of("a: torus 0.3 0.05 sides=12 ring=5") == 60
     }
 }
+/// The most that the texture of a model's side faces is stretched against another direction or laid askew: 1 where every pattern lies as on a flat wall.
+fn skewed(t: str) -> f32 needs { std.tasks.Tasks } {
+    let g = try_build(t, "").0.finish(Bake { ao_rays: 0 }).meshes[0].clone()
+    let worst: f32 = 1.0
+    for i in 0..g.triangle_count() {
+        let v = [g.idx[i * 3 + k].to_u64() for k in 0..3u64]
+        let (e, f) = (g.at(v[1]).sub(g.at(v[0])), g.at(v[2]).sub(g.at(v[0])))
+        if e.cross(f).normalize_or_zero().y.abs() > 0.7 { continue }
+        let w = [v2(g.uv[v[k] * 2] - g.uv[v[0] * 2], g.uv[v[k] * 2 + 1] - g.uv[v[0] * 2 + 1]) for k in 0..3u64]
+        let (a, b) = (w[1], w[2])
+        let det = a.x * b.y - b.x * a.y
+        if det.abs() < 0.0000001 { return 1000.0 }
+        // How the place on the face goes with u and with v: as long as each other, and square.
+        let (p, q) = (e.scale(b.y / det).sub(f.scale(a.y / det)), f.scale(a.x / det).sub(e.scale(b.x / det)))
+        worst = fmax(worst, fmax(fmax(p.length() / q.length(), q.length() / p.length()), 1.0 + p.normalize_or_zero().dot(q.normalize_or_zero()).abs() * 4.0))
+    }
+    worst
+}
+test "uv=cylinder winds a pattern straight round, also round a thin ring, a cone and over the seam" {
+    provide { std.tasks.PoolTasks } {
+        for t in ["tube 0.5 0.45 0.06 bevel=0", "cylinder 0.5 0.1 bevel=0", "cylinder 0.1 2 bevel=0", "cylinder 0.5 0.1 bevel=0 rot=(90,0,0)"] { assert skewed("a: $t mat=brick uv=cylinder") < 1.3 }
+        assert skewed("a: cylinder 0.5 0.6 top=0.4 bevel=0 mat=brick uv=cylinder") < 1.5
+    }
+}

@@ -153,6 +153,7 @@ const GUIDE_MATERIALS: str = """
 mat=oak, or just the word: `box 1 oak`. A colour alone, `red` or `#c04020`, tints the current material (paint unless style says);
 `#c0402080` is half see-through, as with opacity=0.5.
 mat=paint color=teal rough=0.2 wear=0.8 opacity=0.4 glow=5 tint=0.9 (brighter or darker) grain=x uv=cylinder
+uv=cylinder winds the pattern round the part, as on a barrel, a ring or a cone; its long way goes along the axis, which grain=y names.
 mat=glow is for the paper, glass or bulb round a lamp: it shines and casts no shadow, so the light inside gets out.
 material trim = brass color=#ccaa33 wear=1        then mat=trim
 Reuse materials: each one is a draw call. Give planks and bricks tint=rand(0.85,1.1).
