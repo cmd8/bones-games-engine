@@ -81,6 +81,16 @@ test('the sample of cast: a ranger in everything, a witch and a fox without the 
   const out = ['knight stays in bounds on foot', 'witch keeps inside the clothes near the camera in moves', 'fox stays under the clothes in more moves', 'knight keeps the steel under the cloth in moves'], sample = ['ranger keeps inside the clothes near the camera in more moves', 'witch stays in bounds in moves', 'fox keeps inside the clothes on foot', 'dragon stays in shape', 'the same recipe gives the same bits']
   for (const t of out) assert.ok(spare('cast.' + t), t); for (const t of sample) assert.ok(!spare('cast.' + t), t); assert.ok(!spare('kit.knight stays in bounds on foot'))
 })
+test('a package whose libraries were never fetched is not begun, and one that needs none is', () => {
+  const own = { darwin: 'macos-arm64', win32: 'windows' }[process.platform] ?? 'linux', lib = `engine/low/third_party/glass/${own}`, was = readFileSync(join(at, 'engine/low/package.blood'), 'utf8')
+  put('engine/low/package.blood', was.replace(/ }$/, `, ffi: Ffi { ${own.split('-')[0]}: Link { include_dirs: ["native", "third_party/glass/${own}/include"], lib_dirs: ["third_party/glass/${own}/lib"] } } }`))
+  // `high` only uses what is linked with it.
+  for (const names of [['high'], ['low', 'other'], []]) { const r = run([...names, '--fresh']); assert.equal(r.code, 2, r.out); assert.deepEqual(r.ran, []); assert.match(r.out, new RegExp(`^run tools/fetch-native\\.sh first: ${lib} is missing, and `)) }
+  assert.match(run(['low', 'high', 'other', '--fresh']).out, /missing, and low high cannot be built without\. What needs none of it: tools\/test\.sh other$/m)
+  let r = run(['other', '--fresh']); assert.equal(r.code, 0, r.out); assert.deepEqual(r.ran, ['other.alone', 'other.reads']); assert.equal(run(['high', '--fresh', '--list']).code, 0)
+  put(`${lib}/lib/libglass.a`, ''); r = run(['high', '--fresh']); assert.equal(r.code, 0, r.out); assert.deepEqual(r.ran, ['high.up'])
+  rmSync(join(at, 'engine/low/third_party'), { recursive: true }); put('engine/low/package.blood', was)
+})
 test('tests that draw wait while somebody measures, and nothing else does', { skip: process.platform === 'win32' }, async () => {
   const lock = join(at, 'measuring'), env = { PATH: process.env.PATH, HOME: join(at, 'home'), BONES_CARD_LOOK: '0.05', BONES_CARD_LOCK: lock, BONES_IN_SLOT: '1' }, other = spawn('sleep', ['600']), away = spawnSync('true').pid; put('home/.blood/bin/blood', '#!/bin/sh\necho "blood $*"\n', 0o755)
   mkdirSync(join(at, 'draw/games/pic'), { recursive: true }); put('draw/games/pic/a_tests.blood', 'test "a" { provide { rhi.Host, plat.Plat } { } }\n'); put('draw/games/sum/a_tests.blood', 'test "a" { }\n'); for (const f of ['blood', 'card-free.sh']) cpSync(join(ROOT, 'tools', f), join(at, 'draw/tools', f))

@@ -32,7 +32,7 @@ wgpu-native 29.0.1.1 never names `CopyDst` in what a surface can do, though it w
   steps of fog and clouds. Lamps, shadows, clouds, fog, exposure and bloom are there.
 - `caps().compute` is false there. A game with compute work of its own asks for it, and does without. An engine package that leaves something out says so with `rhi.without("…")`.
 - **No graphics card at all**: the browser then draws with the processor. the renderer's name says so, or `webgl.js` measures it: 5 ms for a small test picture are the limit, where a graphics card of an M4 needs 0.5 and its processor 13. A fast processor comes near the limit: a Core Ultra 9 285K takes 9 to 10 ms, once 5.3 in 35 starts, and below the limit it would be taken for a slow card and draw everything in full until `app.Quality` goes down. `caps().software`
-  tells it, `const SOFTWARE` in a shader too, and light, shadows, clouds, water, grass and distant models get plainer: `gfx` asks every lamp instead of sorting them into cells, sets the local exposure anew in every fourth picture, and stretches the picture without sharpening. `app.Quality` goes below Low. One line on the console says all this to whoever started the browser. `?gpu=software` takes that way anywhere, `BONES_GPU=software` natively, and `BONES_GPU=webgl2` takes the
+  tells it, `const SOFTWARE` in a shader too, and light, shadows, clouds, water, grass and distant models get plainer: `gfx` asks every lamp instead of sorting them into cells, sets the local exposure anew in every fourth picture, and stretches the picture without sharpening. `app.Quality` goes below Low. One line on the console says all this to whoever started the browser. A native game does the same where the driver says that it is the processor (Mesa's lavapipe, SwiftShader, WARP), but keeps its compute shaders; `BONES_GPU=card` draws in full there. `?gpu=software` takes that way anywhere, `BONES_GPU=software` natively, and `BONES_GPU=webgl2` takes the
   one without compute shaders. What it costs: [web.md](../../skills/bones/references/web.md#browsers-without-webgpu).
 - The memory of the page may climb to 1.5 GB in the first seconds of `start_world`: much for a phone.
 - Only those compute shaders run in which each invocation writes one texel, the one with its own number: they are drawn. The others count as **owed**, below.
@@ -142,11 +142,12 @@ Games call `rhi.pipeline` and `rhi.compute` and get a handle at once; no call sa
 | | made | compiled | meanwhile |
 | --- | --- | --- | --- |
 | native | description checked | at once; with `BONES_LAZY=1`, which the tools set, when a pass first uses it (`pipe_of` in `gpu.c`) | that frame waits |
+| native, drawn by the processor | description checked | compute pipelines by up to eight threads while the game loads (Linux only); the others when a pass first uses them, and from the second picture on one more with each picture (`maker`, `make_rest`) | that frame waits, or what stands in for the pipeline (`until`) draws |
 | browser | by the browser, side by side in the background; at once when its layout comes from the shader | before the first submit that uses it; WebKit again at the first draw | that submit waits and all that follows it (`late` in `host.js`); the old picture stays and no frame starts until the GPU is done (`settle`) |
 
 The two are the same idea at the same places, where a handle is made and where a pass uses it (`PipeRec` and `pipe_of` in `gpu.c`, `pipeline` and `case 2` of `encode`
 in `host.js`), but answer different needs: tools that draw one thing want nothing compiled that is not used, a visitor wants everything soon. So `BONES_LAZY` does
-nothing in a browser, and natively nothing is compiled in the background. In a browser a tool's `link.hold` stops the frames too, apart from `settle`.
+nothing in a browser, and natively nothing is compiled in the background where there is a card. Without one a pipeline takes 0.1 to 2 seconds, so there the first picture waits only for what it draws with. In a browser a tool's `link.hold` stops the frames too, apart from `settle`.
 
 ## What a browser gets of a shader
 Nearly every shader begins with the 64 KB of `gfx.PRELUDE`, and a pipeline reaches a few of them. So `host.js` hands the browser, for each pipeline, only the functions, types and bindings that its entry points reach

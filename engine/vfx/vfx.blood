@@ -179,6 +179,9 @@ pub struct Vfx {
 }
 
 const VF: u32 = rhi.VERTEX | rhi.FRAGMENT
+/// Pixels along the side of a picture of smoke. A processor that draws would work on the full ones for six seconds.
+const PUFF: u32 = 128
+fn puff_less() -> u32 needs { rhi.Host } { if rhi.caps().software { 4 } else { 1 } }
 fn bake(noise: rhi.Texture, curl: rhi.Texture, puff_a: rhi.Texture, puff_b: rhi.Texture, tile: rhi.Sampler) needs { rhi.Host } {
     let c = rhi.COMPUTE
     let sh = rhi.shader("//#later\n${hash_only()}${BAKE}")
@@ -206,7 +209,7 @@ fn bake(noise: rhi.Texture, curl: rhi.Texture, puff_a: rhi.Texture, puff_b: rhi.
     cmd.pipeline(puffs)
     for i in 0..4u32 {
         cmd.group_at(0, g2, i * 256)
-        cmd.dispatch(16, 16, 16)
+        cmd.dispatch(PUFF / puff_less() / 8, PUFF / puff_less() / 8, 16)
     }
     cmd.end()
     let _ = cmd.submit()
@@ -233,8 +236,8 @@ pub fn Vfx.bare(f: gfx.Frame, d: VfxDesc) -> Vfx needs { rhi.Host } {
     let dst = rhi.BUF_COPY_DST
     let noise = rhi.texture(rhi.TextureDesc { w: 64, h: 64, layers: 64, d3: true, format: gfx.HDR, usage: rhi.TEX_BIND | rhi.TEX_STORAGE })
     let curl = rhi.texture(rhi.TextureDesc { w: 32, h: 32, layers: 32, d3: true, format: gfx.HDR, usage: rhi.TEX_BIND | rhi.TEX_STORAGE })
-    let puff_a = rhi.texture(rhi.TextureDesc { w: 128, h: 128, layers: 64, format: rhi.Format.RGBA8, usage: rhi.TEX_BIND | rhi.TEX_STORAGE })
-    let puff_b = rhi.texture(rhi.TextureDesc { w: 128, h: 128, layers: 64, format: rhi.Format.RGBA8, usage: rhi.TEX_BIND | rhi.TEX_STORAGE })
+    let puff_a = rhi.texture(rhi.TextureDesc { w: PUFF / puff_less(), h: PUFF / puff_less(), layers: 64, format: rhi.Format.RGBA8, usage: rhi.TEX_BIND | rhi.TEX_STORAGE })
+    let puff_b = rhi.texture(rhi.TextureDesc { w: PUFF / puff_less(), h: PUFF / puff_less(), layers: 64, format: rhi.Format.RGBA8, usage: rhi.TEX_BIND | rhi.TEX_STORAGE })
     let shade = rhi.texture(rhi.TextureDesc { w: 16, h: 16, layers: 16 * SHADE_SLOTS, d3: true, format: gfx.HDR, usage: rhi.TEX_BIND | rhi.TEX_STORAGE })
     let tile = rhi.sampler(rhi.SamplerDesc { wrap: .Repeat })
     if !rhi.caps().compute { rhi.without("particles of `vfx` are left out, and their lights stay") }

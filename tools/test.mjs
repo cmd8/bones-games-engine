@@ -14,7 +14,7 @@
 // On Windows a command line holds 32,767 characters, so fewer tests go into one call. That makes many short lists, and a store is slow to fill: each compiler there takes the store that is free.
 import './windows.mjs'
 import { spawn, execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, readdirSync, writeFileSync, rmSync, openSync, closeSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, rmSync, openSync, closeSync } from 'node:fs'
 import { availableParallelism, freemem, totalmem } from 'node:os'
 import { join, resolve } from 'node:path'
 import * as rules from './test/rules.mjs'; import * as store from './test/store.mjs'
@@ -124,6 +124,14 @@ if (flags.list) {
   if (before()) console.log(before().slice(2)); process.exit(0)
 }
 if (!jobs.length) { if (flags.export) hand(); console.log(`ok: nothing to run${before()}; ${((Date.now() - t0) / 1000).toFixed(0)} s`); process.exit(0) }
+// Libraries that Git does not hold and that a package, or what it uses, is linked with. Blood refuses every test of such a package without them, also one that draws nothing, but only after
+// half an hour of compiling. Here and not in rules.mjs, for a change of that file makes every kept pass worthless.
+const own = WIN ? 'windows' : process.platform === 'darwin' ? 'macos-arm64' : 'linux', linked = new Map([...pkgs.values()].filter(p => p.links).map(p => [p.name, [...new Set([...readFileSync(`${p.dir}/package.blood`, 'utf8').matchAll(/"(third_party\/[\w.-]+)\//g)].map(m => `${p.dir}/${m[1]}/${own}`))].filter(d => !existsSync(d))]))
+const lacking = ps => [...closure(ps.map(p => p.name), n => pkgs.get(n)?.deps ?? [])].flatMap(n => linked.get(n) ?? []).sort(), lacks = lacking(some)
+if (lacks.length) {
+  const theirs = some.filter(p => lacking([p]).length), rest = some.filter(p => !theirs.includes(p)), few = theirs.slice(0, 8).map(p => p.name).join(' ') + (theirs.length > 8 ? ` and ${theirs.length - 8} more` : '')
+  stop(`run tools/fetch-native.sh first: ${lacks.join(' and ')} ${lacks.length > 1 ? 'are' : 'is'} missing, and ${few} cannot be built without${rest.length ? `. What needs none of it: tools/test.sh ${rest.map(p => p.name).join(' ')}` : ''}`)
+}
 store.prune()
 
 mkdirSync(OUT, { recursive: true }); const lock = join(OUT, 'running'), alive = p => { try { process.kill(p, 0); return true } catch { return false } }
