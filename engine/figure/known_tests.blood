@@ -5,7 +5,7 @@
 /// That case was looked at, and for "not seen" mostly the next two; a smaller one of the same pair may still show where these do not.
 namespace cast
 
-const KNOWN: [(str, str, str, str); 99] = [
+const KNOWN: [(str, str, str, str); 98] = [
     // == Cloth on the middle level: what comes through what hangs over it.
     // death 32 at tick 71, left: not seen
     ("2026-12-23", "mm", "keeper coat, trousers", "death 32/13")
@@ -21,10 +21,10 @@ const KNOWN: [(str, str, str, str); 99] = [
     ("2026-12-23", "mm", "knight cloak, cuirass", "death 9/5")
     // pick_up 6 at tick 21, right: not seen
     ("2026-12-23", "mm", "witch cloak, pouch", "pick_up 7/5")
-    // get_up_front 8, since the shapes of 0.8: not seen
-    ("2026-12-27", "mm", "fighter cloak, bracers", "get_up_front 8/5")
-    // get_up_front 19, since the shapes of 0.8: not seen
-    ("2026-12-27", "mm", "fighter cloak, shirt", "get_up_front 19/5 jump 7/5")
+    // get_up_front 12, since the shapes of 0.8: not seen
+    ("2026-12-27", "mm", "fighter cloak, bracers", "get_up_front 13/5")
+    // get_up_front 24, since the shapes of 0.8: not seen
+    ("2026-12-27", "mm", "fighter cloak, shirt", "get_up_front 24/5")
     // kneel 7, since the shapes of 0.8: not seen
     ("2026-12-27", "mm", "rambler tunic, trousers", "kneel 7/5")
     // == The same near the camera.
@@ -64,10 +64,8 @@ const KNOWN: [(str, str, str, str); 99] = [
     ("2026-12-23", "mm near", "knight cloak, sword", "death 8/5")
     // run_and_turn 7 at tick 51, right: seen: the heels come through the hem at the back
     ("2026-12-23", "mm near", "keeper coat, boots", "run_and_turn 7/5")
-    // get_up_front 20, since the shapes of 0.8: not seen
-    ("2026-12-27", "mm near", "fighter cloak, bracers", "get_up_front 20/5")
-    // get_up_front 31, since the shapes of 0.8: not seen
-    ("2026-12-27", "mm near", "fighter cloak, shirt", "get_up_front 31/5")
+    // get_up_front 34, since the shapes of 0.8: not seen
+    ("2026-12-27", "mm near", "fighter cloak, shirt", "get_up_front 35/5")
     // == What is worn over something else, on the middle level.
     // get_up_back 135 at tick 57, front: seen: in get_up_back a strip of the thigh comes through the lap of the kilt, from the side and from above; sit_down, stand_up and climb not seen
     ("2026-12-23", "mm through", "giant vest, torso", "get_up_back 136/125 stand_up 109/103 sit_down 108/100 sit 90/82 sprint 89/60 climb 87/79 run_and_turn 86/60 land 60/52 kick 59/51 crouch 59/53 jump 22/17 run 17/14")
