@@ -506,7 +506,8 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   const joined = new Set(), wholes = new WeakMap(); let asks = 0; const part = (name, calm) => { vowed.add(name); if (!joined.has(name)) { if (!calm) gentle.delete(name); joined.add(name); asks++; unpack() } }
   // One that nearly every game needs is there from the start, unless the first picture turns out to do without. What was not begun yet is then made without it. What was, for the card may be quicker than
   // the game (`going`), serves the first pictures, and the one without takes its place when it is ready: so every visit ends with the same shaders. Not where making one holds up the page.
-  const vowed = new Set(), spared = new Set(); let going = false; const likely = (name, yes) => { if (yes ? joined.has(name) || spared.has(name) : going && !chrome() || vowed.has(name) || !joined.delete(name)) return; if (yes) joined.add(name); else { spared.add(name); gentle.add(name) } asks++; unpack(); if (!yes) weigh?.() }; let weigh = null
+  // What the last visit's first picture did without is left out from the start: the card is quicker than the game then, and would begin with a shader that no visit made to its end before.
+  const vowed = new Set(), spared = new Set(); let going = false; const likely = (name, yes) => { if (yes && !joined.has(name) && past[2]?.has(name)) { spared.add(name); gentle.add(name) } if (yes ? joined.has(name) || spared.has(name) : going && !chrome() || vowed.has(name) || !joined.delete(name)) return; if (yes) joined.add(name); else { spared.add(name); gentle.add(name) } asks++; unpack(); if (!yes) weigh?.() }; let weigh = null
   // Whether a pipeline has now what it had but for parts that were spared.
   const leaner = (was, now) => { const w = was.split(';').map(l => l.split(',')), n = now.split(';').map(l => l.split(',')); return n.every((l, i) => l.every(k => !k || w[i].includes(k)) && w[i].every(k => l.includes(k) || spared.has(k) && !joined.has(k))) }
   // A part that joins gently, as wet ground does when rain begins: once the game runs, what is drawn with a pipeline stays so until the one with the part is made, and no picture waits.
@@ -553,9 +554,11 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   // What the last visit's first picture waited for, and behind a `|` what the game asked for besides until it ran. A pipeline is called by the length of its texts, its entry points and formats, not by
   // the order in which the game asked. So the browser gets the first as soon as the game names them, and the others not before the picture stands: a game that builds its world in one long frame
   // gave it all, and what the picture needed stood in line with what nothing draws. A list that is wrong, as after a new build, changes only the order.
-  const DRAWN = '~drawn', called = d => STAGES.filter(k => d[k]).map(k => d[k].module.code.length + d[k].entryPoint + (d[k].targets ?? []).map(t => t.format)).join(), past = [null, null], drawn = [new Set(), new Set()]; let told = ''
-  card(() => { if (!D.webgl) try { told = page.kept(DRAWN) ?? ''; if (told) told.split('|').forEach((l, i) => { past[i] = new Set(l.split(' ')) }) } catch { } })
-  const remember = () => { const t = drawn.map(l => [...l].join(' ')).join('|'); if (!D.webgl && drawn[0].size && t !== told) try { page.keep(DRAWN, told = t) } catch { } }
+  const DRAWN = '~drawn', called = d => STAGES.filter(k => d[k]).map(k => d[k].module.code.length + d[k].entryPoint + (d[k].targets ?? []).map(t => t.format)).join(), past = [null, null, null], drawn = [new Set(), new Set()]; let told = ''
+  // Behind a second `|` the parts that were spared. Read before the card is there, for the game names its parts before that.
+  try { told = page.kept(DRAWN) ?? ''; if (told) told.split('|').forEach((l, i) => { past[i] = new Set(l.split(' ')) }) } catch { }
+  card(() => { if (D.webgl) past.fill(null) })
+  const remember = () => { const t = [...drawn, [...spared].filter(n => !joined.has(n))].map(l => [...l].join(' ')).join('|'); if (!D.webgl && drawn[0].size && t !== told) try { page.keep(DRAWN, told = t) } catch { } }
   const pipeline = (key, of, make, soon, until) => { const twin = twins.get(key); if (twin) { twin.holds++; return put(PIPE, twin) }
     const d = of(), q = { key, until, holds: 1, from: STAGES.filter(k => d[k]).map(k => d[k].module) }, parts = STAGES.filter(k => d[k] && wholes.has(d[k].module)), has = () => parts.map(k => wholes.get(d[k].module).has()).join(';')
     const all = () => { const now = has(), was = q.has; q.asks = asks; if (was === now) return; q.has = now; const e = { ...d, ...Object.fromEntries(parts.map(k => [k, whole(d[k])])) }, old = q.made; q.made = e; if (old && !q.next && !gown && was.includes('@') === now.includes('@') && same(old, e)) return; q.next = null
