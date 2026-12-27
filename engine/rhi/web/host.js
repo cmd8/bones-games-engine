@@ -504,8 +504,11 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   // Each mark stands alone on its line, and a name without an //#end before the next name is a comment like any other: `//#region`, `//#ffcc00`.
   const parts = code => { const l = []; let open = null; for (const m of code.matchAll(/^[ \t]*\/\/#([a-z]+)[ \t]*\r?$/gm)) if (m[1] === 'end') { if (open) l.push([open[1], open.index, m.index]); open = null } else if (m[1] !== 'later') open = m; return l }
   const joined = new Set(), wholes = new WeakMap(); let asks = 0; const part = name => { vowed.add(name); if (!joined.has(name)) { joined.add(name); asks++; unpack() } }
-  // One that nearly every game needs is there from the start, unless the first picture turns out to do without before anything is compiled: `going` says that something is.
-  const vowed = new Set(), spared = new Set(); let going = false; const likely = (name, yes) => { if (yes ? joined.has(name) || spared.has(name) : going || vowed.has(name) || !joined.delete(name)) return; if (yes) joined.add(name); else spared.add(name); asks++; unpack(); if (!yes) weigh?.() }; let weigh = null
+  // One that nearly every game needs is there from the start, unless the first picture turns out to do without. What was not begun yet is then made without it. What was, for the card may be quicker than
+  // the game (`going`), serves the first pictures, and the one without takes its place when it is ready: so every visit ends with the same shaders. Not where making one holds up the page.
+  const vowed = new Set(), spared = new Set(); let going = false; const likely = (name, yes) => { if (yes ? joined.has(name) || spared.has(name) : going && !chrome() || vowed.has(name) || !joined.delete(name)) return; if (yes) joined.add(name); else { spared.add(name); gentle.add(name) } asks++; unpack(); if (!yes) weigh?.() }; let weigh = null
+  // Whether a pipeline has now what it had but for parts that were spared.
+  const leaner = (was, now) => { const w = was.split(';').map(l => l.split(',')), n = now.split(';').map(l => l.split(',')); return n.every((l, i) => l.every(k => !k || w[i].includes(k)) && w[i].every(k => l.includes(k) || spared.has(k) && !joined.has(k))) }
   // A part that joins gently, as wet ground does when rain begins: once the game runs, what is drawn with a pipeline stays so until the one with the part is made, and no picture waits.
   const gentle = new Set(), gently = name => { if (!joined.has(name)) gentle.add(name); part(name) }, waited = names => names.split(/[;,]/).filter(n => n && !gentle.has(n)).join()
   // The dress of a drawn look: its functions take the place of those of the same name in every shader that has the light of the prelude, and the old ones go on as NAME_true.
@@ -552,7 +555,7 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   const pipeline = (key, of, make, soon, until) => { const twin = twins.get(key); if (twin) { twin.holds++; return put(PIPE, twin) }
     const d = of(), q = { key, until, holds: 1, from: STAGES.filter(k => d[k]).map(k => d[k].module) }, parts = STAGES.filter(k => d[k] && wholes.has(d[k].module)), has = () => parts.map(k => wholes.get(d[k].module).has()).join(';')
     const all = () => { const now = has(), was = q.has; q.asks = asks; if (was === now) return; q.has = now; const e = { ...d, ...Object.fromEntries(parts.map(k => [k, whole(d[k])])) }; q.next = null
-      if (!q.p || starting || waited(was) !== waited(now) || params.get('BONES_WHOLE') === '1') return build(q, e, make, soon)
+      if (!(was !== undefined && !q.start && leaner(was, now)) && (!q.p || starting || waited(was) !== waited(now)) || params.get('BONES_WHOLE') === '1') return build(q, e, make, soon)
       const next = q.next = { key, holds: 1, from: q.from }; const calm = [fresh, made]; build(next, e, make, soon); [fresh, made] = calm; want(next, 1).then(() => { if (q.next === next && next.p) { q.p = next.p; q.next = null; unpack() } }) }; all(); if (parts.length) q.again = all; for (const m of q.from) m.holds++; twins.set(key, q); return put(PIPE, q) }
   // When a page takes its cover away. Many games build their world in one long frame after a few short ones, so that is at the eighth picture. A game that shows no
   // picture while it loads (Kit.loading) has said itself when its world is there: then the second will do.
