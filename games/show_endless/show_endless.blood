@@ -89,7 +89,7 @@ fn Game.tick(mut g: Game, go: math.Vec3, jump: bool) needs { std.tasks.Tasks } {
     g.hero.step(mut g.body, phys.Walk { go, jump })
     g.body.step()
     // It begins where there is ground to walk on, near by.
-    if g.foe == nav.NOWHERE { for k in 0u32..8 { if g.foe == nav.NOWHERE { g.foe = g.crowd.add(g.ways.mesh, g.hero.pos.add(v3((k.to_f32() * 0.8).sin() * 7.0, 0.0, (k.to_f32() * 0.8).cos() * 7.0)), nav.Body { speed: 6.5 }) } } } else if g.ticks % 30 == 0 && g.chase { g.crowd.go(g.foe, g.hero.pos) }
+    if g.foe == nav.NOWHERE { for k in 0u32..8 { if g.foe == nav.NOWHERE { g.foe = g.crowd.add(g.ways.mesh, g.hero.pos.add(v3((k.to_f32() * 0.8).sin() * 7.0, 0.0, (k.to_f32() * 0.8).cos() * 7.0)), nav.Body { speed: 6.5 }) } } } else { heel(mut g.crowd, g.foe, g.hero.pos, !g.chase, g.ticks) }
     g.crowd.tick(g.ways.mesh)
     if g.foe != nav.NOWHERE {
         let at = g.crowd.pos(g.foe)
