@@ -42,14 +42,14 @@ many colours and views (`--view "35 11; map=35 54"`) there are of it, and the by
 All pictures of a list have one scale and one ground line, so their sizes compare; `--base 38` makes the widest base 38 pixels wide,
 for pieces on a board, and `--fit each` fits every picture to its own model. In code: `Scene.extent`, `stand` and `View.stand`
 for one camera, `Kit.shade` and `Kit.finish_in` for one shade under many colours.
-**Walls and metals.** `model NAME materials=2` takes the second edition of plaster, concrete, stone, darkstone, sandstone and of steel, aluminium, gunmetal, brass and copper.
-The first one lays a texture over 2 m of a wall, cracks and all, whatever the wall is: a crack is as long as a person and comes again at every repeat. The second cuts a face into
-patches, 0.1 to 1.2 m wide by the size of the part, and lays one of four pictures on each, two of them without a crack, some turned by half a turn, so that no crack comes again within two patches, nor at its height within four; the texture has twice the
-pixels a side, faces of large parts a few triangles more. It is asked for and not the rule, since it changes how a recipe looks, and a recipe of another file that is used follows the
-one that uses it. `cracks=0..1`, `scale_tex=` metres of a patch, `style seed=` other places. `guide materials` has it for whoever writes recipes.
+**Things in use.** Materials look used unless a recipe says otherwise: boards with knots and sawn ends, forged iron, dark patchy rust, washed colours, dirt where a corner is deep and
+splashes at the foot, light edges where hands were. Wood wider than 0.3 m is cut into boards, no two alike; cloth sinks between what holds it (`sag=0` to `4`), and never through it.
+`new`, `clean`, `used` and `old`, on a part or on `style`, say how much. `model NAME materials=2` brings back the look of before, `materials=1` that of 0.7; a recipe that is used by another
+follows the one that uses it. Plaster, concrete and stone lie in patches of 0.1 to 1.2 m by the size of the part, two in four without a crack, so that no crack comes again nearby:
+`cracks=0..1`, `scale_tex=` metres of a patch, `style seed=` other places. What it costs: files with wood or cloth are up to twice as large. `guide materials` has it for whoever writes recipes.
 In an art style: `bones model look RECIPE --style comic-ink`, or `style art=comic-ink` as a line of the recipe. The [style](../style/README.md)
 gives colours by their role (`color=main`), how round and how rough things are, and the lines of our pictures: `model.build_text_with`, `model.ink_of`.
-Without a style things look a little like toys; `style art=used` makes them worn and dark, `style art=real` new and quiet, both with true curves.
+`style art=used` makes things darker and more worn still, `style art=real` new and quiet, both with true curves.
 A .glb holds the shape and the colours, not the lines; its `asset.extras.style` names what a game needs a shader for.
 The same solids are there as functions: `box lathe loft boolean Solid.bevel .shell .subdivide .bend .decimate Clay …`.
 Command line and 31 example recipes: `games/model_demo` (`tools/blood build model_demo.main -o build/model_demo`, then

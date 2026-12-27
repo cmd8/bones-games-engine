@@ -20,9 +20,9 @@ fn colour_words() -> Vec<str> {
 /// page without building anything, and puts that block into the description of the MCP tool.
 const GUIDE_CARD: str = """
 A recipe is text, one statement a line; metres, degrees; +Y up, front -Z, right +X. `# ` starts a comment.
-  model NAME ground=yes materials=2  stands on y=0; materials=2, in every new recipe: newer grain of walls and metals
+  model NAME ground=yes              stands on y=0. Things look used: boards, dark rust, dirt in corners, cloth that sags
   style mat=oak soft=1 detail=1      for all parts: material, softness of edges (0 is sharp), roundness of circles
-  style art=used                     not a toy: dark worn wood, dull metal, true curves; art=real for new things in quiet colours
+  style new                          as from the shop; `old` for long use. Also on one part: `lid: box 1 oak new`
   NAME: SHAPE sizes key=value …      a part, centred on its origin
 Shapes: box (x,y,z) | ball r or (rx,ry,rz) | cylinder r h top= | cone r h | prism sides r h | pyramid r h | capsule r h | tube r inner h
   torus r tube (lies flat) | wedge (x,y,z) | rock r | text "ABC" h depth | star points r inner depth | gear teeth r depth bore=
@@ -154,9 +154,13 @@ mat=paint color=teal rough=0.2 wear=0.8 opacity=0.4 glow=5 tint=0.9 (brighter or
 mat=glow is for the paper, glass or bulb round a lamp: it shines and casts no shadow, so the light inside gets out.
 material trim = brass color=#ccaa33 wear=1        then mat=trim
 Reuse materials: each one is a draw call. Give planks and bricks tint=rand(0.85,1.1).
-`model NAME materials=2`: brushed steel, aluminium, gunmetal, brass and copper have fine lines instead of streaks as of wood, and plaster, concrete, stone,
-darkstone and sandstone are laid in patches as large as the part asks for, so that cracks stay the size of cracks on a whole wall and none stands beside
-its like. Without it a recipe looks as it always did. For those walls: cracks=0..1 how many patches have one (0 none, 1 as many as can be without two alike close by), scale_tex=0.6 the metres of a patch.
+Things look used by themselves: wood wider than 0.3 m is cut into boards along grain=, no two alike, with knots and end grain; iron is forged, rust dark and patchy,
+colour words are washed out, corners hold dirt, feet have splashes. A word sets how much, on a part or on `style`: new (or clean), used, old. Codes such as
+#c04020 stay exact. Thin cloth (fabric canvas wool) hangs between what holds it: sag=0 keeps it flat, up to sag=4.
+  roof: box (2,0.01,2) canvas at=(0,2,0) sag=2
+`model NAME materials=2` has the look of before, new and clean; materials=1 that of 0.7.
+Plaster, concrete, stone, darkstone and sandstone are laid in patches as large as the part asks for, so that cracks stay the size of cracks on a whole wall
+and none stands beside its like. For those walls: cracks=0..1 how many patches have one (0 none, 1 as many as can be without two alike close by), scale_tex=0.6 the metres of a patch.
   material wall = plaster color=#d8c8a8 cracks=0.1
 """
 const GUIDE_PRINTS: str = """
