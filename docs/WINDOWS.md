@@ -87,7 +87,7 @@ scripts with the shell of Git. Both do nothing on other systems. PowerShell does
 | `web`: a picture of every demo in Chrome | not noted | not noted | not run |
 
 **The last column is of commit `9026ea49`. What changed after it was tested again with `a17a22cc`:** all that `tools/test.sh --changed` names passed there (1476 tests of packages, and suites such as `size`, `host` and `web-host`), and so did `native` and `webgl`. The other 209 tests, and `graft` `styles` `letters` `font` `share` `viewers` `graft-room` `threads`, were not repeated.
-One change to the engine came later still, to `Batch.repaint`; the suites were not run again on Windows for it.
+One change to the engine came later still, to `Batch.repaint`. Its own tests, those of the sides of a surface, ran on Windows with the release (`1698b38b`): 6 of 6 passed. The other suites were not run again for it.
 
 The column of 0.6.0 is of 25 December 2026, on the same PC, with the state just before that release. The one test that failed there is of `ws`, `both sides can say goodbye, and ids are not used again`: twice in the full run, and in none of 61 runs alone; why is not known. Six others of `ws` passed only at the second try, for a server that lets the system pick its port did not always find one: that is mended since, and all 59 tests of `ws` passed there after it.
 
