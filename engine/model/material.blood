@@ -217,12 +217,13 @@ fn wrap(a: i32, n: i32) -> i32 {
     if r < 0 { r + n } else { r }
 }
 /// Smooth noise over the unit square that repeats, with `px` by `py` bumps, in 0..1.
-fn tile_noise(u: f32, v: f32, px: i32, py: i32, seed: u32) -> f32 {
+@overflow(wrap) fn tile_noise(u: f32, v: f32, px: i32, py: i32, seed: u32) -> f32 {
     let (x, y) = (u * px.to_f32(), v * py.to_f32())
     let (i, j) = (x.floor().to_i32(), y.floor().to_i32())
     let (s, t) = (step(0.0, 1.0, x - i.to_f32()), step(0.0, 1.0, y - j.to_f32()))
     let (i0, i1, j0, j1) = (wrap(i, px), wrap(i + 1, px), wrap(j, py), wrap(j + 1, py))
-    mix(mix(hash3(i0, j0, 7, seed), hash3(i1, j0, 7, seed), s), mix(hash3(i0, j1, 7, seed), hash3(i1, j1, 7, seed), s), t) * 0.5 + 0.5
+    let h = std.simd.f32x4.to_array(hash_mixed((std.simd.u32x4.from_array([ubits(i0), ubits(i1), ubits(i0), ubits(i1)]) * std.simd.u32x4.splat(0x8da6b343)) ^ rows_of(std.simd.u32x4.from_array([ubits(j0), ubits(j0), ubits(j1), ubits(j1)]), std.simd.u32x4.splat(7), seed)))
+    mix(mix(h[0], h[1], s), mix(h[2], h[3], s), t) * 0.5 + 0.5
 }
 /// `tile_noise` along one row, `v` and all but `u` being the same: what is dear is done once for each bump and not for each pixel.
 struct Lane { px: i32, at: Vec<f32> }
@@ -264,14 +265,18 @@ fn tile_fractal(u: f32, v: f32, px: i32, py: i32, seed: u32) -> f32 {
     (tile_noise(u, v, px, py, seed) * 8.0 + tile_noise(u, v, px * 2, py * 2, seed + 1) * 4.0 + tile_noise(u, v, px * 4, py * 4, seed + 2) * 2.0 + tile_noise(u, v, px * 8, py * 8, seed + 3)) / 15.0
 }
 /// Distances to the nearest and second nearest of n by n scattered points, repeating.
-fn tile_cells(u: f32, v: f32, n: i32, seed: u32) -> (f32, f32) {
+@overflow(wrap) fn tile_cells(u: f32, v: f32, n: i32, seed: u32) -> (f32, f32) {
     let (x, y) = (u * n.to_f32(), v * n.to_f32())
     let (i, j) = (x.floor().to_i32(), y.floor().to_i32())
     let (a, b) = (9.0f32, 9.0f32)
-    for dj in -1i32..=1 { for di in -1i32..=1 {
-        let (ci, cj) = (wrap(i + di, n), wrap(j + dj, n))
-        let px = (i + di).to_f32() + 0.5 + hash3(ci, cj, 1, seed) * 0.42
-        let py = (j + dj).to_f32() + 0.5 + hash3(ci, cj, 2, seed) * 0.42
+    let across = std.simd.u32x4.from_array([ubits(wrap(i - 1, n)), ubits(wrap(i, n)), ubits(wrap(i + 1, n)), 0]) * std.simd.u32x4.splat(0x8da6b343)
+    for dj in -1i32..=1 {
+        let row = std.simd.u32x4.splat(ubits(wrap(j + dj, n)))
+        let (hx, hy) = (std.simd.f32x4.to_array(hash_mixed(across ^ rows_of(row, std.simd.u32x4.splat(1), seed))), std.simd.f32x4.to_array(hash_mixed(across ^ rows_of(row, std.simd.u32x4.splat(2), seed))))
+        for di in -1i32..=1 {
+        let e = (di + 1).to_u64()
+        let px = (i + di).to_f32() + 0.5 + hx[e] * 0.42
+        let py = (j + dj).to_f32() + 0.5 + hy[e] * 0.42
         let d = v2(px - x, py - y).length()
         if d < a {
             b = a

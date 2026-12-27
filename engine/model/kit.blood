@@ -207,8 +207,20 @@ fn Hiding.step(mut q: Hiding, p: Part, finishes: [Finish], prints: [Print], whol
     let s = p.body
     if q.edge.is_empty() {
         q.edge = s.edge_faces()
-        q.laid = Laid.of(s, (q.tone * 1000000.0).to_i32(), q.place)
-        if s.faces() > 0 { q.side = patch_side(q.laid.size, finishes[s.mat[0].to_u64()].age) }
+        // How it is laid is asked for by used looks only.
+        if s.faces() > 0 && finishes.any({ f => f.age > 0.0 }) {
+            q.laid = Laid.of(s, (q.tone * 1000000.0).to_i32(), q.place)
+            q.side = patch_side(q.laid.size, finishes[s.mat[0].to_u64()].age)
+        }
+        let n = s.idx.len()
+        q.h.tri.reserve(n)
+        q.h.mat.reserve(n / 3)
+        q.h.pos.reserve(n / 2)
+        q.h.nrm.reserve(n / 2)
+        q.h.col.reserve(n / 2)
+        q.h.uv.reserve(n / 2)
+        q.h.point.reserve(n / 2)
+        q.h.bared.reserve(n / 2)
         return s.faces() > 0
     }
     let h = std.mem.take(mut q.h)
@@ -285,7 +297,7 @@ fn Hiding.vertex(mut q: Hiding, mut h: Hide, c: Corner, worn: f32, mat: u32, loo
         h.uv.push(t)
         h.point.push(point)
         let spots = if look.wear * worn == 0.0 { 0.0 } else { 0.55 + 0.45 * noise3(o.scale(9.0 / q.size), 5) }
-        let much = look.uneven * (q.tone * 0.9 + noise3(o.scale(3.0 / fmax(if look.age > 0.0 { q.size } else { across }, 0.05)), 9) * 0.5)
+        let much = if look.uneven == 0.0 { 0.0 } else { look.uneven * (q.tone * 0.9 + noise3(o.scale(3.0 / fmax(if look.age > 0.0 { q.size } else { across }, 0.05)), 9) * 0.5) }
         h.col.push(if look.age > 0.0 { look.toned(c.tint.scale(1.0 + much), q.tone) } else { c.tint.scale(1.0 + look.wear * worn * spots * 1.1 + much) })
         h.bared.push(if look.age > 0.0 { fmin(worn * spots * look.wear * 1.6, 0.9) } else { 0.0 })
     }
@@ -518,31 +530,44 @@ pub fn Kit.hulls(k: Kit, corners: u32) -> Vec<geo.Mesh> {
 }
 fn Kit.hulls_on(k: Kit, corners: u32, mut tape: Tape) -> Vec<geo.Mesh> {
     let w = k.world()
-    let out: Vec<geo.Mesh> = []
-    for i in 0..k.parts.len() {
-        let p = k.parts[i]
-        if p.body.faces() == 0 { continue }
-        let q = [w[i].transform_point3(v) for v in p.body.p]
-        let s = tape.shape() ?? {
-            let h = hull(q, corners)
-            tape.note(h, hull_work(q.len(), h.p.len()))
-            h
+    let all: Vec<Bumped> = [Bumped { part: i } for i in 0..k.parts.len() if k.parts[i].body.faces() > 0]
+    for q in mut all { q.known = tape.shape() }
+    // Every part by itself, on as many threads as there are; the tape gets them in their order.
+    par.spread(mut all, 1) { _i, mut some => for q in mut some {
+        let p = k.parts[q.part]
+        let s = q.known ?? {
+            q.made = hull([w[q.part].transform_point3(v) for v in p.body.p], corners)
+            q.made
         }
-        out.push(s.to_mesh(p.name, 1.0))
+        q.mesh = [s.unworn_mesh(p.name, 1.0)]
+    } }
+    let out: Vec<geo.Mesh> = []
+    for q in mut all {
+        if q.known is .None { tape.note(q.made, hull_work(k.parts[q.part].body.p.len(), q.made.p.len())) }
+        out.append_move(std.mem.take(mut q.mesh))
     }
     out
 }
+/// The solid that things bump into for one part: the one that the tape knew, or the one that was made.
+struct Bumped { part: u64, known: Option<Solid> = .None, made: Solid = Solid {}, mesh: Vec<geo.Mesh> = [] }
 /// The whole model's convex solid with at most `corners` corners.
 pub fn Kit.single_hull(k: Kit, corners: u32) -> geo.Mesh {
     let s = k.solid()
-    hull(s.p, corners).to_mesh("hull", 1.0)
+    hull(s.p, corners).unworn_mesh("hull", 1.0)
 }
 /// A plain mesh without baking: normals split at `smooth` degrees, box UVs in metres.
-pub fn Solid.to_mesh(s: Solid, name: str, smooth: f32) -> geo.Mesh {
+pub fn Solid.to_mesh(s: Solid, name: str, smooth: f32) -> geo.Mesh { s.mesh_with(name, smooth, true) }
+/// The same for what only bodies bump into: where its edges would be rubbed is not looked for, which is half of the work.
+fn Solid.unworn_mesh(s: Solid, name: str, smooth: f32) -> geo.Mesh { s.mesh_with(name, smooth, false) }
+fn Solid.mesh_with(s: Solid, name: str, smooth: f32, worn: bool) -> geo.Mesh {
     let plain = s.clone()
     plain.paint(0)
     let look = [Finish { name: "plain", mat: geo.Material {}, metres: 1.0, wear: 0.0, uneven: 0.0 }]
-    let h = Hide.of(Part { name: name.clone(), body: move plain, smooth }, look, [], 0.0, math.Transform.IDENTITY)
+    let p = Part { name: name.clone(), body: move plain, smooth }
+    let q = Hiding.of(p, 0.0, math.Transform.IDENTITY)
+    if !worn { q.edge = Vec.filled(p.body.faces(), 0.0f32) }
+    while q.step(p, look, [], true) {}
+    let h = q.h
     let m = geo.Mesh { name: name.clone() }
     for i in 0..h.pos.len() {
         let _ = m.add(h.pos[i], h.nrm[i], h.uv[i].x, h.uv[i].y)

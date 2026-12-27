@@ -203,7 +203,9 @@ fn hull_triangles(pts: [math.Vec3], limit: u32) -> Solid {
     h.solid(pts)
 }
 /// A hull on its way: its triangles so far, and which points need not be asked any more. Every step takes in one more point.
-struct Hulling { tris: Vec<(u32, u32, u32)> = [], done: Vec<bool> = [], count: u32 = 4, eps: f32 = 0.0 }
+/// `planes`: of each triangle, with a number that no other ever has; `stands`: whether the one of that number is still there; `out` and `face`: how far
+/// each point lies outside, and of which.
+struct Hulling { tris: Vec<(u32, u32, u32)> = [], done: Vec<bool> = [], count: u32 = 4, eps: f32 = 0.0, planes: Vec<(math.Vec3, f32, u32)> = [], stands: Vec<bool> = [], out: Vec<f32> = [], face: Vec<u32> = [] }
 fn Hulling.of(pts: [math.Vec3]) -> Hulling {
     let n = pts.len()
     let h = Hulling {}
@@ -236,21 +238,41 @@ fn Hulling.of(pts: [math.Vec3]) -> Hulling {
 fn Hulling.grow(mut h: Hulling, pts: [math.Vec3], limit: u32) -> bool {
     if h.tris.is_empty() || !(limit == 0 || h.count < limit) { return false }
     let n = pts.len()
-    // The point farthest outside any face goes next, so a limited hull is as full as it can be.
-    let planes: Vec<(math.Vec3, f32)> = []
-    for t in h.tris {
+    // The point farthest outside any face goes next, so a limited hull is as full as it can be. How far out each point is, and of which face, is kept from
+    // round to round: only the faces that are new are looked at, and all of them only where that face is gone.
+    let fresh = h.planes.len()
+    for t in h.tris[fresh..h.tris.len()] {
         let q = pts[t.0.to_u64()]
         let m = pts[t.1.to_u64()].sub(q).cross(pts[t.2.to_u64()].sub(q)).normalize_or_zero()
-        planes.push((m, m.dot(q)))
+        h.planes.push((m, m.dot(q), h.stands.len().to_u32()))
+        h.stands.push(true)
+    }
+    if h.out.is_empty() {
+        h.out = Vec.filled(n, 0.0f32)
+        h.face = Vec.filled(n, NONE)
     }
     let best = n
     let eps = h.eps
     let far = eps
-    let done = std.mem.take(mut h.done)
+    let (planes, done) = (std.mem.take(mut h.planes), std.mem.take(mut h.done))
     for i in 0..n {
         if done[i] { continue }
-        let out: f32 = 0.0
-        for q in planes { out = fmax(out, q.0.dot(pts[i]) - q.1) }
+        let (out, face, from) = (h.out[i], h.face[i], fresh)
+        if face != NONE && !h.stands[face.to_u64()] {
+            out = 0.0
+            face = NONE
+            from = 0
+        }
+        let o = pts[i]
+        for k in from..planes.len() {
+            let x = planes[k].0.dot(o) - planes[k].1
+            if x > out {
+                out = x
+                face = planes[k].2
+            }
+        }
+        h.out[i] = out
+        h.face[i] = face
         if out <= eps { done[i] = true } else if out > far {
             far = out
             best = i
@@ -258,17 +280,26 @@ fn Hulling.grow(mut h: Hulling, pts: [math.Vec3], limit: u32) -> bool {
     }
     if best < n { done[best] = true }
     h.done = move done
-    if best == n { return false }
+    if best == n {
+        h.planes = move planes
+        return false
+    }
     h.count += 1
     let rim: Vec<(u32, u32)> = []
     let keep: Vec<(u32, u32, u32)> = []
     for k in 0..h.tris.len() {
         let t = h.tris[k]
-        if planes[k].0.dot(pts[best]) - planes[k].1 <= eps * 0.5 { keep.push(t) } else { for e in [(t.0, t.1), (t.1, t.2), (t.2, t.0)] {
+        if planes[k].0.dot(pts[best]) - planes[k].1 <= eps * 0.5 {
+            keep.push(t)
+            h.planes.push(planes[k])
+            continue
+        }
+        h.stands[planes[k].2.to_u64()] = false
+        for e in [(t.0, t.1), (t.1, t.2), (t.2, t.0)] {
             let back = rim.len()
             for j in 0..rim.len() { if rim[j].0 == e.1 && rim[j].1 == e.0 { back = j } }
             if back < rim.len() { let _ = rim.try_remove(back) } else { rim.push(e) }
-        } }
+        }
     }
     for e in rim { keep.push((e.0, e.1, best.to_u32())) }
     h.tris = move keep

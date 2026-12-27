@@ -68,3 +68,59 @@ test "style curve= gives round shapes of any size the sides that keep them so ne
         assert try_build("style curve=-1\nb: ball 1", "").1.contains("line 1: curve= is how far")
     }
 }
+/// `Hulling.grow` as it was: every point against every face in every round.
+fn Hulling.grow_slow(mut h: Hulling, pts: [math.Vec3], limit: u32) -> bool {
+    if h.tris.is_empty() || !(limit == 0 || h.count < limit) { return false }
+    let n = pts.len()
+    // The point farthest outside any face goes next, so a limited hull is as full as it can be.
+    let planes: Vec<(math.Vec3, f32)> = []
+    for t in h.tris {
+        let q = pts[t.0.to_u64()]
+        let m = pts[t.1.to_u64()].sub(q).cross(pts[t.2.to_u64()].sub(q)).normalize_or_zero()
+        planes.push((m, m.dot(q)))
+    }
+    let best = n
+    let eps = h.eps
+    let far = eps
+    let done = std.mem.take(mut h.done)
+    for i in 0..n {
+        if done[i] { continue }
+        let out: f32 = 0.0
+        for q in planes { out = fmax(out, q.0.dot(pts[i]) - q.1) }
+        if out <= eps { done[i] = true } else if out > far {
+            far = out
+            best = i
+        }
+    }
+    if best < n { done[best] = true }
+    h.done = move done
+    if best == n { return false }
+    h.count += 1
+    let rim: Vec<(u32, u32)> = []
+    let keep: Vec<(u32, u32, u32)> = []
+    for k in 0..h.tris.len() {
+        let t = h.tris[k]
+        if planes[k].0.dot(pts[best]) - planes[k].1 <= eps * 0.5 { keep.push(t) } else { for e in [(t.0, t.1), (t.1, t.2), (t.2, t.0)] {
+            let back = rim.len()
+            for j in 0..rim.len() { if rim[j].0 == e.1 && rim[j].1 == e.0 { back = j } }
+            if back < rim.len() { let _ = rim.try_remove(back) } else { rim.push(e) }
+        } }
+    }
+    for e in rim { keep.push((e.0, e.1, best.to_u32())) }
+    h.tris = move keep
+    true
+}
+test "a hull that looks at new faces only is the hull that looks at all of them" {
+    for kind in 0..6i32 { for limit in [0u32, 12, 24] {
+        // Clouds, balls, and points of a grid, of which many lie in one plane.
+        let pts: Vec<math.Vec3> = []
+        for i in 0..180i32 {
+            let p = math.Vec3.new(hash3(i, 1, kind, 7), hash3(i, 2, kind, 7), hash3(i, 3, kind, 7) * 0.4)
+            pts.push(if kind < 2 { p } else if kind < 4 { p.normalize_or_zero() } else { math.Vec3.new((p.x * 3.0).round(), (p.y * 3.0).round(), (p.z * 5.0).round()) })
+        }
+        let (a, b) = (Hulling.of(pts), Hulling.of(pts))
+        while a.grow(pts, limit) {}
+        while b.grow_slow(pts, limit) {}
+        assert a.tris == b.tris && a.count == b.count && a.done == b.done && a.tris.len() > 8
+    } }
+}
