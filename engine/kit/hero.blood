@@ -189,7 +189,7 @@ fn ease_matrix(a: math.Mat4, b: math.Mat4, t: f32) -> math.Mat4 {
 }
 /// Draws it as this frame's view sees it: from far away with fewer triangles. Call after the view is set.
 pub fn Actor.show(mut a: Actor, mut k: Kit, at: math.Mat4) {
-    k.show_figure(at)
+    k.show_figure(at, a.height())
     a.far = k.view.eye.distance(math.Vec3.new(at.w_axis.x, at.w_axis.y, at.w_axis.z))
     a.ease = k.ease()
     for g in mut k.cover { if a.far < 30.0 { g.walkers.push(math.Vec4.new(at.w_axis.x, at.w_axis.y, at.w_axis.z, 0.55)) } }

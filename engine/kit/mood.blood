@@ -23,17 +23,20 @@ fn Kit.dim(k: Kit) -> f32 {
 fn bright(c: math.Vec3) -> f32 { c.x * 0.2126 + c.y * 0.7152 + c.z * 0.0722 }
 /// A faint light from the eye's side on somebody at `at` in a dark hour, so that a figure in dark clothes does not vanish on dark ground. It has no shadow,
 /// reaches little farther than they do, and is there for the first few near the eye. `sky black=1` leaves it out.
-fn Kit.show_figure(mut k: Kit, at: math.Mat4) {
+fn Kit.show_figure(mut k: Kit, at: math.Mat4, tall: f32) {
     let dim = k.dim()
     if dim <= 0.0 || k.lit_figures >= 8 { return }
     let feet = axis(at.w_axis)
     let to = math.Vec3.new(k.view.eye.x - feet.x, 0.0, k.view.eye.z - feet.z)
     if to.length() > 18.0 { return }
     k.lit_figures += 1
-    k.light(gfx.Light { pos: feet.add(math.Vec3.Y.scale(2.4)).add(to.normalize_or_zero().scale(2.2)), range: 5.0, color: math.Vec3.new(0.80, 0.90, 1.0).scale(FIGURE * dim / k.open_eye), shadow: false, hazy: false })
+    // In a box round the figure, as wide as the room that grass gives it, or it would lie on the ground as a pool. Warm, as dark hair shows mostly the light itself and would look grey.
+    let from = feet.add(math.Vec3.Y.scale(tall * 1.05)).add(to.normalize_or_zero().scale(3.2))
+    let round = gfx.Room { centre: feet.add(math.Vec3.Y.scale(tall * 0.62)), half: math.Vec3.new(tall * 0.27, tall * 0.6, tall * 0.27) }
+    k.light(gfx.Light { pos: from, range: 7.0, color: math.Vec3.new(1.0, 0.84, 0.68).scale(FIGURE * dim / k.open_eye), shadow: false, hazy: false, room: round })
 }
 /// Its strength on the screen: the wider the eye is open, the fainter it is.
-const FIGURE: f32 = 1.1
+const FIGURE: f32 = 1.4
 /// The light that glowing solids of an item throw on what stands round them, from its middle. It has no shadow, so that many cost little.
 fn halo_of(i: scene.Item, s: scene.Schemas) -> Option<gfx.Light> {
     let (sum, power, at, wide) = (math.Vec3.ZERO, 0.0f32, math.Vec3.ZERO, 0.0f32)
