@@ -98,7 +98,7 @@ test "a motor that is switched off pushes no more" {
 test "more joints on one body than there are colours all hold" {
     let w = World.new()
     let s = w.sphere(0.2)
-    let hub = w.add(BodyDesc { shape: s, mass: 50.0, mask: 0 })
+    let hub = w.add(BodyDesc { shape: w.sphere(1.0), mass: 2000.0, mask: 0 })
     let _ = w.ball_joint(WORLD, hub, v3(0.0, 0.2, 0.0))
     let arms: Vec<u32> = []
     for i in 0..70u32 {
