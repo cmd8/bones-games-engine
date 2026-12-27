@@ -263,6 +263,9 @@ pub struct Frame {
     /// Pictures in a row that drew with no pipeline for the first time and kept their tier, and the newest pipeline so far: see `comes`.
     calm: u32 = 0
     newest: u32 = 0
+    /// A part was left out in this visit. Until then every shader has all four, so the host is not asked whether they have when a thing comes: `rhi.part_there` makes
+    /// whatever waits to be made again be made at once, and in a start much waits.
+    left_out: bool = false
     /// A sky that waits for `ambient`, and since when: it is not seen before its light is.
     dawn: Option<Sky> = Option.None
     dawned: f64 = 0.0
@@ -815,7 +818,7 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, given: Camera, env: 
     // These four a game may have though its first pictures did without, as a title has no lamps: see `comes`.
     if !f.lamped {
         f.lamped = f.comes("lamps", n > shaped)
-        f.lit_up = !f.lamped || rhi.part_there("lamps")
+        f.lit_up = !f.lamped || !f.left_out || rhi.part_there("lamps")
     }
     if !f.lit_up { f.lit_up = rhi.part_there("lamps") }
     if !f.clouded { f.clouded = f.comes("clouds", f.lent.is_some()) }
@@ -825,6 +828,7 @@ pub fn Frame.begin(mut f: Frame, w: u32, h: u32, time: f64, given: Camera, env: 
     f.crease = f.rises("occlusion", f.creased, f.post.ao > 0.0, f.crease, (time - f.risen_at).to_f32())
     f.creased = f.creased || f.post.ao > 0.0
     f.risen_at = time
+    if f.calm == QUIET && !(f.lamped && f.clouded && f.misty && f.creased) { f.left_out = true }
     if !f.shapes && shaped > 0 {
         rhi.part_gently("shaped")
         f.shapes = true
@@ -978,9 +982,9 @@ fn Frame.comes(f: Frame, part: str, has: bool) -> bool needs { rhi.Host } {
     has
 }
 /// `comes` for what can fade in: how much of it shows now, 0..1, when `shown` of it did a picture ago and `asked` says that its part was asked for before. All of it
-/// where the part is there with the first picture that has it; else nothing until every shader has the part, then all after 0.4 s.
+/// where no part was left out, or the part is there with the first picture that has it; else nothing until every shader has the part, then all after 0.4 s.
 fn Frame.rises(f: Frame, part: str, asked: bool, has: bool, shown: f32, dt: f32) -> f32 needs { rhi.Host } {
-    if asked { darker(shown, shown > 0.0 || rhi.part_there(part), dt) } else if f.comes(part, has) && !rhi.part_there(part) { 0.0 } else { 1.0 }
+    if asked { darker(shown, shown > 0.0 || rhi.part_there(part), dt) } else if f.comes(part, has) && f.left_out && !rhi.part_there(part) { 0.0 } else { 1.0 }
 }
 /// The shadows of plain lamps. A game that has such a lamp somewhere, though its first picture did without, gets the shaders for it once it has run for a second, before anybody comes near.
 /// Where a lamp is there sooner, or nobody could know of it, its shadow fades in when all shaders have it: some would show it before others, and all at once.
