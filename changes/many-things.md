@@ -1,5 +1,4 @@
 ### Changed
-- `gfx.Batch.place`: a single thing placed after `upload` is drawn from the next `upload` on. `upload` comes before the passes, as its description has always said.
 - `kit`: a native game on a machine without a graphics card (Mesa's lavapipe, SwiftShader) draws plainer by itself, as a browser does there: simpler light, clouds and shadows, thinner grass. One line on the console says so. Pictures that tools take on such a machine change too; `BONES_GPU=card` gives the full ones. With a graphics card nothing changes.
 
 ### Added
