@@ -138,3 +138,25 @@ test "gloss is only where it was asked for" {
     assert all[0].flags == K_BOX && all[1].flags == (K_BOX | 1 << 14)
     assert themes().filter { t => t.gloss > 0.0 }.len() == 1
 }
+test "a rim ends before the distances of its picture do, at every size, so that no box stands round a letter" {
+    let c = fresh()
+    for size in [9.0f32, 14.0, 20.0, 34.0, 44.0, 45.0, 64.0, 92.0, 130.0, 131.0, 240.0] { for share in [0.03f32, 0.078, 0.08, 0.1, 0.105, 0.107, 0.13, 0.15, 0.163, 0.166, 0.3, 0.5, 0.8] {
+        let s = TextStyle { size, outline: size * share, glow: 1.0 }
+        c.text("g", 300.0, 300.0, s, 0.0)
+        c.free("g", 300.0, 300.0, Free { style: s, rim: size * 0.1, shade_soft: size * 0.1 })
+        // As a letter is that the browser drew bold: heavier by a hair.
+        let (face, glyph) = c.fonts.find(0, 103)
+        for pass in 0..3u32 { c.run([Glyph { face: face | THICK, glyph, x: 0.0, y: 0.0 }], [], 300.0, 300.0, s, pass) }
+        assert c.n > 6
+        for i in 0..c.n {
+            let (wide, soft, room) = (std.f32.from_bits(c.items[i * WORDS + 16]), std.f32.from_bits(c.items[i * WORDS + 17]), std.f32.from_bits(c.items[i * WORDS + 24]))
+            let kind = c.items[i * WORDS + 23] & 255
+            assert kind == K_GLYPH || kind == K_FREE
+            assert (if soft > 0.0 { if kind == K_GLYPH { soft } else { wide + soft } } else { wide + 0.5 }) <= room + 0.001
+            // What fits is as thick as it was asked for.
+            assert share > 0.38 || soft > 0.0 || wide < 0.001 || wide > size * 0.02
+        }
+        c.begin(1000.0, 1000.0)
+        c.fonts.recycle()
+    } }
+}
