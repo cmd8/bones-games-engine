@@ -1,6 +1,6 @@
 // What Blood 0.0.24 and wasm-ld cannot yet do for a browser build with threads; docs/WEB_THREADS.md says why. Called by tools/wasm-ld-threads.sh.
 //   node threads.mjs before LIST DIR   copies the linker's inputs named in the response file LIST to DIR, with atomics allowed
-//   node threads.mjs after IN OUT      sends the work of par.team to all threads and drops the names of functions, or with -names as a last word keeps them
+//   node threads.mjs after IN OUT      sends the work of par.team, and of asset.team beside it, to all threads and drops the names of functions, or with -names as a last word keeps them
 // Exit 3: the game has no parallel work. Exit 1, with one line: this is not what was expected, so better no threads.
 import { readFileSync, writeFileSync } from 'node:fs'; import { join } from 'node:path'
 const [step, from, to, names] = process.argv.slice(2), stop = (why, code = 1) => { console.error('threads: ' + why); process.exit(code) }
@@ -35,7 +35,7 @@ if (step === 'before') {
     if (s.id === 2) many(() => { str(); str(); const kind = b[p++]; if (kind === 0) { num(); imports++ } else if (kind === 2) { const f = num(); num(); if (f & 1) num() } else stop('an import of an unknown kind') })
     if (s.id === 3) own = many(num)
     if (s.id === 7) many(() => { const n = str(), kind = b[p++], i = num(); if (kind === 3 && n === '__stack_pointer') sp = i })
-    if (s.id === 0 && str() === 'name') while (p < s.end) { const kind = b[p++], n = num(), end = p + n; if (kind === 1) many(() => { const i = num(), n = str(); par ||= /^blood\$par_par\./.test(n); const own = /^blood\$par_par\.(team|member|here)(_[0-9a-f]+)?\$/.exec(n)?.[1] ?? (n.startsWith('bones_') ? n : ''); named[own]?.push(i) }); p = end } }
+    if (s.id === 0 && str() === 'name') while (p < s.end) { const kind = b[p++], n = num(), end = p + n; if (kind === 1) many(() => { const i = num(), n = str(); par ||= /^blood\$par_par\./.test(n); const own = /^blood\$par_par\.(team|member|here)(_[0-9a-f]+)?\$/.exec(n)?.[1] ?? /^blood\$asset_asset\.(team)\$/.exec(n)?.[1] ?? (n.startsWith('bones_') ? n : ''); named[own]?.push(i) }); p = end } }
   if (!par) stop('this game has no parallel work', 3)
   // Blood makes one par.team for each type of the items; all others are there once, and par.member and par.here only in a game with a par.crew.
   const { team, member, here: [seen], bones_team: [share, ...more], bones_step: [step, ...most], bones_crew: [crew], bones_hands: [hands] } = named, teams = [...team, ...member], I32 = 0x7f, I64 = 0x7e

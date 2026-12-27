@@ -43,7 +43,7 @@ Decode times leave out unzipping. `gltf_demo` released: macOS 9.7 MB program, 5.
 Ran on macOS arm64 and Chromium. `pack.sh` ran on Linux ARM64; its tar.gz was unpacked and started in clean containers of Ubuntu 20.04, 22.04, Debian 12 and Fedora 43. It has not run on Linux x86-64.
 
 ## Limits
-- Decoding runs on the main thread, `slice_ms` a frame; one asset is never split, so a very large one can still drop a frame.
+- Decoding runs on the main thread, `slice_ms` a frame. The pictures of a `.glb` or `.gltf` and a picture that is an asset of its own are decoded before the asset is built; a model is never there with some of its pictures. On one thread they come one in a tick, so the longest stop is the largest picture, and then the building of the model. In a browser with threads four are decoded side by side and an asset is one stop as before, shorter by the time of three pictures in four. A helmet with five JPEGs of 2048 px and two more pictures beside it: 66 ms where it took about 200 (Chromium on Linux, three helpers, one trace). What else an asset is made of is never split: a very large mesh, a packed model or an FBX with its pictures can still drop a frame.
 - Compressed textures are made ahead, one file for each family of graphics cards; nothing picks the right one for you. `press.family(rhi.caps())` gives the word to put into the name. `jpeg` and `texture` in `pack.rules` leave them alone.
 - Files are read whole; nothing streams by detail level. Packs are not encrypted, and the macOS app is not notarised.
 

@@ -156,3 +156,33 @@ test "the checker notices a mesh that is inside out" {
     assert check(good, []).len() == 0
     assert bad.len() == 1 && !bad[0].error && bad[0].message.contains("\"belly\"")
 }
+/// Where `part` lies in `all`.
+priv fn place(all: [u8], part: [u8]) -> u64 {
+    for at in 0..all.len() - part.len() + 1 { if all[at..at + part.len()] == part { return at } }
+    all.len()
+}
+priv fn same_read(file: [u8], plain: Import, move ready: Vec<Decoded>) -> bool fails { Error } {
+    let r = read_with(file, Options {}, move ready)?
+    r.warnings == plain.warnings && write(r.model)? == write(plain.model)?
+}
+test "pictures decoded beforehand give the same model, all of them or some, sound or broken" {
+    let whole = write(swatches())?
+    let second = coded(whole, Options {})[1].bytes.clone()
+    // The data of one picture wiped out; its head, which says the size, stays.
+    let broken = whole.clone()
+    let at = place(whole, second)
+    for i in at + 41..at + second.len() - 12 { broken[i] = 0 }
+    for file in [whole.clone(), broken.clone()] {
+        let plain = read(file, Options {})?
+        let list = coded(file, Options {})
+        assert list.len() == 4 && plain.model.textures.len() >= 3
+        assert same_read(file, plain, [c.decode() for c in list])?
+        assert same_read(file, plain, [list[0].decode(), list[2].decode()])?
+        // One of another size than the file says is not taken.
+        assert same_read(file, plain, [Decoded { image: 3, picture: image.Image { w: 1, h: 1, pixels: [0, 0, 0, 255] }, sound: true }])?
+        assert same_read(file, plain, [])?
+    }
+    let said = read(broken, Options {})?.warnings
+    assert said.len() == 1 && said[0].contains("image 1 is damaged and was left out")
+    assert coded(whole, Options { textures: false }).is_empty() && coded([1, 2, 3], Options {}).is_empty() && coded(whole, Options { max_bytes: 100 }).is_empty()
+}

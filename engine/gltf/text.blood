@@ -47,8 +47,8 @@ pub fn other_places(model: str, file: str) -> Vec<str> {
 }
 
 /// Reads any model file by the ending of `name`: glb, gltf, fbx, obj, stl, ply, or bvh for moves alone. Names in it, and what is said about it, are one line each.
-pub fn read_any(name: str, bytes: [u8], o: Options) -> Import fails { Error } {
-    let r = read_kind(name, bytes, o) catch { e => fail Error { message: one_line(e.message) } }
+pub fn read_any(name: str, bytes: [u8], o: Options) -> Import fails { Error } { one_lined(read_kind(name, bytes, o, []) catch { e => fail Error { message: one_line(e.message) } }) }
+fn one_lined(move r: Import) -> Import {
     r.model.name = one_line(r.model.name)
     for g in mut r.model.meshes {
         g.name = one_line(g.name)
@@ -61,6 +61,8 @@ pub fn read_any(name: str, bytes: [u8], o: Options) -> Import fails { Error } {
     for w in mut r.warnings { w = one_line(w) }
     r
 }
+/// `read_any` with pictures decoded beforehand, see `read_with`. Only a glb or gltf has such (`coded`); every other file is read as ever.
+pub fn read_any_with(name: str, bytes: [u8], o: Options, move ready: Vec<Decoded>) -> Import fails { Error } { one_lined(read_kind(name, bytes, o, move ready) catch { e => fail Error { message: one_line(e.message) } }) }
 /// `s` with a "?" for each control character: a line break in a name must not forge a line of a log or a report.
 fn one_line(s: str) -> str {
     let bad = false
@@ -77,10 +79,10 @@ fn one_line(s: str) -> str {
     }
     std.text.from_utf8_lossy(out)
 }
-fn read_kind(name: str, bytes: [u8], o: Options) -> Import fails { Error } {
+fn read_kind(name: str, bytes: [u8], o: Options, move ready: Vec<Decoded>) -> Import fails { Error } {
     arrived(name, bytes)?
     let n = std.text.ascii_lower_str(name)
-    if n.ends_with(".glb") || n.ends_with(".gltf") { return read(bytes, o)? }
+    if n.ends_with(".glb") || n.ends_with(".gltf") { return read_with(bytes, o, move ready)? }
     if n.ends_with(".obj") {
         if !held.obj() { fail Error { message: held.missing("OBJ models") } }
         return read_obj(bytes, o)?

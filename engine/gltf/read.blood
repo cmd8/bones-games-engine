@@ -15,6 +15,12 @@ pub struct Options {
     /// FBX: metres in one unit of the file. 0 takes what the file says, which is wrong now and then: 0.01 are centimetres, 1 metres.
     pub unit: f32 = 0.0
 }
+/// A picture of a glTF as it lies in the file, PNG, JPEG or another kind that `held.picture` reads: `image` is its place among the file's images.
+pub struct Coded { pub image: u64, pub bytes: Vec<u8> }
+/// The same picture decoded; `sound` is false for one that cannot be read, or is not decoded yet.
+pub struct Decoded { pub image: u64, pub picture: image.Image = image.Image { w: 0, h: 0, pixels: [] }, pub sound: bool = false }
+/// Decodes it, by `held.picture` and nothing else: who does it, and when, changes no byte. `read_with` takes the result.
+pub fn Coded.decode(c: Coded) -> Decoded { if (try held.picture(c.bytes, image.Caps {})).ok() is .Some(p) { Decoded { image: c.image, picture: move p, sound: true } } else { Decoded { image: c.image } } }
 /// A model, plus what was left out or changed on the way in.
 pub struct Import {
     pub model: geo.Model
@@ -39,7 +45,10 @@ const KNOWN: [str; 16] = [
 ///
 /// Every glTF primitive becomes one `geo.Mesh`; a node with several primitives gets a child node per extra one.
 /// Texture transforms are baked into `uv`, occlusion, roughness and metalness into one texture, cubic curves into linear keys.
-pub fn read(bytes: [u8], o: Options) -> Import fails { Error } {
+pub fn read(bytes: [u8], o: Options) -> Import fails { Error } { read_with(bytes, o, [])? }
+/// `read` with pictures that somebody decoded beforehand, as `coded` names them: on other threads, or one in a frame. The model is the same
+/// to the byte, with every warning; a picture that is not among them, or not the size its file says, is decoded here.
+pub fn read_with(bytes: [u8], o: Options, move ready: Vec<Decoded>) -> Import fails { Error } {
     let p = split(bytes)?
     let root = parse(bytes[p.json.0..p.json.1])?
     let version = if root.get_view("asset") is .Some(a) { text(a, "version") } else { "" }
@@ -52,7 +61,7 @@ pub fn read(bytes: [u8], o: Options) -> Import fails { Error } {
     let r = Reader { root: move root, budget: o.max_bytes }
     r.load_buffers(o.files, bytes[p.bin.0..p.bin.1])?
     let m = geo.Model { name: scene_name(r.root) }
-    let art = Art { files: o.files.clone(), rate: std.f32.clamp(o.sample_rate, 1.0, 240.0), textures: o.textures }
+    let art = Art { files: o.files.clone(), rate: std.f32.clamp(o.sample_rate, 1.0, 240.0), textures: o.textures, ready }
     r.materials(mut m, mut art)?
     let prims = r.meshes(mut m)?
     let map = r.nodes(mut m, prims)?
@@ -65,6 +74,27 @@ pub fn read(bytes: [u8], o: Options) -> Import fails { Error } {
     }
     let lights = r.lights(m, map)?
     Import { model: move m, warnings: move r.warnings, lights }
+}
+/// The pictures a `read` of this file would decode itself, for whoever wants to do that beforehand and hand them to `read_with`. Never more than
+/// `max_bytes` of pixels together; what is left out, `read_with` decodes. A file that `read` refuses has none.
+pub fn coded(bytes: [u8], o: Options) -> Vec<Coded> {
+    if !o.textures { return [] }
+    let .Some(p) = (try split(bytes)).ok() else { return [] }
+    let .Some(root) = (try parse(bytes[p.json.0..p.json.1])).ok() else { return [] }
+    let r = Reader { root: move root, budget: o.max_bytes }
+    if (try r.load_buffers(o.files, bytes[p.bin.0..p.bin.1])) is .Err(_) { return [] }
+    let (out, room): (Vec<Coded>, u64) = ([], o.max_bytes)
+    for i in 0..count(r.root, "images") {
+        let .Some(got) = (try r.picture_file(o.files, i)).ok() else { continue }
+        let .Some(data) = got else { continue }
+        if is_ktx(data) { continue }
+        let .Some(head) = (try image.inspect(data, image.Caps {})).ok() else { continue }
+        let size = head.w.to_u64() * head.h.to_u64() * 4
+        if size > room { continue }
+        room -= size
+        out.push(Coded { image: i, bytes: move data })
+    }
+    out
 }
 priv fn scene_name(root: std.json.Value) -> str {
     let i = if root.get_view("scene") is .Some(s) { s.as_u64() ?? 0 } else { 0 }
@@ -116,30 +146,14 @@ priv struct Art {
     files_of: Vec<Vec<u8>> = []
     picture_of: Map<u64, i64> = Map.new()
     made: Map<str, i32> = Map.new()
+    /// Pictures that were decoded before the read began.
+    ready: Vec<Decoded> = []
 }
 /// Decodes image `i`, once. `.None`, with a warning, when it cannot be read.
 fn Reader.picture(mut r: Reader, mut art: Art, i: u64) -> Option<u64> fails { Error } {
     if art.picture_of.lookup(i) is .Some(k) { return if k < 0 { .None } else { .Some(k.to_u64()) } }
     art.picture_of.insert(i, -1)
-    let .Some(im) = item(r.root, "images", i) else { fail Error { message: "image $i does not exist" } }
-    let uri = text(im, "uri")
-    let data: Vec<u8> = []
-    if index(im, "bufferView")? is .Some(v) {
-        let len = if item(r.root, "bufferViews", v) is .Some(b) { uint(b, "byteLength", 0)? } else { 0 }
-        let s = r.span(v, 0, len, 1)?
-        r.charge(len)?
-        data = r.buffers[s.0].view_of()[s.1..s.1 + len].to_vec()
-    } else if data_uri(uri)? is .Some(d) {
-        data = d
-    } else {
-        let name = unescape(uri)
-        let .Some(f) = find_file(art.files, name) else {
-            r.warn("texture \"$name\" was not supplied; pass it in Options.files")
-            return .None
-        }
-        r.charge(art.files[f].bytes.len())?
-        data = art.files[f].bytes.clone()
-    }
+    let .Some(data) = r.picture_file(art.files, i)? else { return .None }
     if is_ktx(data) {
         let why = ktx_trouble(data)
         if !why.is_empty() {
@@ -156,7 +170,7 @@ fn Reader.picture(mut r: Reader, mut art: Art, i: u64) -> Option<u64> fails { Er
         return .None
     }
     r.charge(head.w.to_u64() * head.h.to_u64() * 4)?
-    let .Some(pic) = (try held.picture(data, image.Caps {})).ok() else {
+    let .Some(pic) = art.take_ready(i, head.w, head.h) ?? (try held.picture(data, image.Caps {})).ok() else {
         r.warn("image $i is damaged and was left out")
         return .None
     }
@@ -165,6 +179,36 @@ fn Reader.picture(mut r: Reader, mut art: Art, i: u64) -> Option<u64> fails { Er
     let k = art.pictures.len() - 1
     art.picture_of.insert(i, k.to_i64())
     .Some(k)
+}
+/// The file of image `i`, as it lies in the glTF, a data address or a file beside it. `.None`, with a warning, when it was not supplied.
+fn Reader.picture_file(mut r: Reader, files: [File], i: u64) -> Option<Vec<u8>> fails { Error } {
+    let .Some(im) = item(r.root, "images", i) else { fail Error { message: "image $i does not exist" } }
+    let uri = text(im, "uri")
+    if index(im, "bufferView")? is .Some(v) {
+        let len = if item(r.root, "bufferViews", v) is .Some(b) { uint(b, "byteLength", 0)? } else { 0 }
+        let s = r.span(v, 0, len, 1)?
+        r.charge(len)?
+        return .Some(r.buffers[s.0].view_of()[s.1..s.1 + len].to_vec())
+    }
+    if data_uri(uri)? is .Some(d) { return .Some(d) }
+    let name = unescape(uri)
+    let .Some(f) = find_file(files, name) else {
+        r.warn("texture \"$name\" was not supplied; pass it in Options.files")
+        return .None
+    }
+    r.charge(files[f].bytes.len())?
+    .Some(files[f].bytes.clone())
+}
+/// Image `i` as it was decoded beforehand: nothing when it was not, the outer `.Some` alone when it cannot be read. One of another size than the
+/// file says is not taken, so that what was charged for is what is kept.
+fn Art.take_ready(mut art: Art, i: u64, w: u32, h: u32) -> Option<Option<image.Image>> {
+    for k in 0..art.ready.len() {
+        if art.ready[k].image != i { continue }
+        if !art.ready[k].sound { return .Some(.None) }
+        if art.ready[k].picture.w != w || art.ready[k].picture.h != h || art.ready[k].picture.pixels.len() != w.to_u64() * h.to_u64() * 4 { return .None }
+        return .Some(.Some(image.Image { w, h, pixels: std.mem.take(mut art.ready[k].picture.pixels) }))
+    }
+    .None
 }
 /// The picture behind a `textureInfo`, or `.None`.
 fn Reader.texture(mut r: Reader, mut art: Art, info: Option<u64>) -> Option<u64> fails { Error } {
