@@ -56,9 +56,9 @@ async function inspect(ctx, a, tools) {
     ...findings.map((f, i) => `${i + 1}. ${f.frame} — ${f.problem}. ${f.line ? f.line + ' ' : ''}${f.change}.`),
     ...findings.length ? [] : ['No measured fault crossed a limit. Judge the pictures below.'],
     `${frames.length} pictures in ${rel(out)} · measurements in ${rel(data)}`,
-    ...errors.length ? ['Runtime — ' + errors[0] + (errors.length > 1 ? ' (see JSON for the rest)' : '')] : [],
     ...missing.length ? ['Coverage — ' + missing.join(', ')] : [],
-    ...questions
+    ...questions,
+    ...errors.map(e => 'PROBLEM ' + e)
   ].join('\n')
   return { ok: !findings.length && !errors.length, text, images: [out] }
 }

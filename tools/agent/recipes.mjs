@@ -5,6 +5,8 @@ import { dirname, join, sep } from 'node:path'
 import { ROOT, rel } from './core.mjs'
 import { program } from './make.mjs'
 import { blocksOf } from './organ.mjs'
+import { names } from './names.mjs'
+import { brief } from './told.mjs'
 
 /// The text literals of a source file: { text, line, tall, before, open }. `line` is the line of the source where the text begins, `tall` says that each line of the text has one of the
 /// source, `before` is the code in front of it, and `open` tells that something is filled in while the game runs.
@@ -66,14 +68,14 @@ export function recipesOf(g) {
   }
   return out
 }
-/// The mistakes in the recipes of a game, one line each, and how many recipes there are.
+/// The mistakes in the recipes of a game, one line each, and how many recipes there are. `lost`: the names in its code and scenes that point to nothing.
 export async function misread(ctx, g) {
-  const all = recipesOf(g); if (!all.length) return { count: 0, wrong: [] }
+  const { lost, people } = names(g), read = recipesOf(g), all = [...read, ...people.map(p => ({ kind: 'actor', text: p.text, at: () => p.at }))]; if (!all.length) return { count: 0, wrong: [], lost }
   const assets = join(ROOT, 'games', g, 'assets'), file = ctx.session.path('work', `recipes-${process.pid}.txt`), scene = all.find(r => r.scene)?.scene
   writeFileSync(file, all.map(r => `\u0001${r.kind}${r.name ? ' ' + r.name : ''}\n${r.text}`).join('')); let r; try { r = await program(ctx, 'studio', ['recipes', file, assets], { BONES_PROJECT: ROOT, ...scene ? await blocksOf(ctx, scene) : {} }) } finally { rmSync(file, { force: true }) }
   const wrong = r.text.split('\n').map(l => /^(\d+)\t(.*)$/.exec(l)).filter(Boolean).map(([, i, why]) => { const x = all[+i], used = x.kind === 'model' && /^(\S+\.txt) line (\d+)(?:, |: )(.*)$/.exec(why), there = used && [join(dirname(join(assets, x.name ?? '')), used[1]), join(assets, used[1]), join(ROOT, used[1])].find(existsSync)
     if (there) return `${rel(there)}:${used[2]} model, used by ${x.at(0)}: ${used[3]}` // the fault lies in a file that the recipe uses
-    const n = +(/\bline (\d+)/i.exec(why)?.[1] ?? 0); const at = x.at(n), told = at !== x.at(0) || n === 1 && !/ words$/.test(x.kind); return `${at} ${x.kind}: ${told && why.match(/\bline \d+/gi).length === 1 ? why.replace(/^line \d+(, |: )/i, '') : why}` })
+    const n = +(/\bline (\d+)/i.exec(why)?.[1] ?? 0); const at = x.at(n), told = at !== x.at(0) || n === 1 && !/ words$/.test(x.kind); return `${at} ${x.kind === 'actor' ? 'person' : x.kind}: ${told && why.match(/\bline \d+/gi).length === 1 ? why.replace(/^line \d+(, |: )/i, '') : brief(why)}` })
   if (r.sig || r.code && !wrong.length) wrong.push(`the recipes could not be read: ${r.text.slice(-400)}`)
-  return { count: all.length, wrong }
+  return { count: read.length, wrong: [...new Set(wrong)], lost }
 }

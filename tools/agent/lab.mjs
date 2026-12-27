@@ -49,7 +49,7 @@ class Host {
     let i = this.saves.length; if (i >= KEEP) { i = 1; for (let k = 2; k < KEEP; k++) if (this.saves[k].used < this.saves[i].used) i = k }
     await this.link.ask('save ' + i); this.saves[i] = { t: h.t, past: text, used: ++this.used }
   }
-  end() { this.link?.close(); this.w.runs.delete(this.p.r); this.w.lab.all.delete(this); forget(this.p.r) }
+  end() { this.link?.close(); this.w.runs.delete(this.p.r); this.w.lab.all.delete(this); this.w.leave ? this.w.leave(this.p.r) : forget(this.p.r) }
 }
 
 /// Lends out at most `size` processes at a time.

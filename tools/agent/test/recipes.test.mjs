@@ -30,7 +30,7 @@ test('one wrong word in each kind of recipe is told with file, line and the word
   })
   const { count, wrong } = await misread(ctx, G), at = (f, what) => { const l = wrong.find(l => l.startsWith(`games/${G}/${f} `)); assert.ok(l, `${f} is not among\n${wrong.join('\n')}`); assert.match(l, what) }
   at('land.blood:4', /terrain: noise: kind=hills is unknown; use one of smooth, billow, ridged/); at('land.blood:6', /line 2.*hight/); at('rest.blood:3', /`boxx`; did you mean `box`/); at('rest.blood:5', /effect: line 3: `wobble` is not a field/); at('rest.blood:6', /'saww' is not a layer/)
-  at('rest.blood:7', /"armm_r" is neither/); at('rest.blood:8', /no character called "rangr"; there are ranger/); at('rest.blood:9', /not understood: flugelhorn/); at('assets/a.scene:2', /`modle` is not a block.*`model`/); at('assets/b.mat:2', /material: /)
+  at('rest.blood:7', /"armm_r" is neither/); at('rest.blood:8', /person: no character called "rangr"; near it: ranger/); at('rest.blood:9', /not understood: flugelhorn/); at('assets/a.scene:2', /`modle` is not a block.*`model`/); at('assets/b.mat:2', /material: /)
   // Levels and styles tell all their faults at once: each has its own line.
   at('assets/c.level:5', /level: .*plann.*plan/); at('assets/c.level:7', /level: .*sise.*size/); at('assets/d.pieces:3', /pieces: .*sied.*side/); at('assets/styles/e.style:3', /style: needs takes shape and shader, not `shadr`/); at('assets/styles/e.style:4', /style: `wobble` is no setting/)
   assert.equal(wrong.length, 15, wrong.join('\n')); assert.equal(count, 16)
@@ -50,5 +50,5 @@ test('the recipes of all starters and show games read well', async () => {
   for (const g of readdirSync(join(ROOT, 'games')).filter(g => /^(start|show_|lakeside|dogfight$)/.test(g) && existsSync(join(ROOT, 'games', g, 'package.blood')))) { const { wrong } = await misread(ctx, g); assert.deepEqual(wrong.filter(l => !/ effect words: /.test(l)), [], g) }
 })
 test('a game that runs with a mistake says so in every answer about it', () => {
-  const l = 'mistake: terrain: line 3, noise: kind=hills is unknown; use one of smooth'; assert.deepEqual(troubles(`hello\n${l}\n${l}\nbye`), [l])
+  const l = 'mistake: terrain: line 3, noise: kind=hills is unknown; use one of smooth'; assert.deepEqual(troubles(`hello\n${l}\n${l}\nbye`), [l + ' (2 times)'])
 })

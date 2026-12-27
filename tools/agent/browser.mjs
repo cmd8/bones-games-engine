@@ -2,12 +2,13 @@
 // is not explored again: it repeats what was played natively and must end up in the same states at every step.
 import { start, Link, Runs, forget, wholeLog } from './link.mjs'
 import { troubles } from './shaders.mjs'
+import { mistakes, problems } from './told.mjs'
 import { EV, compile, KEYS, chunks, keyName } from './script.mjs'
 import { EVERY, SIZE, PAD, AXIS, press, release } from './lab.mjs'
 import { ROOT, Refusal, lock, rel } from './core.mjs'
 import { build } from './build.mjs'
 import { cardFree, driver, NO_DRIVER } from '../browser.mjs'
-import { existsSync, mkdtempSync, statSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 const RECORD = 60
@@ -29,7 +30,7 @@ async function record(w, web, events, ticks, piece, { real = false, draw = 'none
       const t0 = performance.now(); states.push([at[1], await l.ask(`step ${at[1] - at[0]} ${draw} ${now.map(e => `${e.kind}:${e.code}:${e.x ?? 0}:${e.y ?? 0}`).join(' ')}`)]); if (at[0] > 30) times.push(performance.now() - t0)
     }
     const state = states.at(-1)[1], errors = web ? (await l.ask('frames 0')).errors : 0; l.close(); return { states, gpu: state.gpuErrors, errors, times, log: wholeLog(p.r) }
-  } finally { w.runs.delete(p.r); forget(p.r) }
+  } finally { w.runs.delete(p.r); w.leave(p.r) }
 }
 const compare = (web, native) => { for (let i = 0; i < native.states.length; i++) { const d = difference(web.states[i][1], native.states[i][1]); if (d) return { t: native.states[i][0], text: d } } return null }
 
@@ -109,7 +110,8 @@ async function delivered(ctx, a) {
       const mode = a.quick || r.preview ? 'QUICK, DO NOT SHIP' : a.folder ? 'folder' : 'delivery'
       const first = r.first === undefined ? 'no picture' : 'first picture ' + r.first + ' ms (' + Math.round(start - began + r.first) + ' ms with build and browser)'
       const report = [`${ok ? 'PASS' : 'FAIL'} ${mode} ${a.game}: ${first}, ${steps.length} step${steps.length === 1 ? '' : 's'}, ${r.errors} errors, ${r.warnings} warnings, ${r.gpu} GPU errors, ${r.outside} outside`, r.issue, 'console: ' + rel(r.file)]
-      return { ok, text: report.filter(Boolean).join('\n'), images: r.images }
+      const wrong = mistakes(existsSync(r.file) ? readFileSync(r.file, 'utf8') : ''); if (ok && wrong.size) report[0] = report[0].replace('PASS', 'FAIL')
+      return { ok: ok && !wrong.size, text: report.filter(Boolean).join('\n') + problems(wrong), images: r.images }
     } finally { ctx.signal?.removeEventListener('abort', stop); link.close() }
   }, { signal: ctx.signal })
 }

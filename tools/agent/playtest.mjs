@@ -5,6 +5,7 @@ import { writeFileSync, rmSync } from 'node:fs'
 import { Refusal, rel, busy, gpuBusy, reads } from './core.mjs'
 import { start, Link, forget, wholeLog } from './link.mjs'
 import { troubles } from './shaders.mjs'
+import { mistakes, problems } from './told.mjs'
 import { compile, fromFile, isFile, toFile, keyName, padName, EV, chunks } from './script.mjs'
 import { Lab, Run, EVERY, PAD, AXIS, SIZE, heldAt, released, onPad } from './lab.mjs'
 import { suspicious, load, save, sheet } from './png.mjs'
@@ -397,7 +398,8 @@ export async function playtest(ctx, g, o = {}) {
   const met = new Set(), wide = f => f.camera?.[0] === 'jumps' ? Math.abs(f.camera[2] - f.camera[3]) : 0
   w.filmed = (faults, run) => { for (const c of faults) { const [what, tick, a, b] = c, id = c.join(); if (met.has(id)) continue; met.add(id); const [kind, text, hint] = CAMERA[what](a, b), h = { events: run.events.filter(e => e.t <= tick), t: tick + 1 }, old = w.findings.find(f => f.kind === kind); w.report(kind, text, h, hint); if (!old) w.findings.at(-1).camera = c; else if (what === 'jumps' && Math.abs(a - b) > wide(old)) Object.assign(old, { text, history: h, camera: c }) } }
   // A cancelled playtest stops its games at once: the server may be about to end.
-  const halt = () => { for (const r of w.runs) forget(r); w.runs.clear() }; w.signal?.addEventListener('abort', halt)
+  w.wrong = new Map(); w.leave = r => { mistakes(wholeLog(r), w.wrong); forget(r) }
+  const halt = () => { for (const r of w.runs) w.leave(r); w.runs.clear() }; w.signal?.addEventListener('abort', halt)
   // A round of a game with a calm world for the tester is lost twice at most, and each goal tried once, before it is played in there.
   const helped = () => w.env.CALM === undefined && reads(g, 'CALM'); w.losses = helped() ? 2 : 8
   const strategies = new Set(o.strategy && o.strategy !== 'all' ? [o.strategy] : ['seek', 'climb', 'monkey']), facts = o.calmed ? [`played with CALM=1, because without it ${o.calmed}`] : []
@@ -471,7 +473,7 @@ export async function playtest(ctx, g, o = {}) {
       judge(o.load ?? busy())
       if (spikes.length) { const [k, ms] = spikes.toSorted((x, y) => y[1] - x[1])[0]; w.report('frame spike', `${spikes.length} slow frame${spikes.length > 1 ? 's' : ''}, every time the run was drawn; worst ${ms.toFixed(0)} ms at ${secs(k)}, usual ${mid.toFixed(1)} ms`, { events: best.events, t: k }, `profile it: bones profile ${g}`) }
       // GPU errors have a report of their own, and a run that broke off never comes here.
-      const told = troubles(one.log, g), gpu = /shader refused|\[bones gpu\]/, wrong = told.filter(t => !gpu.test(t) && !/^and \d+ more$/.test(t)).map(t => t.replace(/^mistake: /, '')); if (wrong.length) w.report('mistake', wrong.join('\n   '), { events: [], t: 60 }, 'write one of the words it names, or bring the file: the game put something in its place')
+      const told = troubles(one.log, g), gpu = /shader refused|\[bones gpu\]/, other = told.filter(t => !gpu.test(t) && !/^mistake: |^and \d+ more/.test(t)); if (other.length) w.report('missing', other.join('\n   '), { events: [], t: 60 }, 'bring the file: the game put something in its place')
       if (one.errors.length) w.report('GPU error', `${one.errors.reduce((s, e) => s + e.n, 0)} errors, first at ${secs(one.errors[0].t)}: ${told.find(t => gpu.test(t))?.replace('[bones gpu] ', '').slice(0, 900) || 'see the log'}`, { events: best.events, t: one.errors[0].t }, 'the message names the call; look for bad handles, sizes and layouts')
     }
     if (w.web && !broken && sure) {
@@ -486,7 +488,7 @@ export async function playtest(ctx, g, o = {}) {
       if (w.signal?.aborted) throw new Refusal('cancelled'); const p = start(w.session, g, { exe: w.exe, web: f.web && w.web, size: '960x540', env: w.env, paused: true, idle: 60, blind: w.blind }); w.runs.add(p.r); try { const l = await Link.open(p.r, { dead: () => p.code !== undefined }), file = ctx.session.path('playtest', n + '.png'), { t } = f.history, jump = f.camera?.[0] === 'jumps' && t > 1 && !w.blind, first = file.replace(/png$/, 'before.png')
         // A jump shows in two pictures, the frame before it and its own.
         if (jump) { await l.play(f.history.events, t - 1); await l.ask('shot ' + first) }
-        const s = await l.play(f.history.events, Math.max(1, t), { draw: w.blind ? 'none' : 'settle', from: jump ? t - 1 : 0 }); f.gone = sure && (f.proof ? proof(s) !== f.proof : f.camera && !s.camera?.faults?.some(c => c[0] === f.camera[0] && c[1] === f.camera[1])); if (w.blind) return; await l.ask('shot ' + file); l.close(); if (jump) { save(file, sheet([load(first), load(file)], [`FRAME ${t - 1}`, `FRAME ${t}`], 960)); rmSync(first, { force: true }) } f.picture = file; const odd = suspicious(load(file)); if (odd) f.text += `; ${odd}`; images[i] = file } catch (e) { if (!e.refusal) throw e } finally { w.runs.delete(p.r); forget(p.r) }
+        const s = await l.play(f.history.events, Math.max(1, t), { draw: w.blind ? 'none' : 'settle', from: jump ? t - 1 : 0 }); f.gone = sure && (f.proof ? proof(s) !== f.proof : f.camera && !s.camera?.faults?.some(c => c[0] === f.camera[0] && c[1] === f.camera[1])); if (w.blind) return; await l.ask('shot ' + file); l.close(); if (jump) { save(file, sheet([load(first), load(file)], [`FRAME ${t - 1}`, `FRAME ${t}`], 960)); rmSync(first, { force: true }) } f.picture = file; const odd = suspicious(load(file)); if (odd) f.text += `; ${odd}`; images[i] = file } catch (e) { if (!e.refusal) throw e } finally { w.runs.delete(p.r); w.leave(p.r) }
     })
     const lost = w.findings.filter(f => f.gone); if (lost.length) { facts.push(`left out, because they did not happen again in a new process: ${lost.map(f => f.kind).join(', ')}`); w.findings = w.findings.filter(f => !f.gone) }
     const replay = ctx.session.path('playtest', `${g}-best.txt`); writeFileSync(replay, toFile(best.events, `best run of ${g}, ${best.t} frames`))
@@ -496,8 +498,9 @@ export async function playtest(ctx, g, o = {}) {
     const wait = w.starts.toSorted((x, y) => x - y)[w.starts.length >> 1] / 1000; if (w.copies === false && wait > 2) facts.push(`the game started ${w.starts.length} times and took ${wait.toFixed(1)} s each time: call agent.rewind in main, or give a setting with --env that does less in init, and the test gets faster`)
     if (!names.length) facts.push('no goals declared: add agent.goal and agent.marker for a real test')
     const found = w.findings, traced = w.paths && ctx.session.path('playtest', `${g}-paths.txt`); if (traced) writeFileSync(traced, pathsText(g, w, zero, done, missed, found))
-    const text = `${found.length ? `FAIL ${g}: ${found.length} finding${found.length > 1 ? 's' : ''}` : `PASS ${g}`}\n${facts.join('; ')}\n` + found.map((f, i) => `${i + 1}. ${f.kind.toUpperCase()} at ${secs(f.history.t)}: ${f.text}${f.more ? ` (${f.more} more)` : ''}\n   hint: ${f.hint}\n   replay: bones play ${g} --script ${rel(f.script)} --frame ${f.history.t}${f.web ? ' --web' : ''}${env}${f.picture ? `\n   picture: ${rel(f.picture)}` : ''}`).join('\n') + (found.length ? '\n' : '') + `best run: ${rel(replay)}${traced ? `\npaths: ${rel(traced)}` : ''}`
-    return { ok: !found.length, text, images: images.filter(Boolean), findings: found, done, missed, laps }
+    for (const r of w.runs) mistakes(wholeLog(r), w.wrong); const n = w.wrong.size, many = [found.length && `${found.length} finding${found.length > 1 ? 's' : ''}`, n && `${n} mistake${n > 1 ? 's' : ''}`].filter(Boolean).join(' and ')
+    const text = `${many ? `FAIL ${g}: ${many}` : `PASS ${g}`}\n${facts.join('; ')}\n` + found.map((f, i) => `${i + 1}. ${f.kind.toUpperCase()} at ${secs(f.history.t)}: ${f.text}${f.more ? ` (${f.more} more)` : ''}\n   hint: ${f.hint}\n   replay: bones play ${g} --script ${rel(f.script)} --frame ${f.history.t}${f.web ? ' --web' : ''}${env}${f.picture ? `\n   picture: ${rel(f.picture)}` : ''}`).join('\n') + (found.length ? '\n' : '') + `best run: ${rel(replay)}${traced ? `\npaths: ${rel(traced)}` : ''}${problems(w.wrong)}`
+    return { ok: !found.length && !n, text, images: images.filter(Boolean), findings: found, done, missed, laps }
   } catch (e) {
     // Stopped by a time limit or by hand: what is known by now is worth having.
     if (e.refusal && w.signal?.aborted && w.far) throw new Refusal(`cancelled after ${Math.round((Date.now() - t0) / 1000)} s; ${w.far()}${w.findings.map(f => `\n${f.kind.toUpperCase()} at ${secs(f.history.t)}: ${f.text}`).join('')}`, 'give it more time; --seconds 20 tries each goal for less')
