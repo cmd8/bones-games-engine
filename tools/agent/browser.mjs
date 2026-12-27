@@ -106,9 +106,9 @@ async function delivered(ctx, a) {
       const start = performance.now()
       const { result: r } = await link.ask('visit ' + JSON.stringify({ dir, steps, out, folder: !!folder }), { timeout: 960000 })
       const ok = !r.errors && !r.gpu && !r.outside && r.first !== undefined
-      const mode = a.folder ? 'folder' : a.quick ? 'QUICK, DO NOT SHIP' : 'delivery'
+      const mode = a.quick || r.preview ? 'QUICK, DO NOT SHIP' : a.folder ? 'folder' : 'delivery'
       const first = r.first === undefined ? 'no picture' : 'first picture ' + r.first + ' ms (' + Math.round(start - began + r.first) + ' ms with build and browser)'
-      const report = [`${ok ? 'PASS' : 'FAIL'} ${mode} ${a.game}: ${first}, ${steps.length} steps, ${r.errors} errors, ${r.warnings} warnings, ${r.gpu} GPU errors, ${r.outside} outside`, r.issue, 'console: ' + rel(r.file)]
+      const report = [`${ok ? 'PASS' : 'FAIL'} ${mode} ${a.game}: ${first}, ${steps.length} step${steps.length === 1 ? '' : 's'}, ${r.errors} errors, ${r.warnings} warnings, ${r.gpu} GPU errors, ${r.outside} outside`, r.issue, 'console: ' + rel(r.file)]
       return { ok, text: report.filter(Boolean).join('\n'), images: r.images }
     } finally { ctx.signal?.removeEventListener('abort', stop); link.close() }
   }, { signal: ctx.signal })

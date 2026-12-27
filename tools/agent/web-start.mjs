@@ -43,7 +43,7 @@ export const dom = k => DOM[k] ?? (k >= 4 && k < 30 ? 'Key' + String.fromCharCod
 async function act(page, { kind, code, x, y }) {
   if (kind === EV.down || kind === EV.up) return page.keyboard[kind === EV.down ? 'down' : 'up'](dom(code))
   if (kind === EV.move) return page.mouse.move(x, y)
-  if (kind === EV.wheel) return page.mouse.wheel(0, -100 * x)
+  if (kind === EV.wheel) return page.mouse.wheel(0, -100 * y)
   return page.mouse[kind === EV.press ? 'down' : 'up']({ button: ['left', 'middle', 'right'][code - 1] })
 }
 
@@ -52,7 +52,7 @@ async function act(page, { kind, code, x, y }) {
 export async function visit(browser, serve, { dir, steps, out, folder }) {
   const prefix = '/game/', srv = await serve(dir, null, prefix), base = 'http://127.0.0.1:' + srv.address().port + prefix
   const t = performance.now(), ms = () => Math.round(performance.now() - t), log = [], images = []
-  let context, first, errors = 0, warnings = 0, outside = 0, gpu = 0, issue
+  let context, first, preview = false, errors = 0, warnings = 0, outside = 0, gpu = 0, issue
   let failed
   const failure = new Promise(done => { failed = done })
   const note = (kind, text) => {
@@ -88,6 +88,8 @@ export async function visit(browser, serve, { dir, steps, out, folder }) {
     page.on('crash', () => note('error', 'page crashed'))
     page.setDefaultTimeout(30000)
     await page.goto(base, { waitUntil: 'load', timeout: PATIENCE })
+    preview = folder && await page.evaluate(() => getComputedStyle(document.body, ':after').content.includes('QUICK PREVIEW ONLY'))
+    if (preview) note('warning', 'QUICK PREVIEW ONLY. DO NOT SHIP.')
     const bones = await page.evaluate(() => !!(window.bones || window.bonesGame || document.querySelector('#w[role=progressbar]')))
     if (bones) {
       const ready = page.waitForFunction(() => document.querySelector('#m')?.textContent || (window.bones?.frames > 0 && !document.querySelector('#w')), null, { timeout: PATIENCE })
@@ -116,5 +118,5 @@ export async function visit(browser, serve, { dir, steps, out, folder }) {
   finally { await context?.close().catch(() => {}); srv.close(); srv.closeAllConnections() }
   const file = join(out, 'console.txt')
   writeFileSync(file, log.join('\n') + '\n')
-  return { first, errors, warnings, outside, gpu, images, file, issue: issue?.slice(0, 500) }
+  return { first, errors, warnings, outside, gpu, images, file, preview, issue: issue?.slice(0, 500) }
 }
