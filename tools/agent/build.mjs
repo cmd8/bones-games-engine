@@ -3,6 +3,7 @@ import { existsSync, readFileSync, rmSync, cpSync, writeFileSync, readdirSync, s
 import { createHash } from 'node:crypto'
 import { join, dirname, basename } from 'node:path'
 import { ROOT, Refusal, exec, lock, game, games, rel } from './core.mjs'
+import { sources } from '../wasm/held.mjs'
 import { signature } from './docs.mjs'
 import { tuneScene, tuneStarter } from './gameplay.mjs'
 import { writeEmpty } from './empty.mjs'
@@ -80,10 +81,18 @@ export async function lint(ctx, pkg) {
 
 /// Changes whenever a file that can matter to a build of `g` changes. With `whole` it is made of what the files hold, else of their times and sizes: a few milliseconds less, but
 /// another one after every checkout, merge or `touch`.
-function stamp(g, whole) {
+function stamp(g, whole, web) {
   const h = createHash('sha256'), add = f => { if (whole) { const b = readFileSync(f); h.update(`${rel(f)}:${b.length}\n`).update(b) } else { const s = statSync(f); h.update(`${f}:${s.mtimeMs}:${s.size}\n`) } }
   const walk = d => { for (const e of readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : 1)) if (e.isDirectory()) { if (e.name !== 'third_party') walk(join(d, e.name)) } else if (e.isFile()) add(join(d, e.name)) }
-  for (const d of ['engine', 'organs', join('games', g)]) if (existsSync(join(ROOT, d))) walk(join(ROOT, d)); for (const f of ['package.lock', 'workspace.blood', 'tools/build-web.sh', 'tools/wasm-ld.sh', 'tools/wasm-ld-threads.sh', 'tools/wasm/held.mjs']) add(join(ROOT, f)); return h.digest('hex')
+  for (const d of ['engine', 'organs', join('games', g)]) if (existsSync(join(ROOT, d))) walk(join(ROOT, d))
+  for (const f of ['package.lock', 'workspace.blood', 'tools/build-web.sh', 'tools/wasm-ld.sh', 'tools/wasm-ld-threads.sh', 'tools/wasm/held.mjs']) add(join(ROOT, f))
+  if (web) {
+    for (const d of ['tools/wasm', 'library/models', 'library/styles', 'games/wgsl_lab']) walk(join(ROOT, d))
+    for (const f of ['tools/bake.sh', 'tools/wgsl-wasm.sh', 'tools/web-fonts.mjs', 'tools/web-styles.mjs', 'tools/library-files.mjs', 'tools/web-version.mjs', 'tools/wasm-ld-deep.sh']) add(join(ROOT, f))
+    for (const f of sources(g)) if (!f.startsWith(join(ROOT, 'games', g) + '/')) add(f)
+    h.update(JSON.stringify(['THREADS', 'FONTS', 'COMMENTS', 'WITHOUT', 'KEEP_NAMES', 'PACKED', 'BAKE', 'WASM_LD'].map(k => process.env['BONES_' + k])))
+  }
+  return h.digest('hex')
 }
 /// Where a program is started from. macOS keeps compiled shaders between runs only for programs with a bundle identity;
 /// all sessions share one name for a game, so they share its shaders.
@@ -103,10 +112,15 @@ export async function build(ctx, g, web) {
   game(g); const t0 = Date.now(); let begun = false
   const tell = () => { if (!ctx.signal?.aborted) ctx.progress?.(`building ${g}${web ? ' for the browser' : ''}${Date.now() - t0 < 1000 ? '' : `: ${Math.round((Date.now() - t0) / 1000)} s${begun ? '' : ', waiting for another build to end'}`}`) }, timer = setInterval(tell, 10000)
   try { return await lock(`${ctx.session.name}-${g}-${web ? 'web' : 'native'}`, async () => {
-    const mark = ctx.session.path('stamps', `${g}-${web ? 'web' : 'native'}`), now = stamp(g), was = existsSync(mark) ? readFileSync(mark, 'utf8').split('\n') : [], exe = ctx.session.path('bin', g), dir = ctx.session.path('web', g, 'game.wasm').slice(0, -10)
-    const there = existsSync(web ? join(dir, 'game.wasm') : exe), done = () => web ? dir : home(ctx, g, exe)
+    if (web && ctx.quick) {
+      const r = await alone(() => { begun = true; return exec(join(ROOT, 'tools/build-web.sh'), [g, '--quick'], ctx) }, ctx.signal)
+      if (r.code) throw new Refusal(`${g} does not build for the web\n${refusals(r.all).slice(0, 8).join('\n')}`)
+      return join(ROOT, 'build/try', g)
+    }
+    const mark = ctx.session.path('stamps', `${g}-${web ? 'web' : 'native'}`), now = stamp(g, false, web), was = existsSync(mark) ? readFileSync(mark, 'utf8').split('\n') : [], exe = ctx.session.path('bin', g), dir = ctx.session.path('web', g, 'game.wasm').slice(0, -10)
+    const there = web ? ['index.html', 'host.js', 'game.wasm', 'wgsl.wasm'].every(f => existsSync(join(dir, f))) : existsSync(exe), done = () => web ? dir : home(ctx, g, exe)
     if (there && was[0] === now) return done()
-    const held = stamp(g, true), keep = () => { writeFileSync(mark, `${now}\n${held}`); return done() }
+    const held = stamp(g, true, web), keep = () => { writeFileSync(mark, `${now}\n${held}`); return done() }
     if (there && was[1] === held) return keep()
     rmSync(mark, { force: true }); tell()
     if (!web) {
@@ -114,6 +128,8 @@ export async function build(ctx, g, web) {
       if (r.code) throw new Refusal(`${g} does not build\n${refusals(r.all).slice(0, 8).join('\n')}`)
       return keep()
     }
+    // A removed asset must not survive in a session's delivery.
+    rmSync(dir, { recursive: true, force: true })
     const r = await alone(() => { begun = true; return exec(join(ROOT, 'tools/build-web.sh'), [g, dir], ctx) }, ctx.signal)
     if (r.code) throw new Refusal(`${g} does not build for the web\n${refusals(r.all).slice(0, 8).join('\n')}`)
     return keep()
