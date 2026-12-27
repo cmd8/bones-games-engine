@@ -299,6 +299,7 @@ void bones_gpu_part_gently(const uint8_t *p, size_t n) { bones_gpu_part(p, n); }
 // And here pipelines are made as soon as a game asks for them, so what a first picture could do without is known too late.
 void bones_gpu_part_likely(const uint8_t *p, size_t n, uint32_t yes) { if (yes) bones_gpu_part(p, n); }
 uint32_t bones_gpu_part_there(const uint8_t *p, size_t n) { (void)p; (void)n; return 1; }
+uint32_t bones_gpu_ready(uint32_t p) { (void)p; return 1; } // pipelines are made at once here
 void bones_gpu_more(void) { bones_gpu_part((const uint8_t *)"more", 4); }
 // The next mark in a text, alone on its line: `*k` letters behind //#. Any other comment that begins so is none.
 static const char *next_mark(const char *t, const char *p, const char *end, size_t *k) {

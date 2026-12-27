@@ -56,23 +56,29 @@ What a kind of game costs, in pictures a second (seconds to the first picture), 
 
 | What it draws | Game | WebGPU | WebGL2 on the card | Processor alone |
 | --- | --- | --- | --- | --- |
-| 2D tiles and sprites | `start_tiles` | 1133 (0.4) | 704 (0.4) | 29 (2.0) |
+| 2D tiles and sprites | `start_tiles` | 1133 (0.4) | 704 (0.4) | 30 (1.8) |
 | a small lit scene | `starter` | 143 (0.9) | 82 (1.8) | 13 (14) |
-| voxels | `start_blocks` | 284 (1.5) | 77 (2.1) | 8.6 (12) |
+| voxels | `start_blocks` | 284 (1.5) | 77 (2.1) | 11 (12) |
 | rooms and lamps | `start_first` | 214 (0.7) | 80 (1.5) | 7.2 (14) |
 | from above, many figures | `start_top` | 279 (0.9) | 96 (1.1) | 9.6 (9.2) |
 | a village with people | `start_third` | 144 (1.1) | 50 (1.4) | 2.7 (10) |
 | a wide land | `start_world` | 122 (1.0) | 72 (1.3) | 5.0 (10) |
-| the sea | `start_boat` | 94 (3.2) | 47 (2.8) | 5.8 (21) |
-| a forest | `start_race` | 167 (1.7) | 77 (2.0) | 5.6 (20) |
+| the sea | `start_boat` | 94 (3.2) | 47 (2.8) | 6.5 (18) |
+| a forest | `start_race` | 167 (1.7) | 77 (2.0) | 6.4 (17) |
 | two cameras | `start_split` | 138 (1.2) | 44 (1.7) | 1.9 (16) |
 
-- The first two ways at High and free of the screen's 60 beats; the last with automatic quality, which draws a quarter of the width there. The middle of two or three runs, of five for `start_third` by the processor; `start_tiles` and `start_blocks` ran once by the processor, which swings by a third from run to run.
-- Measured on 26 December 2026, some hours before 0.7.0 was done. What the processor does with `start_boat` and `start_race` is older, from before their levels had `cover`. The grass of `foliage` is in the first column only. A game that takes under 60 through WebGL2 at High is given less by `app.Quality`.
+- The first two ways at High and free of the screen's 60 beats; the last with automatic quality, which draws a quarter of the width there. The middle of two or three runs, of five for `start_third` by the processor; `start_boat` and `start_race` ran once by the processor. It swings by a third from run to run, `start_blocks` from 8.6 to 14, and is counted from the 6th to the 12th second of play: `start_third` comes to 4.3 after the 20th.
+- Measured on 26 December 2026, some hours before 0.7.0 was done. The grass of `foliage` is in the first column only. A game that takes under 60 through WebGL2 at High is given less by `app.Quality`.
 - If your players themselves have no graphics card: few models, few triangles, one camera, or 2D.
 - **Play it there without a script of your own**: `tools/bones playtest NAME --web` presses every control in the browser build, plays the best run and compares it with the native game; `tools/bones screenshot NAME --web --play "hold W 2s"` gives the picture and the errors.
 - `app.log(line)`, or `g.k.app.log(line)`, is a line of the page's console. One each ten pictures for a state is no load; a long one in every picture is. A tester of your own reads the game's state from there, where a game in a worker writes too. It should not decode pictures on the game's own page while it waits for the next line.
 - Yours: `tools/build-web.sh NAME`, then `node tools/web-paths.mjs NAME --table`. The first two columns above: `--paths=webgpu,webgl2 --free --query=BONES_QUALITY=2`.
+
+## What comes late, and keys that come early
+
+A browser compiles each shader (a pipeline) when it is first needed, up to a third of a second for a large one, and keeps it for the next visit. `kit` and `stage` see to their own: the loading picture stays until the first picture can be drawn whole, the rest is made beside the game, on a Mac one at a time, and quality changes only when what it needs is there. **For late things of your own, a boss's shader or a portal**: make the pipeline in `init`, not when the boss comes, and draw with it from the frame in which `rhi.ready(p)` is true; asking puts it before the others. If the player may not miss it, or a whole new world comes, show `g.k.loading()` instead of the frame while it is false, or let the world be drawn unseen with `App.rehearse` and wait until `App.making` is 0. In a frame of your own `App.veiled = true` hides a picture that is not whole yet. A game with its own `app.Quality` says `quality.ready = false` before `tick` while something for another tier is missing (`gfx.Frame.tiers_ready`). `app.cost.built` is true in frames in which pipelines were made or a file brought something new.
+
+What a player presses, clicks or touches while the page loads is not lost: a `kit` game hears it once, in order, with its first picture, and a key that was let go of meanwhile does not stick. So a test may press Enter as soon as the game has written that its title is there.
 
 ## The next visit
 

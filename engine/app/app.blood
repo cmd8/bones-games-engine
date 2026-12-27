@@ -22,7 +22,7 @@ pub struct App {
     /// a page does not show it. The page keeps its loading picture until the first frame that is shown. `begin` clears it.
     pub veiled: bool = false
     /// False in a browser until the first picture stands that is no loading screen: a slow machine makes pipelines for 10 s and more, and what a game plays meanwhile nobody sees. `kit` holds
-    /// its ticks and hears no key until then. True again after 30 s in which no pipeline was made, when one failed, and while the game talks to others. Always true natively.
+    /// its ticks until then, and hands over what was pressed meanwhile when the picture stands. True again after 30 s in which no pipeline was made, when one failed, and while the game talks to others. Always true natively.
     pub shown: bool = true
     /// How many faults the graphics host had told of after the last picture.
     faults: u32 = 0
@@ -314,4 +314,28 @@ test "leaving the window lets go of keys, buttons and fingers" {
     i.apply(Event { kind: EV_BLUR })
     assert !i.held(KEY_W) && i.released[KEY_W.to_u64()] && !i.released[KEY_A.to_u64()]
     assert !i.button[1] && i.touches.is_empty()
+}
+fn key(down: bool, code: u32) -> Event { Event { kind: if down { EV_KEY_DOWN } else { EV_KEY_UP }, code } }
+test "what is pressed before there is anything to see is handed over once, in order, and nothing sticks" {
+    let i = Input.new()
+    let kept: Vec<Event> = []
+    for e in [key(true, KEY_SPACE), key(false, KEY_SPACE), key(true, KEY_W), Event { kind: EV_TOUCH_DOWN, code: 7, x: 3.0 }] { i.apply(e) }
+    i.keep_back(mut kept)
+    assert !i.held(KEY_W) && !i.hit(KEY_SPACE) && i.touches.is_empty() && i.events.is_empty()
+    i.clear_edges()
+    i.apply(key(true, KEY_A))
+    i.give_back(mut kept)
+    assert i.hit(KEY_SPACE) && !i.held(KEY_SPACE) && i.hit(KEY_W) && i.held(KEY_W) && i.held(KEY_A) && i.touches.len() == 1 && kept.is_empty()
+    assert [e.code for e in i.events] == [KEY_SPACE, KEY_SPACE, KEY_W, 7, KEY_A]
+    i.clear_edges()
+    i.give_back(mut kept)
+    assert !i.hit(KEY_W) && i.held(KEY_W)
+}
+test "who leaves the window before there is anything to see has let go of everything" {
+    let i = Input.new()
+    let kept: Vec<Event> = []
+    i.apply(Event { kind: EV_KEY_DOWN, code: KEY_W })
+    i.apply(Event { kind: EV_BLUR })
+    i.keep_back(mut kept)
+    assert kept.is_empty() && i.events.len() == 1 && i.events[0].kind == EV_BLUR
 }

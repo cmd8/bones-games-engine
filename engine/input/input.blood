@@ -93,11 +93,30 @@ pub fn Input.clear_edges(mut i: Input) {
     i.text.clear()
     i.events.clear()
 }
-/// What was pressed, typed and moved in this frame counts for nothing; what is held stays held, and that the window was left stays known.
-pub fn Input.forget(mut i: Input) {
+/// For a frame of a game that nobody sees yet: what was pressed, let go of, touched and typed goes into `kept`, and nothing counts as held. `give_back` hands it over once there is
+/// something to see. Whoever leaves the window meanwhile has let go of everything, and nothing from before counts; that the window was left stays known.
+pub fn Input.keep_back(mut i: Input, mut kept: Vec<Event>) {
+    for e in i.events {
+        let counts = [EV_KEY_DOWN, EV_KEY_UP, EV_BUTTON_DOWN, EV_BUTTON_UP, EV_TOUCH_DOWN, EV_TOUCH_MOVE, EV_TOUCH_UP, EV_TEXT].any { k => k == e.kind }
+        if e.kind == EV_BLUR { kept.clear() } else if counts && kept.len() < 256 { kept.push(e) }
+    }
     let left = [e for e in i.events if e.kind == EV_BLUR]
-    i.clear_edges()
+    i.let_go()
     i.events = left
+}
+/// All of `kept` happens now, once and in its order, before what this frame brought. What is still held is held, and what was let go of is not.
+pub fn Input.give_back(mut i: Input, mut kept: Vec<Event>) {
+    if kept.is_empty() { return }
+    let all = std.mem.take(mut kept)
+    for e in i.events { all.push(e) }
+    i.let_go()
+    for e in all { i.apply(e) }
+}
+fn Input.let_go(mut i: Input) {
+    i.clear_edges()
+    for k in 0..512u64 { i.down[k] = false }
+    for k in 0..8u64 { i.button[k] = false }
+    i.touches.clear()
 }
 pub fn Input.apply(mut i: Input, e: Event) {
     i.events.push(e)

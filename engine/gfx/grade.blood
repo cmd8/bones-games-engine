@@ -25,6 +25,18 @@ pub fn Frame.grade(mut f: Frame, tier: u32, scale: f32) needs { rhi.Host } {
     // Where the processor draws the last pass is the only one that is as large as the window.
     if soft { f.post.sharpen = 0.0 }
 }
+/// Whether all that another tier or more pixels would draw the picture with is compiled. In a browser it asks for that, and it is made beside the game: tell it to `app.Quality.ready` before
+/// `tick`, and no picture waits for a change of quality. Always true natively.
+pub fn Frame.tiers_ready(mut f: Frame) -> bool needs { rhi.Host } {
+    if std.os.target() is .Wasm {} else { return true }
+    // A flat game draws without all this, and its shaders are not even there.
+    if !f.equipped { return true }
+    let s = f.look()
+    for whole in [false, true] { f.chain.prepare(s, f.looks_back, whole) }
+    let all = true
+    for p in f.chain.made { if !rhi.ready(p) { all = false } }
+    all
+}
 /// How many pictures go by until a sky system's sky is captured again for reflections and for the light it gives: 3, or more on slow machines.
 /// It eases from one to the next. A sky that does not move by itself is captured only when it changes.
 pub fn Frame.capture_every(mut f: Frame, pictures: u32) { if f.sky.source.every > 0 { f.sky.source.every = std.num.max(pictures, 1) } }
