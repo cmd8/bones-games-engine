@@ -44,6 +44,8 @@ fn thin(s: Solid) -> bool {
     let thick = s.volume().abs() * 2.0 / area
     thick < 0.06 * (area * 0.5).sqrt()
 }
+/// Pieces that the longer side of a cloth is cut into, to bend.
+const FOLDS: f32 = 7.0
 /// Lets a cloth hang. Neighbours that are sewn to each other move alike, since how a place moves follows from where it is.
 fn Solid.drape(mut s: Solid, at: math.Transform, holds: Bvh, much: f32) {
     let (area, biggest, n) = (0.0f32, 0.0f32, math.Vec3.Y)
@@ -63,8 +65,8 @@ fn Solid.drape(mut s: Solid, at: math.Transform, holds: Bvh, much: f32) {
     let (p, q) = ((flat + 1) % 3, (flat + 2) % 3)
     let long = fmax(axis_of(d, p), axis_of(d, q))
     let way = if axis_of(d, p) >= axis_of(d, q) { p } else { q }
-    if s.faces() < 200 { for x in [p, q] { s.slices(x, std.num.max((axis_of(d, x) / long * 9.0).ceil().to_u32(), 1)) } }
-    let cell = long / 9.0 * 0.45
+    if s.faces() < 200 { for x in [p, q] { s.slices(x, std.num.max((axis_of(d, x) / long * FOLDS).ceil().to_u32(), 1)) } }
+    let cell = long / FOLDS * 0.45
     let up = at.transform_vector3(n).normalize_or_zero()
     let level = up.y.abs()
     let side: Vec<math.Vec3> = Vec.filled(s.p.len(), math.Vec3.ZERO)

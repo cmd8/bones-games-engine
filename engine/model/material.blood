@@ -373,7 +373,12 @@ fn Woven.of(p: Pattern, n: u32, v: [Dab]) -> Woven {
     let mean = math.Vec3.ZERO
     for q in v { mean = v3(mean.x + unit(q.c.x) / v.len().to_f32(), mean.y + unit(q.c.y) / v.len().to_f32(), mean.z + unit(q.c.z) / v.len().to_f32()) }
     let albedo = geo.Image { w: p.wide(n), h: n, pixels: Vec.with_capacity(wide * k * 4) }
-    let srgb = geo.Steps.new { x => byte(geo.to_srgb(x)) }
+    // Colours in steps of four: nobody sees them between all those spots, and a picture of boards becomes a file of nearly half the size.
+    let coarse = p.aged()
+    let srgb = geo.Steps.new { x => {
+        let b = byte(geo.to_srgb(x))
+        if coarse { std.num.min((b.to_u32() + 2) / 4 * 4, 255).to_u8() } else { b }
+    } }
     for q in v { for b in [srgb.of(q.c.x), srgb.of(q.c.y), srgb.of(q.c.z), 255u8] { albedo.pixels.push(b) } }
     let s: u64 = if p.halved() && wide > 32 { 2 } else { 1 }
     let (w, h) = (wide / s, k / s)
