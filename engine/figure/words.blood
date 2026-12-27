@@ -28,7 +28,7 @@ pub fn Word.list(w: Word) -> Vec<Key> {
     out
 }
 const STUFF: str = "skin, linen, wool, leather, steel, hair, horn"
-const WORDS: [Word; 90] = [
+const WORDS: [Word; 92] = [
     Word { part: "look", group: "person", first: "name", says: "How everything is drawn. Without this line a character keeps the look of the first ready ones; one with hair or wear but no face line is drawn as in look real.", keys: "name facet|painted|real flat planes, smooth and painted, or as in life" }
     Word { part: "colours", group: "person", says: "Names for colours: any key is a name of your own, any value #rrggbb or a plain word such as navy. skin eyes hair lips main second trim cloak leather metal have a value without this line." }
     Word { part: "drawn", group: "person", says: "Draws somebody as an earlier version of Bones did: `drawn as=0.7` has the broad level shoulders, narrow cloaks, stiff skirts and wide arms of that time.", keys: "as 0.7|now" }
@@ -181,6 +181,8 @@ const WORDS: [Word; 90] = [
     """ }
     Word { part: "tail", group: "creature", says: "A bushy tail that swings.", keys: "color colour\ntip colour\nsize 0.2..4" }
     Word { part: "ears", group: "creature", says: "Tall ears on top of the head.", keys: "color colour\ninside colour\ntip colour\nsize 0.5..4" }
+    Word { part: "animal_head", group: "creature", says: "The head of an animal on the shoulders of a person, in every look.", keys: "kind canine|feline|bear|hare|mouse|boar|cattle|deer|goat|horse|elephant|lizard|frog|bird\ncolor colour of the coat\nunder colour of muzzle and throat\nmark colour of nose and ears\neye colour\nhorn colour of horns and beak" }
+    Word { part: "golem", group: "creature", says: "A whole body of blocks with two lights for eyes; clothes and gear go over it.", keys: "color colour\nsecond colour of the moss\neye colour\nof stuff\nmoss 0..1.5 how much grows on it" }
     Word { part: "horns", group: "creature", says: "Two curled horns.", keys: "color colour\nsize 0.5..4" }
     Word { part: "robot", group: "creature", says: "A whole body of plates, hoses and lamps.", keys: "color colour\nmetal colour\nstripe colour\neye colour\ncoil colour\nrust 0..1" }
     Word { part: "wear", group: "wear", first: "name", says: "A garment from the wardrobe, over what earlier lines put on. The names are in `cast.ready(\"garment\")`; the parts of this group, such as boots, will do as well.", keys: """
@@ -314,7 +316,7 @@ const WORDS: [Word; 90] = [
     Word { part: "pinafore", group: "facet", says: "The apron of a trade, tied at the back.", keys: "color colour\nlow 0..1.6 height of the hem, share of the hips'\nwide 0.1..1.5 half angle round the body\nflare 0..1.5\nease -0.02..0.4\nbib yes|no" }
     Word { part: "surcoat", group: "facet", says: "The cloth of a guard, in front and behind, with a badge.", keys: "color colour\nbadge colour\nlow 0..1.6 height of the hem, share of the hips'\nwide 0.1..1.5 half angle round the body\nflare 0..1.5\nease -0.02..0.4" }
     Word { part: "shawl", group: "facet", says: "A shawl or short cape down to the upper arm, with a brooch.", keys: "color colour\ntrim colour\nbrooch colour\nlow 0.9..1.4 lower edge, metres of a person of 1.86\npoint 0..0.3 how much lower it ends in the middle, metres\ngap 0..1.4 half angle open in front" }
-    Word { part: "headwear", group: "facet", says: "A hat, cap or cloth on the head.", keys: "kind straw|felt|cook|beanie|flatcap|kettle|kerchief|hood|wreath\ncolor colour\nband colour\nfull 0.5..2 size of the crown" }
+    Word { part: "headwear", group: "wear", says: "A hat, cap or cloth on the head.", keys: "kind straw|felt|brimmed|top|pointed|peaked|cook|beanie|knitted|flatcap|kettle|helm|kerchief|headscarf|turban|veiled|crown|hood|wreath\ncolor colour\nband colour\nfull 0.5..2 size of the crown" }
     Word { part: "bag", group: "facet", says: "A bag at the side or a load on the back.", keys: "kind satchel|sack|basket|wood\nside l|r\ncolor colour\nstrap colour\nfill colour" }
     Word { part: "tool", group: "gear", says: "Something in one hand or both; the arms hold it.", keys: "kind spear|crook|fork|broom|rod|pinwheel|horse|cane|hammer|axe|hoe|plank|basket|bucket|fish|tray|crate|ball|book|mug|none\nhand l|r\ncolor colour\nmetal colour\nfill colour" }
     Word { part: "hold", group: "person", says: "How an arm without a tool is held.", keys: "hand l|r\nway staff|basket|shoulder|front|hip|hang|cane|read" }

@@ -21,7 +21,19 @@ pub struct Told {
 const LEXICON: str = """
 x a: an the this that these those his her its their my our your some someone somebody one i want need make create me please give draw build there s it them him himself herself themselves
 x thing: type kind sort style character figure person people human being adventurer hero heroine protagonist npc creature animal beast body build frame model game look looks looking expression kinda whole made
-x fine: beautiful pretty handsome cute lovely nice good great cool awesome simple typical normal ordinary average regular classic generic standard medieval ancient fantasy middle little bit natural wild domestic nearly almost about around roughly maybe perhaps also too other then still always often once just only really named called wearing-out years year well captain chief chieftain master boss wooden wood standing walking sitting going into from at by to for on over under up down through out off along very-own own two pair of-them set full-on
+a bare: naked nude uncovered
+a shirtless: topless
+a sleeveless:
+a brimmed: wide-brimmed broad-brimmed brim wide-brim
+a peaked: visored
+a knitted: knit woollen woolen wool wooly-knitted
+a straw:
+a wooden: wood timber
+a icy: ice frozen frosty
+a stone: rock rocky stony boulder granite
+a cute-round: chibi small-and-round little-and-round toylike toy-like chubby-little cutesy
+x forest: woodland jungle swamp mountain cave
+x fine: beautiful pretty handsome cute lovely nice good great cool awesome simple typical normal ordinary average regular classic generic standard medieval ancient fantasy middle bit natural wild domestic nearly almost about around roughly maybe perhaps also too other then still always often once just only really named called wearing-out years year well captain chief chieftain master boss standing walking sitting going into from at by to for on over under up down through out off along very-own own two pair of-them set full-on
 . with: who which wears wearing wear carries carrying carry holds holding hold has having have had got sporting sports dressed clad clothed armed equipped plus bearing uses using rides leads
 . and: & n
 . in: inside
@@ -38,7 +50,7 @@ a short: low shortish cropped close-cropped trimmed stubby
 a long: flowing lengthy floor-length knee-length shoulder-length waist-length
 a big: large great-big oversized sizeable sizable broad wide hefty
 a huge: enormous massive gigantic colossal immense giant-sized monstrous humongous titanic
-a small: tiny little-sized petite mini miniature wee diminutive pygmy dwarfish
+a small: little tiny little-sized petite mini miniature wee diminutive pygmy dwarfish
 a thin: skinny slim slender lean scrawny gaunt bony skeletal narrow lithe wiry willowy
 a fat: overweight obese plump chubby tubby chunky rotund portly corpulent potbellied paunchy pudgy round roundish heavyset heavy
 a stout: stocky thickset burly bulky barrel-chested solid sturdy
@@ -136,6 +148,13 @@ p ranger: archer hunter bowman huntress scout tracker huntsman gamekeeper
 p rogue: thief assassin bandit robber burglar outlaw spy ninja highwayman
 p barbarian: viking berserker norseman savage
 p monk: friar priest cleric nun bishop
+p undertaker: butler gravedigger mortician coachman
+p nomad: bedouin desert-nomad tuareg
+p maid: washerwoman servant housekeeper laundress charwoman milkmaid
+p bard: minstrel musician troubadour jester
+p golem: colossus elemental construct stoneman
+p robot: android automaton
+p spirit: sprite fairy pixie kobold brownie
 p noble: nobleman noblewoman lord duke duchess baron baroness count countess aristocrat
 p king: emperor monarch ruler
 p queen: empress
@@ -153,7 +172,7 @@ p student: teenager youth hipster
 p clerk_modern: businessman businesswoman accountant manager lawyer
 p elf: elven elvish elfin
 p dwarf: dwarven dwarves dwarvish
-p halfling: gnome
+p halfling: gnome hobbit
 p orc: orcish ork
 p goblin: imp gremlin
 p giant: ogre troll titan
@@ -196,6 +215,7 @@ n wrinkles: wrinkle
 n freckles:
 n scar: scars
 n shirt: blouse top linen
+n moss: lichen ivy mossy overgrown
 n tshirt: tee t-shirt
 n jumper: sweater pullover sweatshirt jersey
 n hoodie:
@@ -212,9 +232,11 @@ n overalls: overall dungarees boilersuit
 n tracksuit: sweatpants
 n jacket: blazer
 n coat: overcoat trenchcoat longcoat fur pelt hide fleece
+n fur_cloak: fur-cloak fur-cape fur-mantle bearskin wolfskin fur-coat
 n cloak: cape mantle poncho
 n hood:
-n scarf: neckerchief shawl bandana
+n scarf: neckerchief
+n shawl: stole wrap
 n apron:
 n gloves: glove gauntlets mittens
 n boots: boot booted
@@ -223,9 +245,21 @@ n trainers: sneakers trainer sneaker
 n belt: sash
 n armour: armor plate-armour mail chainmail plate breastplate cuirass
 n helmet: helm
-n hat: cap straw-hat beanie bonnet
-n wizard_hat: witch-hat pointed-hat pointy-hat
-n crown: tiara circlet
+n hat:
+n cap: beret flat-cap flatcap newsboy-cap
+n peaked_cap: peaked-cap baseball-cap officers-cap captains-cap military-cap
+n knitted_cap: beanie bobble-hat woolly-hat woolly-cap wool-cap wool-hat knit-cap knitted-hat knitted-cap ski-hat
+n straw_hat: straw-hat sun-hat strawhat
+n wide_hat: cowboy-hat slouch-hat
+n top_hat: top-hat tophat bowler-hat bowler stovepipe-hat
+n wizard_hat: witch-hat wizard-hat witchs-hat wizards-hat pointed-hat pointy-hat
+n gnome_hat: gnome-hat elf-hat santa-hat nightcap
+n headscarf: head-scarf headcloth bonnet babushka wimple
+n kerchief: bandana headband
+n turban: keffiyeh
+n veil: face-mask mask facecloth
+n crown: tiara circlet diadem
+n wreath: garland flower-crown laurel
 n glasses: spectacles specs monocle bespectacled
 n clothes: clothing outfit garments garb attire uniform suit costume
 n sword: blade longsword rapier sabre scimitar katana broadsword
@@ -272,7 +306,10 @@ n muzzle: snout nozzle
 n ruff: collar
 n back:
 n hump: humped
-m wolf: wolves werewolf coyote jackal dingo
+p werewolf: wolfman
+p minotaur: bullman
+m frog: toad
+m wolf: wolves coyote jackal dingo
 m fox: vixen foxes
 m dog: hound puppy pup labrador retriever mutt mongrel beagle terrier canine doggy doggo
 m husky: sled-dog malamute shepherd-dog
@@ -451,8 +488,20 @@ fn told_animal(signs: [Sign]) -> bool {
     }
     false
 }
+/// "A frog man", "cat girl", "mouse wizard": an animal right before a person is what that person is, unless the two are a trade.
+/// The signs without the animal, and its word.
+fn told_beast_folk(signs: [Sign]) -> Option<(Vec<Sign>, str)> {
+    for i in 1..signs.len() {
+        if signs[i].sort != "p" || signs[i - 1].sort != "m" { continue }
+        for w in ["herder", "farmer", "trader", "ranger", "rogue", "baker"] { if signs[i].word == w { return .None } }
+        let rest: Vec<Sign> = []
+        for k in 0..signs.len() { if k != i - 1 { rest.push(Sign { sort: signs[k].sort.clone(), word: signs[k].word.clone(), said: signs[k].said.clone() }) } }
+        return .Some((rest, signs[i - 1].word.clone()))
+    }
+    .None
+}
 /// Adjectives that are never about a part.
-const WHOLE: str = " limping bald bearded stooped barefoot happy sad angry proud scared sneaky tired rich poor female male armoured hooded horned winged tusked maned "
+const WHOLE: str = " limping bald bearded stooped barefoot happy sad angry proud scared sneaky tired rich poor female male armoured hooded horned winged tusked maned shirtless sleeveless "
 /// Goes through the signs and hands `take` every noun with its adjectives; what belongs to nobody in particular goes to "" .
 fn told_walk(signs: [Sign], take: |str, str, [Trait], str| -> bool, mut missed: Vec<str>) {
     let wait: Vec<Trait> = []
@@ -482,7 +531,7 @@ fn told_walk(signs: [Sign], take: |str, str, [Trait], str| -> bool, mut missed: 
             continue
         }
         let noun = sort == "n" || sort == "p" || sort == "m"
-        if !wait.is_empty() && (sort == "," || word == "with" || noun && tied) {
+        if !wait.is_empty() && (sort == "," || word == "with" || word == "in" && !tied || noun && tied) {
             // "eyes are blue", "a man, tall and thin", "hair long and curly".
             let to = if (tied || close) && !before.is_empty() { before.clone() } else { "" }
             // "a grey beard and a limp": nobody has a limping beard.
@@ -602,7 +651,10 @@ fn told_look(text: str) -> (str, str) {
 /// Somebody or some animal from plain words. `look` is "facet", "painted", "real", or "" for what the words say, else flat planes.
 pub fn described(text: str, look: str, seed: u32) -> Told {
     let (asked, rest) = told_look(text)
+    for w in ["the", "his", "her", "their", "its"] { for f in ["face", "mouth", "nose"] { for c in ["scarf", "cloth", "veil", "bandana"] { rest = rest.replace(" $c over $w $f ", " veil ") } } }
     let taken = if !look.is_empty() { look.clone() } else if asked.is_empty() { "facet" } else { asked }
     let signs = told_signs(rest)
-    if told_animal(signs) { animal_told(signs, taken, seed) } else { person_told(signs, taken, seed) }
+    if told_beast_folk(signs) is .Some(q) {
+        person_told(q.0, taken, seed, q.1)
+    } else if told_animal(signs) { animal_told(signs, taken, seed) } else { person_told(signs, taken, seed, "") }
 }

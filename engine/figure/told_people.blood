@@ -3,7 +3,7 @@ namespace cast
 
 /// What somebody does: the word, the trade of `TRADES` it is dressed as in flat planes or "", its clothes in flat planes, its clothes in the
 /// other looks, and lines about the body. "/" ends a line. No clothes at all leave those of the dice.
-const CALLINGS: [(str, str, str, str, str); 34] = [
+const CALLINGS: [(str, str, str, str, str); 38] = [
     ("smith", "smith", "", "wear undershirt color=second/wear trousers/wear work_boots/wear apron color=leather/wear work_gloves color=leather*0.8/tool kind=hammer color=wood metal=iron", "body build=strong")
     ("baker", "baker", "", "wear longsleeve color=white/wear trousers color=second/wear shoes/wear apron color=white of=linen/tool kind=tray color=wood fill=bread", "")
     ("cook", "baker", "", "wear longsleeve color=white/wear trousers color=charcoal/wear shoes/wear apron color=white of=linen", "")
@@ -21,17 +21,21 @@ const CALLINGS: [(str, str, str, str, str); 34] = [
     ("scribe", "scribe", "", "wear gown/wear shoes/gear glasses/tool kind=book hand=l color=trim fill=white", "")
     ("florist", "florist", "", "wear longsleeve/wear trousers/wear shoes/wear apron color=moss of=linen/tool kind=basket color=straw fill=bloom", "")
     ("woodcutter", "woodcutter", "", "wear longsleeve color=crimson/wear trousers/wear work_boots/wear jerkin/tool kind=axe color=wood metal=iron", "body build=strong")
-    ("wizard", "", "boots top=0.40 color=boots trim=boots cuff=0/robe color=cloak trim=trim sleeves=0.86 wide=0.075 low=0.07 flare=0.22/belt color=trim metal=metal ease=0.03/wear hooded_cloak color=cloak*0.7/hat color=cloak band=trim metal=metal/gear light_staff", "wear gown color=main/wear hooded_cloak/wear witch_hat color=main/wear shoes/gear staff/hold hand=r way=staff", "")
-    ("witch", "", "boots top=0.40 color=boots trim=boots cuff=0/robe color=coal trim=trim sleeves=0.86 wide=0.075 low=0.07 flare=0.24/belt color=trim metal=metal ease=0.03/shawl color=main trim=trim low=1.21 point=0.14/hat color=coal band=main metal=metal/tool kind=broom color=wood", "wear gown color=charcoal/wear witch_hat color=charcoal band=main/wear shoes/wear cape color=charcoal/tool kind=broom color=wood fill=straw", "")
+    ("wizard", "", "boots top=0.40 color=boots trim=boots cuff=0/robe color=cloak trim=trim sleeves=0.86 wide=0.075 low=0.07 flare=0.22/belt color=trim metal=metal ease=0.03/wear hooded_cloak color=cloak*0.7/hat color=cloak band=trim metal=metal/gear light_staff", "wear gown top=1.465 color=main/wear hooded_cloak/wear witch_hat color=main/wear shoes/gear staff/hold hand=r way=staff", "")
+    ("witch", "", "boots top=0.40 color=boots trim=boots cuff=0/robe color=coal trim=trim sleeves=0.86 wide=0.075 low=0.07 flare=0.24/belt color=trim metal=metal ease=0.03/shawl color=main trim=trim low=1.21 point=0.14/hat color=coal band=main metal=metal/tool kind=broom color=wood", "wear gown top=1.465 color=charcoal/wear witch_hat color=charcoal band=main/wear shoes/wear cape color=charcoal/tool kind=broom color=wood fill=straw", "")
     ("ranger", "", "wear undershirt/wear hose/wear long_boots/wear jerkin/wear bracers/wear hooded_cloak/wear sword_belt/gear bow/gear quiver at=hip", "wear undershirt/wear hose/wear long_boots/wear jerkin/wear hooded_cloak/wear sword_belt/gear knife at=on_belt", "body build=athletic")
     ("warrior", "", "wear undershirt/wear hose/wear long_boots/wear jerkin/wear shoulder_plates/wear bracers/wear sword_belt/gear sword/gear back_shield color=main", "wear undershirt/wear hose/wear long_boots/wear tunic color=main/wear half_armour/wear sword_belt/wear leather_gloves/gear sword", "body build=strong")
     ("rogue", "", "wear undershirt color=coal/wear hose color=coal/wear long_boots color=coal/wear jerkin color=coal*1.4/wear bracers/wear harness/hood color=cloak*0.6 up=1/wear sword_belt/gear sword", "wear undershirt color=charcoal/wear hose color=charcoal/wear long_boots color=charcoal/wear jerkin color=charcoal/wear hooded_cloak color=charcoal/wear sword_belt/gear bandolier", "body build=athletic/mood sneaky")
     ("barbarian", "", "wear tanktop color=hide/wear trousers color=hide*1.4/wear long_boots color=hide/wear padded_skirt color=hide/wear bracers/wear harness/wear shoulder_plates only=l/gear axe", "wear jerkin color=leather/wear hose color=brown/wear long_boots/wear sword_belt/wear leather_gloves/gear blade", "body build=strong/mood angry amount=0.4")
-    ("monk", "", "boots top=0.40 color=boots trim=boots cuff=0/robe color=hide*1.7 trim=hide*1.3 sleeves=0.90 wide=0.070 low=0.07 flare=0.18/belt color=straw metal=straw wide=0.022 ease=0.03/hood color=hide*1.7 up=0", "wear gown color=umber trim=umber flare=0.22/wear shoes", "")
+    ("monk", "", "boots top=0.40 color=boots trim=boots cuff=0/robe color=hide*1.7 trim=hide*1.3 sleeves=0.90 wide=0.070 low=0.07 flare=0.18/belt color=straw metal=straw wide=0.022 ease=0.03/hood color=hide*1.7 up=0", "wear gown top=1.465 color=umber trim=umber flare=0.22/wear shoes", "")
     ("noble", "", "bodice color=main trim=trim/sleeves color=main trim=trim long=0.97 hem=0.05/waistcoat color=cloak trim=trim open=0.34 low=0.94/trousers color=second/boots top=0.80 color=boots trim=trim cuff=0.05/wear cape color=cloak trim=trim", "wear undershirt/wear hose/wear long_boots/wear tunic color=main trim=gold/wear cape color=crimson trim=gold/wear sword_belt", "mood proud")
     ("pirate", "", "wear undershirt/wear trousers/wear long_boots/waistcoat color=main trim=trim open=0.50 ease=0.024 low=0.95/sash color=trim/headwear kind=kerchief color=main band=main/wear sword_belt/gear sword", "wear undershirt/wear trousers/wear long_boots/wear coat color=main trim=gold/wear neckerchief color=crimson/wear sword_belt/gear sword", "mood sneaky amount=0.3")
     ("beggar", "", "wear undershirt color=sack/wear trousers color=hide*1.5/shawl color=sack*0.7 trim=sack*0.6 low=1.18 point=0.05/headwear kind=hood color=sack*0.6 band=sack*0.6", "wear undershirt color=khaki/wear trousers color=umber/wear hooded_cloak color=umber/wear shoes color=umber", "body build=slim/gait lean=8")
     ("miner", "", "bodice color=main trim=main/sleeves color=main trim=main*1.2 long=0.55/arms from=0.24/trousers color=coal/boots top=0.66 color=boots trim=boots*1.5/waistcoat color=hide trim=hide*1.6 open=0.36 low=0.92/belt color=boots metal=metal ease=0.04/headwear kind=kettle color=iron band=iron*0.7/gear lantern", "wear undershirt color=khaki/wear overall color=umber/wear work_boots/wear work_gloves/gear lantern", "body build=strong")
+    ("undertaker", "", "boots top=0.46 color=coal trim=coal cuff=0/trousers color=coal*1.3/bodice color=light trim=light/waistcoat color=coal trim=coal*1.4 ease=0.030 open=0.42 low=0.93/skirt color=coal trim=coal low=0.42 gap=0.42 ease=0.032 flare=0.14 folds=7 hem=0/sleeves color=coal trim=light ease=0.018 hem=0.03 wide=0.012/headwear kind=top color=coal band=coal*1.8", "wear uniform_shirt color=white/wear trousers color=charcoal/wear shoes color=black/wear coat color=black/headwear kind=top color=black band=charcoal", "mood sad amount=0.3")
+    ("nomad", "", "boots top=0.40 color=boots trim=boots cuff=0/robe color=light trim=main sleeves=0.92 wide=0.060 low=0.09 flare=0.18/sash color=main/headwear kind=turban color=light*0.95 band=main", "wear gown top=1.465 color=cream/wear shoes/headwear kind=turban color=cream", "")
+    ("maid", "", "bodice color=main trim=light/sleeves color=light trim=light long=0.55/arms from=0.24/skirt color=second trim=second*1.2 low=0.24 flare=0.18 folds=9/boots top=0.74 color=boots trim=boots cuff=0 under=skirt/pinafore color=white low=0.36 wide=0.80 bib=no flare=0.16 ease=0.050/headwear kind=headscarf color=white*0.95", "wear dress color=second/wear shoes/wear apron color=white of=linen/headwear kind=headscarf color=white", "")
+    ("bard", "", "bodice color=main trim=trim/sleeves color=light trim=light long=0.97/skirt color=main trim=trim low=0.70 folds=8/belt color=boots metal=metal ease=0.036/trousers color=second/boots top=0.62 color=boots trim=boots*1.5 cuff=0.05/wear cape color=cloak trim=trim/headwear kind=felt color=cloak band=trim full=1.3", "wear undershirt/wear hose/wear long_boots/wear tunic color=main trim=gold/wear cape color=crimson/headwear kind=felt color=crimson band=gold", "mood happy")
     ("doctor", "", "", "wear uniform_shirt color=sky/wear trousers color=charcoal/wear shoes/wear doctors_coat", "")
     ("nurse", "", "", "wear scrubs/wear trainers", "")
     ("police", "", "", "wear uniform_shirt color=navy/wear trousers color=navy*0.7/wear work_boots/wear sword_belt color=black", "")
@@ -41,7 +45,7 @@ const CALLINGS: [(str, str, str, str, str); 34] = [
 ]
 /// Kinds of being: lines about body and face, colours of the skin of which the dice pick one, and the trade it is
 /// dressed as when none is said.
-const PEOPLES: [(str, str, str, str); 8] = [
+const PEOPLES: [(str, str, str, str); 13] = [
     ("elf", "body build=slim/face point=1 slant=1.6 brow=0.7 jaw=0.90", "", "ranger")
     ("dwarf", "body build=stout height=1.32 heads=5.0 legs=0.78 hands=1.25 feet=1.2/face nose=1.35 brow=1.4 cheeks=1.3/beard full", "", "")
     ("halfling", "body height=1.10 heads=5.2 legs=0.84 feet=1.25/face point=0.5 cheeks=1.4", "", "")
@@ -50,9 +54,14 @@ const PEOPLES: [(str, str, str, str); 8] = [
     ("giant", "body build=strong height=3.1 heads=7.8 hands=1.3 feet=1.25/face jaw=1.2 brow=1.6 nose=1.3/gait tempo=0.8 weight=2.2", "", "barbarian")
     ("demon", "body build=strong height=1.95/face point=1 brow=1.6 slant=1.8/gear horns color=#2a1c1a", "#a83a2c #8a2f3a #6a3a5a", "")
     ("vampire", "body build=slim/face point=0.5 brow=1.1 age=0.3", "#d8cfc8 #c9ccc4", "noble")
+    ("golem", "body build=strong height=2.5 heads=8.6 legs=0.92 chest=1.1 waist=1 limbs=1.1/golem moss=0/gait tempo=0.75 weight=2.4", "", "-")
+    ("robot", "robot rust=0.3", "", "-")
+    ("spirit", "body height=0.95 heads=2.9 legs=0.66 belly=0.9 chest=0.98 hips=1.12 waist=1.1 hands=1.35 feet=1.5 neck=0.5/face point=1 eye=1.6 nose=0.45 brow=0.3 jaw=0.9 smile=1.5 anger=0", "#6fa8c8 #7fb878 #b89ad0", "-")
+    ("werewolf", "body build=strong height=2.0 heads=6.4 hands=1.35 feet=1.2/mood angry amount=0.6", "", "")
+    ("minotaur", "body build=strong height=2.3 heads=6.8 hands=1.3 feet=1.2/gait weight=2", "", "barbarian")
 ]
 /// Clothes by their noun: what they take the place of, in flat planes, in the other looks. "@" is the colour that was said, else the one after it.
-const CLOTHES: [(str, str, str, str); 37] = [
+const CLOTHES: [(str, str, str, str); 52] = [
     ("shirt", "top", "bodice color=@main trim=@main*1.2/sleeves color=@main trim=@main*1.2 long=0.97", "wear longsleeve color=@main")
     ("tshirt", "top", "wear tshirt color=@main", "wear tshirt color=@main")
     ("jumper", "top", "wear sweatshirt color=@main", "wear sweatshirt color=@main")
@@ -60,18 +69,18 @@ const CLOTHES: [(str, str, str, str); 37] = [
     ("vest", "over", "waistcoat color=@cloak trim=trim open=0.40 low=0.95", "wear jerkin color=@leather")
     ("tunic", "over", "bodice color=@main trim=trim/sleeves color=light trim=light long=0.97/skirt color=@main trim=trim low=0.66 folds=8/belt color=boots metal=metal ease=0.036", "wear tunic color=@main")
     ("dress", "whole", "bodice color=@main trim=@main*1.2/sleeves color=@main trim=@main*1.2 long=0.60/arms from=0.27/skirt color=@main trim=trim low=0.24 flare=0.20 folds=9/boots top=0.74 color=boots trim=boots cuff=0 under=skirt", "wear dress color=@main/wear shoes")
-    ("gown", "whole", "boots top=0.40 color=boots trim=boots cuff=0/robe color=@main trim=trim sleeves=0.86 wide=0.075 low=0.07 flare=0.22/belt color=trim metal=metal ease=0.03", "wear gown color=@main/wear shoes")
+    ("gown", "whole", "boots top=0.40 color=boots trim=boots cuff=0/robe color=@main trim=trim sleeves=0.86 wide=0.075 low=0.07 flare=0.22/belt color=trim metal=metal ease=0.03", "wear gown top=1.465 color=@main/wear shoes")
     ("skirt", "legs", "skirt color=@second trim=trim low=0.30 flare=0.18 folds=8/boots top=0.74 color=boots trim=boots cuff=0 under=skirt", "wear skirt color=@second/wear shoes")
     ("trousers", "legs", "trousers color=@second", "wear trousers color=@second")
     ("jeans", "legs", "wear jeans color=@denim", "wear jeans color=@denim")
     ("leggings", "legs", "wear leggings color=@navy", "wear leggings color=@navy")
     ("shorts", "legs", "wear shorts color=@second", "wear shorts color=@second")
-    ("overalls", "whole", "wear overall color=@navy/wear work_boots", "wear overall color=@navy/wear work_boots")
+    ("overalls", "whole", "bodice color=light trim=light/sleeves color=light trim=light*0.9 long=0.55/arms from=0.24/trousers color=@#3f5a7c/pinafore color=@#3f5a7c low=0.86 wide=0.70 bib=yes flare=0.02 ease=0.030/boots top=0.46 color=boots trim=boots*1.5 cuff=0", "wear overall color=@navy/wear work_boots")
     ("tracksuit", "whole", "wear tracksuit color=@main/wear trainers", "wear tracksuit color=@main/wear trainers")
     ("jacket", "over", "wear jacket color=@navy", "wear jacket color=@navy")
     ("coat", "over", "waistcoat color=@cloak trim=@cloak*0.8 ease=0.030 open=0.42 low=0.93/skirt color=@cloak trim=@cloak*0.8 low=0.42 gap=0.42 ease=0.032 flare=0.14 folds=7 hem=0/sleeves color=@cloak trim=@cloak*0.8 ease=0.018 hem=0.05 wide=0.012", "wear coat color=@cloak")
     ("cloak", "back", "wear hooded_cloak color=@cloak", "wear hooded_cloak color=@cloak")
-    ("hood", "head", "headwear kind=hood color=@cloak band=@cloak*0.8", "wear hooded_cloak color=@cloak")
+    ("hood", "head", "hood color=@cloak trim=@cloak*0.8 up=1", "wear hooded_cloak color=@cloak")
     ("scarf", "neck", "wear neckerchief color=@scarf", "wear neckerchief color=@scarf")
     ("apron", "apron", "pinafore color=@hide low=0.46 wide=0.90 bib=yes flare=0.12 ease=0.046", "wear apron color=@leather")
     ("gloves", "hands", "wear work_gloves color=@leather", "wear leather_gloves color=@leather")
@@ -80,9 +89,24 @@ const CLOTHES: [(str, str, str, str); 37] = [
     ("trainers", "feet", "wear trainers color=@white", "wear trainers color=@white")
     ("belt", "belt", "belt color=@boots metal=metal at=0.985 ease=0.046", "wear sword_belt color=@leather")
     ("armour", "whole", "wear full_armour color=@steel", "wear full_armour color=@steel")
-    ("helmet", "head", "wear plumed_helmet color=@steel", "wear plumed_helmet color=@steel")
-    ("hat", "head", "headwear kind=felt color=@hat band=trim", "-")
+    ("helmet", "head", "headwear kind=helm color=@steel", "headwear kind=helm color=@steel")
+    ("hat", "head", "headwear kind=felt color=@hat band=trim", "headwear kind=felt color=@umber band=charcoal")
+    ("cap", "head", "headwear kind=flatcap color=@hat", "headwear kind=flatcap color=@charcoal")
+    ("peaked_cap", "head", "headwear kind=peaked color=@hat band=@hat*0.6", "headwear kind=peaked color=@navy band=charcoal")
+    ("knitted_cap", "head", "headwear kind=knitted color=@hat band=@hat*0.75", "headwear kind=knitted color=@navy band=@navy*0.75")
+    ("straw_hat", "head", "headwear kind=straw color=@straw band=trim", "headwear kind=straw color=@#dcb765 band=umber")
+    ("wide_hat", "head", "headwear kind=brimmed color=@hat band=trim", "headwear kind=brimmed color=@umber band=charcoal")
+    ("top_hat", "head", "headwear kind=top color=@coal band=@coal*1.8", "headwear kind=top color=@black band=charcoal")
     ("wizard_hat", "head", "hat color=@cloak band=trim metal=metal", "wear witch_hat color=@main")
+    ("gnome_hat", "head", "headwear kind=pointed color=@main band=@main*0.7", "headwear kind=pointed color=@crimson band=@crimson*0.7")
+    ("headscarf", "head", "headwear kind=headscarf color=@light", "headwear kind=headscarf color=@cream")
+    ("kerchief", "head", "headwear kind=kerchief color=@main", "headwear kind=kerchief color=@crimson")
+    ("turban", "head", "headwear kind=turban color=@light", "headwear kind=turban color=@cream")
+    ("veil", "head", "headwear kind=veiled color=@light", "headwear kind=veiled color=@cream")
+    ("crown", "head", "headwear kind=crown color=@#d8a93c band=#b03038", "headwear kind=crown color=@#d8a93c band=#b03038")
+    ("wreath", "head", "headwear kind=wreath color=@bloom band=trim", "headwear kind=wreath color=@pink band=cream")
+    ("shawl", "neck", "shawl color=@main*0.8 trim=trim low=1.24 point=0.10", "wear neckerchief color=@scarf")
+    ("fur_cloak", "back", "wear hooded_cloak color=@hide*1.5", "wear hooded_cloak color=@umber")
     ("glasses", "face", "gear glasses color=@black", "gear glasses color=@black")
     ("horns", "brow", "gear horns color=@horn", "gear horns color=@horn")
     ("tail", "tail", "tail color=@hair", "tail color=@hair")
@@ -100,6 +124,8 @@ const IN_HAND: [(str, str); 16] = [
 /// Which place a line of a recipe takes on the body, so that another garment for it takes the first one off.
 fn place_of(line: str) -> str {
     let w = line.split(" ")
+    // The tails of a coat.
+    if w[0] == "skirt" && line.contains(" gap=") { return "over" }
     let n = if (w[0] == "wear" || w[0] == "gear") && w.len() > 1 { w[1] } else { w[0] }
     for row in ["top bodice,sleeves,arms,shirt,undershirt,tshirt,longsleeve,sweatshirt,hoodie,tanktop,uniform_shirt,torso", "legs trousers,hose,jeans,leggings,shorts,skirt,padded_skirt,legs", "feet boots,shoes,trainers,work_boots,long_boots,feet"
         "whole robe,gown,dress,overall,tracksuit,scrubs,full_armour", "over tunic,vest,waistcoat,jerkin,jacket,coat,doctors_coat,half_armour,surcoat,tabard,shawl", "back cloak,cape,hooded_cloak,hood,rucksack,back_shield", "head hat,headwear,witch_hat,plumed_helmet,helmet"
@@ -128,6 +154,10 @@ struct Sitter {
     outfit: str = ""
     /// The outfit when no trade is said.
     usual: str = ""
+    /// The animal whose head it has.
+    beast: str = ""
+    /// What was said to be bare: "chest", "arms", "legs", "head".
+    show: Vec<str> = []
     cut: str = ""
     beard: str = ""
     beard_hue: str = ""
@@ -221,7 +251,20 @@ fn Sitter.trait_of(mut s: Sitter, w: str, k: f32, all: [Trait]) -> bool {
         "horned" => { s.clothes.push("gear horns color=horn") }
         "armoured" => { s.outfit = "knight" }
         "hooded" => { let _ = s.garment("hood", []) }
-        "straight" | "bright" | "messy" => {}
+        "shirtless" => {
+            s.show.push("chest")
+            if s.wish.she is .None { s.wish.she = .Some(false) }
+        }
+        "sleeveless" => { s.show.push("arms") }
+        "stone" | "icy" | "wooden" | "straw" | "straight" | "bright" | "messy" => {}
+        // Small all over with a big head, as toys and picture books have them.
+        "cute-round" => {
+            s.set("body", "heads", "3.1")
+            s.set("body", "legs", "0.72")
+            s.set("body", "height", "1.05")
+            for q in [("hands", "1.25"), ("feet", "1.3"), ("neck", "0.6")] { s.set("body", q.0, q.1) }
+            for q in [("eye", "1.5"), ("nose", "0.6"), ("jaw", "0.92"), ("brow", "0.8")] { s.set("face", q.0, q.1) }
+        }
         _ => { return false }
     }
     true
@@ -230,7 +273,17 @@ fn Sitter.build(mut s: Sitter, word: str, frame: u64) {
     if s.flat() { s.wish.frame = .Some(frame) } else { s.set("body", "build", word) }
 }
 /// A garment or thing by its noun. False when the look has no shape for it.
-fn Sitter.garment(mut s: Sitter, noun: str, t: [Trait]) -> bool {
+fn Sitter.garment(mut s: Sitter, noun0: str, t: [Trait]) -> bool {
+    let noun = noun0.clone()
+    if noun == "hat" || noun == "cap" {
+        // What kind stands before it, in any order: "a brown hat, wide-brimmed" as well.
+        for q in [("straw", "straw_hat"), ("brimmed", "wide_hat"), ("peaked", "peaked_cap"), ("knitted", "knitted_cap"), ("shaggy", "knitted_cap"), ("pointed", if noun == "cap" { "gnome_hat" } else { "wizard_hat" }), ("tall", "top_hat")] { if told_has(t, q.0) {
+            noun = q.1.clone()
+            break
+        } }
+    }
+    if noun == "helmet" && told_has(t, "horned") { s.clothes.push("gear horns color=horn") }
+    if noun == "cloak" && told_has(t, "hooded") && !told_no(t) { let _ = s.garment("hood", [a.clone() for a in t if a.color || a.word == "dark" || a.word == "pale"]) }
     let hue = told_color(t)
     for c in CLOTHES { if c.0 == noun {
         if told_no(t) {
@@ -238,8 +291,14 @@ fn Sitter.garment(mut s: Sitter, noun: str, t: [Trait]) -> bool {
             return true
         }
         let row = if s.flat() { c.2.clone() } else { c.3.clone() }
+        if noun == "dress" && told_has(t, "long") { row = if s.flat() { row.replace("low=0.24", "low=0.12") } else { "wear gown top=1.465 color=@main/wear shoes" } }
+        if noun == "skirt" && told_has(t, "long") && s.flat() { row = row.replace("low=0.30", "low=0.14") }
         if row == "-" { return false }
         s.bare = [b.clone() for b in s.bare if b != c.1]
+        // A turban with a cloth before the face is one piece.
+        if noun == "veil" { s.clothes = [l.clone() for l in s.clothes if !l.contains("kind=turban")] } else if noun == "turban" && s.clothes.any({ l => l.contains("kind=veiled") }) { return true }
+        // Hat and hood of a wizard go with the robe.
+        if noun == "gown" && !hue.is_empty() && (s.outfit == "wizard" || s.outfit == "witch") { for k in ["cloak", "main"] { if k == "cloak" || !s.flat() { s.set("colours", k, hue) } } }
         // What comes with a dress goes on before it, so that boots named with it stay.
         if c.1 == "whole" { for p in ["top", "legs", "over", "apron", "feet"] { s.bare.push("-${p}") } }
         for l in dyed(row, hue).split("/") { s.clothes.push("${if c.1 == "whole" { "whole" } else { c.1 }}|${l}") }
@@ -275,6 +334,20 @@ fn dyed(row: str, hue: str) -> str {
 /// A part of the head or body with its adjectives.
 fn Sitter.feature(mut s: Sitter, noun: str, t: [Trait]) -> bool {
     let (hue, no, k) = (told_color(t), told_no(t), told_size(t))
+    if told_has(t, "bare") {
+        let what = if noun == "chest" || noun == "belly" || noun == "back" || noun == "shoulders" { "chest" } else if noun == "arms" || noun == "legs" || noun == "head" || noun == "feet" { noun.clone() } else { "" }
+        if what == "feet" { s.bare.push("feet") } else if what == "head" { s.bare.push("head") } else if !what.is_empty() { s.show.push(what.clone()) }
+        if what == "chest" && s.wish.she is .None { s.wish.she = .Some(false) }
+        return !what.is_empty() || noun == "hands"
+    }
+    if noun == "moss" {
+        let stone = s.lays.any({ q => q.0 == "golem" })
+        if stone {
+            s.set("golem", "moss", if no { "0" } else { brief(k.clamp(0.6, 1.5)) })
+            s.set("golem", "second", if hue.is_empty() { "#5f8a3a" } else { hue })
+        }
+        return stone
+    }
     if noun == "hair" || noun == "bob" || noun == "bun" || noun == "ponytail" || noun == "braids" || noun == "braid" || noun == "afro" || noun == "curls" || noun == "fringe" || noun == "quiff" {
         if no {
             s.cut = "bald"
@@ -350,6 +423,16 @@ fn Sitter.somebody(mut s: Sitter, noun: str, t: [Trait]) {
         rest = [b.clone() for b in t if !b.color]
     } } }
     // "a red haired witch" was said of the hair; "a ginger man" is too.
+    if noun == "werewolf" { s.beast = "wolf" } else if noun == "minotaur" { s.beast = "bull" }
+    if noun == "golem" {
+        let hue = told_color(rest)
+        s.set("golem", "color", if !hue.is_empty() { hue } else if told_has(rest, "wooden") { "#7a5a3a" } else if told_has(rest, "icy") { "#9cc6d8" } else { "#8a8c86" })
+        rest = [b.clone() for b in rest if !b.color]
+    } else if !s.beast.is_empty() && !told_color(rest).is_empty() {
+        // "a grey wolf man" is grey himself, not his shirt.
+        s.skin = told_color(rest)
+        rest = [b.clone() for b in rest if !b.color]
+    }
     for a in t { if a.word == "ginger" || a.word == "blond" {
         s.set("colours", "hair", if a.word == "ginger" { "#a5482a" } else { "#c9a05c" })
         rest = [b.clone() for b in rest if b.word != a.word]
@@ -377,6 +460,7 @@ fn Sitter.somebody(mut s: Sitter, noun: str, t: [Trait]) {
     } }
     let job = if noun == "king" || noun == "queen" || noun == "prince" || noun == "princess" { "noble" } else if noun == "clerk_modern" { "" } else { noun.clone() }
     if job == "noble" { s.lines_of("colours main=#7a1f2e second=#2b2438 trim=#d2a548 cloak=#4a1f3a") }
+    if s.usual == "-" { s.trade = "townsman" }
     // Of two trades the first counts: a pirate captain is a pirate.
     for c in CALLINGS { if c.0 == job && s.outfit.is_empty() {
         s.outfit = job.clone()
@@ -396,14 +480,19 @@ fn Sitter.numbers(mut s: Sitter, signs: [Sign]) {
         if tall > 0.2 && tall <= 12.0 { s.set("body", "height", brief(tall)) } else if x >= 1.0 && x <= 110.0 && (i == 0 || signs[i - 1].sort != "0") && (x > 12.0 || unit == "years" || unit == "year" || unit == "old" || i > 0 && signs[i - 1].word == "old") { s.wish.age = .Some(x) }
     } }
 }
-fn person_told(signs: [Sign], look: str, seed: u32) -> Told {
+/// `beast` is the animal whose head the person has, or "".
+fn person_told(signs: [Sign], look: str, seed: u32, beast: str) -> Told {
     let missed: Vec<str> = []
-    let s = Sitter { look: look.clone(), seed, lines: [] }
+    let s = Sitter { look: look.clone(), seed, lines: [], beast: beast.clone() }
     // A number with its unit says nothing twice.
     let rest: Vec<Sign> = []
     for i in 0..signs.len() {
         let said = signs[i].said.clone()
-        if signs[i].sort == "0" { continue }
+        if signs[i].sort == "0" {
+            // Nobody has more than two.
+            if i + 1 < signs.len() && (signs[i + 1].said == "armed" || signs[i + 1].word == "arms" || signs[i + 1].word == "legs" || signs[i + 1].word == "head") && count_in(signs, i) > 2.0 { missed.push("$said ${signs[i + 1].said}") }
+            continue
+        }
         if i > 0 && (signs[i - 1].sort == "0" || i > 1 && signs[i - 2].sort == "0") {
             let unit = false
             for u in ["m", "cm", "ft", "feet", "foot", "metres", "meters", "metre", "meter", "centimetres", "centimeters", "years", "year", "old", "tall", "high", "in", "inches"] { if said == u { unit = true } }
@@ -438,6 +527,9 @@ fn Sitter.finish(mut s: Sitter) -> str {
     let trade = if s.trade.is_empty() && (s.wish.age ?? 30.0) > 13.0 { "townsman" } else { s.trade.clone() }
     let base = if flat { who_like(s.seed, trade, s.wish).recipe } else { random_like(s.seed, s.look, if calling.is_empty() { "city" } else { "folk" }, s.wish) }
     let lines = [l.clone() for l in base.lines() if !l.is_empty()]
+    // Without a trade nobody is handed a tool that was not asked for.
+    if s.trade.is_empty() || s.trade == "townsman" { lines = [l.clone() for l in lines if !l.starts_with("tool ") && !l.starts_with("bag ")] }
+    for toy in ["horse", "pinwheel", "ball"] { lines = [l.clone() for l in lines if !l.starts_with("tool kind=$toy")] }
     // Hair that was spoken of is seen.
     let hair = !s.cut.is_empty()
     for q in s.lays { if q.1 == "hair" { hair = true } }
@@ -477,7 +569,21 @@ fn Sitter.finish(mut s: Sitter) -> str {
         let l = c[at + 1..c.len()].clone()
         if !lines.contains(l) { lines.push(l) }
     }
-    if s.bare.contains("feet") { lines.push("feet") }
+    if s.bare.contains("feet") {
+        // Also those that came with overalls.
+        lines = [l.clone() for l in lines if place_of(l) != "feet"]
+        lines.push("feet")
+        // The calf shows between a trouser leg and the foot.
+        if flat && !lines.contains("legs") { lines.push("legs") }
+    }
+    // The collar of a hood would lie across plates.
+    if lines.any({ l => l.contains("armour") }) { for l in mut lines { if l.starts_with("wear hooded_cloak") { l = l.replace("wear hooded_cloak", "wear cape") } } }
+    // One hood is enough: over a cloak it is that of the cloak.
+    if lines.any({ l => l.starts_with("hood ") }) {
+        for l in mut lines { if l.starts_with("wear hooded_cloak") { l = l.replace("wear hooded_cloak", "wear cape") } }
+        for p in ["headwear", "hat"] { lift(mut lines, p) }
+    }
+    s.uncover(mut lines, age)
     // Colours the tables use, where the dice's person has none of that name.
     if !flat { for q in ["wood #7d5732", "timber #c2935a", "iron #7d828c", "straw #dcb765", "bread #c8853c", "green #7ea23e", "bloom #d2587c", "water #7fb2c4"] {
         let at = q.find(" ") ?? 0
@@ -509,14 +615,84 @@ fn Sitter.finish(mut s: Sitter) -> str {
     if s.stoop > 0.0 { lay(mut lines, "stoop", "by", brief(s.stoop)) }
     if s.cut.len() > 0 {
         lift(mut lines, "hair")
-        if s.cut != "bald" { lines.push("hair ${s.cut_of()}") } else if flat { lines.push("hair shaved") }
+        if s.cut != "bald" { lines.push("hair ${s.cut_of()}") }
     }
     if s.beard.len() > 0 {
         lift(mut lines, "beard")
         let known = s.beard
         if s.look == "painted" && known == "stubble" { lay(mut lines, "face", "stubble", "0.8") } else if known != "none" { lines.push("beard ${known}${if s.beard_hue.is_empty() { "" } else { " color=${s.beard_hue}" }}") } else { lay(mut lines, "face", "stubble", "0") }
     }
+    if s.usual == "-" || !s.beast.is_empty() { s.be(mut lines) }
     "${std.text.join(lines, "\n")}\n"
+}
+/// Takes the cloth off what was said to be bare. Women and children keep a top without sleeves.
+fn Sitter.uncover(s: Sitter, mut lines: Vec<str>, age: f32) {
+    if s.show.is_empty() { return }
+    let flat = s.flat()
+    let chest = s.show.contains("chest") && !(s.wish.she ?? false) && (age <= 0.0 || age >= 18.0)
+    if s.show.contains("legs") {
+        lines = [l.clone() for l in lines if place_of(l) != "legs"]
+        lines.push("wear shorts color=second")
+    }
+    if !chest && !s.show.contains("arms") && !s.show.contains("chest") { return }
+    let had = lines.any({ l => place_of(l) == "top" || place_of(l) == "whole" })
+    let robe = false
+    let left: Vec<str> = []
+    for l in lines {
+        let (w, at) = (l.split(" ")[0].clone(), place_of(l))
+        if w == "sleeves" || w == "arms" || l.starts_with("wear bracers") { continue }
+        if at == "top" && (chest || w != "bodice") || chest && (at == "over" || at == "whole") { continue }
+        if w == "robe" {
+            robe = true
+            left.push(std.text.join([k.clone() for k in l.split(" ") if !k.starts_with("sleeves=") && !k.starts_with("wide=")], " "))
+            lay(mut left, "robe", "sleeves", "0")
+        } else { left.push(l.clone()) }
+    }
+    if chest {
+        left.push("torso")
+        if !left.any({ l => place_of(l) == "legs" }) { left.push(if flat { "trousers color=second" } else { "wear trousers color=second" }) }
+    } else if had && !robe && !left.any({ l => place_of(l) == "top" || place_of(l) == "whole" }) { left.push("wear tanktop color=main") }
+    if flat || chest { left.push("arms") }
+    lines = left
+}
+/// Beings: a golem or robot is nothing but its blocks, a spirit wears nothing but leaves, and a person with the head of an animal has its
+/// colours.
+fn Sitter.be(s: Sitter, mut lines: Vec<str>) {
+    if s.usual == "-" {
+        // What was asked for by name stays on.
+        let asked = [c[(c.find("|") ?? 0) + 1..c.len()].clone() for c in s.clothes if c.contains("|")]
+        lines = [l.clone() for l in lines if place_of(l).is_empty() || asked.contains(l)]
+        for p in ["hair", "beard", "hold"] { lift(mut lines, p) }
+        let flat_look = s.flat()
+        let blocks = s.lays.any({ q => q.0 == "golem" || q.0 == "robot" })
+        if blocks { for p in ["face", "hands", "arms", "feet"] { lift(mut lines, p) } } else {
+            if !lines.any({ l => place_of(l) == "whole" || place_of(l) == "top" || place_of(l) == "over" }) { for p in ["torso", "arms", "legs", "feet"] { if !lines.contains(p) { lines.push(p.clone()) } } }
+            if !lines.any({ l => place_of(l) == "head" }) { lines.push("headwear kind=wreath color=#7ea23e band=#5f8a3a") }
+            lines.push("hair ${if flat_look { "swept" } else { "tousled" }} color=#5f8a3a")
+        }
+        return
+    }
+    let f = Fauna { lines: [] }
+    for q in KINDRED { if q.0 == s.beast {
+        f.lines = [l.clone() for l in (creature_recipe(q.1) ?? "").lines()]
+        if !q.2.is_empty() { f.over(q.2) }
+    } }
+    let get = [laid(f.lines, "colours", k) for k in ["coat", "under", "mark", "eye", "horn"]]
+    if !s.skin.is_empty() {
+        get[0] = s.skin.clone()
+        get[1] = tinted(s.skin, 235.0, 0.45)
+        get[2] = tinted(s.skin, 0.0, 0.45)
+    }
+    let kind = muzzle_of(s.beast)
+    for p in ["face", "hair", "beard"] { lift(mut lines, p) }
+    // A hat of the dice hides what matters.
+    lines = [l.clone() for l in lines if place_of(l) != "head" || s.clothes.contains("head|$l")]
+    lay(mut lines, "colours", "skin", get[0])
+    if laid(lines, "body", "heads").is_empty() || !s.lays.any({ q => q.1 == "heads" }) { lay(mut lines, "body", "heads", "5.7") }
+    let l = "animal_head kind=$kind color=${get[0]}"
+    for q in [("under", 1u64), ("mark", 2), ("eye", 3), ("horn", 4)] { if !get[q.1].is_empty() { l = "$l ${q.0}=${get[q.1]}" } }
+    lines.push(l)
+    if kind == "canine" || kind == "feline" { lines.push("tail color=${get[0]} tip=${if get[1].is_empty() { get[0].clone() } else { get[1].clone() }} size=0.8") }
 }
 /// The cut of the look that comes nearest to the word.
 fn Sitter.cut_of(s: Sitter) -> str {

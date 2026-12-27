@@ -362,6 +362,24 @@ fn Sculpt.folk_headwear(mut s: Sculpt, b: Body, kind: str, c: math.Vec3, band: m
         rows = [((0.160, 0.086, 0.102, 0.0), dark, 1), ((0.146, 0.185, 0.200, 0.0), dark, 2), ((0.154, 0.186, 0.201, 0.0), c, 0), ((0.176, 0.092, 0.108, 0.0), c, 2), ((0.238 + up, 0.074, 0.088, 0.0), c, 2), ((0.246 + up, 0.040, 0.048, 0.0), c.scale(1.08), 0)]
     } else if kind == "felt" {
         rows = [((0.162, 0.086, 0.102, 0.0), dark, 1), ((0.156, 0.140, 0.168, 0.008), dark, 2), ((0.166, 0.141, 0.169, 0.008), c, 0), ((0.176, 0.091, 0.107, 0.0), c, 2), ((0.262 + up, 0.066, 0.086, 0.0), c, 2), ((0.252 + up, 0.024, 0.060, 0.0), dark, 0)]
+    } else if kind == "brimmed" {
+        // Broad and low, the brim turned up a little at the sides.
+        rows = [((0.158, 0.086, 0.102, 0.0), dark, 1), ((0.158, 0.196, 0.214, 0.0), dark, 2), ((0.168, 0.198, 0.216, 0.0), c, 0), ((0.172, 0.092, 0.108, 0.0), c, 2), ((0.236 + up, 0.078, 0.094, 0.0), c, 2), ((0.244 + up, 0.046, 0.058, 0.0), c.scale(1.08), 0)]
+    } else if kind == "top" {
+        rows = [((0.162, 0.086, 0.102, 0.0), dark, 1), ((0.158, 0.128, 0.150, 0.0), dark, 2), ((0.168, 0.130, 0.152, 0.0), c, 0), ((0.174, 0.092, 0.108, 0.0), c, 2), ((0.268 + up, 0.088, 0.103, 0.0), c, 0), ((0.352 + up, 0.097, 0.112, 0.0), c, 2), ((0.356 + up, 0.090, 0.104, 0.0), c.scale(1.25), 0)]
+    } else if kind == "pointed" {
+        // Soft: its tip falls back.
+        rows = [((0.140, 0.082, 0.098, 0.0), dark, 1), ((0.138, 0.099, 0.114, 0.0), band, 2), ((0.166, 0.100, 0.115, 0.0), band, 1), ((0.170, 0.091, 0.106, 0.0), c, 1), ((0.246 + up, 0.064, 0.074, -0.012), c, 2), ((0.316 + up, 0.036, 0.040, -0.040), c, 1), ((0.366 + up, 0.006, 0.007, -0.078), c.scale(1.1), 2)]
+    } else if kind == "peaked" {
+        rows = [((0.150, 0.083, 0.099, 0.0), dark, 1), ((0.150, 0.093, 0.109, 0.0), band, 2), ((0.182, 0.094, 0.110, 0.0), band, 1), ((0.190, 0.104, 0.120, 0.004), c, 2), ((0.226, 0.108, 0.120, 0.006), c, 1), ((0.240, 0.050, 0.060, 0.0), c.scale(1.08), 2)]
+    } else if kind == "knitted" {
+        rows = [((0.128, 0.080, 0.096, 0.0), dark, 1), ((0.126, 0.098, 0.113, 0.0), band, 2), ((0.166, 0.100, 0.115, 0.0), band, 1), ((0.170, 0.091, 0.106, 0.0), c, 1), ((0.214, 0.076, 0.088, -0.002), c, 2), ((0.248 + up, 0.034, 0.040, -0.006), c.scale(1.06), 2)]
+    } else if kind == "crown" {
+        rows = [((0.176, 0.084, 0.099, 0.0), dark, 1), ((0.146, 0.092, 0.107, 0.0), c.scale(0.7), 1), ((0.146, 0.103, 0.119, 0.0), c, 2), ((0.184, 0.109, 0.125, 0.0), c.scale(1.12), 2), ((0.182, 0.098, 0.113, 0.0), c.scale(0.6), 2)]
+    } else if kind == "helm" {
+        rows = [((0.118, 0.086, 0.102, 0.0), dark, 1), ((0.118, 0.099, 0.115, 0.0), c.scale(0.92), 2), ((0.150, 0.100, 0.116, 0.0), c, 1), ((0.204, 0.084, 0.098, 0.0), c.scale(1.06), 2), ((0.240, 0.050, 0.058, 0.0), c.scale(1.10), 1), ((0.262, 0.010, 0.012, 0.0), c.scale(1.15), 2)]
+    } else if kind == "turban" || kind == "veiled" {
+        rows = [((0.140, 0.080, 0.096, 0.0), dark, 1), ((0.134, 0.099, 0.113, 0.0), c.scale(0.82), 2), ((0.166, 0.119, 0.131, -0.002), c, 2), ((0.196, 0.105, 0.117, -0.004), c.scale(0.80), 0), ((0.206, 0.113, 0.121, -0.006), c.scale(0.95), 1), ((0.240, 0.088, 0.098, -0.006), c, 2), ((0.258, 0.040, 0.046, -0.004), c.scale(0.86), 1)]
     } else if kind == "cook" {
         rows = [((0.148, 0.086, 0.102, 0.0), dark, 1), ((0.148, 0.092, 0.108, 0.0), c.scale(0.86), 2), ((0.200, 0.092, 0.108, 0.0), c.scale(0.92), 2), ((0.226, 0.122, 0.132, 0.0), c, 1), ((0.272, 0.118, 0.128, 0.0), c, 2), ((0.292, 0.070, 0.078, 0.0), c.scale(1.05), 1)]
     } else if kind == "beanie" {
@@ -374,15 +392,40 @@ fn Sculpt.folk_headwear(mut s: Sculpt, b: Body, kind: str, c: math.Vec3, band: m
     if rows.len() > 0 {
         let rings: Vec<Vec<Pt>> = [b.brim(n, if level > 1 { (r.0.0, r.0.1 * 1.10, r.0.2 * 1.10, r.0.3) } else { r.0 }, r.1) for r in rows if r.2 >= level]
         // Steel shines only close by: far figures are one mesh.
-        s.solid(if kind == "kettle" && level == 0 { STEEL } else { WOOL }, rings)
+        s.solid(if (kind == "kettle" || kind == "helm" || kind == "crown") && level == 0 { STEEL } else { WOOL }, rings)
     }
-    if (kind == "straw" || kind == "felt") && level < 2 { s.solid(WOOL, [b.brim(n, (0.170, 0.092, 0.108, 0.0), band.scale(0.7)), b.brim(n, (0.174, 0.097, 0.113, 0.0), band), b.brim(n, (0.196, 0.0925, 0.1085, 0.0), band)]) }
+    if kind == "crown" && level < 2 {
+        // Points all round, a stone in front.
+        let m: u32 = if level == 0 { 8 } else { 6 }
+        for i in 0..m {
+            let (sn, cs) = std.f32.sin_cos(i.to_f32() / m.to_f32() * std.f32.TAU)
+            let foot = at_head(b, v3(sn * 0.106, 0.178, 0.005 - cs * 0.121))
+            s.wedge(if level == 0 { STEEL } else { WOOL }, [foot, foot.add(v3(sn * 0.008, 0.048, 0.0 - cs * 0.008).scale(b.head))], at_head(b, v3(0.0, 0.18, 0.005)), [0.026 * b.head, 0.0], [0.006 * b.head, 0.0], c, c.scale(1.2), { _v => head })
+        }
+        if level == 0 { s.lump(WOOL, at_head(b, v3(0.0, 0.165, -0.114)), v3(0.012, 0.014, 0.010).scale(b.head), anim.rx(0.0), 2.0, band, head, 6) }
+    }
+    if kind == "knitted" && level < 2 { s.lump(WOOL, at_head(b, v3(0.0, 0.262 + up, 0.010)), math.Vec3.splat(0.024 * b.head), anim.rx(0.0), 2.0, band.scale(1.1), head, if level == 0 { 7 } else { 5 }) }
+    if kind == "helm" && level < 2 {
+        // A bar over the nose and plates over the cheeks.
+        let bar: Vec<math.Vec3> = [at_head(b, v3(0.0, 0.160, -0.104)), at_head(b, v3(0.0, 0.112, -0.108)), at_head(b, v3(0.0, 0.066, -0.120))]
+        s.wedge(STEEL, bar, at_head(b, v3(0.0, 0.10, 0.0)), [0.011, 0.009, 0.0065], [0.007, 0.007, 0.006], c, c.scale(1.05), { _v => head })
+        for o in [-1.0f32, 1.0] { s.wedge(STEEL, [at_head(b, v3(o * 0.090, 0.132, -0.014)), at_head(b, v3(o * 0.084, 0.070, -0.022)), at_head(b, v3(o * 0.070, 0.010, -0.034))], at_head(b, v3(0.0, 0.07, 0.0)), [0.034, 0.030, 0.012], [0.006, 0.006, 0.004], c.scale(0.92), c, { _v => head }) }
+    }
+    if (kind == "turban" || kind == "veiled") && level < 2 { s.lump(WOOL, at_head(b, v3(0.0, 0.176, -0.112)), v3(0.032, 0.028, 0.020).scale(b.head), anim.rx(0.0), 2.4, c.scale(1.08), head, 6) }
+    if kind == "veiled" {
+        // Cloth before the mouth, down on the chest; the eyes stay free.
+        let cloth = [(0.052f32, 0.082f32, 0.112f32, 0.012f32), (0.030, 0.084, 0.116, 0.014), (-0.030, 0.078, 0.104, 0.012), (-0.082, 0.070, 0.088, 0.004)]
+        s.solid(WOOL, [b.brim(n, q, c.scale(0.94)) for q in cloth])
+        let chest = b.form(.Trunk, 0, std.num.min(level, 1))
+        s.solid(WOOL, [chest.ring(1.412, 0.034, c.scale(0.9)), chest.ring(1.462, 0.036, c), chest.ring(1.505, 0.034, c.scale(0.85))])
+    }
+    if (kind == "straw" || kind == "felt" || kind == "brimmed" || kind == "top") && level < 2 { s.solid(WOOL, [b.brim(n, (0.170, 0.092, 0.108, 0.0), band.scale(0.7)), b.brim(n, (0.174, 0.097, 0.113, 0.0), band), b.brim(n, (0.196, 0.0925, 0.1085, 0.0), band)]) }
     if kind == "felt" && full > 1.0 && level < 2 {
         // A feather at the side.
         let path = [at_head(b, v3(0.088, 0.180, 0.010)), at_head(b, v3(0.112, 0.262, 0.044)), at_head(b, v3(0.108, 0.330, 0.112)), at_head(b, v3(0.098, 0.352, 0.170))]
         s.wedge(HAIR, path, at_head(b, v3(0.0, 0.24, 0.05)), [0.006, 0.026, 0.022, 0.0], [0.006, 0.008, 0.006, 0.0], band, band.scale(1.3), { _v => head })
     }
-    if kind == "flatcap" && level < 2 {
+    if (kind == "flatcap" || kind == "peaked") && level < 2 {
         let a: [(f32, f32); 4] = [(-0.95, 0.0), (-0.45, 1.0), (0.45, 1.0), (0.95, 0.0)]
         let rings: Vec<Vec<Pt>> = []
         for y in [0.146f32, 0.156] { rings.push([Pt { p: at_head(b, v3(q.0.sin() * (0.094 + 0.016 * q.1), y - 0.014 * q.1, 0.0 - q.0.cos() * (0.104 + 0.048 * q.1))), c: if y > 0.15 { c.scale(0.86) } else { dark }, b: head } for q in a]) }
@@ -392,6 +435,17 @@ fn Sculpt.folk_headwear(mut s: Sculpt, b: Body, kind: str, c: math.Vec3, band: m
     if kind == "kerchief" {
         s.hair_cap(b, Hairline { front: 0.80, temple: 0.77, side: 0.52, nape: 0.10 }, 0.012 + 0.010 * full, c.scale(0.84), c, level)
         if level < 2 { for o in [-1.0f32, 1.0] { s.wedge(HAIR, [at_head(b, v3(0.0, 0.020, 0.106)), at_head(b, v3(o * 0.020, 0.0, 0.128)), at_head(b, v3(o * 0.045, -0.060, 0.124))], at_head(b, v3(0.0, 0.0, 0.0)), [0.014, 0.024, 0.0], [0.012, 0.010, 0.0], c.scale(0.9), c, { _v => head }) } }
+    }
+    if kind == "headscarf" {
+        // Over the hair and knotted below the chin, its end falls down the back.
+        s.hair_cap(b, Hairline { front: 0.84, temple: 0.62, side: 0.02, nape: -0.02 }, 0.015 + 0.010 * full, c.scale(0.86), c, level)
+        let ring = [(0.004f32, 0.088f32, 0.094f32, -0.006f32), (-0.036, 0.074, 0.088, 0.004), (-0.066, 0.066, 0.076, 0.0)]
+        s.solid(WOOL, [b.brim(n, q, c.scale(0.90)) for q in ring])
+        if level < 2 {
+            let both = Bones.two(b.j(J_CHEST), b.j(J_NECK), 0.6)
+            s.wedge(WOOL, [at_head(b, v3(0.0, 0.070, 0.104)), at_head(b, v3(0.0, -0.040, 0.106)), at_head(b, v3(0.0, -0.150, 0.118))], at_head(b, v3(0.0, -0.05, 0.0)), [0.082, 0.074, 0.0], [0.012, 0.010, 0.0], c.scale(0.95), c, { v => if v < 0.4 { head } else { both } })
+            for o in [-1.0f32, 1.0] { s.wedge(WOOL, [at_head(b, v3(0.0, -0.058, -0.084)), at_head(b, v3(o * 0.022, -0.082, -0.096)), at_head(b, v3(o * 0.044, -0.128, -0.094))], at_head(b, v3(0.0, -0.05, 0.0)), [0.010, 0.017, 0.0], [0.008, 0.007, 0.0], c, c.scale(1.05), { _v => both }) }
+        }
     }
     if kind == "hood" {
         s.hair_cap(b, Hairline { front: 0.86, temple: 0.76, side: 0.02, nape: -0.02 }, 0.014 + 0.012 * full, c.scale(0.80), c, level)

@@ -99,6 +99,8 @@ pub fn Body.form(b: Body, p: Part, s: u64, level: u64) -> Form {
                 f.rows.push(q.0)
                 // Without the row between, the slope of the shoulders would run up to the chin.
                 let wide = if level > 0 && q.0 == 1.430 { 1.25 } else { q.1 }
+                // It stays inside shoulders that fall away.
+                if !b.old && q.0 < 1.5 { wide = std.f32.min(wide, anim.lerp(wide, if q.0 < 1.45 { 1.25 } else { 1.18 }, b.slope)) }
                 for a in f.angles { f.at.push(v3(a.sin() * r * wide, q.0 + b.up, -a.cos() * r * 1.02 * q.2 + q.3)) }
             }
         }
@@ -114,8 +116,8 @@ pub fn Body.form(b: Body, p: Part, s: u64, level: u64) -> Form {
                 for a in f.angles {
                     let (sn, cs) = std.f32.sin_cos(a)
                     // The cap of a sloping shoulder is low and close; a level one is as high as the neck begins.
-                    let cap = if b.old { 0.0 } else { b.slope * (0.030 * bell(r.0 + 0.04, 0.055) + 0.012 * bell(r.0 - 0.06, 0.06)) }
-                    let (x, z) = corner(sn * six, cs, r.3 - cap, r.4, r.1 - 0.4 * cap, r.2 - 0.4 * cap)
+                    let cap = if b.old { 0.0 } else { b.slope * (0.026 * bell(r.0 + 0.04, 0.055) + 0.010 * bell(r.0 - 0.06, 0.06)) }
+                    let (x, z) = corner(sn * six, cs, r.3 - cap, r.4, r.1 - 0.15 * cap, r.2 - 0.15 * cap)
                     let sag = 0.040 * anim.smooth(0.01, -0.11, r.0)
                     if r.0 < -0.1 {
                         // The first row is the armhole, on the trunk itself: from the neck over the chest to the armpit and up the back.

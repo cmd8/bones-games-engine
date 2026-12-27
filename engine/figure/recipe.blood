@@ -351,7 +351,7 @@ fn Job.fill_person(_j: Job, mut all: Vec<Line>, own: [Word]) {
     if whole_body(all, own) { return }
     let have = [l.part.clone() for l in all]
     if !have.contains("body") { all = first(Line { part: "body", text: "body" }, all) }
-    if !have.contains("face") { all.push(Line { part: "face", text: "face" }) }
+    if !have.contains("face") && !have.contains("animal_head") { all.push(Line { part: "face", text: "face" }) }
 }
 /// Whether lines hold clothes, and what of the body those cover.
 fn all_covers(all: [Line], look: str, o: Options) -> (bool, Vec<str>) fails { Bad } {
@@ -375,7 +375,7 @@ fn first(l: Line, rest: [Line]) -> Vec<Line> {
 /// True for characters whose body comes from one part of their own: robots and what a game brings.
 fn whole_body(all: [Line], own: [Word]) -> bool {
     for l in all {
-        if l.part == "robot" { return true }
+        if l.part == "robot" || l.part == "golem" { return true }
         for w in own { if w.part == l.part && w.group == "creature" { return true } }
     }
     false
@@ -383,7 +383,7 @@ fn whole_body(all: [Line], own: [Word]) -> bool {
 /// Hair or clothes by name, but no word about a look and none that draws who wears them: a ghost nobody asked for.
 fn someone_unseen(all: [Line], own: [Word]) -> bool {
     if whole_body(all, own) || !have_part(all, "hair") && !have_part(all, "wear") { return false }
-    for p in ["look", "seed", "face", "skin", "torso", "arms", "hands", "legs", "feet"] { if have_part(all, p) { return false } }
+    for p in ["look", "seed", "face", "animal_head", "skin", "torso", "arms", "hands", "legs", "feet"] { if have_part(all, p) { return false } }
     true
 }
 fn have_part(all: [Line], part: str) -> bool {
@@ -845,7 +845,10 @@ fn Job.cloak_of(j: Job, l: Line) -> Cloak fails { Bad } {
         k.wrap = std.f32.min(k.wrap, 1.42)
         k.flare *= 0.55
         k.plumb = true
-        k.over = std.f32.min(k.over, 0.026)
+        // Plates on shoulders and arms need the room it had.
+        let steel = have_part(j.lines, "plates") || have_part(j.lines, "pauldrons")
+        k.over = std.f32.min(k.over, if steel { 0.035 } else { 0.026 })
+        if steel { k.flare *= 1.4 }
     }
     for q in j.lines { if q.part == "pack" {
         k.packed = 1.185 - 0.150 * q.num("size", 1.0)?
