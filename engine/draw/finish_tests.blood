@@ -30,12 +30,12 @@ const FRUIT: str = """
     """
 test "six finishes in three sizes have the same bytes on every machine and keep the edge smooth" {
     let prints: Vec<(str, [u32; 3])> = [
-        ("gouache", [0x45c78ed5, 0xaba6b841, 0x1191c489]),
-        ("ink", [0x7f0712da, 0x8e631d52, 0x4a7a2fc4]),
-        ("watercolour", [0x567248da, 0x1b4553d8, 0x9530add5]),
-        ("pencil", [0x5fff9b24, 0x7b480a78, 0xf60fea7d]),
-        ("paper", [0xb4399db1, 0xc19023a5, 0xd747a9f9]),
-        ("enamel", [0xeff96d86, 0xabc9f0e0, 0x388b4b19])
+        ("gouache", [0xb75c5b3d, 0xcae0272c, 0xa3d6bc18]),
+        ("ink", [0x645b48f, 0xde13bf19, 0x767aca8a]),
+        ("watercolour", [0x175d3838, 0x4011e88d, 0x341f1fae]),
+        ("pencil", [0x6a50a101, 0xcb85b9f2, 0x371d6aa6]),
+        ("paper", [0xc74061ef, 0x4f3178aa, 0x2633d059]),
+        ("enamel", [0x431df594, 0xe97e10dd, 0xc100d80b])
     ]
     for pair in prints {
         let recipe = "picture sample view=(64,64) seed=931 finish=${pair.0} palette=orchard light=(-2,-1)\n$FRUIT"
@@ -119,4 +119,14 @@ test "a drawing from the library and one beside the recipe" {
     let lib = ("library/drawings/brush.draw", a.clone())
     assert from([("d/p.draw", root.clone()), lib.clone()], "").pictures[0].at(10, 10) == RED
     assert from([("d/p.draw", root.clone()), lib.clone(), ("d/brush.draw", a.replace("ff0000", "0000ff"))], "").pictures[0].at(10, 10) == BLUE
+}
+
+test "a long glossy stroke has no false rims at joins between pen segments" {
+    let d = drawn("picture arc view=(100,50) size=400\ns: line [(5,15),(28,20),(53,16),(97,6)] smooth=1 width=6 #efaf49 finish=enamel light=(-1,-2)", "")
+    // Along the middle of the almost horizontal part of the curve.
+    let p = d.pictures[0]
+    for x in 68..160i32 {
+        assert p.at(x, 76)[3] >= 253
+        assert (p.at(x, 76)[1].to_i32() - p.at(x - 1, 76)[1].to_i32()).abs() < 10
+    }
 }

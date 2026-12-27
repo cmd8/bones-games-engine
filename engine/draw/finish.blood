@@ -96,7 +96,8 @@ fn Mass.depth(m: Mass, mut s: Mass) {
         let i = (y * m.w + x).to_u64()
         let c = m.v[i]
         if c == 0.0 { continue }
-        let d: f32 = if c < 1.0 { c } else { 16384.0 }
+        // Adjacent pen segments can miss a fraction of a subrow. Keep its true alpha, but it is no new rim.
+        let d: f32 = if c < 0.99 { c } else { 16384.0 }
         if x > 0 { d = d.min(s.v[i - 1] + 1.0) }
         if y > 0 {
             let j = i - m.w.to_u64()
