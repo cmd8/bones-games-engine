@@ -734,15 +734,20 @@ test "label: a kit game in a drawing style is recorded with labels, as `watch rg
         let slab = k.batch.add_mesh(geo.box(math.Vec3.new(6.0, 0.2, 6.0)), geo.Material { rough: 0.9 })
         k.batch.is_ground(slab)
         let last: Option<gfx.Shot> = .None
-        for i in 0..6u64 {
+        // The files of a style come when they come: four pictures count from then on.
+        let (i, dressed) = (0u64, 0u32)
+        while dressed < 4 && i < 2000 {
+            if k.worn().id == "cel" { dressed += 1 }
             k.frame.labels(gfx.Layers.ALL, k.app.w, k.app.h, i)
+            i += 1
             assert k.begin()
             while k.tick() {}
             k.batch.push(slab, math.Mat4.from_translation(math.Vec3.new(0.0, -0.2, 0.0)))
             k.show()
             if k.frame.take_labels(true) is .Some(s) { last = .Some(s) }
         }
-        assert k.worn().id == "cel" && rhi.take_error() == ""
+        assert rhi.take_error() == ""
+        assert k.worn().id == "cel"
         assert last is .Some(s) && s.classes.count { x => x == 2 } > 1000
     }
 }

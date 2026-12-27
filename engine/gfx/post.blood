@@ -64,8 +64,8 @@ namespace gfx
     /// leaves and highlights hold still in motion. Takes the place of `fxaa`, and fills up a `scale` below 1. Not while `Frame.blur_from` is set.
     /// Call `Frame.cut` where the picture jumps to another place. See the README for what it costs.
     pub taa: bool = false
-    /// `taa` from one sample a pixel instead of four. It saves a sixth to a fifth of the card's time, and thin bright lines flicker 3.6 times as much while the camera
-    /// turns, more than without `taa`, and a little while it stands: for dense scenes on weak cards, not for wires, blades of grass or thin bright bars. Never switched on by itself, and without `taa` it does nothing.
+    /// `taa` from one sample a pixel instead of four. It saves a sixth to a fifth of the card's time, and thin bright lines flicker 3.5 times as much while the camera
+    /// turns, as much as without `taa`, and a little while it stands: for dense scenes on weak cards, not for wires, blades of grass or thin bright bars. Never switched on by itself, and without `taa` it does nothing.
     pub one_sample: bool = false
     /// 0..1. 0 also leaves out what makes a smaller `scale` crisp: the picture is only stretched, which costs next to nothing.
     pub sharpen: f32 = 0.35
