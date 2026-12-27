@@ -1,2 +1,2 @@
 ### Fixed
-- Browsers that have WebGPU but find no graphics card for it: games stopped at their first picture with `createRenderBundleEncoder is not a function` instead of going on by WebGL2.
+- Browsers that have WebGPU but find no graphics card for it: after some seconds the picture froze, while the game ran on behind it and the console filled with `createRenderBundleEncoder is not a function`. It goes on by WebGL2 now, as in browsers without WebGPU.
