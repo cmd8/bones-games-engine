@@ -21,7 +21,7 @@ f.finish(mut c)
 - **Weather:** `CLEAR FAIR OVERCAST STORM SNOW GOLDEN_HOUR NIGHT MIST SEA_OF_CLOUDS`. All plain fields: `Weather { haze: 3.0, ..sky.Weather.FAIR }`. `wind` and `gust` are there for other systems too.
 - **Rain and snow:** `rain` 0 .. 1 is how much falls, `snow` 0 .. 1 how much of it is snow; `draw_rain` draws it around the eye. `s.dry` holds boxes where none falls: rooms, porches.
 - **Lightning:** `lightning` flashes a minute. Some reach the ground and `draw_late` draws their bolt; `s.flash` is this frame's, for thunder.
-- **Looks:** weather, sun, wet ground, exposure and grading under one name: `let l = sky.Look.named("rainy_dusk")`, then `l.view(time, eye)` for `prepare` and `l.dress(mut frame, env)` for `begin`. `look_names()`: fair, golden_hour, blue_hour, overcast, rain, rainy_dusk, storm, night, mist, winter, desert, noir. `a.mix(b, t)` turns one into another. Your own is text, and `l.text()` prints it back:
+- **Looks:** weather, sun, wet ground, exposure and grading under one name: `let l = sky.Look.named("rainy_dusk")`, then `l.view(time, eye)` for `prepare` and `l.dress(mut frame, env)` for `begin`. `look_names()`: fair, spring, golden_hour, dawn, blue_hour, moonlit, night, misty_night, dark_night, overcast, rain, rainy_dusk, storm, snowfall, winter, mist, autumn, tropical, desert, dust, noir. In a scene of `kit`: `sky look=moonlit`. `a.mix(b, t)` turns one into another. Your own is text, and `l.text()` prints it back:
 
   ```
   look harbour
@@ -30,6 +30,7 @@ f.finish(mut c)
   picture contrast 1.1 temperature -0.2
   ```
   `picture flat 1` leaves out exposure, tone curve and grade: colours come out as they are written ([`gfx.Post.flat`](../gfx/README.md#colours-as-they-are-written)).
+- **Dark hours one can play in:** at a low sun, at dusk and at night things get more light than the sky shows (`Environment.skylight`), the moon gives them more, shadows of a low sun are softer, and the night sky is drawn darker than the land. `Weather.black` 1 (in a look `air black 1`, in a scene `sky black=1`) takes all of that away: then a night is as dark as it was before 0.8, for horror and for lamps that shall be all there is. By day it changes the shade by 15 %.
 - **Clouds:** `CloudLayer { cover, form, base, height, density, wind, seed }`, `form` 0 stratus .. 1 tower; two layers and `Cirrus`. The same time and seed give everyone the same clouds.
 - **By hand:** `s.placed = [sky.PlacedCloud { pos, size, shape: .Anvil }]`, `s.boxes = [sky.FogBox { centre, size, density }]`, `s.storm_centre`.
 - **Quality:** `s.grade(mut f, tier, scale)` every frame after `f.grade`: steps of the clouds, their size and the cells of the air, as shares of what `SkyDesc` asks for. By hand: `SkyDesc.steps`, `air_w/h/d`, `shadow_size`. Set `glare: 0` when a bloom pass does that work, `adapt: 0` when auto-exposure does.

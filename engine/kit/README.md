@@ -34,7 +34,7 @@ g.k.show()
 | **Things of your own** | `let m = k.batch.add(model)` once (or `add_mesh`), `k.batch.push(m, place)` each picture before `k.show()`; shadows, fog and lamps come with it. `k.light(gfx.Light { … })` is a lamp for this picture | passes of your own: below |
 | **Figures of pixel art** | none until asked for | `standee coat=#a03840 clip=walk` in a scene, or `let g = k.doll(sprite.Doll { … }, 8)` once and `k.stand(g, g.pose("walk", seconds), standee.Standee { at, turn })` before `k.show()`: [standee](../standee/README.md) |
 | **On the picture** | `k.hearts`, `k.caption`, `k.ui.scene_text`, `k.ui.bar`, `k.ui.prompt("E", "Open")`, `k.ui.toast` | every widget: `tools/bones api ui` |
-| **Sun and sky** | the weather makes light, air and clouds from `KitDesc.sun`, `bearing`, `weather`; `sun azimuth height` of a scene replaces the first two when it is built. `sun color power` and `sky zenith horizon ground fog exposure` then do nothing | `KitDesc.sky: false`: `k.env` counts, and with it all of those blocks. Set yours after `level.follow` said true, for it writes them anew |
+| **Sun and sky** | the weather makes light, air and clouds from `KitDesc.sun`, `bearing`, `weather`; `sun azimuth height` of a scene replaces the first two when it is built. `sun color power` and `sky zenith horizon ground fog exposure` then do nothing; `sky look=moonlit` is hour, weather, wet ground and grading by one word ([all of them](../sky/README.md)), and a `sun azimuth height` beside it counts more. A low sun, dusk and night are lit so that one can play in them, and what glows lights the ground round it | `sky black=1`, or `sky look=dark_night`: as dark and hard as before 0.8. `KitDesc.look: "moonlit"` and `k.wear(look)` for code. `KitDesc.sky: false`: `k.env` counts, and with it all of those blocks. Set yours after `level.follow` said true, for it writes them anew |
 | **Water** | `water` in a scene, up to 64 of them in one draw. By the shorter side: up to 60 m a pond, from 160 m a sea with swell and surf, between them something of both; from 300 m the surface goes on for 3 km each way, to the horizon | a lake with land behind it that lies lower: keep one side under 300 m. A calm one: `waves` near 0; in code `k.pools.set([kit.Pool { … }])` replaces all, and the next build of the level does so too. Waves that carry boats: `engine/water` |
 | **A machine without a graphics card** | `app.Quality` draws smaller, and the frame leaves out or thins what costs the processor most | nothing to do. `rhi.caps().software` tells, if you must |
 | **Sound** | starts with the first key or click. All of it goes through one `AudioWorkletNode` to `destination` | a test hears it natively: `tools/bones playtest` names silent sounds, `state` lists what was played with its loudness. In a page put an `AnalyserNode` in `AudioNode.prototype.connect` before the game loads |
@@ -75,17 +75,20 @@ A recipe that cannot be built is left out of the scene, and the log says why.
 `tools/build-web.sh` and `tools/pack.sh` work out beforehand what recipes of a scene take longest for, and which meshes of its models and houses need no far sides, and lay it beside the scene as SCENE.scene.baked ([kept](../kept/README.md)): nothing to do or to look after, and the same picture without it. A file made before 0.8 still serves; it lacks the second, which the level then finds out while it is drawn. Recipes that a game's own code builds are not in it.
 A GLB with levels of detail (`tools/bones model export X --lods 1,0.3,0.08`) changes level with distance, where the difference is about a pixel.
 ### Ground that is not bare
-Three words, all in the scene, and off without them:
+A `terrain` covers itself: what grows or lies there suits its colour, its tone changes over tens of metres, ways are worn between the places that the scene names, and it is wet and bare where water meets it. The words, all in the scene:
 ```
 entity ground
   terrain size=130 color=#55752f second=#74703c
-  cover meadow                                     // meadow, grass, lawn, dry, forest, sand, snow, stones
+  cover meadow                                     // meadow, grass, lawn, dry, forest, leaves, earth, sand, snow, stones, none
   vary                                             // no two trees and rocks are alike
 entity street
   path points=0,22;0,9;1,-10 width=3 of=cobbles    // stones, cobbles, planks
 ```
-- **`cover`** grows grass that bends in the wind and round whoever walks through it, with flowers, ferns and stones. At the foot it has the colour of the ground, so it fits every ground; `tips` names another colour for the top, and `thick`, `height`, `flowers`, `stones` and `reach` change the rest. Nothing grows on paths, in water, on steep ground, or where something stands or lies less than a metre above. `k.grows(land, look, "meadow")` does the same for ground of your own.
+- **`cover`** grows grass that bends in the wind and round whoever walks through it, with flowers, ferns and stones, or lays leaves, ripples of sand or drifts of snow. At the foot it has the colour of the ground, so it fits every ground; `tips` names another colour for the top, and `thick`, `height`, `flowers`, `stones` and `reach` change the rest. Nothing grows on paths, in water, on steep ground, or where something stands or lies less than a metre above. `k.grows(land, look, "meadow")` does the same for ground of your own.
   It is one pipeline without compute shaders, so it also grows over WebGL2. It throws no shadows. `engine/foliage` has grass for whole countries, with more of everything.
+- **Without the word** green is a meadow, dark green a forest floor, yellow sand, white snow, grey stones, brown dry grass or earth. Ground that says it is made (`material` of a floor, bricks, tiles, asphalt …), and hills of flat faces (`facets`), stay bare. **`cover none`** is ground of two colours and nothing else, as before 0.8.
+- **`cover tones=0.5`** changes tones half as much, 0 not at all. **`ways=no`** wears no ways. They lead from `spawn who=player` to each `npc`, `goal`, `trigger` and door of a house, at most 20, and only where the scene has no `path` of its own.
+- **`path` without `of`** is trodden earth.
 - **`vary`** gives every copy of a plant or rock its own size, turn, lean and tint, with its collision. Other models differ in tint only, for a fence has to fit, and so do models that stand in one entity with others. `vary tint` leaves sizes alone, `vary none` beside one thing leaves it as it is.
 - **`path … of=…`** lays stones, cobbles or planks along the points. They are to look at: feet stand on the ground between them, 3 to 6 cm lower.
 
@@ -99,6 +102,7 @@ entity pond at=20,0,-10
   plants kinds=reeds spacing=0.9 shore=yes reach=12   // round this place, along the water
 ```
 - **`plants`** stands what [foliage](../foliage/README.md) grows: `kinds` with how often each comes, or a whole wood with its undergrowth from words, `say="autumn birch forest"`. `spacing`, `thick`, `bare`, `size`, `season` and `slope` say how. They move in the wind, cast the sun's shadow, get coarser with distance by themselves, and are one forest for the graphics card however many blocks there are.
+- `clear=26` keeps the middle of its entity free: no plant within that many metres, so that a hero and a camera have room.
 - Nothing grows on paths, in water, under a roof, within 2 m of a `spawn`, `npc`, `vehicle` or `body`, where a thing stands in the way of a trunk or a crown, or closer to an earlier block's plants than suits both. Trunks stop people, cars and shots, and ways lead round them (`solid=no`: they do not).
 - A tree of its own look, or one at a fixed place, is still a `model` of a recipe. `k.woods[0].scatter` has every plant with place and size. A game with shadow passes of its own calls `k.cast_plants(mut c, view)` beside `k.cast`.
 - At most 32 kinds (a tall one counts as two, for there are two shapes of it) and 15 rules in a scene; the log says when that is not enough. Growing them takes a moment when the level opens, and again after an edit that names other kinds.
