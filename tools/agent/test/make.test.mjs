@@ -303,6 +303,21 @@ test('2D art is drawn from a recipe, as one picture and as a sheet of named fram
   writeFileSync(join(ROOT, list), 'red-1\nred-3 sieds=3\n'); const w = await all({ save: 'build/make-test/none.png' }); assert.ok(w.bad); assert.match(w.text, /gems\.txt, line 2, variant red-3: .*did you mean sides/); assert.ok(!existsSync(join(dir, 'none.png')))
   assert.match((await tool('sprite', { do: 'pack', what: f, variants: list, save: 'build/make-test/none.png' })).text, /takes no --variants/); assert.match((await all({ variants: 'build/none.txt' })).text, /no file build\/none\.txt/)
 })
+test('the paint guide draws with the library and each part takes a colour', async () => {
+  const guide = await tool('sprite', { do: 'guide', what: 'paint' })
+  const recipe = guide.text.match(/^  picture lamp[\s\S]*?(?=^Draw )/m)[0].replace(/^  /gm, '')
+  const what = 'build/make-test/paint.draw', save = 'build/make-test/paint.png'
+  for (const text of [recipe, 'picture gallery view=(400,200) size=400 palette=lagoon finish=ink\nuse brush\n' +
+    ['hand skin', 'eye iris', 'sprig green', 'cloud mist', 'flame hot', 'wave deep', 'drape silk', 'finial metal']
+      .map((part, i) => `part: ${part}=main at=(${50 + i % 4 * 100},${i < 4 ? 50 : 150})`).join('\n')]) {
+    writeFileSync(join(ROOT, what), text)
+    const r = await tool('sprite', { do: 'draw', what, save })
+    assert.ok(!r.bad, r.text)
+    assert.doesNotMatch(r.text, /note:/)
+    const im = decode(readFileSync(join(ROOT, save)))
+    assert.equal(im.w, text === recipe ? 256 : 400)
+  }
+})
 test('2D art is shown, checked and packed, and a wrong file says what to do', async () => {
   const hero = 'games/show_sprites/assets/hero.aseprite', s = await tool('sprite', { do: 'show', what: hero }); assert.ok(!s.bad, s.text); assert.equal(s.pictures, 1); assert.match(s.text, /clip run: 8 pictures[\s\S]*step@3/)
   const c = await tool('sprite', { do: 'check', what: 'show_sprites' }); assert.ok(!c.bad, c.text); assert.match(c.text, /village\.tmx: 120 x 17 cells/); assert.match(c.text, /moth\.clips/)

@@ -186,6 +186,10 @@ fn Builder.dressed(mut b: Builder, mut p: Brush, all: [u32]) fails { model.Bad }
     while at < all.len() {
         let run: Vec<u64> = [all[at].to_u64()]
         at += 1
+        if b.art is .None && !b.shapes[run[0]].finish.active() {
+            b.flat(mut p, run[0])?
+            continue
+        }
         while at < all.len() && b.same(run[0], all[at].to_u64()) {
             run.push(all[at].to_u64())
             at += 1
@@ -193,7 +197,11 @@ fn Builder.dressed(mut b: Builder, mut p: Brush, all: [u32]) fails { model.Bad }
         b.piece(mut p, run, mut m, mut s)?
     }
 }
-fn Builder.same(b: Builder, i: u64, j: u64) -> bool { b.shapes[i].joins(b.shapes[j]) }
+fn Builder.same(b: Builder, i: u64, j: u64) -> bool {
+    let (f, g) = (b.shapes[i].finish, b.shapes[j].finish)
+    if f.active() || g.active() { return f.union != 0 && f.union == g.union }
+    b.shapes[i].joins(b.shapes[j])
+}
 fn Shape.joins(p: Shape, q: Shape) -> bool {
     if p.sheet != q.sheet || p.kind != q.kind || p.plain != q.plain || p.opacity != q.opacity || p.ink.kind != 0 || q.ink.kind != 0 || p.kind is .Stroke || p.kind is .Text { return false }
     let (c, d) = (p.ink.stops[0].color, q.ink.stops[0].color)
@@ -232,6 +240,7 @@ fn Builder.piece(mut b: Builder, mut p: Brush, run: [u64], mut m: Mass, mut s: M
     }
     if seen.len() == 0 { return }
     let first = seen[0]
+    if b.shapes[first].finish.active() { return b.pigments(mut p, seen, mut m, mut s)? }
     let kind = b.shapes[first].kind
     let color = b.shapes[first].ink.stops[0].color
     let dense: f32 = 1.0
@@ -299,6 +308,7 @@ fn Builder.clipped(mut b: Builder, mut p: Brush, i: u64, mut s: Mass) {
     for m in b.shapes[i].masks {
         if b.areas[m.to_u64()].out { continue }
         let .Some(j) = p.ready.lookup(m) else { continue }
+        p.scans[j].moving = b.shapes[i].finish.active()
         p.scans[j].again()
         for y in s.box[1]..s.box[3] {
             p.scans[j].row(y, p.w, p.h, mut p.line, mut p.part)

@@ -15,6 +15,8 @@ const FULL: i32 = 67584
 /// The edges of one shape, read row by row from the top.
 struct Scan {
     edges: Vec<Edge> = []
+    // Paint follows integer translations. Plain drawings keep their exact mirror symmetry.
+    moving: bool = false
     /// Where loops cross, every second area is a hole.
     holes: bool = false
     /// The pixels it may touch: left, top, right and bottom, the last two not included.
@@ -115,7 +117,11 @@ fn Scan.row(mut s: Scan, y: i64, w: i64, h: i64, mut l: Line, mut out: Vec<i32>)
             let e = s.edges[i]
             if e.y0 > v || e.y1 < v { continue }
             // One fraction, rounded towards the middle: the same for the shape turned or mirrored.
-            let x = if e.x0 == e.x1 { e.x0 } else { (e.x0 * (e.y1 - v) + e.x1 * (v - e.y0)) / (e.y1 - e.y0) }
+            let x = if e.x0 == e.x1 { e.x0 } else {
+                let (num, den) = (e.x0 * (e.y1 - v) + e.x1 * (v - e.y0), e.y1 - e.y0)
+                // Rounding toward zero would flip the last step as the part crosses the centre.
+                if s.moving && num < 0 { (num - den + 1) / den } else { num / den }
+            }
             let q = (x + mid, e.way)
             l.hits.push(q)
             let j = l.hits.len() - 1
