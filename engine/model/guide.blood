@@ -161,7 +161,7 @@ Things look used by themselves: wood wider than 0.3 m is cut into boards along g
 colour words are washed out, corners hold dirt, feet have splashes. A word sets how much, on a part or on `style`: new (or clean), used, old. Codes such as
 #c04020 stay exact. Thin cloth (fabric canvas wool) hangs between what holds it: sag=0 keeps it flat, up to sag=4.
   roof: box (2,0.01,2) canvas at=(0,2,0) sag=2
-`model NAME materials=2` has the look of before, new and clean; materials=1 that of 0.7.
+`model NAME materials=1` has the look of a recipe that named no edition before 0.8. One with materials=2 looks as it did.
 Plaster, concrete, stone, darkstone and sandstone are laid in patches as large as the part asks for, so that cracks stay the size of cracks on a whole wall
 and none stands beside its like. For those walls: cracks=0..1 how many patches have one (0 none, 1 as many as can be without two alike close by), scale_tex=0.6 the metres of a patch.
   material wall = plaster color=#d8c8a8 cracks=0.1

@@ -44,9 +44,9 @@ for pieces on a board, and `--fit each` fits every picture to its own model. In 
 for one camera, `Kit.shade` and `Kit.finish_in` for one shade under many colours.
 **Things in use.** Materials look used unless a recipe says otherwise: boards with knots and sawn ends, forged iron, dark patchy rust, washed colours, dirt where a corner is deep and
 splashes at the foot, light edges where hands were. Wood wider than 0.3 m is cut into boards, no two alike; cloth sinks between what holds it (`sag=0` to `4`), and never through it.
-`new`, `clean`, `used` and `old`, on a part or on `style`, say how much. `model NAME materials=2` brings back the look of before, `materials=1` that of 0.7; a recipe that is used by another
+`new`, `clean`, `used` and `old`, on a part or on `style`, say how much. `model NAME materials=1` brings back, to the byte, what a recipe without that word was before 0.8; one that says `materials=2` stays as it was; a recipe that is used by another
 follows the one that uses it. Plaster, concrete and stone lie in patches of 0.1 to 1.2 m by the size of the part, two in four without a crack, so that no crack comes again nearby:
-`cracks=0..1`, `scale_tex=` metres of a patch, `style seed=` other places. What it costs: files of ten things of wood, iron, stone and cloth came out between a third smaller (a house) and half as large again (a tent). `guide materials` has it for whoever writes recipes.
+`cracks=0..1`, `scale_tex=` metres of a patch, `style seed=` other places. What it costs: of ten things of wood, iron, stone, clay and cloth, three files are smaller than with `materials=1` (an axe by a fifth), five 8 to 30 % larger, a tent half as large again and a well of 72 stones, each cut into patches, by three quarters. `guide materials` has it for whoever writes recipes.
 In an art style: `bones model look RECIPE --style comic-ink`, or `style art=comic-ink` as a line of the recipe. The [style](../style/README.md)
 gives colours by their role (`color=main`), how round and how rough things are, and the lines of our pictures: `model.build_text_with`, `model.ink_of`.
 `style art=used` makes things darker and more worn still, `style art=real` new and quiet, both with true curves.
