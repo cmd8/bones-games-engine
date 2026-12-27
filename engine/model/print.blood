@@ -443,15 +443,16 @@ fn Builder.refit(mut b: Builder, s: Solid) {
 /// How the pattern of a part lies: what `texture_at` wants to know.
 @derive(Copy, Eq) struct Ground { unwrap: Unwrap = Unwrap.Box, grain: u32 = 0, middle: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 },
     /// The side of a patch there, for a material that has them.
-    side: f32 = 0.0
+    side: f32 = 0.0,
+    far: f32 = 0.0
     /// For a material that was used. Where a print covers all of it no part has a piece of its own, or tiles that are alike could not share one.
     laid: Laid = Laid {} }
 /// Metres that one repeat of the pattern covers there.
 fn Ground.span(g: Ground, f: Finish) -> f32 { if f.pattern is .Timber && f.metres <= 0.0 { 1.2 } else { f.span(g.side) } }
 /// Where in the pattern's texture a spot of the side lies. A print on a wall with patches has a plain one below it.
 fn Ground.spot(g: Ground, f: Finish, at: math.Vec3, normal: math.Vec3) -> math.Vec2 {
-    if f.pattern.aged() { return g.laid.spot(g.grain, f, normal, at) }
-    let u = texture_at(g.unwrap, g.grain, at, normal, g.middle).scale(1.0 / f.span(g.side))
+    if f.laid_by_itself(g.unwrap) { return g.laid.spot(g.grain, f, normal, at) }
+    let u = texture_at(g.unwrap, g.grain, at, normal, g.middle, whole_turns(g.far, f.span(g.side)), at).scale(1.0 / f.span(g.side))
     if f.pattern.patched() { v2(u.x - u.x.floor(), u.y - u.y.floor()).scale(0.5) } else { u }
 }
 /// One for every finish; only those of prints are filled in, which each belong to one part.
@@ -461,13 +462,13 @@ fn Kit.grounds(k: Kit) -> Vec<Ground> {
     let w = k.world()
     for i in 0..k.parts.len() { if k.parts[i].body.faces() > 0 {
         let p = k.parts[i]
-        let (grain, middle) = p.grain_of()
+        let (grain, middle, far) = p.grain_of()
         let last = NONE
         for m in p.body.mat { if m != last {
             last = m
             if k.finishes[m.to_u64()].print >= 0 { 
                 let b = p.body.bounds()
-                g[m.to_u64()] = Ground { unwrap: p.unwrap, grain, middle, side: if k.finishes[m.to_u64()].pattern.patched() { patch_side(b.max.sub(b.min)) } else { 0.0 }, laid: if k.finishes[m.to_u64()].pattern.aged() { Laid.of(p.body, if k.shows_ground(k.prints[k.finishes[m.to_u64()].print.to_u64()]) { own_of(i) } else { 0 }, w[i]) } else { Laid {} } }
+                g[m.to_u64()] = Ground { unwrap: p.unwrap, grain, middle, far, side: if k.finishes[m.to_u64()].pattern.patched() { patch_side(b.max.sub(b.min)) } else { 0.0 }, laid: if k.finishes[m.to_u64()].pattern.aged() { Laid.of(p.body, if k.shows_ground(k.prints[k.finishes[m.to_u64()].print.to_u64()]) { own_of(i) } else { 0 }, w[i]) } else { Laid {} } }
             }
         } }
     } }
@@ -669,7 +670,7 @@ fn Kit.draw_print(k: Kit, mut m: geo.Model, slot: u64, f: Finish, g: Ground, tex
         let o = p.at.add(p.across.scale(0.5)).add(p.down.scale(0.5))
         let e = fmin(p.across.length(), p.down.length()) * 0.01
         let bricks = g.laid.courses(normal)
-        let ways = if f.pattern is .Bricks { [v2(axis_of(q, bricks.0), axis_of(q, bricks.1)) for q in [r, d]] } else { [texture_at(g.unwrap, g.grain, o.add(q.scale(e)), normal, g.middle).sub(texture_at(g.unwrap, g.grain, o, normal, g.middle)).scale(1.0 / e) for q in [r, d]] }
+        let ways = if f.pattern is .Bricks { [v2(axis_of(q, bricks.0), axis_of(q, bricks.1)) for q in [r, d]] } else { [texture_at(g.unwrap, g.grain, o.add(q.scale(e)), normal, g.middle, g.far, o).sub(texture_at(g.unwrap, g.grain, o, normal, g.middle, g.far, o)).scale(1.0 / e) for q in [r, d]] }
         for y in 0..nh { for x in 0..nw {
             let (s, t) = (((x.to_f32() + 0.5) / nw.to_f32() * (w + RIM * 2.0) - RIM) / w, ((y.to_f32() + 0.5) / nh.to_f32() * (h + RIM * 2.0) - RIM) / h)
             let u = g.spot(f, p.at.add(p.across.scale(s)).add(p.down.scale(t)), normal)

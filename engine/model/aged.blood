@@ -321,6 +321,8 @@ fn there_and_back(x: f32) -> f32 {
     let t = x - (x * 0.5).floor() * 2.0
     if t > 1.0 { 2.0 - t } else { t }
 }
+/// Whether the pattern finds its own way round a part. A recipe that says `uv=` knows better, but for boards, which are cut as they are.
+fn Finish.laid_by_itself(f: Finish, unwrap: Unwrap) -> bool { f.pattern is .Timber || f.pattern.aged() && unwrap is .Box }
 /// Widest single board; what is wider is made of several.
 const WIDEST: f32 = 0.3
 /// Where the corners of a face lie on the pile of boards, cut into boards where it needs more than one.
@@ -415,7 +417,7 @@ fn Laid.spot(l: Laid, g: u32, look: Finish, n: math.Vec3, p: math.Vec3) -> math.
         let (u, v) = l.courses(n)
         return v2(axis_of(p, u), axis_of(p, v)).scale(1.0 / fmax(look.metres, 0.001))
     }
-    texture_at(.Box, g, p, n, l.lo).scale(1.0 / fmax(look.metres, 0.001)).add(v2(l.dice(21), l.dice(22)))
+    texture_at(.Box, g, p, n, l.lo, 0.0, p).scale(1.0 / fmax(look.metres, 0.001)).add(v2(l.dice(21), l.dice(22)))
 }
 /// Where the corners of a face lie on an aged pattern without boards.
 fn Laid.wrapped(l: Laid, s: Solid, f: u64, g: u32, look: Finish, face: Vec<Corner>) -> Vec<Corner> {

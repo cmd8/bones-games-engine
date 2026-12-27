@@ -13,6 +13,16 @@ export async function started(page, limit = PATIENCE, every = 100) {
   try { return await Promise.race(ends) } finally { over = true; clearTimeout(timer) }
 }
 
+/// Resolves to '' as soon as the game has answered a tool, or to why it never will: it goes on drawing and reads nothing. `frames` gives the pictures so far; a game that stands still may be loading.
+export async function unheard(frames, heard, wait = 10000, every = 250) {
+  for (let from = await frames(), t0 = Date.now(); ;) {
+    if (heard()) return ''; await new Promise(ok => setTimeout(ok, every)); if (Date.now() - t0 < wait) continue
+    const now = await frames(); if (heard()) return ''
+    if (now - from >= 30) return `this game draws, but nothing in it has read what tools ask for ${Math.round(wait / 1000)} s: does it reach Kit.open or Agent.open, and then k.begin or agent.begin in every frame?`
+    from = now; t0 = Date.now()
+  }
+}
+
 /** Runs in the page: whether picture `n` is there, or the last one of a game that BONES_FRAMES has ended. The page counts pictures that were shown, and a game's first frames run ahead of
  * its picture, so such a game may stand still for good some fifteen short of its number. It has ended when no picture came for eight times the longest wait between two, 0.7 s at least. */
 export const reached = ([n, ends]) => { const b = window.bones, now = performance.now(), w = b.waited ??= { frames: -1, at: now, longest: 0 }

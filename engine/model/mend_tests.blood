@@ -40,7 +40,7 @@ test "slips of the pen and words of habit get a line that means the same" {
             ("a: cylinder radius=0.1 height=2", "a: cylinder 0.1 2"), ("a: cylinder d=0.4 h=2", "a: cylinder 0.2 2"), ("a: cylinder r1=0.4 r2=0.2 h=2", "a: cylinder 0.4 2 top=0.2"),
             ("a: cylinder(h=2, r=0.1)", "a: cylinder 0.1 2"), ("a: box width=1 height=2 depth=3", "a: box (1,2,3)"), ("a: box 1 rotate=(0,45,0) position=(0,1,0)", "a: box 1 rot=(0,45,0) at=(0,1,0)"),
             ("a: box 1 rx=45", "a: box 1 rot=(45,0,0)"), ("a: box 1 y=2", "a: box 1 at=(0,2,0)"), ("a: box 1 fillet=0.1", "a: box 1 round=0.1"), ("a: box 1 chamfer=0.1 material=metal", "a: box 1 bevel=0.1 mat=steel"),
-            ("a: donut 0.5 0.1", "a: torus 0.5 0.1"), ("a: gear 12 0.5 0.1 hole=0.1", "a: gear 12 0.5 0.1 bore=0.1"), ("a: lathe points=[(0.1,0),(0.2,1)] segments=12", "a: lathe [(0.1,0),(0.2,1)] sides=12"),
+            ("a: donut 0.5 0.1", "a: torus 0.5 0.1"), ("a: ball 0.5 segments=16", "a: ball 0.5 sides=16"), ("a: torus 0.5 0.1 tube_sides=6", "a: torus 0.5 0.1 ring=6"), ("a: torus 0.5 0.1 major_segments=12 minor_segments=6", "a: torus 0.5 0.1 sides=12 ring=6"), ("a: gear 12 0.5 0.1 hole=0.1", "a: gear 12 0.5 0.1 bore=0.1"), ("a: lathe points=[(0.1,0),(0.2,1)] segments=12", "a: lathe [(0.1,0),(0.2,1)] sides=12"),
             ("a: extrude [(0,0),(1,0),(0,1)] height=0.2", "a: extrude [(0,0),(1,0),(0,1)] 0.2"), ("a: ball r=math.sin(30)", "a: ball 0.5"), ("a: text OPEN 0.2", "a: text \"OPEN\" 0.2"), ("style bevel=0\na: box 1", "style soft=0\na: box 1")])
     }
 }

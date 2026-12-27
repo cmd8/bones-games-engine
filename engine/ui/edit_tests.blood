@@ -46,7 +46,7 @@ test "a field deletes and passes whole letters, with their accents and joined em
     let _ = write_page(mut u, mut i, mut t, hit_key(app.KEY_LEFT))
     let _ = write_page(mut u, mut i, mut t, hit_key(app.KEY_BACKSPACE))
     assert t == "a\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f466}"
-    let _ = write_page(mut u, mut i, mut t, hit_key(KEY_DELETE))
+    let _ = write_page(mut u, mut i, mut t, hit_key(app.KEY_DELETE))
     assert t == "a"
 }
 test "a field selects, copies, cuts, replaces and jumps by words" {
@@ -60,7 +60,7 @@ test "a field selects, copies, cuts, replaces and jumps by words" {
     let _ = write_page(mut u, mut i, mut t, [press(app.KEY_LSHIFT)])
     let _ = write_page(mut u, mut i, mut t, hit_key(app.KEY_LEFT))
     let _ = write_page(mut u, mut i, mut t, [lift(app.KEY_LSHIFT)])
-    let _ = write_page(mut u, mut i, mut t, hit_key(KEY_X))
+    let _ = write_page(mut u, mut i, mut t, hit_key(app.KEY_X))
     assert u.canvas.copied == .Some("two ") && t == "one three"
     let _ = write_page(mut u, mut i, mut t, hit_key(app.KEY_A))
     let _ = write_page(mut u, mut i, mut t, [lift(app.KEY_LCTRL)])
@@ -576,7 +576,7 @@ test "Backspace takes the last sign of a syllable, and accents, emoji and flags 
     t = ""
     let _ = write_page(mut u, mut i, mut t, typed("श्री"))
     let _ = write_page(mut u, mut i, mut t, hit_key(app.KEY_LEFT))
-    let _ = write_page(mut u, mut i, mut t, hit_key(KEY_DELETE))
+    let _ = write_page(mut u, mut i, mut t, hit_key(app.KEY_DELETE))
     assert t == ""
 }
 test "a key cap and a flag that no font joins show their digit and letters, not a box or nothing" {

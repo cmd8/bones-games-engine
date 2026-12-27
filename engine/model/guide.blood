@@ -111,9 +111,10 @@ Two files must not give the same name to a shape or a material. A fault in a use
 const GUIDE_SHAPES: str = """
 Sizes may be given in this order or by name. Shapes are centred on their origin.
   box (x,y,z)            bevel=w or round=w softens edges (a small bevel is automatic; bevel=0 for none)
-  ball r | (rx,ry,rz)
+  ball r | (rx,ry,rz)    sides=16 round its middle, in eights: 8 is coarse, 48 fine
   cylinder r h           top= bottom= radii, sides=, round=w rim     cone r h     prism sides r h     pyramid r h
   capsule r h            torus r tube turn=360 (lies flat)           tube r inner h
+                         torus: sides= round the ring, ring= round its tube: torus 0.3 0.05 sides=24 ring=8
   wedge (x,y,z)          ramp, tall at the front                      poly 4|6|8|12|20 r     rock r seed=
   text "ABC" h depth     weight=0.15 pen width as a part of h
   extrude DRAWING depth  star points r inner depth                    gear teeth r depth tooth= bore=
@@ -132,7 +133,8 @@ Written on a part's line (or `edit PART: …`), run from left to right:
   taper=0.5 | (z,1,0.8,0) sizes from the low to the high end along an axis (y unless named)
   twist=90 | (x,90)       bend=(y,x,45)  bends the y axis towards x      noise=(height,bump size,seed)
   subdiv=1 | (2,40)       rounder; edges sharper than 40 degrees stay    relax=5    decimate=0.5    remesh=0.05
-  mirror=x                array=(5, 0.2,0,0)      slices=(y,8)     lattice=[8 moves]     flip=1
+  mirror=x                array=(5, 0.2,0,0)      lattice=[8 moves]     flip=1
+  slices=(y,8)            cuts across, so that a bend, twist or taper behind it runs smoothly; it changes no shape. Coarser or rounder: sides=
   smooth=30               shading: edges sharper than this look hard (45 unless given)
   keep                    thin trim, rims, inlays: coarser levels of detail leave this part's shape whole. keep=0.5: at least half of its
                           triangles stay. Also on a group or a shape of your own, for all its parts, and in `edit PART: keep`
@@ -151,6 +153,7 @@ const GUIDE_MATERIALS: str = """
 mat=oak, or just the word: `box 1 oak`. A colour alone, `red` or `#c04020`, tints the current material (paint unless style says);
 `#c0402080` is half see-through, as with opacity=0.5.
 mat=paint color=teal rough=0.2 wear=0.8 opacity=0.4 glow=5 tint=0.9 (brighter or darker) grain=x uv=cylinder
+uv=cylinder winds the pattern round the part, as on a barrel, a ring or a cone; its long way goes along the axis, which grain=y names.
 mat=glow is for the paper, glass or bulb round a lamp: it shines and casts no shadow, so the light inside gets out.
 material trim = brass color=#ccaa33 wear=1        then mat=trim
 Reuse materials: each one is a draw call. Give planks and bricks tint=rand(0.85,1.1).
@@ -287,7 +290,7 @@ const GUIDE_PROMISES: str = """
 how much. The model itself is the same with and without, also in a game. Write down what you were asked for; it holds when somebody changes the recipe later.
   must model.height < 2                    metres, on the model as it stands at the end; the line may stand anywhere
   must 0.42 < seat.top < 0.48              < > <= >= == !=, with sums and params: must seat.top == h+0.02. == lets 1 mm or a thousandth pass
-  must model.triangles < 3000
+  must model.triangles < 3000              the shape's; an exported file keeps to a number with --most 3000
   must gap(lid,body) > 0.002               the shortest way between two parts; below 0 it is how deep they are in each other
   must leg on ground | must lamp on table  they touch, on whatever side
   must open clear                          the clip `open` runs into nothing, not even as little as check lets pass
@@ -310,5 +313,11 @@ Materials are called as you name them: material trim brass gives trim, mat=paint
 uses is not in the file, and one that differs from another in nothing goes by the first of the two.
 Files face +Z and recipes -Z, so x and z change their sign in the file; --list shows the file.
   --joined    one mesh for each material instead, names only of what a clip moves: fewer meshes to draw, for a model nobody takes apart
+  --parts lid,handle   as --joined, but these parts and groups are nodes, each one mesh for each of its materials with all that rides on it
   --light     the same with few bytes, for a file that a game ships     --lods 1,0.4,0.1     --atlas
+Baked shade cuts flat faces where it changes within them, so a file has more triangles than `look` says; the export tells how many.
+  --most 20000      never more than so many: shade gets what the shape leaves of them, and a shape that has more by itself is refused
+  --shade corners   cuts none: a box with bevel=0 has its 12 triangles     --shade none   no baked shade, for a program with its own
+  --unturned        the top node is turned by 180 degrees around Y, because files face +Z; this leaves it, so places are those of the recipe and
+                    the model faces -Z. Not for files that Bones loads: it turns every one back
 """
