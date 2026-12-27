@@ -274,7 +274,10 @@ pub fn Stage.sight(s: Stage, from: math.Vec3, to: math.Vec3) -> f32 {
 /// Call first in every frame, after `App.begin`: forgets what the last frame showed.
 pub fn Stage.begin(mut s: Stage, a: app.App) needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
     if a.frame > 2 { let _ = s.grow() }
-    if !s.steady { let _ = s.quality.tick(a) }
+    if !s.steady {
+        if a.frame > 1 && s.quality.auto && !s.frame.tiers_ready() { s.quality.ready = false }
+        let _ = s.quality.tick(a)
+    }
     s.batch.clear()
     // Films and tools want the same pictures every time, and before the first ones nobody sees a stop.
     if a.headless || !a.live || s.steady || a.frame <= 2 { s.spare = par.Share.whole() } else { s.spare.begin(std.f64.max(s.quality.goal().to_f64(), 8.0) * 0.125) }

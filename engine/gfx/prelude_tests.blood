@@ -58,3 +58,18 @@ test "bones_world_from_depth is the last function of the prelude" {
     let end = tail.find("}") ?? 0
     assert at > 0 && end > 0 && tail[end + 1..tail.len()].trim() == ""
 }
+test "shadows of lamps that come late fade in" {
+    // As long as some shader has none, there is none at all.
+    assert darker(0.0, false, 0.016) == 0.0
+    let (shade, frames, steepest): (f32, u32, f32) = (0.0, 0, 0.0)
+    while shade < 1.0 {
+        let next = darker(shade, true, 0.016)
+        steepest = std.f32.max(steepest, next - shade)
+        shade = next
+        frames += 1
+    }
+    assert frames >= 20 && frames <= 30 && steepest < 0.05
+    // One long frame is no jump, and a clock that stands still keeps no shadow away.
+    assert darker(0.0, true, 3.0) < 0.3 && darker(0.5, true, 0.0) > 0.5 && darker(0.5, true, -1.0) > 0.5
+    assert darker(1.0, true, 0.016) == 1.0
+}

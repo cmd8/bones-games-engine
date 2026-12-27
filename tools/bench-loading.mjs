@@ -3,7 +3,9 @@
 // then warm ones of a browser started anew. Files are served as GitHub Pages does: gzip, ten minutes of cache. Prints the middle of the rounds.
 // The game runs in a worker, or on the page with --query=BONES_WORKER=0, and is watched in either. --cpu=N: a page and a game that many times slower. Chromium slows no worker, so the game
 // then runs on the page; its helper threads and the browser's own compilers stay as fast as they are. --net: Mbit/s, --detail: every pipeline and long frame of the last visit.
-// Files whose names end in .gzip go out as they are. --page=NAME: another page than index.html. --stay=S: how long a visit lasts (10 s).
+// Files whose names end in .gzip go out as they are. --page=NAME: another page than index.html. --stay=S: how long a visit lasts (10 s). --size=1920x1080: of the page.
+// --keys=Enter,KeyW: pressed 0.3 s after the first picture, the last one held, so that the visit leaves the title and plays. late, stall: pipelines made after the first picture, and the longest
+// time without a new one after it; both also in what --json keeps.
 import { createServer } from 'node:http'; import { readFileSync, mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs'; import { join, extname, resolve } from 'node:path'; import { tmpdir } from 'node:os'
 import { gzipSync } from 'node:zlib'; import { createHash } from 'node:crypto'
 import { home, launch, ISOLATED } from './browser.mjs'
@@ -35,7 +37,7 @@ function spy() {
 }
 const profile = () => mkdtempSync(join(process.env.TMPDIR || tmpdir(), 'bones-load-'))
 const visit = async (game, kept) => {
-  const c = await launch((opt.query ?? '').includes('gpu=webgl2'), [], false, kept), p = await c.newPage(); let logs = []
+  const c = await launch((opt.query ?? '').includes('gpu=webgl2'), [], false, kept), p = await c.newPage(); let logs = []; if (opt.size) { const [width, height] = opt.size.split('x').map(Number); await p.setViewportSize({ width, height }) }
   try {
     p.on('console', m => { if (m.type() === 'error' || opt.log) logs.push(m.text()) }); p.on('pageerror', e => logs.push(e.message)); await p.addInitScript(spy)
     const cdp = await c.newCDPSession(p); let bytes = 0; await cdp.send('Network.enable'); cdp.on('Network.loadingFinished', e => { bytes += e.encodedDataLength })
@@ -43,6 +45,7 @@ const visit = async (game, kept) => {
     if (opt.cpu) await cdp.send('Emulation.setCPUThrottlingRate', { rate: +opt.cpu })
     await p.goto(`http://127.0.0.1:${srv.address().port}/${game}/?${opt.query ?? ''}`, { waitUntil: 'commit' })
     await p.waitForFunction(() => window.__load?.shown.length, null, { timeout: 90000, polling: 100 }).catch(() => logs.push('no picture'))
+    if (opt.keys) { await p.waitForTimeout(300); const keys = opt.keys.split(','); for (const [i, k] of keys.entries()) { await p.keyboard.down(k); await p.waitForTimeout(80); if (i < keys.length - 1) { await p.keyboard.up(k); await p.waitForTimeout(400) } } }
     const left = stay - await p.evaluate(() => performance.now()); if (left > 0) await p.waitForTimeout(left)
     const L = await p.evaluate(() => ({ ...window.__load, from: performance.timeOrigin, errors: window.bones?.errors(), threads: window.bones?.threads?.() })), g = await home(p); if (g && g !== p) { const w = await g.evaluate(() => globalThis.__load); for (const k in w) if (Array.isArray(w[k])) L[k].push(...w[k]); else L[k] ||= w[k] }
     for (const k of ['compiled', 'startAt', 'device']) if (L[k]) L[k] -= L.from; for (const k of ['pipes', 'frames', 'beats', 'long']) for (const x of L[k]) x[0] -= L.from; L.shown = L.shown.map(t => t - L.from); return { L, bytes, logs }
@@ -53,8 +56,8 @@ const tell = ({ L, bytes, logs }) => { const S = L.shown, first = S[0] ?? NaN, g
   // Smooth: the picture from which half a second passes without a pause over 33 ms.
   let smooth = NaN; for (let i = 0, from = 0; i < gaps.length; i++) { if (gaps[i][1] > 34) from = i + 1; else if (gaps[i][0] - gaps[from][0] > 500) { smooth = gaps[from][0]; break } }
   const bad = gaps.filter(g => g[1] > 34), P = L.pipes, ends = P.map(p => p[0] + p[1])
-  return { kb: bytes / 1024, device: L.device, file: L.compiled, start: L.start, world: sum(L.frames.filter(f => f[0] < 10000 && f[1] > 16).map(f => f[1])), longest: Math.max(0, ...L.frames.map(f => f[1])), modules: L.modules, wgslKB: L.wgsl / 1024, pipes: P.length, pipesEnd: Math.max(0, ...ends), slowest: Math.max(0, ...P.map(p => p[1])), wroteMB: L.wrote / 1048576, first, smooth, pauses: bad.length, worst: Math.max(0, ...bad.map(g => g[1])), paused: sum(bad.map(g => g[1])), errors: (L.errors ?? 1) + logs.length, threads: L.threads } }
-const heads = { kb: 'KB', device: 'device', file: 'file', start: 'start', world: 'code', longest: 'longest', modules: 'mods', wgslKB: 'wgslKB', pipes: 'pipes', pipesEnd: 'pipes@', slowest: 'slowest', wroteMB: 'upMB', first: 'first@', smooth: 'smooth@', pauses: 'pauses', worst: 'worst', paused: 'paused', errors: 'errs', threads: 'thr' }, table = {}
+  return { kb: bytes / 1024, device: L.device, file: L.compiled, start: L.start, world: sum(L.frames.filter(f => f[0] < 10000 && f[1] > 16).map(f => f[1])), longest: Math.max(0, ...L.frames.map(f => f[1])), modules: L.modules, wgslKB: L.wgsl / 1024, pipes: P.length, pipesEnd: Math.max(0, ...ends), slowest: Math.max(0, ...P.map(p => p[1])), wroteMB: L.wrote / 1048576, first, smooth, late: P.filter(p => p[0] + p[1] > first).length, pauses: bad.length, worst: Math.max(0, ...bad.map(g => g[1])), paused: sum(bad.map(g => g[1])), errors: (L.errors ?? 1) + logs.length, threads: L.threads } }
+const heads = { kb: 'KB', device: 'device', file: 'file', start: 'start', world: 'code', longest: 'longest', modules: 'mods', wgslKB: 'wgslKB', pipes: 'pipes', pipesEnd: 'pipes@', slowest: 'slowest', wroteMB: 'upMB', first: 'first@', smooth: 'smooth@', late: 'late', pauses: 'pauses', worst: 'stall', paused: 'paused', errors: 'errs', threads: 'thr' }, table = {}
 console.log('visit'.padEnd(20) + Object.values(heads).map(h => h.padStart(8)).join(''))
 for (const g of games) { const got = {}; for (let r = 0; r < rounds; r++) { const kept = profile(); try { for (const k of kinds) { const v = await visit(g, kept); (got[k] ??= []).push(tell(v)); if (v.logs.length) console.error(g, k, v.logs.slice(0, 3)); if (opt.detail && r === rounds - 1 && k !== 'prime') { const L = v.L; console.log(`-- ${g} ${k}\n long frames ` + L.frames.filter(f => f[1] > 25).map(f => `${f[0] | 0}+${f[1] | 0}`).join(' ') + '\n still picture ' + L.shown.slice(1).map((t, i) => [L.shown[i], t - L.shown[i]]).filter(g => g[1] > 34).map(f => `${f[0] | 0}+${f[1] | 0}`).join(' ') + '\n page held ' + L.long.map(f => `${f[0] | 0}+${f[1] | 0}`).join(' ') + '\n' + L.pipes.sort((a, b) => a[0] - b[0]).map(p => `  ${p[0] | 0} +${p[1] | 0} ${p[2]} #${p[3]} ${p[4]}`).join('\n')) } } } finally { rmSync(kept, { recursive: true, force: true }) } }
   for (const k of kinds) if (k !== 'prime') { const o = table[`${g} ${k}`] = Object.fromEntries(Object.keys(heads).map(h => [h, Math.round(mid(got[k].map(v => v[h])))])); console.log(`${g} ${k}`.padEnd(20) + Object.keys(heads).map(h => String(o[h]).padStart(8)).join('')) } }
