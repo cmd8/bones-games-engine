@@ -1,7 +1,7 @@
-// For browsers without WebGPU: the part of a GPUDevice that host.js uses, over WebGL2. host.js fetches this file only when it finds no WebGPU, and with it
-// wgsl.wasm (games/wgsl_lab), which turns WGSL into GLSL. There are no compute shaders: `lacks` is told, once, when a game draws with something that needs them.
-// A game may still ask for compute shaders: what they would have written is marked as `owed`, and only a draw that reads such a thing ends the game.
-// Pictures lie in memory as in WebGPU, first row on top: the vertex stage turns y over, so only the way to the screen turns them back.
+
+
+
+
 const words = 2048 // of four numbers in a row of a data texture, as engine/wgsl reads them
 const translator = async url => {
   const r = await fetch(url), e = (await (r.headers.get('content-type') === 'application/wasm' ? WebAssembly.instantiateStreaming(r, {}) : WebAssembly.instantiate(await r.arrayBuffer(), {}))).instance.exports, enc = new TextEncoder(), dec = new TextDecoder(); e.__wasm_call_ctors?.()
@@ -10,10 +10,10 @@ const translator = async url => {
     const [head, ...rest] = t.split('\n'); if (head !== 'ok') { const [, line, why] = /^no (\d+) ([^]*)$/.exec(t); throw Error(`${entry}, line ${line}: ${why}\n${code.split('\n')[line - 1]?.trim().slice(0, 200) ?? ''}`) }
     return { glsl: t.slice(t.indexOf('#version')), binds: rest.slice(0, rest.indexOf('')).map(l => l.split(' ')) } }
 }
-// Fetched as soon as this file is, so that a page which expects to need both has them early.
+
 const translating = translator(new URL('./wgsl.wasm' + new URL(import.meta.url).search, import.meta.url)); translating.catch(() => {})
-// In Safari each call is a message to another process, and a frame has about a thousand draws that share nearly everything: a call that would change nothing is
-// left out. What is bound is known here, so nothing may reach the context around this; deleted things need no care, as they are never bound again.
+
+
 const quiet = (gl, G) => {
   const real = n => gl[n].bind(gl)
   for (const n of ['useProgram', 'depthMask', 'frontFace', 'cullFace', 'depthFunc']) { const f = real(n); let was; gl[n] = x => { if (x !== was) f(was = x) } }
@@ -25,13 +25,13 @@ const quiet = (gl, G) => {
   gl.bindBufferRange = (t, i, b, o, n) => { const p = parts[i] ??= {}; if (p.b === b && p.o === o && p.n === n) return; p.b = b; p.o = o; p.n = n; held.set(t, b); range(t, i, b, o, n) }
   const inputs = []; for (const n of ['vertexAttribPointer', 'vertexAttribIPointer']) { const f = real(n), whole = n === 'vertexAttribIPointer'; gl[n] = (i, k, t, ...r) => { const b = held.get(G.ARRAY_BUFFER), p = inputs[i] ??= {}, [norm, stride, from] = whole ? [false, ...r] : r
     if (p.b === b && p.k === k && p.t === t && p.norm === norm && p.stride === stride && p.from === from && p.whole === whole) return; Object.assign(p, { b, k, t, norm, stride, from, whole }); f(i, k, t, ...r) } }
-  // The place for textures moves when something is really done there.
+
   const move = real('activeTexture'), tie = real('bindTexture'), places = []; let want = G.TEXTURE0, at = want; const go = () => { if (at !== want) move(at = want) }
   gl.activeTexture = u => { want = u }; gl.bindTexture = (k, t) => { const m = places[want - G.TEXTURE0] ??= new Map(); if (m.get(k) !== t) { m.set(k, t); go(); tie(k, t) } }
   for (const n of ['texParameteri', 'texStorage2D', 'texStorage3D', 'texSubImage2D', 'texSubImage3D', 'copyTexSubImage2D']) { const f = real(n); gl[n] = (...a) => { go(); f(...a) } }
 }
-// How long the card takes for four million steps of the kind that light is made of, in ms: a look at a texture, a root, a power and a turning for each. The way there and back is taken off.
-// The slowest graphics cards that have WebGL2 are done in 2 to 3 ms, an M4 in under 1. SwiftShader, which draws where a machine has no card, needs 13 on all ten processors of that M4, and more on any with fewer.
+
+
 export const SLOW = 5
 export const pace = gl => { const G = WebGL2RenderingContext, p = gl.createProgram(), made = [[G.VERTEX_SHADER, '#version 300 es\nvoid main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0); }'], [G.FRAGMENT_SHADER, `#version 300 es
 precision highp float; uniform highp sampler2D t; uniform int n; out vec4 o;
@@ -41,8 +41,8 @@ void main() { vec4 c = vec4(0); for (int i = 0; i < n; i++) { vec4 q = textureLo
   const to = picture(256), from = picture(64, new Uint8Array(16384).map((_, i) => i * 73)), f = gl.createFramebuffer(); gl.bindFramebuffer(G.FRAMEBUFFER, f); gl.framebufferTexture2D(G.FRAMEBUFFER, G.COLOR_ATTACHMENT0, G.TEXTURE_2D, to, 0); gl.viewport(0, 0, 256, 256)
   gl.texParameteri(G.TEXTURE_2D, G.TEXTURE_MIN_FILTER, G.LINEAR); gl.texParameteri(G.TEXTURE_2D, G.TEXTURE_WRAP_S, G.REPEAT); gl.texParameteri(G.TEXTURE_2D, G.TEXTURE_WRAP_T, G.REPEAT)
   const once = n => { gl.uniform1i(u, n); const t = performance.now(); gl.drawArrays(G.TRIANGLES, 0, 3); gl.readPixels(0, 0, 1, 1, G.RGBA, G.UNSIGNED_BYTE, new Uint8Array(4)); return performance.now() - t }
-  // The first also makes the program. Whatever else the machine does can only make a try longer, so the shortest counts, and one that is quick enough ends it.
-  // The way is taken off, so one that took long would make a slow machine look quick: it is measured anew before each verdict.
+
+
   once(1); let way = Infinity, all = Infinity, best = Infinity; for (let i = 0; i < 4 && best >= SLOW; i++) { all = Math.min(all, once(64)); way = Math.min(way, once(1), once(1), once(1)); best = all - way }
   gl.bindFramebuffer(G.FRAMEBUFFER, null); gl.deleteFramebuffer(f); gl.deleteTexture(to); gl.deleteTexture(from); gl.useProgram(null); gl.deleteProgram(p); for (const s of made) gl.deleteShader(s); return best }
 export async function open(canvas, plainly = false) {
@@ -50,7 +50,7 @@ export async function open(canvas, plainly = false) {
   if (!gl) throw Error('there is no WebGL2'); if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw Error('WebGL2 is there but cannot draw into pictures of fractions')
   const translate = await translating, G = WebGL2RenderingContext
   const software = plainly || pace(gl) >= SLOW; quiet(gl, G); const wide = !!gl.getExtension('OES_texture_float_linear'), aniso = gl.getExtension('EXT_texture_filter_anisotropic')
-  // Name: how it is kept, what is written to it, bytes a texel, and whether it can be smoothed (s), is only read by texel (t) or is a depth (d).
+
   const F = { r8unorm: [G.R8, G.RED, G.UNSIGNED_BYTE, 1, 's'], rg8unorm: [G.RG8, G.RG, G.UNSIGNED_BYTE, 2, 's'], rgba8unorm: [G.RGBA8, G.RGBA, G.UNSIGNED_BYTE, 4, 's'], 'rgba8unorm-srgb': [G.SRGB8_ALPHA8, G.RGBA, G.UNSIGNED_BYTE, 4, 's'], bgra8unorm: [G.RGBA8, G.RGBA, G.UNSIGNED_BYTE, 4, 's'], 'bgra8unorm-srgb': [G.SRGB8_ALPHA8, G.RGBA, G.UNSIGNED_BYTE, 4, 's'], rgba8snorm: [G.RGBA8_SNORM, G.RGBA, G.BYTE, 4, 's'],
     r16float: [G.R16F, G.RED, G.HALF_FLOAT, 2, 's'], rg16float: [G.RG16F, G.RG, G.HALF_FLOAT, 4, 's'], rgba16float: [G.RGBA16F, G.RGBA, G.HALF_FLOAT, 8, 's'], r32float: [G.R32F, G.RED, G.FLOAT, 4, wide ? 's' : 't'], rg32float: [G.RG32F, G.RG, G.FLOAT, 8, wide ? 's' : 't'], rgba32float: [G.RGBA32F, G.RGBA, G.FLOAT, 16, wide ? 's' : 't'],
     r32uint: [G.R32UI, G.RED_INTEGER, G.UNSIGNED_INT, 4, 't'], rg32uint: [G.RG32UI, G.RG_INTEGER, G.UNSIGNED_INT, 8, 't'], rgba32uint: [G.RGBA32UI, G.RGBA_INTEGER, G.UNSIGNED_INT, 16, 't'], r8uint: [G.R8UI, G.RED_INTEGER, G.UNSIGNED_BYTE, 1, 't'], rgba8uint: [G.RGBA8UI, G.RGBA_INTEGER, G.UNSIGNED_BYTE, 4, 't'], r16uint: [G.R16UI, G.RED_INTEGER, G.UNSIGNED_SHORT, 2, 't'], rg16uint: [G.RG16UI, G.RG_INTEGER, G.UNSIGNED_SHORT, 4, 't'], r32sint: [G.R32I, G.RED_INTEGER, G.INT, 4, 't'],
@@ -65,14 +65,14 @@ export async function open(canvas, plainly = false) {
   let lost; const gone = new Promise(r => { lost = r }); canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); lost({ message: 'WebGL lost its context' }) })
   gl.pixelStorei(G.UNPACK_ALIGNMENT, 1); gl.pixelStorei(G.PACK_ALIGNMENT, 1); gl.disable(G.DITHER)
   const vao = gl.createVertexArray(); gl.bindVertexArray(vao)
-  // Reading shared memory is not allowed here: such bytes are copied.
+
   const own = b => typeof SharedArrayBuffer !== 'undefined' && b.buffer instanceof SharedArrayBuffer ? b.slice() : b
 
-  // Buffers live in memory; the graphics card gets what changed when it is next needed, once for each way it is used.
+
   const buffer = ({ size, usage }) => { const b = { size, usage, m: new Uint8Array(size + 255 & ~255), ways: {}, destroy() { for (const w of Object.values(b.ways)) w.t ? gl.deleteTexture(w.t) : gl.deleteBuffer(w.b); b.ways = {} }, mapAsync: async () => {}, getMappedRange: () => b.m.slice(0, size).buffer, unmap() {} }
-    // A compute shader is to work out how much is drawn (forests, grass, clusters of triangles, water that splashes): better told while the game loads than at the first picture.
+
     if ((usage & 0x180) === 0x180) lack('how much is drawn is worked out by a compute shader, and WebGL2 has none'); return b }
-  // `far`: a texture drawn on the graphics card holds what is newest, and the memory gets it only when something else than a shader asks.
+
   const near = b => { const w = b.far; if (!w) return b; b.far = null; const f = gl.createFramebuffer(); gl.bindFramebuffer(G.FRAMEBUFFER, f); gl.framebufferTexture2D(G.FRAMEBUFFER, G.COLOR_ATTACHMENT0, G.TEXTURE_2D, b.ways.data.t, 0); gl.readBuffer(G.COLOR_ATTACHMENT0)
     const p = new Uint32Array(w[1] / 4); gl.readPixels(0, w[0] / 16 / words | 0, w[1] / 16, 1, G.RGBA_INTEGER, G.UNSIGNED_INT, p); gl.deleteFramebuffer(f); b.m.set(new Uint8Array(p.buffer), w[0]); return b }
   const touch = (b, from, to) => { for (const w of Object.values(b.ways)) { w.lo = Math.min(w.lo, from); w.hi = Math.max(w.hi, to) } }
@@ -83,11 +83,11 @@ export async function open(canvas, plainly = false) {
   const grown = (m, n) => { if (m.length >= n) return m; const o = new Uint8Array(n); o.set(m); return o }
 
   let ids = 0; const frames = new Map(), whole = new Set()
-  // Four samples a pixel cost software half as much again.
+
   const MANY = !software && [G.RGBA16F, G.RGBA8, G.DEPTH_COMPONENT32F].every(f => (gl.getInternalformatParameter(G.RENDERBUFFER, f, G.SAMPLES)?.[0] ?? 0) >= 4) ? 4 : 0
   const texture = d => { const [w, h = 1, n = 1] = d.size, f = F[d.format]; if (!f) throw Error(`WebGL2 has no textures of ${d.format}`)
-    const t = { id: ++ids, w, h, n, f, format: d.format, mips: d.mipLevelCount || 1, solid: d.dimension === '3d', cube: false, list: n > 1, many: d.sampleCount > 1 ? MANY : 0, v: 0, twins: {}, t: null, createView: (v = {}) => { if (v.dimension === 'cube' && !t.t) t.cube = true; if (v.dimension === '2d-array' && !t.t) t.list = true; return { id: ++ids, t, dimension: v.dimension, mip: v.baseMipLevel || 0, mips: v.mipLevelCount || t.mips - (v.baseMipLevel || 0), layer: v.baseArrayLayer || 0 } }, destroy() { if (t.t) gl.deleteTexture(t.t); t.t = null; if (t.rb) gl.deleteRenderbuffer(t.rb); t.rb = null; for (const x of Object.values(t.twins)) x.destroy(); t.twins = {}; for (const [k, x] of frames) if (x.of.includes(t.id)) { gl.deleteFramebuffer(x.f); frames.delete(k) } } }; return t }
-  // Made when first used: only then is it known whether it is a cube, or a list of one picture.
+    const t = { id: ++ids, w, h, n, f, format: d.format, mips: d.mipLevelCount || 1, solid: d.dimension === '3d', cube: false, list: n > 1, many: d.sampleCount > 1 ? MANY : 0, sampleCount: d.sampleCount || 1, v: 0, twins: {}, t: null, createView: (v = {}) => { if (v.dimension === 'cube' && !t.t) t.cube = true; if (v.dimension === '2d-array' && !t.t) t.list = true; return { id: ++ids, t, dimension: v.dimension, mip: v.baseMipLevel || 0, mips: v.mipLevelCount || t.mips - (v.baseMipLevel || 0), layer: v.baseArrayLayer || 0 } }, destroy() { if (t.t) gl.deleteTexture(t.t); t.t = null; if (t.rb) gl.deleteRenderbuffer(t.rb); t.rb = null; for (const x of Object.values(t.twins)) x.destroy(); t.twins = {}; for (const [k, x] of frames) if (x.of.includes(t.id)) { gl.deleteFramebuffer(x.f); frames.delete(k) } } }; return t }
+
   const bind = t => { t.kind ??= t.solid ? G.TEXTURE_3D : t.cube ? G.TEXTURE_CUBE_MAP : t.list ? G.TEXTURE_2D_ARRAY : G.TEXTURE_2D; const flat = t.kind === G.TEXTURE_2D
     if (t.t) gl.bindTexture(t.kind, t.t); else { t.t = gl.createTexture(); gl.bindTexture(t.kind, t.t); if (flat || t.cube) gl.texStorage2D(t.kind, t.mips, t.f[0], t.w, t.h); else gl.texStorage3D(t.kind, t.mips, t.f[0], t.w, t.h, t.n); t.lo = 0; t.hi = t.mips - 1 } return t.kind }
   const range = (t, lo, hi) => { if (t.lo !== lo) gl.texParameteri(t.kind, G.TEXTURE_BASE_LEVEL, t.lo = lo); if (t.hi !== hi) gl.texParameteri(t.kind, G.TEXTURE_MAX_LEVEL, t.hi = hi) }
@@ -96,38 +96,38 @@ export async function open(canvas, plainly = false) {
     const A = { [G.UNSIGNED_BYTE]: Uint8Array, [G.BYTE]: Int8Array, [G.UNSIGNED_SHORT]: Uint16Array, [G.HALF_FLOAT]: Uint16Array, [G.FLOAT]: Float32Array, [G.INT]: Int32Array }[type] ?? Uint32Array; if (b.byteOffset % A.BYTES_PER_ELEMENT) b = b.slice()
     for (let k = 0; k < n; k++) { const at = k * bytesPerRow * rowsPerImage, p = new A(b.buffer, b.byteOffset + at, Math.min(b.length - at, bytesPerRow * h) / A.BYTES_PER_ELEMENT | 0); if (kind === G.TEXTURE_2D) gl.texSubImage2D(kind, mipLevel, x, y, w, h, format, type, p); else if (kind === G.TEXTURE_CUBE_MAP) gl.texSubImage2D(G.TEXTURE_CUBE_MAP_POSITIVE_X + z + k, mipLevel, x, y, w, h, format, type, p); else gl.texSubImage3D(kind, mipLevel, x, y, z + k, w, h, 1, format, type, p) }
     gl.pixelStorei(G.UNPACK_ROW_LENGTH, 0) }
-  // A framebuffer for these views, kept until one of their textures goes.
+
   const attach = (place, v) => { const t = v.t; if (t.many) { if (!t.rb) { gl.bindRenderbuffer(G.RENDERBUFFER, t.rb = gl.createRenderbuffer()); gl.renderbufferStorageMultisample(G.RENDERBUFFER, t.many, t.f[0], t.w, t.h) } gl.framebufferRenderbuffer(G.FRAMEBUFFER, place, G.RENDERBUFFER, t.rb); return } gl.activeTexture(G.TEXTURE0); const kind = bind(t); if (kind === G.TEXTURE_2D) gl.framebufferTexture2D(G.FRAMEBUFFER, place, kind, t.t, v.mip); else if (kind === G.TEXTURE_CUBE_MAP) gl.framebufferTexture2D(G.FRAMEBUFFER, place, G.TEXTURE_CUBE_MAP_POSITIVE_X + v.layer, t.t, v.mip); else gl.framebufferTextureLayer(G.FRAMEBUFFER, place, t.t, v.mip, v.layer) }
   const frame = (colors, depth) => { const all = [...colors, depth], key = all.map(v => v ? `${v.t.id}.${v.mip}.${v.layer}` : '-').join(); let x = frames.get(key)
     if (!x) { x = { f: gl.createFramebuffer(), of: all.filter(Boolean).map(v => v.t.id) }; frames.set(key, x); gl.bindFramebuffer(G.FRAMEBUFFER, x.f); colors.forEach((v, i) => attach(G.COLOR_ATTACHMENT0 + i, v)); if (depth) attach(G.DEPTH_ATTACHMENT, depth); gl.drawBuffers(colors.length ? colors.map((_, i) => G.COLOR_ATTACHMENT0 + i) : [G.NONE])
-      // The question waits for the graphics card, so it is asked once for each set of formats.
+
       const like = all.map(v => v ? v.t.format + (v.t.many ?? '') : '-').join(); if (!whole.has(like)) { whole.add(like); const s = gl.checkFramebufferStatus(G.FRAMEBUFFER); if (s !== G.FRAMEBUFFER_COMPLETE) fail(`WebGL2 cannot draw into ${all.filter(Boolean).map(v => v.t.format).join(', ')} (${s})`) } }
     gl.bindFramebuffer(G.FRAMEBUFFER, x.f); return x.f }
-  // Chrome on a Mac forgets that the canvas is drawn into when it changes its size, says nothing, and the page stays black.
+
   const blit = (from, to, [x0, y0, x1, y1], [u0, v0, u1, v1], depth) => { gl.bindFramebuffer(G.READ_FRAMEBUFFER, from); gl.bindFramebuffer(G.DRAW_FRAMEBUFFER, to); if (!to) gl.drawBuffers([G.BACK]); gl.disable(G.SCISSOR_TEST); gl.blitFramebuffer(x0, y0, x1, y1, u0, v0, u1, v1, depth ? G.DEPTH_BUFFER_BIT : G.COLOR_BUFFER_BIT, G.NEAREST) }
   const only = v => v.t.f[4] === 'd' ? frame([], v) : frame([v], null)
-  // The view as a texture of the kind a shader reads. One layer of an array, or a picture of several samples, is copied first, again whenever it has changed.
+
   const fit = (v, kind, back) => { const t = v.t; if (!t.many && ((t.t ? t.kind : bind(t)) === kind || (kind === G.TEXTURE_CUBE_MAP && t.cube)) && !(v.layer && kind === G.TEXTURE_2D)) return v
     const key = [v.mip, v.mips, v.layer, kind].join(); let x = t.twins[key]; if (!x) { x = t.twins[key] = texture({ size: [Math.max(1, t.w >> v.mip), Math.max(1, t.h >> v.mip), 1], format: t.format, mipLevelCount: v.mips }); x.kind = kind; x.v = -1 }
     if (kind !== G.TEXTURE_2D && kind !== G.TEXTURE_2D_ARRAY || kind === G.TEXTURE_2D_ARRAY && t.n > 1) throw { owed: `a texture of ${t.w} x ${t.h} x ${t.n} ${t.format} is read as another kind, which is not translated` }
     if (x.v !== t.v) { x.v = t.v; for (let m = 0; m < v.mips; m++) { const w = Math.max(1, x.w >> m), h = Math.max(1, x.h >> m), from = only({ t, mip: v.mip + m, layer: v.layer }), to = only({ t: x, mip: m, layer: 0 }); blit(from, to, [0, 0, w, h], [0, 0, w, h], t.f[4] === 'd') } back() }
     return { t: x, mip: 0, mips: v.mips, layer: 0 } }
 
-  // Between two sizes of a picture, and along a slope, software would read up to eight times as many texels.
+
   const sampler = d => { const s = gl.createSampler(), smooth = d.magFilter === 'linear', p = (k, v) => gl.samplerParameteri(s, k, v); p(G.TEXTURE_WRAP_S, WRAP[d.addressModeU]); p(G.TEXTURE_WRAP_T, WRAP[d.addressModeV]); p(G.TEXTURE_WRAP_R, WRAP[d.addressModeW]); p(G.TEXTURE_MAG_FILTER, smooth ? G.LINEAR : G.NEAREST)
     p(G.TEXTURE_MIN_FILTER, d.minFilter === 'linear' ? d.mipmapFilter === 'linear' && !software ? G.LINEAR_MIPMAP_LINEAR : G.LINEAR_MIPMAP_NEAREST : d.mipmapFilter === 'linear' ? G.NEAREST_MIPMAP_LINEAR : G.NEAREST_MIPMAP_NEAREST); gl.samplerParameterf(s, G.TEXTURE_MIN_LOD, d.lodMinClamp ?? 0); gl.samplerParameterf(s, G.TEXTURE_MAX_LOD, d.lodMaxClamp ?? 32)
     if (d.compare) { p(G.TEXTURE_COMPARE_MODE, G.COMPARE_REF_TO_TEXTURE); p(G.TEXTURE_COMPARE_FUNC, CMP[d.compare]) } if (aniso && !software && d.maxAnisotropy > 1) gl.samplerParameterf(s, aniso.TEXTURE_MAX_ANISOTROPY_EXT, d.maxAnisotropy); return { s, compare: d.compare } }
   const texel = sampler({ addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', addressModeW: 'clamp-to-edge', magFilter: 'nearest', minFilter: 'nearest', mipmapFilter: 'nearest' })
 
-  // What a pipeline lacks here is told when it is first drawn with: a game may make many that it never uses.
+
   const compile = (kind, glsl, name) => { const s = gl.createShader(kind); gl.shaderSource(s, glsl); gl.compileShader(s); return s }
   const WHOLE = '#version 300 es\nvoid main() { gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0); }'
-  // Shaders are translated and handed to the driver when the pipeline is made; `program` takes what came of it when it is first drawn with.
+
   const side = gl.getExtension('KHR_parallel_shader_compile'), begin = q => { const d = q.d
     try { const work = d.compute && translate(d.compute.module.code, d.compute.entryPoint), vs = work ? { glsl: WHOLE, binds: [] } : translate(d.vertex.module.code, d.vertex.entryPoint), fs = work || (d.fragment ? translate(d.fragment.module.code, d.fragment.entryPoint) : { glsl: '#version 300 es\nvoid main() {}', binds: [] }), name = d.compute?.entryPoint ?? `${d.vertex.entryPoint} ${d.fragment?.entryPoint ?? ''}`
       const p = gl.createProgram(), a = compile(G.VERTEX_SHADER, vs.glsl), b = compile(G.FRAGMENT_SHADER, fs.glsl); gl.attachShader(p, a); gl.attachShader(p, b); gl.linkProgram(p); q.made = { p, a, b, vs, fs, name } } catch (e) { q.why = e.message; q.go = null } return q }
   const made = async q => { while (side && q.made && !gl.isContextLost() && !gl.getProgramParameter(q.made.p, side.COMPLETION_STATUS_KHR)) await new Promise(r => setTimeout(r, 4)); return q }
-  // A stage sees 16 textures, and storage buffers are textures here: which they are helps whoever has to do without one.
+
   const many = s => { const t = [...new Set(s.binds.filter(l => l[0] === 'texture' || l[0] === 'data').map(l => l.at(-1)))]; return t.length > gl.getParameter(G.MAX_TEXTURE_IMAGE_UNITS) ? ` It reads ${t.length}: ${t.join(', ')}` : '' }
   const program = q => { if (q.go !== undefined) return q.go; if (!q.made) begin(q); if (!q.made) return null; q.go = null
     try { const { p, a, b, vs, fs, name } = q.made; q.made = null
@@ -142,13 +142,13 @@ export async function open(canvas, plainly = false) {
     return q.go }
   let told = false; const lack = why => { if (told) return; told = true; fail(why); device.lacks?.(why) }
 
-  // A pass is played at once: whatever it reads was written before.
+
   const pass = d => {
     const colors = d.colorAttachments.map(a => a.view), z = d.depthStencilAttachment, all = [...colors, z?.view].filter(Boolean), t = all[0].t, W = Math.max(1, t.w >> all[0].mip), H = Math.max(1, t.h >> all[0].mip)
     let on = null, index = null, dirty = true; const groups = [], offsets = [], verts = []; for (const v of all) v.t.v++
     const mine = frame(colors, z?.view); gl.viewport(0, 0, W, H); gl.disable(G.SCISSOR_TEST); gl.colorMask(true, true, true, true); gl.depthMask(true); gl.depthRange(0, 1)
     d.colorAttachments.forEach((a, i) => { if (a.loadOp === 'clear') a.view.t.f[4] === 't' && /uint/.test(a.view.t.format) ? gl.clearBufferuiv(G.COLOR, i, a.clearValue) : gl.clearBufferfv(G.COLOR, i, a.clearValue) }); if (z?.depthLoadOp === 'clear') gl.clearBufferfv(G.DEPTH, 0, [z.depthClearValue])
-    // Everything a draw needs is bound anew when something of it changed.
+
     const ready = (base, first) => { if (!on) return false; const go = program(on); if (!go) { lack(on.why); return false } const D = on.d
       if (dirty) { gl.useProgram(go.p); const s = D.depthStencil, c = D.primitive.cullMode, b = D.fragment?.targets[0]?.blend, m = D.fragment?.targets[0]?.writeMask ?? 15
         if (c === 'none') gl.disable(G.CULL_FACE); else { gl.enable(G.CULL_FACE); gl.cullFace(c === 'front' ? G.FRONT : G.BACK) } gl.frontFace(D.primitive.frontFace === 'cw' ? G.CCW : G.CW)
@@ -172,10 +172,10 @@ export async function open(canvas, plainly = false) {
       setViewport: (x, y, w, h, lo, hi) => { gl.viewport(x, y, w, h); gl.depthRange(lo, hi) }, setScissorRect: (x, y, w, h) => { gl.enable(G.SCISSOR_TEST); gl.scissor(x, y, w, h) }, draw, drawIndexed: indexed, drawIndirect: (b, o) => draw(...args(b, o, 4)), drawIndexedIndirect: (b, o) => indexed(...args(b, o, 5)),
       end: () => { gl.disable(G.SCISSOR_TEST); gl.depthMask(true); gl.colorMask(true, true, true, true); for (const a of d.colorAttachments) if (a.resolveTarget) { const v = a.resolveTarget, w = Math.max(1, v.t.w >> v.mip), h = Math.max(1, v.t.h >> v.mip), from = only(a.view); blit(from, only(v), [0, 0, w, h], [0, 0, w, h]) } } } }
   const encoder = () => { const list = []
-    // The words of a submit are read to the end before anything of them happens, as WebGPU does.
+
     const rec = names => { const q = []; return [Object.fromEntries(names.map(n => [n, (...a) => { q.push([n, a]) }])), q] }
     return { beginRenderPass: d => { const [P, q] = rec(['setPipeline', 'setBindGroup', 'setVertexBuffer', 'setIndexBuffer', 'setViewport', 'setScissorRect', 'draw', 'drawIndexed', 'drawIndirect', 'drawIndexedIndirect', 'end']); list.push(() => { const p = pass(d); try { for (const [n, a] of q) p[n](...a) } catch (e) { if (e.owed) lack(e.owed); else fail(e.message); p.end() } }); return P },
-      // A compute shader that writes one texel for each invocation is a picture, one for each layer; of any other it is kept what it would have written.
+
       beginComputePass: () => { let q; const groups = [], offsets = []; const work = (x, y, z) => { const now = q, at = [...groups], off = [...offsets], owe = why => { for (const g of at) if (g) for (const [k, e] of g.at) if (g.writes(k)) (e.buffer ?? e.view?.t ?? {}).owed = why }
           list.push(() => { const go = x !== undefined && program(now); if (!go) return owe(now.why ?? `${now.name} is told how often it runs by the graphics card`)
             const to = go.paints.map(([g, n]) => at[g].at.get(n).view), v = to[0], deep = v.t.solid ? Math.max(1, v.t.n >> v.mip) : v.t.n - v.layer, W = Math.max(1, v.t.w >> v.mip), H = Math.max(1, v.t.h >> v.mip)
@@ -187,17 +187,17 @@ export async function open(canvas, plainly = false) {
       copyTextureToTexture: (a, b, [w, h, n = 1]) => list.push(() => { const [x, y, z] = a.origin ?? [0, 0, 0]; b.texture.owed = a.texture.owed; b.texture.v++; if (b.texture === screen) return blit(only({ t: a.texture, mip: 0, layer: 0 }), null, [0, 0, w, h], [0, h, w, 0]); const [u, v, q] = b.origin ?? [0, 0, 0]; for (let k = 0; k < n; k++) { const from = only({ t: a.texture, mip: a.mipLevel || 0, layer: z + k }), to = only({ t: b.texture, mip: b.mipLevel || 0, layer: q + k }); blit(from, to, [x, y, x + w, y + h], [u, v, u + w, v + h], a.texture.f[4] === 'd') } }),
       finish: () => list } }
   const screen = {}
-  // Asking for errors makes the page wait for the graphics card, and WebGL keeps them until it is asked: so now and then, while new shaders come.
+
   let asked = 0; const submit = lists => { for (const l of lists) for (const f of l) try { f() } catch (e) { fail(e.message) } if (asked++ % 32 === 31 && asked < 4000) for (let e, i = 0; i < 4 && (e = gl.getError()); i++) if (e !== G.CONTEXT_LOST_WEBGL) fail('WebGL2: ' + ({ [G.INVALID_ENUM]: 'a wrong name', [G.INVALID_VALUE]: 'a wrong value', [G.INVALID_OPERATION]: 'a wrong step', [G.INVALID_FRAMEBUFFER_OPERATION]: 'a wrong target', [G.OUT_OF_MEMORY]: 'no memory left' }[e] ?? e)) }
-  // Done is what a fence says; it is asked now and then, as nothing here may wait.
+
   const done = () => { const s = gl.fenceSync(G.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); return new Promise(r => { const ask = () => { const k = s && gl.clientWaitSync(s, 0, 0); if (!s || k !== G.TIMEOUT_EXPIRED) { gl.deleteSync(s); r() } else setTimeout(ask, 2) }; ask() }) }
   const most = gl.getParameter(G.MAX_TEXTURE_SIZE), pipe = d => ({ d: d.compute ? { ...d, primitive: { topology: 'triangle-list', cullMode: 'none' }, vertex: {} } : d, name: d.compute?.entryPoint ?? `${d.vertex.entryPoint} ${d.fragment?.entryPoint ?? ''}`, getBindGroupLayout: () => ({}) })
   const device = { webgl: gl, software, lost: gone, lacks: null, features: new Set(wide ? ['float32-filterable'] : []), addEventListener: (_, f) => heard.push(f),
     limits: { maxTextureDimension2D: Math.min(most, 8192), maxStorageBuffersPerShaderStage: 8, maxStorageBufferBindingSize: Math.min(most, 8192) * words * 16 / 4, minUniformBufferOffsetAlignment: 256, maxComputeInvocationsPerWorkgroup: 0, maxStorageTexturesPerShaderStage: 0, maxSampledTexturesPerShaderStage: gl.getParameter(G.MAX_TEXTURE_IMAGE_UNITS), maxColorAttachments: gl.getParameter(G.MAX_DRAW_BUFFERS) },
     context: { configure() {}, getCurrentTexture: () => screen },
-    createBuffer: buffer, createTexture: texture, createSampler: d => ({ sampler: sampler(d) }), createShaderModule: ({ code }) => ({ code: software ? code.replace('const SOFTWARE = false;', 'const SOFTWARE = true;') : code, getCompilationInfo: async () => ({ messages: [] }) }), pushErrorScope() {}, popErrorScope: async () => null,
+    createBuffer: buffer, createTexture: texture, createSampler: d => ({ sampler: sampler(d) }), createShaderModule: ({ code: own }, code = own.replace(/@diagnostic\([^)]*\)/g, '')) => ({ code: software ? code.replace('const SOFTWARE = false;', 'const SOFTWARE = true;') : code, getCompilationInfo: async () => ({ messages: [] }) }), pushErrorScope() {}, popErrorScope: async () => null,
     createBindGroupLayout: ({ entries }) => ({ entries }), createPipelineLayout: d => d, createRenderPipeline: pipe, createRenderPipelineAsync: d => made(begin(pipe(d))), createComputePipeline: pipe, createComputePipelineAsync: d => made(begin(pipe(d))),
-    // `turn`: which of the offsets given with the group is this one's, counted by binding.
+
     createBindGroup: ({ layout, entries }) => { const moving = (layout.entries ?? []).filter(e => e.buffer?.hasDynamicOffset).map(e => e.binding).sort((a, b) => a - b); return { writes: k => { const e = layout.entries?.find(e => e.binding === k); return !e || e.buffer?.type === 'storage' || !!e.storageTexture }, at: new Map(entries.map(({ binding, resource: r }) => [binding, r.buffer ? { buffer: r.buffer, offset: r.offset || 0, turn: moving.indexOf(binding) } : r.sampler ? r : { view: r }])) } },
     createCommandEncoder: encoder, queue: { submit, writeTexture, onSubmittedWorkDone: done, writeBuffer: (b, o, bytes, from = 0, n = bytes.byteLength - from) => { b.owed = undefined; b.m.set(new Uint8Array(bytes.buffer, bytes.byteOffset + from, n), o); touch(b, o, o + n) } } }
   return device
