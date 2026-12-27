@@ -69,13 +69,15 @@ test "weighed light is as bright as plain light, in the first picture too" {
 test "an effect switched on between begin and finish finds plain light" {
     provide { rhi.Host, plat.Plat } {
         assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
-        let f = plain()
-        let b = glow_box(mut f)
-        let id = f.add_effect("fn effect(uv: vec2f, color: vec3f) -> vec3f { return color; }", true)
-        f.set_effect(id, false, math.Vec4.splat(0.0))
-        let before = one(mut f, mut b, dim(), Extra {})
-        assert near(one(mut f, mut b, dim(), Extra { effect: id.to_i32() }), before, 1)
-        assert near(one(mut f, mut b, dim(), Extra { effect: id.to_i32() }), before, 1)
+        // The second reads the picture itself, which must be plain then.
+        for light in ["color", "textureLoad(src, vec2i(uv * look.size.xy), 0).rgb"] {
+            let f = plain()
+            let b = glow_box(mut f)
+            let id = f.add_effect("fn effect(uv: vec2f, color: vec3f) -> vec3f { return $light; }", true)
+            f.set_effect(id, false, math.Vec4.splat(0.0))
+            let before = one(mut f, mut b, dim(), Extra {})
+            for _i in 0..2u32 { assert near(one(mut f, mut b, dim(), Extra { effect: id.to_i32() }), before, 1) }
+        }
     }
 }
 test "smoke before leaves is as bright as before a wall" {

@@ -76,7 +76,7 @@ struct Sight {
     sun: SunMaps = SunMaps {}
 }
 /// Shadow maps of the sun: a camera's own, or none.
-struct SunMaps { map: rhi.Texture = rhi.Texture {}, size: u32 = 0, views: Vec<rhi.View> = [], cascades: Vec<Cascade> = [], casts: Vec<Cast> = [], lean: rhi.Group = rhi.Group {} }
+struct SunMaps { map: rhi.Texture = rhi.Texture {}, size: u32 = 0, views: Vec<rhi.View> = [], cascades: Vec<Cascade> = [], casts: Vec<Cast> = [], shown: Vec<Shown> = [], lean: rhi.Group = rhi.Group {} }
 
 //# More cameras
 /// Says which cameras the coming `begin`s are for, in their order. The first of them chooses the lamps that throw shadows for all and draws those, and captures the
@@ -161,6 +161,7 @@ fn Frame.swap_sight(mut f: Frame, mut s: Sight) needs { rhi.Host } {
         f.casts[i] = s.sun.casts[i]
         s.sun.views[i] = v
         s.sun.casts[i] = c
+        std.mem.swap(mut f.shown[i], mut s.sun.shown[i])
     }
 }
 /// The memory of a camera that has seen nothing yet. Pipelines are the frame's own.
@@ -208,7 +209,7 @@ fn Frame.fit_sun(mut f: Frame, mut s: Sight, size: u32) needs { rhi.Host } {
     s.sun.free()
     if size == 0 { return }
     let map = rhi.texture(rhi.TextureDesc { w: size, h: size, layers: CASCADES, format: DEPTH, usage: rhi.TEX_RENDER | rhi.TEX_BIND })
-    s.sun = SunMaps { map, size, views: [rhi.view(map, rhi.ViewDesc { dim: .D2, layer: i, layers: 1 }) for i in 0..CASCADES], cascades: Vec.filled(CASCADES.to_u64(), Cascade {}), casts: Vec.filled(CASCADES.to_u64(), Cast {}), lean: lean_of(f.lean_layout, f.uni, map, f.cmp, f.lights, f.linear) }
+    s.sun = SunMaps { map, size, views: [rhi.view(map, rhi.ViewDesc { dim: .D2, layer: i, layers: 1 }) for i in 0..CASCADES], cascades: Vec.filled(CASCADES.to_u64(), Cascade {}), casts: Vec.filled(CASCADES.to_u64(), Cast {}), shown: Vec.filled(CASCADES.to_u64(), Shown {}), lean: lean_of(f.lean_layout, f.uni, map, f.cmp, f.lights, f.linear) }
 }
 fn SunMaps.free(mut m: SunMaps) needs { rhi.Host } {
     if m.map.id == 0 { return }

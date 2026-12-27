@@ -2,7 +2,7 @@ namespace far_sides
 
 /// A mesh, where it is from, and what is found out about it.
 struct Case { from: str, mesh: geo.Mesh, bare: bool = false, bad: u64 = 0 }
-struct Set { cases: Vec<Case> = [], levels: bool = false, all: bool = false }
+struct Set { cases: Vec<Case> = [], levels: bool = false, rough: bool = false, baked: bool = false, all: bool = false }
 fn say(t: str) needs { std.sys.Stdio } { std.sys.Stdio.write_out(std.bytes.of_str("${t}\n")) ?? () }
 fn Set.add(mut s: Set, from: str, m: geo.Model) {
     for i in 0..m.meshes.len() {
@@ -13,16 +13,18 @@ fn Set.add(mut s: Set, from: str, m: geo.Model) {
 fn Set.one(mut s: Set, name: str, g: geo.Mesh) { s.cases.push(Case { from: name.clone(), mesh: g.clone() }) }
 /// Asks `gfx` about every mesh and shoots at those that it draws without far sides, or at all if so wished.
 fn Set.judge(mut s: Set, rays: u64) needs { std.tasks.Tasks } {
-    if s.levels {
+    if s.levels || s.rough {
+        let rough = s.rough
         let made: Vec<Vec<geo.Mesh>> = [[] for _ in s.cases]
         let from = s.cases.view_of()
-        par.chunks(mut made, 1, { i, mut l => l[0] = gfx.levels_of(from[i].mesh) })
+        par.chunks(mut made, 1, { i, mut l => l[0] = if rough { gfx.rough_levels_of(from[i].mesh) } else { gfx.levels_of(from[i].mesh) } })
         let cases: Vec<Case> = []
         for i in 0..made.len() { for k in 0..made[i].len() { cases.push(Case { from: "${s.cases[i].from}, level $k", mesh: made[i][k].clone() }) } }
         s.cases = cases
     }
-    let all = s.all
+    let (all, baked) = (s.all, s.baked)
     par.chunks(mut s.cases, 1, { _, mut l => {
+        if baked { let _ = l[0].mesh.settle() }
         l[0].bare = gfx.leaves_out(l[0].mesh)
         if l[0].bare || all { l[0].bad = seen(l[0].mesh, rays) }
     } })
@@ -100,7 +102,8 @@ fn Set.file(mut s: Set, path: str) -> bool needs { std.sys.Fs, std.tasks.Tasks }
 }
 
 const HELP: str = """
-far_sides [--rays N] [--levels] [--all] shapes|vehicles|houses|figures|creatures|NAME|FILE ...
+far_sides [--rays N] [--levels | --rough | --baked] [--all] shapes|vehicles|houses|figures|creatures|NAME|FILE ...
+--levels the coarser meshes that gfx makes, --rough those where the processor draws, --baked with the verdict that a mesh gets when a game is built.
 Exit 1 when a mesh is drawn without the far sides of its triangles although one can be seen.
 """
 pub fn main() -> u8 {
@@ -124,6 +127,8 @@ pub fn main() -> u8 {
                     held += 1
                 }
                 "--levels" => s.levels = true
+                "--rough" => s.rough = true
+                "--baked" => s.baked = true
                 "--all" => s.all = true
                 "shapes" => s.shapes()
                 "vehicles" => s.vehicles()

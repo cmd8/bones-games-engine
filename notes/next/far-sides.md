@@ -1,7 +1,8 @@
 # Which meshes are drawn without their far sides: what is known, and how to judge the next change
 
-For whoever changes `engine/gfx/closed.blood`. Since 0.7.0 a mesh is known to be closed in one of two ways: at once by `outward` (every piece of it faces away from its own middle), or by `Sift`, which looks behind its triangles
-a little in each frame.
+For whoever changes `engine/geo/closed.blood`, `engine/geo/proof.blood` or `engine/gfx/closed.blood`. A mesh is known to be closed in one of four ways: it brings its verdict along (`geo.Mesh.settle`, `kit.bake`, a `.glb` or a pack that Bones
+wrote); every piece of it faces away from its own middle (`geo.outward`); the proof finds that no triangle has air behind it (`geo.Judge`); or, where the proof gives up, the old look behind every triangle does. The last two are done
+in play only for what brings no verdict, a counted part in every picture.
 
 ## The test
 `tools/test.sh far-sides`, a minute: `tools/far_sides` shoots rays at every mesh that comes with Bones and at every level of detail that `gfx` makes of it. On SpaceSpark, 26 December 2026: 1,990 meshes, 6,772 levels (2,000 rays each) and
@@ -36,14 +37,22 @@ The looks said no to them before 0.7.0 and still do; `outward` says yes, and tha
 - **One level was wrong, in 0.6.0 as well**: the third level of a piece of cloth of `nora` (mesh 6, 78 triangles, 4 cm wide), folded through itself. It shows only where it differs by under a pixel. Meshes of up to 133 triangles are now looked at in 36
   places a triangle instead of 10. No level is wrong after that; 54 levels and one mesh keep their far sides that did not before. Small meshes that `outward` does not know take up to four times as many frames until they are known.
 
-## For whoever makes the verdict at build time
-- **How much is there to gain?** Of 1,791 meshes (figures, creatures, vehicles, shapes, recipes) 1,502 have no open edge and 1,372 are drawn without far sides. 20,000 rays a mesh see a far side of 67 of the 130 between. So up to
-  63 more could follow, fewer if more rays find something; houses were not counted this way. The larger gain is time: what is known at build time holds in the first picture, not after seconds.
-- **Do not let rays decide, only judge.** They miss narrow gaps (54 found with 2,000 rays, 67 with 20,000). At build time there is room for an exact question: can the pocket behind this triangle be reached from outside? If it cannot, its folds do not matter.
-- **The look at run time has to stay** for meshes that a game makes while it runs, and for the levels of detail: they are made on the player's machine from what is read back (`levels.blood`), and each needs a verdict of its own.
-  A closed mesh can have a level that is not (`nora`), and the other way round. Either the levels are made at build time as well, or they keep `outward` and `Sift`.
-- **A verdict belongs to one exact list of triangles.** `remesh.blood` takes it back when a mesh changes. A stored one needs a sum over places and order of triangles beside it, or an old one makes holes. Anything that moves corners after
-  the verdict (bones, shapes that blend, wind) is a question to settle first: I did not look into how far the present one is safe there.
-- **It says nothing about the eye inside.** The far sides are left out only where the eye is outside the box of the copy, and never for a mirror image (`closed.blood`: `outside`, `stand_of`). That stays a question of each picture.
-- **`tools/far_sides` asks `gfx.leaves_out`**, which works the verdict out afresh. If it comes from a file, let the tool ask what the engine will really use, or it judges something else.
+## Since 0.8: the verdict is made at build time
+The numbers are of SpaceTower, 26 December 2026.
+- **The proof.** Where a surface is cut nowhere by itself, all of a side of it has the same number of layers around it, so one ray for each patch between two cuts is enough, and beside each cut one place on either side. It knows more meshes than
+  the look did and none wrong: 1,675 of 2,087 meshes in play (1,656 before), 1,705 when settled beforehand, which may take longer; of 7,060 levels 5,438 (5,228 before). A mesh of 384 triangles takes 88 microseconds instead of 581, one of 768 takes 181 instead
+  of 470, one of 4,096 takes 989 instead of 1,290. Where cuts are many (the heap of a chest, the rib of a palm) it takes seconds at build time; in play it gives up early and the look goes on.
+- **"Can this pocket be reached from outside?" is not asked.** The proof already forgives most of what the look objected to. About six of the 2,087 meshes keep far sides that no ray has seen (crowns of trees, parts of thornback, falconer, courier,
+  explorer). A search through the air around a mesh would be more code than the whole proof, for these six.
+- **Each level of detail has a verdict of its own.** Levels are still made on the player's machine and are asked there. The coarser meshes that `thin.blood` makes where the processor draws were not asked before 0.8 and went by the whole mesh: 399 of 1,421 of them
+  showed a far side to 5,000 rays.
+- **The sum.** A verdict is a sum over the bits of all places and the order of all triangles, with the answer in its last bit. A mesh that was changed after it was settled has another sum, and is asked again.
+- **Corners that move.** A verdict holds for the places it was made for. A closed tube that a joint bends, by up to 3 radians, never shows a far side; wrung by 150 degrees and bent a little it does, in one of 4,000 rays, and a blended shape can turn a
+  thing inside out (`proof_tests.blood`). So meshes with joints or blended shapes never use a verdict, unless the material says `sides: .Front`. Figures in real poses were not looked at: that is where more could be gained.
+
+## What is left
+- Make the levels of detail at build time, with their verdicts: they are the greater part of what is still looked at in play.
+- A `.glb` of another program that a game loads by itself, and is in no scene, has no verdict until Bones writes it again.
+- **A verdict says nothing about the eye inside.** The far sides are left out only where the eye is outside the box of the copy, and never for a mirror image (`closed.blood`: `outside`, `stand_of`). That stays a question of each picture.
+- **Do not let rays decide, only judge.** They miss narrow gaps (54 found with 2,000 rays, 67 with 20,000). `tools/far_sides` asks `gfx.leaves_out`, with `--baked` for what is settled beforehand and `--rough` for what the processor draws.
 - In a row of things placed one by one (`sheets.blood`) closed ones under `DRAW_WORTH` corners go along with open neighbours, for a call of their own costs more. More closed meshes make these rows whole, so count the calls as well as the time.

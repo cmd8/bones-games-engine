@@ -31,19 +31,12 @@ fn Batch.supply_rolls(mut b: Batch) needs { rhi.Host } {
         if b.roll_buf.id != 0 { rhi.destroy_buffer(b.roll_buf) }
         b.roll_room = want + want / 2
         b.roll_buf = rhi.buffer(b.roll_room * 4 / 16 * 16 + 16, rhi.BUF_STORAGE | rhi.BUF_COPY_DST)
-        for i in 0..b.lots.len() { if b.lots[i].roll.id != 0 {
-            rhi.destroy_group(b.lots[i].roll)
-            b.lots[i].roll = rhi.Group {}
-        } }
-        for s in mut b.sheets { if s.lot.roll.id != 0 {
-            rhi.destroy_group(s.lot.roll)
-            s.lot.roll = rhi.Group {}
-        } }
+        for l in mut b.lots { l.unroll() }
+        for s in mut b.sheets { s.lot.unroll() }
     }
-    for l in b.loose { if b.lots[l.to_u64()].roll.id == 0 && b.enrolled(b.lots[l.to_u64()]) > 0 { b.lots[l.to_u64()].roll = b.bind_roll(b.lots[l.to_u64()].buf) } }
-    for i in 0..b.sheets.len() { if b.sheets[i].lot.roll.id == 0 && b.enrolled(b.sheets[i].lot) > 0 { b.sheets[i].lot.roll = b.bind_roll(b.sheets[i].lot.buf) } }
+    for l in b.loose { if b.lots[l.to_u64()].roll.id == 0 && b.enrolled(b.lots[l.to_u64()]) > 0 { b.lots[l.to_u64()].roll = b.bound(b.lots[l.to_u64()].buf, b.roll_buf) } }
+    for i in 0..b.sheets.len() { if b.sheets[i].lot.roll.id == 0 && b.enrolled(b.sheets[i].lot) > 0 { b.sheets[i].lot.roll = b.bound(b.sheets[i].lot.buf, b.roll_buf) } }
 }
-@cold fn Batch.bind_roll(b: Batch, items: rhi.Buffer) -> rhi.Group needs { rhi.Host } { rhi.group(b.layout, [rhi.Bind.buffer(0, items), rhi.Bind.buffer(1, b.pal_buf), rhi.Bind.buffer(2, b.mat_buf), rhi.Bind.buffer(3, b.roll_buf)]) }
 /// `n` copies from slot `at` on that a view sees, all with the same mesh. `kind` is twice that mesh, and one more where the eye is outside of them.
 @derive(Copy) struct Stretch { at: u32, n: u32, kind: u32 }
 fn Pen.note(mut pen: Pen, at: u32, n: u32, step: u64, away: bool) {
@@ -97,6 +90,10 @@ fn Batch.call_list(b: Batch, mut c: rhi.Cmd, mut pen: Pen, l: u64, id: u32, mut 
         c.sends[to].words = words
         c.sends[to].count = first + seen
         pen.rolls = true
+        if pen.heeds {
+            pen.moves = pen.moves || l == 0 || part.kind != RIGID
+            for s in list { pen.sum = mixed(mixed(pen.sum, s.at.to_u64() << 32 | s.n.to_u64()), s.kind.to_u64()) }
+        }
         for s in 0..counts.len() {
             if counts[s] == 0 { continue }
             pen.step = s / 2

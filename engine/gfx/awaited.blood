@@ -29,7 +29,7 @@ pub fn Batch.fill(mut b: Batch, model: u32, m: geo.Model, last: bool) needs { rh
         b.unsheet(at)
         lot.listed = b.lots[at].listed
         rhi.destroy_buffer(b.lots[at].buf)
-        for g in [b.lots[at].group, b.lots[at].roll] { if g.id != 0 { rhi.destroy_group(g) } }
+        b.lots[at].unbind()
         b.lots[at] = lot
     }
     b.untidy = true

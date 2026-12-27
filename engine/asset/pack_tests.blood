@@ -87,3 +87,14 @@ test "damaged packs and models never trap" (seed: u64) {
     }
     assert bad > 0
 }
+test "a compact model says what is known of the far sides of its meshes as they are read" {
+    let m = geo.Model { name: "ball", meshes: [geo.sphere(1.0, 12)], materials: [geo.Material {}] }
+    let old = encode_model(m, Compact {})
+    assert decode_model(old, 100000000)?.meshes[0].verdict == 0
+    m.settle()
+    let new = encode_model(m, Compact {})
+    // Only eight bytes behind what was there before, where older readers do not look.
+    assert new.len() == old.len() + 8 && new[..old.len()] == old[..]
+    let back = decode_model(new, 100000000)?
+    assert back.meshes[0].settled() == .Some(true) && back.meshes[0].verdict != m.meshes[0].verdict
+}

@@ -188,3 +188,16 @@ test "materials with the same picture have it once in the file" {
     assert k.materials[1].albedo_tex >= 0 && k.textures[k.materials[1].albedo_tex.to_u64()].pixels.view_of() == m.textures[1].pixels.view_of()
     assert k.textures[k.materials[1].emissive_tex.to_u64()].pixels.view_of() == m.textures[2].pixels.view_of()
 }
+test "what is known of the far sides of a mesh travels in the file" {
+    let m = geo.Model { name: "ball", meshes: [geo.sphere(1.0, 12)], materials: [geo.Material { sides: .Any }] }
+    let plain = read(write(m)?, Options {})?.model
+    assert plain.meshes[0].verdict == 0
+    m.settle()
+    for light in [false, true] {
+        let back = read(write(m, light, light)?, Options {})?.model
+        assert back.meshes[0].settled() == .Some(true)
+    }
+    // Another program has moved a corner since: the words of the file count for nothing.
+    m.meshes[0].pos[4] = m.meshes[0].pos[4] + 0.25
+    assert read(write(m)?, Options {})?.model.meshes[0].settled() is .None
+}

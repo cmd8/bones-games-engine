@@ -332,10 +332,11 @@ fn Quality.step(mut q: Quality, c: Cost, w: u32, h: u32) {
         q.owed -= 1
         if q.owed == 0 { q.fit(w, h) }
     }
-    let dt = std.f32.min(c.gap * 0.001, 0.25)
+    if q.auto && c.software && !q.soft { q.soften() }
+    // A processor that draws may need a second for each picture: counted as less, it would show ten that are too large before anything is done about it.
+    let dt = std.f32.min(c.gap * 0.001, if q.soft { 1.0 } else { 0.25 })
     q.m.t += dt
     if !q.auto { return }
-    if c.software && !q.soft { q.soften() }
     q.m.lull = if c.turned { 0.0 } else { q.m.lull + dt }
     if c.beat > 3.0 && c.beat < q.m.beat * 0.9 {
         q.m.beat = c.beat
@@ -381,7 +382,7 @@ fn Quality.step(mut q: Quality, c: Cost, w: u32, h: u32) {
     // A long frame is something being built or loaded; only many in a row are a slow machine.
     if c.gap > 100.0 {
         q.m.holes += 1
-        if q.m.holes < (if c.page > c.gap * 0.5 { 20 } else { 4 }) { return }
+        if q.m.holes < (if q.soft && c.gap > 400.0 && !c.built { 2 } else if c.page > c.gap * 0.5 { 20 } else { 4 }) { return }
     } else { q.m.holes = 0 }
     let slip: f32 = if c.gap > q.limit() { 1.0 } else { 0.0 }
     q.m.rough = std.f32.min(std.f32.max(q.m.rough - dt * 0.2, 0.0) + slip, 4.0)

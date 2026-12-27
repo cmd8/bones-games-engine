@@ -79,6 +79,27 @@ pub fn View.holds(v: View, centre: math.Vec3, radius: f32) -> Held {
     }
     if whole { .Whole } else { .Partly }
 }
+/// The sides of a view that a sphere sticks out of, a bit for each. For a sphere that `sees` keeps: what lies inside it can only be cut off by these.
+fn View.cuts(v: View, centre: math.Vec3, radius: f32) -> u32 {
+    let out: u32 = 0
+    for i in 0..5u64 {
+        let p = v.planes[i]
+        if p.x * centre.x + p.y * centre.y + p.z * centre.z + p.w < radius { out |= 1 << i.to_u32() }
+    }
+    out
+}
+/// Like `holds`, for a sphere inside one with these `cuts`. Most groups at the edge of a picture stick out of one side, so their copies ask once and not five times.
+@inline(always) fn View.within(v: View, cuts: u32, centre: math.Vec3, radius: f32) -> Held {
+    let (left, whole) = (cuts, true)
+    while left != 0 {
+        let p = v.planes[left.trailing_zeros().to_u64()]
+        left &= left - 1
+        let far = p.x * centre.x + p.y * centre.y + p.z * centre.z + p.w
+        if far < -radius { return .Out }
+        if far < radius { whole = false }
+    }
+    if whole { .Whole } else { .Partly }
+}
 /// Which heaps a view sees, as rows of things from `.0` up to `.1`, for `Cmd.draw_indexed`. Neighbours make one row, and so do those with fewer than `gap` unseen
 /// things between them: `DRAW_WORTH` triangles are a good measure. `reach` is how far the things may stray from where they were sorted, such as in the wind.
 pub fn View.rows(v: View, heaps: [geo.Heap], gap: u32, reach: f32) -> Vec<(u32, u32)> {
@@ -115,6 +136,21 @@ test "views keep what is in front and drop the rest" {
     // Small as it is, it is there.
     assert v.holds(math.Vec3.new(0.0, 0.0, -1000.0), 0.1) is .Whole
     assert v.holds(math.Vec3.new(0.0, 0.0, 0.5), 1.0) is .Partly && v.holds(math.Vec3.new(0.0, 0.0, 5.0), 1.0) is .Out
+}
+test "a sphere in a group is held as if it were asked alone" {
+    let m = math.Mat4.perspective_infinite_reverse_rh(1.0, 1.5, 0.1).mul(math.Mat4.look_at_rh(math.Vec3.ZERO, math.Vec3.NEG_Z, math.Vec3.Y))
+    let v = View.from(m, math.Vec3.ZERO, 0.0005, OF_CAMERA)
+    let (out, partly) = (0u32, 0u32)
+    for i in 0..4000u32 {
+        let k = i.to_f32()
+        let mid = math.Vec3.new((k * 0.37).sin() * 14.0, (k * 0.73).sin() * 9.0, (k * 0.19).sin() * 12.0 - 8.0)
+        let one = mid.add(math.Vec3.new((k * 1.3).sin(), (k * 1.7).sin(), (k * 2.1).sin()).scale(1.5))
+        let held = v.within(v.cuts(mid, 3.2), one, 0.5)
+        assert held == v.holds(one, 0.5)
+        if held is .Out { out += 1 }
+        if held is .Partly { partly += 1 }
+    }
+    assert out > 400 && partly > 100 && out + partly < 3600
 }
 test "a parallel view keeps what lies in its box and measures all of it alike" {
     let c = parallel(math.Vec3.ZERO, math.Vec3.Z, 20.0)
