@@ -32,7 +32,7 @@ fn Kit.show_figure(mut k: Kit, at: math.Mat4) {
     k.lit_figures += 1
     k.light(gfx.Light { pos: feet.add(math.Vec3.Y.scale(1.9)).add(to.normalize_or_zero().scale(1.5)), range: 3.4, color: math.Vec3.new(0.80, 0.90, 1.0).scale(FIGURE * dim), shadow: false })
 }
-const FIGURE: f32 = 1.6
+const FIGURE: f32 = 1.1
 /// The light that glowing solids of an item throw on what stands round them, from its middle. It has no shadow, so that many cost little.
 fn halo_of(i: scene.Item, s: scene.Schemas) -> Option<gfx.Light> {
     let (sum, power, at, wide) = (math.Vec3.ZERO, 0.0f32, math.Vec3.ZERO, 0.0f32)

@@ -1,5 +1,6 @@
 ### Changed
 - `kit`: a `terrain` covers itself. What grows or lies there suits its colour (meadow, forest floor, sand with ripples, snow with drifts, stones, earth), its tone changes over tens of metres, ways are worn from the player's start to people, goals and doors where the scene has no `path`, and it is wet and bare where water meets it. A made floor (`material` of bricks, tiles, asphalt …) and hills with `facets` stay as they were. `cover none` under the `terrain` brings back the old ground, `cover KIND tones=0 ways=no` the old cover.
+- `kit`: figures (`Hero`, `npc`, `Actor`) near the eye have a faint light of their own in dark hours, so that dark clothes do not vanish on dark ground. `sky black=1` leaves it out.
 - `sky`: at a low sun, at dusk and at night things get more light of the sky, the moon gives more, shadows of a low sun are softer, and the night sky is darker than the land; by day the shade is 15 % lighter. `sky black=1` in the scene, `Weather.black: 1.0` in code, brings back the old light.
 - `kit`: at dusk and at night a `mesh` with `glow` and no `light` of its own lights the ground round it, softly and without a shadow. `sky black=1` turns that off too.
 - `kit`: a `light` in one entity with a `mesh` no longer throws the shadow of that mesh from within 35 cm: no black disc round the foot of a lamp post.
