@@ -373,6 +373,8 @@ fn Curve.new() -> Curve {
     /// The way the surface looks, with its small bumps, and the way its triangle does; both towards the ray.
     n: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
     flat: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+    /// The place on the round thing that the triangles stand for: from there the lamp is looked for, or each of them would end the light with an edge.
+    sun: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
     col: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
     glow: math.Vec3 = math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }
     rough: f32 = 0.0
@@ -394,9 +396,13 @@ fn Scene.place(s: Scene, o: math.Vec3, d: math.Vec3, far: f32, tri: u32) -> Met 
     let n = norm(s.nrm[k].by(w0).plus(s.nrm[k + 1].by(w1)).plus(s.nrm[k + 2].by(w2)))
     let flat = norm(g)
     if n.on(n) < 0.5 { n = flat }
+    let sun = p
+    for (w, q, m) in [(w0, a, s.nrm[k]), (w1, b, s.nrm[k + 1]), (w2, c, s.nrm[k + 2])] { sun = sun.minus(m.by(less(p.minus(q).on(m), 0.0) * w)) }
     if flat.on(d) > 0.0 {
         flat = flat.neg()
         n = n.neg()
+        // Behind an open sheet the round side is the other one.
+        sun = p
     }
     let (ua, ub, uc) = (s.uv[k], s.uv[k + 1], s.uv[k + 2])
     let uv = v2(ua.x * w0 + ub.x * w1 + uc.x * w2, ua.y * w0 + ub.y * w1 + uc.y * w2)
@@ -429,7 +435,7 @@ fn Scene.place(s: Scene, o: math.Vec3, d: math.Vec3, far: f32, tri: u32) -> Met 
             n = norm(n.plus(tu.by((t.x - 0.5) * 1.6)).plus(tv.by((t.y - 0.5) * 1.6)))
         }
     }
-    Met { p, n, flat, col, glow, rough, metal, opacity, mat }
+    Met { p, n, flat, sun, col, glow, rough, metal, opacity, mat }
 }
 /// The light that a place sends back along the ray, and how much of what lies behind it hides. `seen` is what a shiny thing mirrors and how much of
 /// that the model covers, `lit` how much of the lamp it sees.
@@ -516,7 +522,7 @@ fn Scene.trace(s: Scene, mut open: Waits, e: Eye, o0: [math.Vec3; 8], d: [math.V
             }
             at[i] = s.place(o[i], d[i], reach[i], tri[i])
             if depth < 1 && (at[i].rough < 0.3 || s.looks[at[i].mat.to_u64()].clearcoat > 0.4) && !v.wire { shiny |= bit(i) }
-            if at[i].flat.on(key.dir) > 0.0 && at[i].n.on(key.dir) > 0.0 && !v.wire { sunny |= bit(i) }
+            if at[i].n.on(key.dir) > 0.0 && (at[i].flat.on(key.dir) > 0.0 || at[i].sun != at[i].p) && !v.wire { sunny |= bit(i) }
         } }
         if on == 0 { break }
         let off = o
@@ -529,6 +535,8 @@ fn Scene.trace(s: Scene, mut open: Waits, e: Eye, o0: [math.Vec3; 8], d: [math.V
         }
         let lit = [0.0f32; 8]
         // Two shadow rays each, on a disc turned per pixel; the rays of one pixel share the disc evenly.
+        let high = off
+        for i in 0..8u64 { if at[i].sun != at[i].p { high[i] = at[i].sun.plus(at[i].n.by(tiny * 4.0)) } }
         if sunny != 0 { for q in 0..2u32 {
             let way = d
             let all = (v.fine * v.fine * 2).to_f32()
@@ -538,7 +546,7 @@ fn Scene.trace(s: Scene, mut open: Waits, e: Eye, o0: [math.Vec3; 8], d: [math.V
                 let out = 0.075 * ((j + 0.5) / all).sqrt()
                 way[i] = norm(key.dir.plus(key.across.by(js * out)).plus(key.along.by(jc * out)))
             } }
-            let shut = s.blocked(mut open, v.half, off, way, far, sunny)
+            let shut = s.blocked(mut open, v.half, high, way, far, sunny)
             for i in 0..8u64 { if has(sunny & ~shut, i) { lit[i] += 0.5 } }
         } }
         for i in 0..8u64 { if has(on, i) {

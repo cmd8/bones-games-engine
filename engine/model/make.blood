@@ -17,6 +17,8 @@ fn Builder.sides(b: Builder, mut a: Args, r: f32) -> u32 fails { Bad } {
     if n > 0.0 { return std.num.clamp(n.to_u32(), 3u32, 256u32) }
     if b.curve > 0.0 { return b.few(std.num.clamp((b.fine(a, r) * b.detail).ceil().to_u32(), LEAST, 128u32)) }
     let base: f32 = if r < 0.02 { 10.0 } else if r < 0.06 { 14.0 } else if r < 0.2 { 20.0 } else if r < 0.6 { 28.0 } else { 36.0 }
+    // The corners of a wheel or a jug are seen before anything else of it.
+    if b.edition > 2 { base = if r < 0.02 { 10.0 } else if r < 0.06 { 16.0 } else if r < 0.2 { 26.0 } else { 40.0 } }
     b.few(std.num.clamp((base * b.detail).to_u32(), 6u32, 128u32))
 }
 /// The width a softened edge gets when the recipe says nothing: small against the thinnest side.

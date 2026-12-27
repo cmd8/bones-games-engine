@@ -318,9 +318,23 @@ pub fn noise3(p: math.Vec3, seed: u32) -> f32 {
     let (fx, fy, fz) = (p.x.floor(), p.y.floor(), p.z.floor())
     let (x, y, z) = (fx.to_i32(), fy.to_i32(), fz.to_i32())
     let (u, v, w) = (step(0.0, 1.0, p.x - fx), step(0.0, 1.0, p.y - fy), step(0.0, 1.0, p.z - fz))
-    let a = mix(mix(hash3(x, y, z, seed), hash3(x + 1, y, z, seed), u), mix(hash3(x, y + 1, z, seed), hash3(x + 1, y + 1, z, seed), u), v)
-    let b = mix(mix(hash3(x, y, z + 1, seed), hash3(x + 1, y, z + 1, seed), u), mix(hash3(x, y + 1, z + 1, seed), hash3(x + 1, y + 1, z + 1, seed), u), v)
-    mix(a, b, w)
+    // The four corners on the left of the cell, then the four on the right.
+    let (up, back) = (std.simd.u32x4.from_array([ubits(y), ubits(y + 1), ubits(y), ubits(y + 1)]), std.simd.u32x4.from_array([ubits(z), ubits(z), ubits(z + 1), ubits(z + 1)]))
+    let rest = rows_of(up, back, seed)
+    let (l, r) = (hash_on(ubits(x), rest), hash_on(ubits(x + 1), rest))
+    let q = std.simd.f32x4.to_array(l + (r - l) * std.simd.f32x4.splat(u))
+    mix(mix(q[0], q[1], v), mix(q[2], q[3], v), w)
+}
+/// `hash3` of four places at once, in two halves: what `y`, `z` and the seed give, and with `x` the numbers.
+@overflow(wrap) @inline fn rows_of(y: simd<u32, 4>, z: simd<u32, 4>, seed: u32) -> simd<u32, 4> {
+    (y * std.simd.u32x4.splat(0xd8163841)) ^ (z * std.simd.u32x4.splat(0xcb1ab31f)) ^ std.simd.u32x4.splat(seed * 0x9e3779b9)
+}
+@overflow(wrap) @inline fn hash_on(x: u32, rest: simd<u32, 4>) -> simd<f32, 4> { hash_mixed(std.simd.u32x4.splat(x * 0x8da6b343) ^ rest) }
+@overflow(wrap) @inline fn hash_mixed(from: simd<u32, 4>) -> simd<f32, 4> {
+    let h = (from ^ (from >> std.simd.u32x4.splat(15))) * std.simd.u32x4.splat(0x2c1b3c6d)
+    h = (h ^ (h >> std.simd.u32x4.splat(12))) * std.simd.u32x4.splat(0x297a2d39)
+    h = h ^ (h >> std.simd.u32x4.splat(15))
+    std.simd.u32x4.to_f32(h >> std.simd.u32x4.splat(8)) / std.simd.f32x4.splat(8388608.0) - std.simd.f32x4.splat(1.0)
 }
 /// Three octaves of `noise3`.
 pub fn fractal(p: math.Vec3, seed: u32) -> f32 { (noise3(p, seed) + noise3(p.scale(2.03), seed + 1) * 0.5 + noise3(p.scale(4.1), seed + 2) * 0.25) / 1.75 }

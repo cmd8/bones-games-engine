@@ -224,7 +224,7 @@ fn ready(p: Plan, i: u64, c: Cast, t: Aim, mut d: Ready) needs { std.tasks.Tasks
     } }
     let s: Vec<model.Scene> = []
     if t.files {
-        let f = model_demo.file_of(move m, t.ratios, t.atlas, c.kit[0].art, p.how, c.kit[0].solid().triangles())
+        let f = model_demo.file_of(move m, t.ratios, t.atlas, c.kit[0].art, p.how, c.kit[0].laid_triangles())
         if !f.good { d.fault = f.text.replace("\n", "; ") }
         d.text = f.text
         d.bytes = f.bytes

@@ -38,7 +38,7 @@ fn export_model(given: [str], choice: style.Choice) -> u8 needs { std.sys.Fs, st
         say(wrong)
         return 1
     }
-    let f = file_of(k.finish(how.bake()), a[4], a[5], k.art, how, k.solid().triangles())
+    let f = file_of(k.finish(how.bake()), a[4], a[5], k.art, how, k.laid_triangles())
     if k.art is .Some(q) { say(style_said(q, .File)) }
     if !f.text.is_empty() { say(f.text) }
     if f.bytes.len() == 0 { return 1 }

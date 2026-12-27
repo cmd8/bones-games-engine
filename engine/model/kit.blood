@@ -157,6 +157,8 @@ pub fn Kit.bounds(k: Kit) -> math.Aabb { k.solid().bounds() }
     nrm: Vec<math.Vec3> = []
     uv: Vec<math.Vec2> = []
     col: Vec<math.Vec3> = []
+    /// How much of what lies under the surface shows, 0 to 0.9. Its colour depends on that of the surface, which is not known here: models of other colours share this.
+    bared: Vec<f32> = []
     ao: Vec<f32> = []
     /// Vertices at the same place share a point number.
     point: Vec<u32> = []
@@ -181,23 +183,44 @@ fn Hide.of(p: Part, finishes: [Finish], prints: [Print], tone: f32, at: math.Tra
     while q.step(p, finishes, prints, true) {}
     q.h
 }
+/// Triangles of the kit as its materials want it, boards and patches being cut, before any are cut for shade.
+pub fn Kit.laid_triangles(k: Kit) -> u64 {
+    let (n, w): (u64, Vec<math.Transform>) = (0, k.world())
+    for i in 0..k.parts.len() { if k.parts[i].body.faces() > 0 { n += Hide.of(k.parts[i], k.finishes, k.prints, 0.0, w[i]).tri.len() / 3 } }
+    n
+}
 /// A `Hide` on its way: normals of all corners and worn edges first, then face by face. `made`: the vertex of each kind of corner.
-struct Hiding { h: Hide, normals: Vec<math.Vec3>, edge: Vec<f32> = [], made: Keys, grain: u32, middle: math.Vec3, far: f32, size: f32, tone: f32, face: u64 = 0
+struct Hiding { h: Hide, normals: Vec<math.Vec3>, edge: Vec<f32> = [], made: Keys, grain: u32, middle: math.Vec3, far: f32, size: f32, tone: f32, face: u64 = 0, place: math.Transform
     /// For looks with patches: the side of one on this part, where the part stands, along its own axes, and the points that cuts have made.
-    side: f32, stands: math.Vec3, points: u32, cuts: Keys = Keys.new(1) }
+    side: f32, stands: math.Vec3, points: u32, cuts: Keys = Keys.new(1)
+    laid: Laid = Laid {} }
 /// Faces that one step takes.
 const HIDDEN: u64 = 512
 /// `at` is where the part stands in the model.
 fn Hiding.of(p: Part, tone: f32, at: math.Transform) -> Hiding {
     let b = p.body.bounds()
     let (grain, middle, far) = p.grain_of()
-    Hiding { h: Hide { points: p.body.p.len().to_u32() }, normals: p.body.corner_normals(p.smooth), made: Keys.new(p.body.idx.len()), grain, middle, far, size: fmax(b.max.sub(b.min).length(), 0.01), tone, side: patch_side(b.max.sub(b.min)), stands: at.inverse().transform_vector3(at.translation), points: p.body.p.len().to_u32() }
+    Hiding { h: Hide { points: p.body.p.len().to_u32() }, normals: p.body.corner_normals(p.smooth), made: Keys.new(p.body.idx.len()), grain, middle, far, size: fmax(b.max.sub(b.min).length(), 0.01), tone, place: at, side: patch_side(b.max.sub(b.min)), stands: at.inverse().transform_vector3(at.translation), points: p.body.p.len().to_u32() }
 }
 /// False when all faces are in.
 fn Hiding.step(mut q: Hiding, p: Part, finishes: [Finish], prints: [Print], whole: bool) -> bool {
     let s = p.body
     if q.edge.is_empty() {
         q.edge = s.edge_faces()
+        // How it is laid is asked for by used looks only.
+        if s.faces() > 0 && finishes.any({ f => f.age > 0.0 }) {
+            q.laid = Laid.of(s, (q.tone * 1000000.0).to_i32(), q.place)
+            q.side = patch_side(q.laid.size, finishes[s.mat[0].to_u64()].age)
+        }
+        let n = s.idx.len()
+        q.h.tri.reserve(n)
+        q.h.mat.reserve(n / 3)
+        q.h.pos.reserve(n / 2)
+        q.h.nrm.reserve(n / 2)
+        q.h.col.reserve(n / 2)
+        q.h.uv.reserve(n / 2)
+        q.h.point.reserve(n / 2)
+        q.h.bared.reserve(n / 2)
         return s.faces() > 0
     }
     let h = std.mem.take(mut q.h)
@@ -217,13 +240,25 @@ fn Hiding.step(mut q: Hiding, p: Part, finishes: [Finish], prints: [Print], whol
             let a = n.abs()
             let plane = if a.x >= a.y && a.x >= a.z { 0 } else if a.y >= a.z { 1 } else { 2 }
             let t = s.cut_face(f)
-            for i in 0..t.len() / 3 { for piece in in_patches([corners[t[i * 3].to_u64()], corners[t[i * 3 + 1].to_u64()], corners[t[i * 3 + 2].to_u64()]], plane, look.cracks, look.seed) {
-                let id = [q.vertex(mut h, c, worn, s.mat[f], look, across) for c in piece]
-                for k in 2..id.len() {
-                    for e in [id[0], id[k - 1], id[k]] { h.tri.push(e) }
-                    h.mat.push(s.mat[f])
-                }
-            } }
+            if look.age > 0.0 && in_strip(mut corners, hash3(q.laid.own, f.to_i32(), 7, 504) * 0.5 + 0.5) {
+                let id = [q.vertex(mut h, c, worn, s.mat[f], look, across) for c in corners]
+                for k in t { h.tri.push(id[k.to_u64()]) }
+                for _k in 0..t.len() / 3 { h.mat.push(s.mat[f]) }
+                continue
+            }
+            for part in in_faces(corners, t, n, look.age > 0.0) { for piece in in_patches(part, plane, look.cracks, look.seed) { q.add(mut h, piece, worn, s.mat[f], look, across) } }
+            continue
+        }
+        if look.laid_by_itself(p.unwrap) && look.print < 0 {
+            let face = [Corner { p: s.p[v[i].to_u64()], n: q.normals[s.at[f].to_u64() + i], t: math.Vec2.ZERO, tint: if s.tint.len() > 0 { s.tint[v[i].to_u64()] } else { math.Vec3.ONE }, point: v[i] } for i in 0..v.len()]
+            let t = s.cut_face(f)
+            if look.pattern is .Timber {
+                for part in in_faces(face, t, n, true) { for piece in q.laid.boards(s, f, q.grain, look, part, worn > 0.0) { q.add(mut h, piece, worn, s.mat[f], look, across) } }
+                continue
+            }
+            let id = [q.vertex(mut h, c, worn, s.mat[f], look, across) for c in q.laid.wrapped(s, f, q.grain, look, face)]
+            for k in t { h.tri.push(id[k.to_u64()]) }
+            for _k in 0..t.len() / 3 { h.mat.push(s.mat[f]) }
             continue
         }
         let id: Vec<u32> = []
@@ -261,11 +296,34 @@ fn Hiding.vertex(mut q: Hiding, mut h: Hide, c: Corner, worn: f32, mat: u32, loo
         h.nrm.push(m)
         h.uv.push(t)
         h.point.push(point)
-        let spots = 0.55 + 0.45 * noise3(o.scale(9.0 / q.size), 5)
-        let light = 1.0 + look.wear * worn * spots * 1.1 + look.uneven * (q.tone * 0.9 + noise3(o.scale(3.0 / fmax(across, 0.05)), 9) * 0.5)
-        h.col.push(c.tint.scale(light))
+        let spots = if look.wear * worn == 0.0 { 0.0 } else { 0.55 + 0.45 * noise3(o.scale(9.0 / q.size), 5) }
+        let much = if look.uneven == 0.0 { 0.0 } else { look.uneven * (q.tone * 0.9 + noise3(o.scale(3.0 / fmax(if look.age > 0.0 { q.size } else { across }, 0.05)), 9) * 0.5) }
+        h.col.push(if look.age > 0.0 { look.toned(c.tint.scale(1.0 + much), q.tone) } else { c.tint.scale(1.0 + look.wear * worn * spots * 1.1 + much) })
+        h.bared.push(if look.age > 0.0 { fmin(worn * spots * look.wear * 1.6, 0.9) } else { 0.0 })
     }
     e
+}
+/// Takes in a flat, convex piece of a face.
+fn Hiding.add(mut q: Hiding, mut h: Hide, piece: [Corner], worn: f32, mat: u32, look: Finish, across: f32) {
+    let first = q.vertex(mut h, piece[0], worn, mat, look, across)
+    let last = q.vertex(mut h, piece[1], worn, mat, look, across)
+    for k in 2..piece.len() {
+        let next = q.vertex(mut h, piece[k], worn, mat, look, across)
+        for e in [first, last, next] { h.tri.push(e) }
+        h.mat.push(mat)
+        last = next
+    }
+}
+/// A face as pieces that can be cut along lines: itself when it bulges everywhere and `whole` allows it, else its triangles `t`.
+fn in_faces(face: Vec<Corner>, t: [u32], n: math.Vec3, whole: bool) -> Vec<Vec<Corner>> {
+    let k = face.len()
+    let bulges = whole
+    if whole { for i in 0..k {
+        let (a, b, c) = (face[i].p, face[(i + 1) % k].p, face[(i + 2) % k].p)
+        if b.sub(a).cross(c.sub(b)).dot(n) <= 0.0 { bulges = false }
+    } }
+    if bulges { return [face.clone()] }
+    [[face[t[i * 3].to_u64()], face[t[i * 3 + 1].to_u64()], face[t[i * 3 + 2].to_u64()]] for i in 0..t.len() / 3]
 }
 /// 1 for the narrow faces of bevels, which catch wear, 0 for the rest.
 fn Solid.edge_faces(s: Solid) -> Vec<f32> {
@@ -352,7 +410,7 @@ pub fn Kit.same_shapes(a: Kit, b: Kit) -> bool {
     if a.parts.len() != b.parts.len() || a.finishes.len() != b.finishes.len() || !a.same_prints(b) { return false }
     for i in 0..a.finishes.len() {
         let (f, g) = (a.finishes[i].clone(), b.finishes[i].clone())
-        if !f.alike(g) || f.print != g.print || f.wear != g.wear || f.uneven != g.uneven || f.cracks != g.cracks || f.seed != g.seed || (f.mat.alpha is .Blend) != (g.mat.alpha is .Blend) { return false }
+        if !f.alike(g) || f.print != g.print || f.wear != g.wear || f.uneven != g.uneven || f.cracks != g.cracks || f.seed != g.seed || f.age != g.age || (f.mat.alpha is .Blend) != (g.mat.alpha is .Blend) { return false }
     }
     let (w, v) = (a.world(), b.world())
     for i in 0..a.parts.len() {
@@ -470,33 +528,40 @@ pub fn Kit.hulls(k: Kit, corners: u32) -> Vec<geo.Mesh> {
     let t = Tape {}
     k.hulls_on(corners, mut t)
 }
+/// One part after the other: handed out to all threads of a browser, together with the corners in `Shading.step`, a first visit took 160 to 600 ms longer with eight of them.
 fn Kit.hulls_on(k: Kit, corners: u32, mut tape: Tape) -> Vec<geo.Mesh> {
     let w = k.world()
     let out: Vec<geo.Mesh> = []
     for i in 0..k.parts.len() {
         let p = k.parts[i]
         if p.body.faces() == 0 { continue }
-        let q = [w[i].transform_point3(v) for v in p.body.p]
         let s = tape.shape() ?? {
-            let h = hull(q, corners)
-            tape.note(h, hull_work(q.len(), h.p.len()))
+            let h = hull([w[i].transform_point3(v) for v in p.body.p], corners)
+            tape.note(h, hull_work(p.body.p.len(), h.p.len()))
             h
         }
-        out.push(s.to_mesh(p.name, 1.0))
+        out.push(s.unworn_mesh(p.name, 1.0))
     }
     out
 }
 /// The whole model's convex solid with at most `corners` corners.
 pub fn Kit.single_hull(k: Kit, corners: u32) -> geo.Mesh {
     let s = k.solid()
-    hull(s.p, corners).to_mesh("hull", 1.0)
+    hull(s.p, corners).unworn_mesh("hull", 1.0)
 }
 /// A plain mesh without baking: normals split at `smooth` degrees, box UVs in metres.
-pub fn Solid.to_mesh(s: Solid, name: str, smooth: f32) -> geo.Mesh {
+pub fn Solid.to_mesh(s: Solid, name: str, smooth: f32) -> geo.Mesh { s.mesh_with(name, smooth, true) }
+/// The same for what only bodies bump into: where its edges would be rubbed is not looked for, which is half of the work.
+fn Solid.unworn_mesh(s: Solid, name: str, smooth: f32) -> geo.Mesh { s.mesh_with(name, smooth, false) }
+fn Solid.mesh_with(s: Solid, name: str, smooth: f32, worn: bool) -> geo.Mesh {
     let plain = s.clone()
     plain.paint(0)
     let look = [Finish { name: "plain", mat: geo.Material {}, metres: 1.0, wear: 0.0, uneven: 0.0 }]
-    let h = Hide.of(Part { name: name.clone(), body: move plain, smooth }, look, [], 0.0, math.Transform.IDENTITY)
+    let p = Part { name: name.clone(), body: move plain, smooth }
+    let q = Hiding.of(p, 0.0, math.Transform.IDENTITY)
+    if !worn { q.edge = Vec.filled(p.body.faces(), 0.0f32) }
+    while q.step(p, look, [], true) {}
+    let h = q.h
     let m = geo.Mesh { name: name.clone() }
     for i in 0..h.pos.len() {
         let _ = m.add(h.pos[i], h.nrm[i], h.uv[i].x, h.uv[i].y)

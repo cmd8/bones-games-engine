@@ -316,6 +316,7 @@ fn Shaded.split(mut s: Shaded, least: u64) -> bool {
                 s.h.nrm.push(s.h.nrm[i].add(s.h.nrm[j]).normalize_or_zero())
                 s.h.uv.push(s.h.uv[i].add(s.h.uv[j]).scale(0.5))
                 s.h.col.push(s.h.col[i].add(s.h.col[j]).scale(0.5))
+                s.h.bared.push((s.h.bared[i] + s.h.bared[j]) * 0.5)
                 s.h.ao.push(s.told[e])
                 s.h.point.push(pt)
             }

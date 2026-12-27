@@ -49,7 +49,7 @@ test "roles are colours, what has no look gets the first of them, and settings c
     let k = made("style art=inked main=#00ff00\na: box 1\nb: box 1 color=accent\nc: box 1 color=main\nd: box 1 mat=oak", "")
     let green = colour("#00ff00") ?? math.Vec3.ZERO
     assert k.finishes[0].mat.albedo.distance(green) < 0.0001 && k.finishes[1].mat.albedo.distance(colour("#ffcc30") ?? green) < 0.0001
-    let .Some(oak) = finish("oak") else { assert false }
+    let .Some(oak) = finish_of("oak", 3) else { assert false }
     assert k.finishes[2].mat.albedo.distance(oak.mat.albedo) < 0.0001
     let q = made("style art=inked main=#00ff00\na: box 1", "main=#0000ff")
     assert q.finishes[0].mat.albedo.distance(colour("#0000ff") ?? green) < 0.0001

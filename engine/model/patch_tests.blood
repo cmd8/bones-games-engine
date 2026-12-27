@@ -56,16 +56,28 @@ test "a face cut into patches is the same face" {
     }
     assert (sum - 2.3 * 1.7 * 0.5).abs() < 0.0005
 }
+test "a face of any size is cut in an end of time" {
+    for far in [100000.0f32, 1000000000.0f32, std.f32.INFINITY] {
+        let face = [Corner { p, n: v3(0.0, 0.0, 1.0), t: v2(p.x, p.y), tint: math.Vec3.ONE, point: NONE } for p in [math.Vec3.ZERO, v3(far, 0.0, 0.0), v3(0.0, far, 0.0)]]
+        assert in_patches(face, 1, 0.5, 3).len() == 1
+    }
+}
 test "walls have patches of a size that suits them, and a recipe has to ask for them" { provide { std.tasks.PoolTasks } {
     assert patch_side(v3(3.0, 2.8, 0.2)) == 1.2 && patch_side(v3(0.6, 0.3, 0.4)) == 0.15 && patch_side(v3(200.0, 100.0, 1.0)) > 8.0
     let wall = "wall: box (3, 2.8, 0.2) at=(0, 1.4, 0) mat=concrete\nrod: cylinder 0.1 1 at=(3, 0.5, 0) mat=brass"
     let b = Bake { texture: 32, ao_rays: 0 }
-    let (old, new) = (build_text("model a\n$wall", "")?.finish(b), build_text("model a materials=2\n$wall", "")?.finish(b))
+    let (old, new) = (build_text("model a materials=1\n$wall", "")?.finish(b), build_text("model a materials=2\n$wall", "")?.finish(b))
     assert old.meshes[0].vertex_count() < new.meshes[0].vertex_count()
     for m in new.meshes { assert m.problem() == "" }
-    // A game that says nothing gets what it always got, and so does one that says 1.
-    let one = build_text("model a materials=1\n$wall", "")?.finish(b)
-    assert one.meshes[0].pos == old.meshes[0].pos && one.meshes[0].uv == old.meshes[0].uv && one.textures[0].pixels == old.textures[0].pixels
+    // Who says nothing gets walls that somebody has lived with, laid in the same patches.
+    let now = build_text("model a\n$wall", "")?.finish(b)
+    let (g, h) = (now.meshes[0].clone(), new.meshes[0].clone())
+    let grid = [h.at(i) for i in 0..h.vertex_count()]
+    for i in 0..g.vertex_count() { let at = g.at(i)
+        assert grid.any({ q => q.distance_sq(at) < 0.0000001 })
+    }
+    // Its sides are cut whole and not triangle by triangle.
+    assert g.vertex_count() < h.vertex_count() && now.textures[0].pixels != new.textures[0].pixels
     let (none, all) = (build_text("model a materials=2\nw: box (3, 3, 0.2) mat=plaster cracks=0", "")?.finish(b), build_text("model a materials=2\nw: box (3, 3, 0.2) mat=plaster cracks=1", "")?.finish(b))
     assert none.meshes[0].uv != all.meshes[0].uv
 } }
@@ -74,8 +86,8 @@ fn wrong_with(text: str) -> str needs { std.tasks.Tasks } {
     ""
 }
 test "what is wrong with a material is said with the line that makes it, and its name is kept" { provide { std.tasks.PoolTasks } {
-    assert wrong_with("model a materials=3\nb: box 1").contains("`materials` is 1 or 2")
-    assert wrong_with("model a\nb: box 1 mat=plaster cracks=0.5").contains("materials=2")
+    assert wrong_with("model a materials=4\nb: box 1").contains("`materials` is 1, 2 or 3")
+    assert wrong_with("model a materials=1\nb: box 1 mat=plaster cracks=0.5").contains("materials=1")
     assert wrong_with("model a\nb: box 1 mat=trim\nmaterial trim = brass").contains("only on line 3")
     assert wrong_with("model a\nb: box 1 mat=trimm\nmaterial trim = brass").contains("no material `trimm`")
     // `wall` was called `plaster_wall` when a finish of the kit that no face has had taken its look.
