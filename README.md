@@ -125,7 +125,7 @@ Node and `lld` are often older there: [Linux](docs/LINUX.md) says where to get t
 
 ```sh
 # 1. The Blood compiler, in the version this engine is tested with
-curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh && sh install.sh --version 0.0.24
+curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh && sh install.sh --version 0.0.25
 export PATH="$HOME/.blood/bin:$PATH"
 
 # 2. The engine
@@ -176,11 +176,11 @@ tools/blood check
 - **From 0.6.0 nothing has to change** for a game to build: the compiler and the libraries are the same. Look at lakes wider than 300 m, which are a sea now, and raise `version` in `net.RoomDesc` as said above. A shader of your own that calls `bones_shaped` or `bones_decals` between `//#more` and `//#end` needs `//#shaped` or `//#decals` there now ([why](engine/rhi/README.md#parts-of-a-shader-for-later)).
 - **From 0.5 or older, record again** what you play back: recorded runs, and partners in `rollback`, do not agree with builds of 0.6.0 and later, for the compiler's library works out the lengths of vectors more exactly since then.
 - **What your game may have to change** stands under Changed and Removed of each version in the [changelog](CHANGELOG.md), with what to do.
-- **The compiler: `blood toolchain install 0.0.24`** (about 230 MB, into `~/.blood/toolchains`). `workspace.blood` names Blood 0.0.24, and a `blood` of another version then starts that one, in this folder only; your default stays.
+- **The compiler: `blood toolchain install 0.0.25`** (about 230 MB, into `~/.blood/toolchains`). `workspace.blood` names Blood 0.0.25, and a `blood` of another version then starts that one, in this folder only; your default stays.
 - **Without that command**, `blood` asks in a terminal whether it may fetch it, and where nobody can answer, as with an agent or in CI, it stops and names the version it lacks. `BLOOD_TOOLCHAIN_AUTO=1` lets it fetch without asking.
-- **One compiler takes one version of Bones.** A checkout of 0.7.0 needs Blood 0.0.23: `BLOOD_TOOLCHAIN=0.0.23 tools/blood check`, if 0.0.24 is your default; so does 0.6.0.
+- **One compiler takes one version of Bones.** A checkout of 0.7.0 needs Blood 0.0.23: `BLOOD_TOOLCHAIN=0.0.23 tools/blood check`, if 0.0.25 is your default; so does 0.6.0.
 - **Games made by `tools/bones new`** stand in `games/` and use the compiler and the lock of the checkout.
-- **A project in a folder of its own** has a lock of its own: run `blood toolchain use 0.0.24` there, then `blood pkg lock`. Where its `package.blood` takes packages of Bones by a git tag, write the new tag there first; nothing else changes it.
+- **A project in a folder of its own** has a lock of its own: run `blood toolchain use 0.0.25` there, then `blood pkg lock`. Where its `package.blood` takes packages of Bones by a git tag, write the new tag there first; nothing else changes it.
 
 ## Use it with your agent
 
