@@ -359,6 +359,11 @@ test('a build that a newer one cancelled waits for it and has its turn', async (
   assert.deepEqual([r.code, r.free, n], [0, true, 2])
   n = 0; assert.equal((await turn(async () => { n++; return { code: 1, all: 'error: something else' } })).code, 1); assert.equal(n, 1)
 })
+test('a build is asked again when another game was deleted or written while the compiler read it, but not for ever', async () => {
+  const gone = { code: 1, all: '[load] rejected store_error: cannot read this file (games/other/other.blood)' }; let n = 0
+  assert.equal((await turn(async () => n++ ? { code: 0, all: 'built' } : gone)).code, 0); assert.equal(n, 2)
+  n = 0; assert.equal((await turn(async () => { n++; return gone })).code, 1); assert.equal(n, 3)
+})
 test('tests are asked for a second time only where the compiler lost track of them', () => {
   const wide = { name: 'selection', why: 'over 500 tests; pass --all-reaching' }, gap = { name: 'selection', why: 'incomplete K2 dependency evidence' }
   for (const refusals of [[wide], [gap], [gap, wide]]) assert.ok(lost({ refusals }))
