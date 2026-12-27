@@ -42,7 +42,7 @@ Bones 19871e51 (`join/0.8`), three.js r188 `WebGPURenderer`. Here: RTX 5090, Lin
 
 **5. One sample in the room when TAA is on.** *Small.* three.js's example draws one sample with TAA, Bones four. Rows of another machine (GB10, `notes/next/room-light.md`): one sample 0.292 against 0.725 ms for the room's light pass; the M4's lab: one sample halves a cheap solid pixel (0.131 against 0.250 ms). With 4 this brings `postprocessing_ao` with TAA from 0.85 to about level or 1.1 (estimated). It is what the other side draws, so no loss.
 
-**6. Sparks: one value, a cheap pixel, moved 60 times a second.** *Small.* M4: scene pass 1.69 against 1.03 ms, and Bones's compute passes that count and pack the sparks 0.25. Cheaper pixels and less handed over end close to three.js in the earlier rows. three.js moves them 60 times a second, Bones in every picture. Together about level. **Not** by compute, by half size or after the samples are joined: all slower on the M4 (2.66, 1.64, 1.88 against 1.30 ms).
+**6. Sparks: one value, a cheap pixel, moved 60 times a second.** *Small.* Apple only: on the RTX 5090 Bones's sparks are ahead by the card's clock (scene pass 0.130 against 0.157 ms, all passes 0.173 against 0.187, five rounds). M4: scene pass 1.69 against 1.03 ms, and Bones's compute passes that count and pack the sparks 0.25. Cheaper pixels and less handed over end close to three.js in the earlier rows. three.js moves them 60 times a second, Bones in every picture. Together about level. **Not** by compute, by half size or after the samples are joined: all slower on the M4 (2.66, 1.64, 1.88 against 1.30 ms).
 
 **7. Large blended things after the samples are joined.** *Middling, and another picture.* Lab: 64 panes take 1.65 against 2.26 ms on the M4 (0.73), 0.70 on the RTX 5090 (one round). But edges of panes are then not smoothed and a pane cuts a solid edge by the pixel: a gain by drawing less, so only if that is said and wanted. Wrong for sparks (1.45 times as long on the M4).
 
@@ -147,7 +147,7 @@ Two causes run through all of them: **what one lit pixel costs on Apple's card**
 ## How it was measured
 - `card/card-lab.mjs`: no engine, the same work sent in several ways by turns, the picture of each way set against the first.
 - `card/census.mjs`: passes, targets, what is loaded and kept, calls and corners of a picture of any page. `card/texts.mjs`: the shader texts of both sides.
-- `card/leave-out.mjs`: what a pass costs, by leaving it out of the running page.
+- `card/leave-out.mjs`: what a pass costs, by leaving it out of the running page. It worked on the M4 in a window. **Headless on the RTX 5090 it failed**: with the gate the pages ran at 6 to 400 ms a picture and the costs are noise (`card/rows/turn-b-5090.txt`, kept as void).
 - `stress/lab.mjs` of versus `v08/blended` with `card/*-variants.mjs`: the real page with a changed shader text, by turns with the unchanged one, pictures compared pixel by pixel.
 - Every number of mine is the middle of five rounds by turns unless it says "one round"; what the M4 says was run there by judge-m4.
 
