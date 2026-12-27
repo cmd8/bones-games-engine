@@ -168,7 +168,7 @@ pub fn Ui.big_title(mut u: Ui, t: str, size: f32, wide: f32, most: u32) {
 }
 /// Words straight on the scene that a `Dusk` lies behind: heavier where a small window makes them small.
 fn Ui.veiled_words(mut u: Ui, t: str, size: f32) {
-    let small = u.h < 560.0 || u.narrow()
+    let small = size * u.scale < 16.0 || u.h < 560.0 || u.narrow()
     u.styled(t, TextStyle { outline: if small { 1.9 } else { 1.6 }, outline_color: u.theme.edge.alpha(0.92), ..u.style(size, if small { BOLD } else { u.theme.body }, u.theme.mark.lighter(0.6)) }, true)
 }
 
@@ -195,7 +195,7 @@ pub fn Ui.title_screen(mut u: Ui, name: str, tagline: str, items: [str], footer:
         u.big_title(name, size, wide, if narrow { 3 } else { 2 })
         if !tagline.is_empty() { u.veiled_words(tagline, 19.0) }
         u.close()
-        u.open("title menu", Area { anchor: .Bottom, dy: if footer.is_empty() || narrow && u.touch { 34.0 } else if narrow { 76.0 } else { 62.0 }, ..main })
+        u.open("title menu", Area { anchor: .Bottom, dy: if footer.is_empty() { 34.0 } else if narrow && u.touch { 50.0 } else if narrow { 76.0 } else { 62.0 }, ..main })
         picked = u.title_items(items, row)
         u.close()
     } else {
