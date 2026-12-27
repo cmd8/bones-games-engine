@@ -224,6 +224,21 @@ fn tile_noise(u: f32, v: f32, px: i32, py: i32, seed: u32) -> f32 {
     let (i0, i1, j0, j1) = (wrap(i, px), wrap(i + 1, px), wrap(j, py), wrap(j + 1, py))
     mix(mix(hash3(i0, j0, 7, seed), hash3(i1, j0, 7, seed), s), mix(hash3(i0, j1, 7, seed), hash3(i1, j1, 7, seed), s), t) * 0.5 + 0.5
 }
+/// `tile_noise` along one row, `v` and all but `u` being the same: what is dear is done once for each bump and not for each pixel.
+struct Lane { px: i32, at: Vec<f32> }
+fn Lane.of(v: f32, px: i32, py: i32, seed: u32) -> Lane {
+    let y = v * py.to_f32()
+    let j = y.floor().to_i32()
+    let t = step(0.0, 1.0, y - j.to_f32())
+    let (j0, j1) = (wrap(j, py), wrap(j + 1, py))
+    Lane { px, at: [mix(hash3(wrap(i, px), j0, 7, seed), hash3(wrap(i, px), j1, 7, seed), t) * 0.5 + 0.5 for i in 0..px + 1] }
+}
+/// `u` from 0 to 1.
+fn Lane.of_u(l: Lane, u: f32) -> f32 {
+    let x = u * l.px.to_f32()
+    let i = std.num.clamp(x.floor().to_i32(), 0, l.px - 1)
+    mix(l.at[i.to_u64()], l.at[i.to_u64() + 1], step(0.0, 1.0, x - i.to_f32()))
+}
 fn tile_fractal(u: f32, v: f32, px: i32, py: i32, seed: u32) -> f32 {
     (tile_noise(u, v, px, py, seed) * 8.0 + tile_noise(u, v, px * 2, py * 2, seed + 1) * 4.0 + tile_noise(u, v, px * 4, py * 4, seed + 2) * 2.0 + tile_noise(u, v, px * 8, py * 8, seed + 3)) / 15.0
 }
@@ -322,7 +337,7 @@ pub fn textures(p: Pattern, mut m: geo.Material, n: u32) -> (geo.Image, geo.Imag
 }
 /// One row of pixels.
 fn Pattern.row(p: Pattern, j: u64, n: u32, mut out: [Dab]) {
-    if (p is .Daub || p is .Poured || p is .Weathered) && out.len() % (STAIN_STEP * 2) == 0 { return p.stained_row((j.to_f32() + 0.5) / n.to_f32(), mut out) }
+    if p is .Daub || p is .Poured || p is .Weathered { return p.stained_row((j.to_f32() + 0.5) / n.to_f32(), mut out) }
     let w = p.wide(n).to_f32()
     for i in 0..out.len() { out[i] = p.dab((i.to_f32() + 0.5) / w, (j.to_f32() + 0.5) / n.to_f32()) }
 }

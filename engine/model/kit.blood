@@ -181,6 +181,12 @@ fn Hide.of(p: Part, finishes: [Finish], prints: [Print], tone: f32, at: math.Tra
     while q.step(p, finishes, prints, true) {}
     q.h
 }
+/// Triangles of the kit as its materials want it, boards and patches being cut, before any are cut for shade.
+pub fn Kit.laid_triangles(k: Kit) -> u64 {
+    let (n, w): (u64, Vec<math.Transform>) = (0, k.world())
+    for i in 0..k.parts.len() { if k.parts[i].body.faces() > 0 { n += Hide.of(k.parts[i], k.finishes, k.prints, 0.0, w[i]).tri.len() / 3 } }
+    n
+}
 /// A `Hide` on its way: normals of all corners and worn edges first, then face by face. `made`: the vertex of each kind of corner.
 struct Hiding { h: Hide, normals: Vec<math.Vec3>, edge: Vec<f32> = [], made: Keys, grain: u32, middle: math.Vec3, far: f32, size: f32, tone: f32, face: u64 = 0, place: math.Transform
     /// For looks with patches: the side of one on this part, where the part stands, along its own axes, and the points that cuts have made.

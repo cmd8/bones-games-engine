@@ -127,11 +127,11 @@ fn cracked(line: [(f32, f32, f32)], x: f32, y: f32, wide: f32, fine: f32) -> f32
     most
 }
 /// The crack of the patch that a place of the texture lies in: 0 in a plain one, and near every edge.
-fn crack_at(u: f32, v: f32, wide: f32) -> f32 {
+fn crack_at(u: f32, v: f32, wide: f32, bend: math.Vec2) -> f32 {
     let (a, b) = ((u * 2.0).floor(), (v * 2.0).floor())
     if a < 0.5 { return 0.0 }
-    let x = u * 2.0 - a + (tile_noise(u * 2.0, v * 2.0, 16, 16, 61) - 0.5) * 0.045
-    let y = v * 2.0 - b + (tile_noise(u * 2.0, v * 2.0, 16, 16, 62) - 0.5) * 0.045
+    let x = u * 2.0 - a + (bend.x - 0.5) * 0.045
+    let y = v * 2.0 - b + (bend.y - 0.5) * 0.045
     if b < 0.5 { fmax(cracked(CRACK_A, x, y, wide, 0.009), cracked(FORK_A, x, y, wide, 0.009)) } else { fmax(cracked(CRACK_B, x, y, wide, 0.009), cracked(FORK_B, x, y, wide, 0.009)) }
 }
 /// `tile_fractal` and `tile_noise` about 0 that look the same after half a turn: what all patches share, or a turned one would not fit its neighbours.
@@ -151,32 +151,44 @@ fn pore_at(x: f32, y: f32) -> f32 { (1.0 - step(0.05, 0.13, tile_cells(x, y, 15,
 /// Brightness, height in texture widths and extra roughness of a pattern with patches, as `Pattern.at` gives them for the others.
 fn Pattern.patch(p: Pattern, u: f32, v: f32) -> (f32, f32, f32) {
     let (i, j) = ((u * 2.0).floor(), (v * 2.0).floor())
-    p.patch_with(u, v, p.lumps(u * 2.0 - i, v * 2.0 - j, (i + j * 2.0).to_u32()))
+    let (x, y) = (u * 2.0 - i, v * 2.0 - j)
+    let bend = if i < 0.5 { math.Vec2.ZERO } else { v2(tile_noise(u * 2.0, v * 2.0, 16, 16, 61), tile_noise(u * 2.0, v * 2.0, 16, 16, 62)) }
+    p.patch_with(u, v, p.lumps(x, y, (i + j * 2.0).to_u32()), Grain { fine: even_noise(x, y, 60, 60, 14), pits: if p is .Render || p is .Cast { 0.0 } else { even_noise(x, y, 26, 26, 33) }, bend })
+}
+/// What is finest in a pattern with patches: sand, pits, and how a crack wavers.
+@derive(Copy) struct Grain { fine: f32, pits: f32, bend: math.Vec2 }
+/// The grain along one row, `y` of its patches.
+struct Grains { fine: [Lane; 2], pits: [Lane; 2], bend: [Lane; 2] }
+fn Grains.of(y: f32) -> Grains {
+    Grains { fine: [Lane.of(y, 60, 60, 14), Lane.of(1.0 - y, 60, 60, 14)], pits: [Lane.of(y, 26, 26, 33), Lane.of(1.0 - y, 26, 26, 33)], bend: [Lane.of(y, 16, 16, 61), Lane.of(y, 16, 16, 62)] }
+}
+fn Grains.at(g: Grains, x: f32) -> Grain {
+    Grain { fine: (g.fine[0].of_u(x) + g.fine[1].of_u(1.0 - x) - 1.0) * 0.7071, pits: (g.pits[0].of_u(x) + g.pits[1].of_u(1.0 - x) - 1.0) * 0.7071, bend: v2(g.bend[0].of_u(x), g.bend[1].of_u(x)) }
 }
 /// The widest unevenness of a pattern with patches at a place of patch `k`: waves of the trowel, clouds of cement, lumps of stone.
 fn Pattern.lumps(p: Pattern, x: f32, y: f32, k: u32) -> f32 {
     if p is .Render { own_clouds(x, y, k, 3, 5, 12) } else if p is .Cast { own_clouds(x, y, k, 3, 3, 23) } else { own_clouds(x, y, k, 6, 6, 12) }
 }
-/// The same where its `lumps` are known.
-fn Pattern.patch_with(p: Pattern, u: f32, v: f32, lump: f32) -> (f32, f32, f32) {
+/// The same where its `lumps` and its grain are known.
+fn Pattern.patch_with(p: Pattern, u: f32, v: f32, lump: f32, g: Grain) -> (f32, f32, f32) {
     let (i, j) = ((u * 2.0).floor(), (v * 2.0).floor())
     let (x, y) = (u * 2.0 - i, v * 2.0 - j)
-    let fine = even_noise(x, y, 60, 60, 14)
+    let fine = g.fine
     if p is .Render {
         // Trowelled flat: long, low waves, and grains of sand.
         let wave = lump
-        let crack = crack_at(u, v, 0.010)
+        let crack = crack_at(u, v, 0.010, g.bend)
         (unit(0.93 + wave * 0.10 + fine * 0.035 - crack * 0.24), wave * 0.0035 + fine * 0.00025 - crack * 0.0012, fine * 0.06)
     } else if p is .Cast {
         // Clouds of lighter and darker cement, and the pores of air that stood at the boards.
         let cloud = lump
         let pore = fmax(pore_at(x, y), pore_at(1.0 - x, 1.0 - y))
-        let crack = crack_at(u, v, 0.009)
+        let crack = crack_at(u, v, 0.009, g.bend)
         (unit(0.88 + cloud * 0.22 + fine * 0.05 - pore * 0.22 - crack * 0.26), cloud * 0.0010 + fine * 0.00025 - pore * 0.0012 - crack * 0.0012, fine * 0.06)
     } else {
         // Dressed stone: lumps as large as a hand, pits, short cracks.
-        let pit = step(0.15, 0.27, even_noise(x, y, 26, 26, 33))
-        let crack = crack_at(u, v, 0.013)
+        let pit = step(0.15, 0.27, g.pits)
+        let crack = crack_at(u, v, 0.013, g.bend)
         (unit(0.82 + lump * 0.42 + fine * 0.07 - pit * 0.07 - crack * 0.26), lump * 0.011 + fine * 0.0004 - pit * 0.0012 - crack * 0.0022, 0.0)
     }
 }
