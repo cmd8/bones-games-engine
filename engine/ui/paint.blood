@@ -368,7 +368,8 @@ fn Ui.paint_group(mut u: Ui, i: u64) {
             } else {
                 // It reaches beyond the edge that the words stand at.
                 let q = r.inset(-50.0)
-                u.canvas.shadow(Rect { x: q.x - 200.0, w: q.w + 200.0, ..q }, 150.0, 170.0, k)
+                // No softer than the box is high: a low one would never grow dark in its middle.
+                u.canvas.shadow(Rect { x: q.x - 200.0, w: q.w + 200.0, ..q }, 150.0, std.f32.min(170.0, q.h * 0.6), k)
             }
             u.wrote(i, CLEAR, .Some(k.fade(0.88)))
         }

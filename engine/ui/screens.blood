@@ -166,8 +166,11 @@ pub fn Ui.big_title(mut u: Ui, t: str, size: f32, wide: f32, most: u32) {
     }
     u.close()
 }
-/// Words straight on the scene that a `Veil` lies behind.
-fn Ui.veiled_words(mut u: Ui, t: str, size: f32) { u.styled(t, TextStyle { outline: 1.6, outline_color: u.theme.edge.alpha(0.9), ..u.style(size, u.theme.body, u.theme.mark.lighter(0.6)) }, true) }
+/// Words straight on the scene that a `Dusk` lies behind: heavier where a small window makes them small.
+fn Ui.veiled_words(mut u: Ui, t: str, size: f32) {
+    let small = u.h < 560.0 || u.narrow()
+    u.styled(t, TextStyle { outline: if small { 1.9 } else { 1.6 }, outline_color: u.theme.edge.alpha(0.92), ..u.style(size, if small { BOLD } else { u.theme.body }, u.theme.mark.lighter(0.6)) }, true)
+}
 
 /// Title screen: name, tagline and a menu, in a dark that is soft and lies behind the words alone, so that the scene is seen. `Theme.place` says where they stand.
 /// Answers the chosen item's index. The first item is the main one.
