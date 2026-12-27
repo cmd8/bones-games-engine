@@ -279,6 +279,7 @@ pub fn frame(mut g: Game) needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
     let foot = v3(ISLES[0].0, g.land.height(ISLES[0].0, ISLES[0].1), ISLES[0].1)
     g.k.batch.push(g.tower, math.Mat4.from_translation(foot))
     g.k.batch.push(g.pier, math.Mat4.from_translation(g.dock.root))
+    for p in LAMPS { g.k.light(gfx.Light { pos: g.dock.root.add(p), range: 14.0, color: v3(4.5, 3.2, 1.6), shadow: false }) }
     // The lighthouse turns, and matters more as it gets dark.
     let turn = g.k.app.time.to_f32() * 0.8
     g.k.light(gfx.Light { pos: foot.add(v3(0.0, LIGHT, 0.0)), range: 260.0, color: v3(900.0, 700.0, 420.0).scale(g.storm()), spot: true, dir: v3(turn.cos(), -0.12, turn.sin()), angle: 0.12, shadow: false })

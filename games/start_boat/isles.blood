@@ -69,6 +69,8 @@ pub fn lighthouse() -> geo.Model {
     for s in [-1.0f32, 1.0f32] { k.box(LAMP, v3(-6.0 + s * 1.6, 1.4, 2.51), v3(0.7, 0.7, 0.05), 0.02) }
     k.finish()
 }
+/// The two lamps at the end of the jetty, from its root.
+pub const LAMPS: [math.Vec3; 2] = [math.Vec3 { x: -1.2, y: 2.7, z: 26.2 }, math.Vec3 { x: 1.2, y: 2.7, z: 26.2 }]
 /// Runs along +z from the shore.
 pub fn jetty() -> geo.Model {
     let k = vehicle.Kit.new("jetty", stuff(), math.Vec3.ZERO)
@@ -76,8 +78,8 @@ pub fn jetty() -> geo.Model {
     for i in 0..7u32 { for s in [-1.0f32, 1.0f32] { k.bar(DARK, v3(s * 1.2, -7.0, i.to_f32() * 4.3 + 0.4), v3(s * 1.2, 0.75, i.to_f32() * 4.3 + 0.4), 0.14) } }
     for s in [-1.0f32, 1.0f32] {
         k.bar(DARK, v3(s * 1.2, 0.7, 26.2), v3(s * 1.2, 2.6, 26.2), 0.06)
-        k.ball(LAMP, v3(s * 1.2, 2.7, 26.2), math.Vec3.splat(0.16))
     }
+    for p in LAMPS { k.ball(LAMP, p, math.Vec3.splat(0.16)) }
     k.finish()
 }
 /// A crate on an orange float, with a pole and a flag to find it by.
