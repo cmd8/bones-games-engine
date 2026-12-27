@@ -603,11 +603,11 @@ const play = async (wasmUrl, canvas, stopped, page) => {
   // begins. Nothing waits: one that was held back begins (`retake`) when a picture is finished, not at the next beat of the screen, or a picture that takes one and a half beats
   // came after one beat and after two by turns. Two on their way are enough, one drawn and one that waits; of short ones as many as the card draws in `AHEAD` ms, for word
   // that one is finished comes a moment late. Chrome on a Mac often says it a whole picture late, and then of two at once. So where word is overdue by
-  // more than a tenth of what a picture takes (`cost`, a mean) the next one begins without it, and two never begin at once. A single dear picture hardly moves the mean. With more than two on their way none may be 40 ms old.
+  // more than a tenth of what a picture takes (`cost`, the mean of the last five without the dearest and the cheapest, so that one dear picture changes nothing) the next one begins without it, and two never begin at once. With more than two on their way none may be 40 ms old.
   // Frames that still build something at the start are not held back. Browsers hold back WebGL2 themselves.
-  const flown = [], AHEAD = 16; let eager = false, cost = 0, ended = 0, went = 0, soonAt = 0
+  const flown = [], lately = [], AHEAD = 16; let eager = false, cost = 0, ended = 0, went = 0, soonAt = 0
   const retake = () => { if (eager && !quit) round(performance.now()) }
-  const landed = () => { const now = performance.now(), took = now - Math.max(flown.shift(), ended); ended = now; cost += cost ? (Math.min(took, cost * 2) - cost) / 8 : took; retake() }
+  const landed = () => { const now = performance.now(), took = now - Math.max(flown.shift(), ended); ended = now; lately.push(took); if (lately.length > 5) lately.shift(); const s = [...lately].sort((a, b) => a - b), m = s.length > 2 ? s.slice(1, -1) : s.slice(0, 1); cost = m.reduce((a, b) => a + b) / m.length; retake() }
   const fly = () => { if (D.webgl) return; flown.push(performance.now()); Q.onSubmittedWorkDone().then(landed, landed) }
   // How long until the next may begin; without end: not before a picture is finished.
   const heldFor = () => { const now = performance.now(), n = flown.length, most = Math.max(2, Math.ceil(AHEAD / cost)); return !n ? 0 : n > most || n > 2 && now - flown[0] > 40 ? Infinity : (n < most ? went + cost * .75 : Math.max(ended, flown[0]) + cost * 1.1) - now }
