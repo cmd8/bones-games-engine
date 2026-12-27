@@ -726,8 +726,8 @@ fn Chain.read_all(mut p: Chain) needs { rhi.Host } {
     p.read = []
     p.bloom_first = []
     if p.taa.on {
-        for k in 0..2u64 {
-            let (past, back) = (p.taa.color[k], p.taa.depth[k])
+        for k in 0..4u64 {
+            let (past, back) = (p.taa.color[k % 2], p.taa.depth[k])
             p.readers([p.hdr[0], p.hdr[1], p.ldr[0], p.ldr[1], p.hdr[0], p.hdr[1], past, past], back, glow)
         }
     } else { p.readers([p.hdr[0], p.hdr[1], p.ldr[0], p.ldr[1], p.hdr[0], p.hdr[1]], far, glow) }
@@ -838,7 +838,7 @@ fn Chain.finish(p: Chain, mut c: rhi.Cmd, s: Post, depth: bool, whole: bool, res
         draw_to(mut c, p.ao.view(), false, p.made[SOFTEN], p.ao_read, 0)
     }
     // `at`: which of the two pictures is the newest; `from`: its group, which after `taa` is the past it has just added to.
-    let (at, set): (u64, u64) = (0, if p.taa.on { p.taa.turn * 8 } else { 0 })
+    let (at, set): (u64, u64) = (0, if p.taa.on { (p.taa.turn + p.taa.write) * 8 } else { 0 })
     let from = set
     if p.taa.on {
         p.sent.hand(mut c, p.taa.at, p.taa.uni, TAA_BYTES)

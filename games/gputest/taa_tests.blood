@@ -251,6 +251,34 @@ test "taa: fine speckles stay as sharp as they are, whether or not something is 
         assert mean_off(large, now) < 2.5 && mean_off(now, veiled) < 0.5
     }
 }
+test "taa: a picture passes between the two ways to keep its past, and nobody sees it" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        for p in [gfx.Post { taa: true, auto_exposure: 0.0 }, gfx.Post { taa: true, auto_exposure: 0.0, lens: 0.02, focus: 4.0 }, gfx.Post { taa: true, auto_exposure: 0.0, scale: 0.7 }] {
+            // Glass behind the wall, which nobody sees: never, for eight frames, and all the time.
+            let runs: Vec<Vec<Vec<u8>>> = []
+            for span in [(0u32, 0u32), (10u32, 18u32), (0u32, 26u32)] {
+                let f = plain()
+                f.post = p
+                let b = gfx.Batch.new(f)
+                let wall = speckled(mut b)
+                let ball = b.add_mesh(geo.sphere(0.5, 32), geo.Material { albedo: math.Vec3.new(0.8, 0.3, 0.1) })
+                let glass = b.add_mesh(geo.box(math.Vec3.new(1.0, 1.0, 0.01)), geo.Material { opacity: 0.5, alpha: .Blend })
+                let seen: Vec<Vec<u8>> = []
+                for i in 0..26u32 {
+                    b.clear()
+                    b.push(wall, placed_at(0.0, 0.0, -1.0))
+                    b.push(ball, placed_at(i.to_f32() * 0.04 - 0.5, 0.0, 0.0))
+                    if i >= span.0 && i < span.1 { b.push(glass, placed_at(0.0, 0.0, -2.0)) }
+                    let px = taken_in(mut f, mut b, i, facing(i.to_f32() * 0.01), gfx.Environment { sun_dir: math.Vec3.new(0.5, 0.8, 0.6) }, [])
+                    if i >= 9 { seen.push(move px) }
+                }
+                runs.push(move seen)
+            }
+            for i in 0..runs[0].len() { assert mean_off(runs[0][i], runs[1][i]) < 0.5 && mean_off(runs[2][i], runs[1][i]) < 0.5 }
+        }
+    }
+}
 test "taa: what comes after it in the chain finds plain light" {
     provide { rhi.Host, plat.Plat } {
         assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
