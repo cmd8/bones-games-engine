@@ -9,7 +9,7 @@ Bones 19871e51 (`join/0.8`), three.js r188 `WebGPURenderer`. Here: RTX 5090, Lin
 
 ## The proposals, ranked by gain for players against work and risk
 
-**1. Put the lit shader together from what the scene has.** *Middling.* **Proven on the M4.**
+**1. Put the lit shader together from what the scene has.** *Middling.* **Proven on both cards, the picture the same to the pixel.**
 - What: lamps, cloud shadow, occlusion, haze, the search for soft shadows and contact shadows are in every lit shader and are skipped by a number at run time. Bones's solid shader is 57,000 letters, three.js's 21,000. Leave out what a scene does not have, by a few kinds of shader.
 - Why it works: on Apple's card a larger shader holds more registers and so runs fewer pixels at once (Apple [A2]); a branch not taken is not free there.
 - Gain, **measured on the M4** (`card/spared-variants.mjs`, shader text swapped in the page, scene pass by the card's clock): `glass` at the sun's side **11.82 against 13.57 ms, -13.3 %** (three.js 11.21). Alone: haze -5.2 %, occlusion -3.2 %, lamps -1.5 %, cloud shadow -1.3 %, soft-shadow search and contact shadows nothing. `still` (solid things): -2.3 %, with one of the seven texts not fitting. The picture is the same to the pixel (not compared again on the M4). **On the RTX 5090** (five rounds, headless): `glass` **0.586 against 0.640 ms, -8.2 %** (three.js 0.545), and the picture is the same to the pixel (0 of 2,073,600 differ); `still` -1.5 % (0.211 against 0.216).
@@ -23,7 +23,7 @@ Bones 19871e51 (`join/0.8`), three.js r188 `WebGPURenderer`. Here: RTX 5090, Lin
 - **Measured on the M4**: three values more for solid things make the scene pass of `still` **3.12 against 2.05 ms, +52 %** (the variant `solid` below, whose pixel does less, not more). In the lab 980,000 triangles of two pixels take 1.43 ms with one value, 2.83 with two, 4.54 with three, 6.56 with four, but 3.95 with six, unexplained. And the M4's earlier rows for sparks: less handed over brings their pass from 2.66 to 2.16 to 2.24 ms (three.js 2.14).
 - Gain, **measured on the RTX 5090** (`card/values-variants.mjs`, five rounds, scene pass by the card's clock): each value handed once, three fewer (`once`): `crowd` **0.406 against 0.530 ms, -23.4 %**; `copies` **1.101 against 1.308, -15.8 %**; `still` 0.215 against 0.217, -1.0 % (four rounds). Three empty values more (`more3`): `still` **+22.7 %** (0.267 against 0.217) with the picture the same to the pixel, so it is the handing over that costs and nothing else. On the M4 the gain of `once` is **estimated** at more than here, since three more cost twice as much there; that run is asked for and not in. three.js's scene pass in `crowd` is 0.252 ms.
 - Scenes: still, crowd, copies, skinning, meshlets_city, sparks, players. Both cards, Apple twice as much.
-- Could break: the doubles are there for steady slopes of textures at the edges of triangles; without them pixels at the edges of triangles differ: at 1920x1080 on the RTX 5090 28,996 of 2,073,600 by at most 2 of 255 in `crowd`, 4,684 by at most 23 in `still`, 176,525 by at most 13 in `copies` (triangles of a pixel's size). So `once` is an upper bound. So: slopes from the pixel's own place, or the doubles only where a texture needs them.
+- Could break: the doubles are there for steady slopes of textures at the edges of triangles; without them pixels at the edges of triangles differ: at 1920x1080 on the RTX 5090 28,996 of 2,073,600 by at most 2 of 255 in `crowd`, 4,684 by at most 23 in `still`, 176,525 by at most 13 in `copies` (triangles of a pixel's size). So `once` is an upper bound, and the way to the gain is slopes taken from the pixel's own place, or the doubles only where a texture needs them. And it is not straight-line: in `still` three more cost a fifth and three fewer give back a hundredth, so each scene has to be measured.
 - Test: `node stress/lab.mjs still --variants card/values-variants.mjs --only base,once,more3 --pictures DIR`.
 
 **3. Half precision in the lit pixel, where the card offers it.** *Middling.*
@@ -60,7 +60,7 @@ Bones 19871e51 (`join/0.8`), three.js r188 `WebGPURenderer`. Here: RTX 5090, Lin
 | occlusion at half size, and softening it | 0.26 + 0.04 | 0.45 | as it is |
 | depth copied to one sample | 0.22 | – | 0.05: read where the occlusion is made |
 | tone / edges / finish / second pass into the window | 0.28 / 0.10 / 0.14 / 0.19 | 0.16 / 0 / 0.05 / – | 0.45 in two passes |
-| glow | 0.2 (compute) | 0.5 (eleven draw passes) | as it is |
+| glow and the sky's light | 0.2 (compute) | 0.5 (eleven draw passes) | as it is |
 | counting, summing, exposure by compute | 0.2 | 0.03 | 0.1 |
 | shadow maps | under 0.1 | 0.15 | as it is |
 | sum of the passes | 3.22 | 2.86 | 2.6 |
@@ -96,7 +96,7 @@ In `glass` everything is the lit pixel of a pane: of the 13.6 ms the sun's shado
 | 32 lamps on every pixel: whole precision / half | 2.575 / 1.956 | **half precision: 24 % less**, off by 0.09 (7 at most) |
 | 980,000 triangles of two pixels handing 1 / 2 / 3 / 4 / 6 / 10 values of four numbers to the pixel | 1.43 / 2.83 / 4.54 / 6.56 / 3.95 / 6.08 | values are dear where triangles are tiny, but four dearer than six is unexplained: no rule from it yet. On the RTX 5090: 0.177 / – / – / 0.255 / – / 0.430 |
 
-What follows for Bones against three.js, read from both sides' shader texts (`card/texts.mjs`): Bones hands **nine values (29 numbers)** from corner to pixel for a solid thing and eleven for a blended one, three.js **five (15 numbers)**; three of Bones's nine say again what three others say, once inside the triangle and once at the pixel's middle, for steady slopes at edges. Bones's lit shader is 57,000 letters, three.js's 21,000. And Bones makes its glow and exposure by compute passes, three.js by draw passes. Whether these are what `skinning_instancing`, `meshlets_city` and `show_players` lose on the M4 is being measured (`card/values-variants.mjs`, `card/leave-out.mjs`).
+What follows for Bones against three.js, read from both sides' shader texts (`card/texts.mjs`): Bones hands **nine values (29 numbers)** from corner to pixel for a solid thing and eleven for a blended one, three.js **five (15 numbers)**; three of Bones's nine say again what three others say, once inside the triangle and once at the pixel's middle, for steady slopes at edges. Bones's lit shader is 57,000 letters, three.js's 21,000. And Bones makes its glow and exposure by compute passes, three.js by draw passes. What each is worth is in proposals 1, 2 and 4.
 
 ## The lab on the RTX 5090
 The same lab, headless, 1920x1080, five rounds, ms (`card/rows/turn-c-5090.txt`).
@@ -116,7 +116,7 @@ All on the Mac mini M4, 1920x1080, Chrome in a window; versus `bench/judge-m4`.
 
 | Scene | Bones / three.js, ms a picture | What the rows say the difference is |
 | --- | --- | --- |
-| `show_players` in motion | 4.73 / 4.23 (0.89); standing 4.17 / 4.23 | 39 draw passes and 10 compute passes a picture against 20 and 1 (`demos/players/NOTES.md`); card 5.2 against 4.3 ms |
+| `show_players` in motion | 4.73 / 4.23 (0.89); standing 4.17 / 4.23 | `demos/players/NOTES.md` says 39 draw passes and 10 compute passes against 20 and 1; counted now in play (`card/census.mjs`, RTX 5090) it is 11 draw passes and 6 compute passes with 26 dispatches against 20 and 1, and 2.4 million corners against 4.0 million |
 | glass, whole circle | 10.51 / 11.79 (1.12) after `v08/blended` | lit pixel of a pane: the sun's shadow was 4.2 of 14.4 ms from the dear side, finding the cascade 2.7 of them (`blended/README.md`) |
 | sparks | 2.92 / 2.28 (0.78) after `v08/blended` | the picture without sparks 0.66 against 0.43; the sparks themselves 2.00 against 1.71; Bones moves them in every picture, three.js 60 times a second |
 | `postprocessing_ao` with TAA | 2.66 / 2.27 (0.85) | the small passes round TAA 0.45 against 0.15; four samples against one in the room |
@@ -124,14 +124,14 @@ All on the Mac mini M4, 1920x1080, Chrome in a window; versus `bench/judge-m4`.
 | `skinning_instancing` | 2.45 / 1.67 (0.68) | lit pixels of the dancers: a plain colour saves Bones 1.07 ms and three.js 0.09; with one sample the gap falls from 0.82 to 0.33 (`fixed-cost/README.md`) |
 | `meshlets_city` | 14.5 / 9.75 (0.67) | three.js's visibility buffer with clusters, levels of detail and hidden clusters left out |
 
-Two causes run through all of them: **what one lit pixel costs on Apple's card** (skinning, csm, glass, players) and **how many passes a picture has** (players, sparks, ao).
+Two causes run through all of them: **what one lit pixel and its corners cost on Apple's card** (skinning, csm, glass, players, sparks) and, less, **the small passes round the scene** (players, ao).
 
 ## Tried, and it brought nothing
 - **The place in the sun's four shadow maps worked out at the corners and handed over** (`card/seat-variants.mjs`; picture the same but for one pixel by 1 of 255): **slower on the M4**: `glass` +2.3 % for blended things, +3.8 % and +2.0 % with solid ones too (sun's side and across), `still` +52 %. The four matrices a pixel are not what is dear, and three values more from corner to pixel are (proposal 2). On the RTX 5090 (five rounds) nothing either: `glass` 0.637 against 0.636 ms for blended things, 0.641 with solid ones, `still` +22.6 %; the picture differs in 2 of 2,073,600 pixels by 1.
 - **Sparks by compute into a buffer**: 2.05 times as long as triangles on the M4, 2.36 times on the RTX 5090.
 - **Small sparks at half size**: 1.26 times as long on the M4, and the picture is off by 3.
 - **Sparks after the samples are joined**: 1.45 times as long on the M4 (a pass more costs more than the samples save).
-- **Smaller formats for blended things**: `rgba8unorm` 1.05, `rg11b10ufloat` 1.00 on the M4, and in the second the picture is off by 9 of 255 in the mean after 64 layers.
+- **Smaller formats for blended things**: `rgba8unorm` 1.05, `rg11b10ufloat` 1.00 on the M4, and in the second the picture is off by 9 of 255 in the mean after 64 layers. On the RTX 5090 `rgba8unorm` takes 0.55 times as long, but the picture is off by 1.6 and the range is gone.
 - **Depth first and nearest first on Apple**: farthest first costs nothing there (0.254 against 0.250 ms, dear pixel 1.811 against 1.807) and a depth pass costs 15 % more: Apple's card removes hidden surfaces itself [A1]. On the RTX 5090 farthest first costs a dear pixel 1.357 against 0.073 ms and a depth pass brings it to 0.210, so the order and `gfx.DepthFirst` stay right there; with the nearest first a depth pass costs a quarter more (0.092).
 - **Deferred shading, variable rate of lighting**: WebGPU offers neither tile memory nor rates, see the table.
 - **Blended things without order (WBOIT)**: two more targets at four samples on a card where a pass's memory is the price, and another picture.
