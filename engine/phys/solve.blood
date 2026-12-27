@@ -33,10 +33,6 @@ const SLEEP_TIME: f32 = 0.5
 @derive(Copy) struct Landing { x: math.Vec3, q: math.Quat, m: math.Mat3, v: math.Vec3, w: math.Vec3, still: f32, stray: bool }
 const LANDING0: Landing = Landing { x: math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }, q: math.Quat { x: 0.0, y: 0.0, z: 0.0, w: 1.0 }, m: math.Mat3 { x_axis: math.Vec3 { x: 1.0, y: 0.0, z: 0.0 }, y_axis: math.Vec3 { x: 0.0, y: 1.0, z: 0.0 }, z_axis: math.Vec3 { x: 0.0, y: 0.0, z: 1.0 } }, v: math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }, w: math.Vec3 { x: 0.0, y: 0.0, z: 0.0 }, still: 0.0, stray: false }
 
-@derive(Copy, Eq) enum Op { Speed, WarmJoints, Warm, Joints, Contacts, Move, LooseJoints, Loose, Bounce }
-/// A step every thread helps with: units `lo..hi`, taken `grain` at a time. The next stage starts when all are done.
-@derive(Copy) struct Stage { op: Op, lo: u32, hi: u32, grain: u32 }
-
 /// Everything the solver keeps between ticks to save allocations. None of it is state.
 struct Solver {
     woken: Narrow = Narrow {}
@@ -46,19 +42,17 @@ struct Solver {
     data: Vec<f32> = []
     lanes: Vec<Lanes> = []
     stages: Vec<Stage> = []
+    joint_lanes: Vec<JointLanes> = []
+    joint_data: Vec<f32> = []
 }
 /// What the threads of one tick share. Made anew each tick, so that a `World` is plain data and can be cloned.
 struct Cells {
     st: Vec<Atomic<u64>>
     imp: Vec<Atomic<u64>>
-    jimp: Vec<Atomic<u64>> = []
     next: Vec<Atomic<u32>> = []
     done: Vec<Atomic<u32>> = []
 }
 const COLORS: u64 = 48
-/// Looks at a counter before a helper gives up, some tens of microseconds.
-const PATIENCE: u32 = 20000
-
 @inline(always) fn read_state(st: [Atomic<u64>], at: u32) -> Motion {
     let o = at.to_u64() * STATE
     let (a, b, c, d, e, f) = (st[o].load(.Relaxed), st[o + 1].load(.Relaxed), st[o + 2].load(.Relaxed), st[o + 3].load(.Relaxed), st[o + 4].load(.Relaxed), st[o + 5].load(.Relaxed))
@@ -150,8 +144,48 @@ fn color(a: [u32], b: [u32], moves: [bool]) -> Coloring {
 /// A manifold's address: narrow chunk and place in it.
 @inline(always) fn World.manifold(w: World, r: u64) -> Manifold { w.now[r >> 32].m[r & 0xffffffff] }
 
+/// How finely a part of the world is worked out: steps per tick, and how stiff contacts between moving bodies, contacts with fixed ones and joints may be, in hertz.
+@derive(Copy) struct Care { sub: u32, between: f32, ground: f32, joint: f32 }
+/// For what hangs together with a `steady` body. Everything as stiff as this would tremble: a pyramid of 820 boxes then never sleeps.
+const STEADY_CARE: Care = Care { sub: 8, between: 120.0, ground: 120.0, joint: 120.0 }
 fn World.solve(mut w: World, awake: [u32]) needs { std.tasks.Tasks } {
-    let sub = std.num.clamp(w.substeps, 1, 8)
+    let care = Care { sub: std.num.clamp(w.substeps, 1, 8), between: 30.0, ground: 60.0, joint: 60.0 }
+    w.stats = Stats { bodies: (w.kind.len() - w.free.len()).to_u32(), awake: awake.len().to_u32(), pairs: w.pairs.len().to_u32() }
+    let refs: Vec<u64> = []
+    let (rest, steady) = w.steady_apart(awake)
+    // The two share no body that can move. What is moved by hand takes part in both and gets to its place in the second.
+    if steady.len() > 0 {
+        w.solve_part(steady, STEADY_CARE, false, mut refs)
+        w.solve_part(rest, care, true, mut refs)
+    } else { w.solve_part(awake, care, true, mut refs) }
+    w.sync()
+    for j in w.broken.clone() { w.remove_joint(j) }
+    w.report()
+    w.settle(awake, refs)
+}
+/// The bodies awake without those that touch or are joined to a `steady` one, straight or through others that can move; and these. Both empty if there are none.
+fn World.steady_apart(w: World, awake: [u32]) -> (Vec<u32>, Vec<u32>) {
+    let (rest, steady): (Vec<u32>, Vec<u32>) = ([], [])
+    let any = false
+    for i in awake { if w.flags[i.to_u64()] & STEADY != 0 && w.im[i.to_u64()] > 0.0 { any = true } }
+    if !any { return (rest, steady) }
+    let up: Vec<u32> = Vec.filled(w.kind.len(), 0u32)
+    for i in 0..up.len() { up[i] = i.to_u32() }
+    for c in w.now { for m in c.m { if w.im[m.a.to_u64()] > 0.0 && w.im[m.b.to_u64()] > 0.0 { unite(mut up, m.a, m.b) } } }
+    for j in w.joints { if j.live && w.im[j.a.to_u64()] > 0.0 && w.im[j.b.to_u64()] > 0.0 { unite(mut up, j.a, j.b) } }
+    let with: Vec<bool> = Vec.filled(w.kind.len(), false)
+    for i in awake { if w.flags[i.to_u64()] & STEADY != 0 && w.im[i.to_u64()] > 0.0 { with[root(mut up, i).to_u64()] = true } }
+    for i in awake {
+        let fixed = w.im[i.to_u64()] == 0.0
+        let s = !fixed && with[root(mut up, i).to_u64()]
+        if s || fixed { steady.push(i) }
+        if !s { rest.push(i) }
+    }
+    (rest, steady)
+}
+/// Works out the tick for `awake` and what is between them, and adds their contacts to `all`. `hands`: also moves what is moved by hand.
+fn World.solve_part(mut w: World, awake: [u32], care: Care, hands: bool, mut all: Vec<u64>) needs { std.tasks.Tasks } {
+    let sub = care.sub
     let h = TICK / sub.to_f32()
     let inv_h = 1.0 / h
     let s = std.mem.replace(mut w.s, Solver {})
@@ -213,8 +247,8 @@ fn World.solve(mut w: World, awake: [u32]) needs { std.tasks.Tasks } {
     fit(mut s.data, blocks * BLOCK, 0.0f32)
     let x = Cells { st, imp: Vec.zeroed_atomic_u64(blocks * WORDS) }
     let rate = inv_h
-    let gentle = soft(fmin(30.0, 0.25 * rate), 10.0, h)
-    let firm = soft(fmin(60.0, 0.5 * rate), 10.0, h)
+    let gentle = soft(fmin(care.between, 0.25 * rate), 10.0, h)
+    let firm = soft(fmin(care.ground, 0.5 * rate), 10.0, h)
     {
         let (slots, imp) = (s.slots.view_of(), x.imp.view_of())
         // Lane tables first, then their numbers, each from read-only data.
@@ -244,7 +278,7 @@ fn World.solve(mut w: World, awake: [u32]) needs { std.tasks.Tasks } {
                     }
                     let m = w.manifold(refs[q.at[l].to_u64()])
                     let (a, b) = (slots[q.a[l].to_u64()], slots[q.b[l].to_u64()])
-                    fill_lane(mut out[k * BLOCK..(k + 1) * BLOCK], l, m, a, b, w.m[m.a.to_u64()], w.m[m.b.to_u64()], if a.im == 0.0 || b.im == 0.0 { firm } else { gentle })
+                    fill_lane(mut out[k * BLOCK..(k + 1) * BLOCK], l, m, a, b, if a.im == 0.0 || b.im == 0.0 { firm } else { gentle })
                     let t = perp(m.n)
                     for z in 0..4u64 { push[z][l] = m.jn[z] }
                     push[4][l] = m.jt.dot(t)
@@ -255,54 +289,9 @@ fn World.solve(mut w: World, awake: [u32]) needs { std.tasks.Tasks } {
             }
         }
     }
-    // Joints.
-    let live: Vec<u32> = []
-    let (ja, jb): (Vec<u32>, Vec<u32>) = ([], [])
-    for j in 0..w.joints.len() {
-        let d = w.joints[j]
-        if !d.live { continue }
-        let (a, b) = (s.slot[d.a.to_u64()], s.slot[d.b.to_u64()])
-        if !moves[a.to_u64()] && !moves[b.to_u64()] { continue }
-        live.push(j.to_u32())
-        ja.push(a)
-        jb.push(b)
-    }
-    let jc = color(ja, jb, moves)
-    x.jimp = Vec.zeroed_atomic_u64(live.len() * J_WORDS)
-    let ends: Vec<(Slot, Slot)> = []
-    for k in 0..live.len() {
-        let e = jc.list[k].to_u64()
-        let d = w.joints[live[e].to_u64()]
-        let (a, b) = (s.slots[ja[e].to_u64()], s.slots[jb[e].to_u64()])
-        // A joint may end at a body without a slot: the world, or something asleep.
-        if ja[e] == 0 { a = Slot { x: w.pos[d.a.to_u64()], q: w.rot[d.a.to_u64()] } }
-        if jb[e] == 0 { b = Slot { x: w.pos[d.b.to_u64()], q: w.rot[d.b.to_u64()] } }
-        ends.push((a, b))
-        keep_joint(x.jimp, k, d.j)
-    }
-    let hard = soft(fmin(60.0, 0.25 * rate), 2.0, h)
+    let joints = w.joints_up(mut s, moves, care.joint, h)
 
-    // The plan every thread follows.
-    s.stages.clear()
-    let bodies = s.slots.len().to_u32()
-    for _i in 0..sub {
-        s.stages.push(Stage { op: .Speed, lo: 1, hi: bodies, grain: 64 })
-        plan(mut s.stages, .WarmJoints, jc.start, live.len(), 4)
-        plan(mut s.stages, .Warm, edges, blocks, 8)
-        plan(mut s.stages, .Joints, jc.start, live.len(), 4)
-        plan(mut s.stages, .Contacts, edges, blocks, 8)
-        s.stages.push(Stage { op: .Move, lo: 1, hi: bodies, grain: 64 })
-        plan(mut s.stages, .LooseJoints, jc.start, live.len(), 4)
-        plan(mut s.stages, .Loose, edges, blocks, 8)
-    }
-    plan(mut s.stages, .Bounce, edges, blocks, 8)
-    x.next = Vec.zeroed_atomic_u32(s.stages.len())
-    x.done = Vec.zeroed_atomic_u32(s.stages.len())
-    let work = Work { h, inv_h, hard, which: [live[e.to_u64()] for e in jc.list] }
-    let hands = std.num.min(std.tasks.Tasks.width(), 1 + (blocks + live.len() * 2 + awake.len() / 8) / 24)
-    let team: Vec<u32> = Vec.filled(hands, 0u32)
-    let joints = w.joints.view_of()
-    par.chunks(mut team, 1) { c, mut _me => s.work_through(x, work, ends, joints, c > 0) }
+    s.run(mut x, joints, w.joints, edges, sub, h)
 
     // Results back into the world.
     {
@@ -326,24 +315,12 @@ fn World.solve(mut w: World, awake: [u32]) needs { std.tasks.Tasks } {
             }
         }
     }
-    let jimp = x.jimp.view_of()
-    for k in 0..live.len() {
-        let j = work.which[k].to_u64()
-        for z in 0..J_WORDS {
-            let u = jimp[k * J_WORDS + z].load(.Relaxed)
-            w.joints[j].j[z * 2] = low(u)
-            w.joints[j].j[z * 2 + 1] = high(u)
-        }
-        let (f, t) = joint_effort(w.joints[j].d, w.joints[j].j, h)
-        w.joints[j].force = f
-        w.joints[j].torque = t
-        let d = w.joints[j].d
-        if (d.break_force > 0.0 && f > d.break_force) || (d.break_torque > 0.0 && t > d.break_torque) { w.broken.push(j.to_u32()) }
-    }
+    w.joints_back(mut s, mut joints, h)
     let land: Vec<Landing> = Vec.filled(awake.len(), LANDING0)
     par.chunks(mut land, 64) { c, mut out => for k in 0..out.len() { out[k] = w.land(s.slots[c * 64 + k + 1], read_state(x.st, (c * 64 + k + 1).to_u32())) } }
     for k in 0..awake.len() {
         let i = awake[k].to_u64()
+        if !hands && w.im[i] == 0.0 { continue }
         w.pos[i] = land[k].x
         w.rot[i] = land[k].q
         w.m[i] = land[k].m
@@ -355,62 +332,12 @@ fn World.solve(mut w: World, awake: [u32]) needs { std.tasks.Tasks } {
         // Knocked out of the box the trees hold: casts must find it all the same.
         if land[k].stray { w.place(i) }
     }
-    w.sync()
-    for j in w.broken.clone() { w.remove_joint(j) }
-    w.stats = Stats { bodies: (w.kind.len() - w.free.len()).to_u32(), awake: awake.len().to_u32(), pairs: w.pairs.len().to_u32(), contacts: refs.len().to_u32(), colors: (cc.start.len() - 1).to_u32(), joints: live.len().to_u32() }
+    w.stats.contacts += refs.len().to_u32()
+    w.stats.colors = std.num.max(w.stats.colors, (cc.start.len() - 1).to_u32())
+    w.stats.joints += joints.live.len().to_u32()
+    if all.is_empty() { std.mem.swap(mut all, mut refs) } else { for r in refs { all.push(r) } }
     w.s = s
-    w.report()
-    w.settle(awake, refs)
 }
-fn keep_joint(imp: [Atomic<u64>], k: u64, j: [f32; 26]) { for z in 0..J_WORDS { imp[k * J_WORDS + z].store(pack(j[z * 2], j[z * 2 + 1]), .Relaxed) } }
-/// Adds one stage per colour, and one single unit for what fits no colour.
-fn plan(mut out: Vec<Stage>, op: Op, edges: [u32], total: u64, grain: u32) {
-    for k in 0..edges.len() - 1 { if edges[k + 1] > edges[k] { out.push(Stage { op, lo: edges[k], hi: edges[k + 1], grain }) } }
-    let last = edges[edges.len() - 1]
-    let n = total.to_u32()
-    if n > last { out.push(Stage { op, lo: last, hi: n, grain: n - last }) }
-}
-
-/// `which`: the joint each unit of a joint stage works on.
-struct Work { h: f32, inv_h: f32, hard: Soft, which: Vec<u32> }
-/// Takes units off each stage in turn. A thread waits only for units another has already begun, so any number of threads will do.
-fn Solver.work_through(s: Solver, x: Cells, k: Work, ends: [(Slot, Slot)], joints: [Joint], helper: bool) {
-    let next = x.next.view_of()
-    let done = x.done.view_of()
-    for i in 0..s.stages.len() {
-        let g = s.stages[i]
-        let units = (g.hi - g.lo + g.grain - 1) / g.grain
-        while true {
-            let u = next[i].fetch_add(1, .Relaxed)
-            if u >= units { break }
-            let lo = g.lo + u * g.grain
-            s.unit(x, g.op, lo.to_u64(), std.num.min(lo + g.grain, g.hi).to_u64(), k, ends, joints)
-            let _ = done[i].fetch_add(1, .AcqRel)
-        }
-        // The others are nearly done, unless the machine took one off its core. Then helpers go home and free theirs; the first
-        // thread stays and waits.
-        let spins: u32 = 0
-        while done[i].load(.Acquire) < units {
-            if helper {
-                spins += 1
-                if spins > PATIENCE { return }
-            }
-        }
-    }
-}
-fn Solver.unit(s: Solver, x: Cells, op: Op, lo: u64, hi: u64, k: Work, ends: [(Slot, Slot)], joints: [Joint]) {
-    match op {
-        .Speed => for i in lo..hi { gain_speed(s.slots[i], x.st, k.h) }
-        .Move => for i in lo..hi { move_on(s.slots[i], x.st, k.h) }
-        .Warm => for i in lo..hi { contacts_warm(s.data[i * BLOCK..(i + 1) * BLOCK], s.lanes[i], x.st, x.imp, i * WORDS) }
-        .Contacts | .Loose => for i in lo..hi { contacts_solve(s.data[i * BLOCK..(i + 1) * BLOCK], s.lanes[i], x.st, x.imp, i * WORDS, op is .Contacts, k.inv_h) }
-        .Bounce => for i in lo..hi { contacts_bounce(s.data[i * BLOCK..(i + 1) * BLOCK], s.lanes[i], x.st, x.imp, i * WORDS) }
-        .WarmJoints | .Joints | .LooseJoints => for i in lo..hi {
-            joint_pass(joints[k.which[i].to_u64()], ends[i].0, ends[i].1, x.st, x.jimp, i * J_WORDS, op, k.h, k.hard)
-        }
-    }
-}
-
 fn World.slot_of(w: World, id: u32, at: u64, gravity: math.Vec3) -> Slot {
     let i = id.to_u64()
     let s = Slot { at: at.to_u32(), body: id, im: w.im[i], x: w.pos[i], q: w.rot[i], m: w.m[i], v: w.vel[i], w: w.spin[i] }
@@ -556,94 +483,4 @@ fn World.report(mut w: World) {
         if count > 0.0 { e.pos = p.scale(1.0 / count) }
         w.events.push(e)
     }
-}
-
-/// Puts islands that have been still long enough to sleep.
-fn World.settle(mut w: World, awake: [u32], refs: [u64]) {
-    let ready = false
-    for i in awake { if w.still[i.to_u64()] >= SLEEP_TIME { ready = true } }
-    if !ready { return }
-    let up: Vec<u32> = Vec.filled(w.kind.len(), 0u32)
-    for i in 0..up.len() { up[i] = i.to_u32() }
-    for r in refs {
-        let m = w.manifold(r)
-        let (a, b) = (m.a.to_u64(), m.b.to_u64())
-        if w.im[a] > 0.0 && w.im[b] > 0.0 { unite(mut up, m.a, m.b) } else {
-            // On something that carries it along there is no sleep.
-            let (o, d) = if w.im[a] > 0.0 { (b, a) } else { (a, b) }
-            if w.kind[o] == K_KINEMATIC && w.pace(o) > 0.0 { w.still[d] = 0.0 }
-        }
-    }
-    for j in w.joints {
-        if !j.live { continue }
-        let (a, b) = (j.a.to_u64(), j.b.to_u64())
-        if w.im[a] > 0.0 && w.im[b] > 0.0 { unite(mut up, j.a, j.b) } else {
-            let (o, d) = if w.im[a] > 0.0 { (b, a) } else { (a, b) }
-            if w.kind[o] == K_KINEMATIC && w.vel[o].length_sq() + w.spin[o].length_sq() > 0.0 { w.still[d] = 0.0 }
-        }
-    }
-    // How many are in each island, and how many of them are not ready. A few twitching ones do not keep a big heap up.
-    let (size, busy): (Vec<u64>, Vec<u64>) = (Vec.filled(w.kind.len(), 0u64), Vec.filled(w.kind.len(), 0u64))
-    for i in awake {
-        if w.im[i.to_u64()] == 0.0 { continue }
-        let r = root(mut up, i).to_u64()
-        size[r] += 1
-        if w.still[i.to_u64()] < SLEEP_TIME { busy[r] += if w.still[i.to_u64()] > 0.0 { 1 } else { 1000000 } }
-    }
-    let slept = false
-    let last: Vec<u32> = Vec.filled(w.kind.len(), NONE)
-    for i in awake {
-        let k = i.to_u64()
-        if w.im[k] == 0.0 { continue }
-        let r = root(mut up, i).to_u64()
-        if busy[r] * 100 > size[r] { continue }
-        slept = true
-        w.asleep[k] = true
-        w.vel[k] = V0
-        w.spin[k] = V0
-        w.tight[k] = grow(w.pool.shape_box(w.shape[k], w.pos[k], w.m[k]), SPECULATE)
-        // Join the ring behind the island's root.
-        if last[r] == NONE { w.ring[k] = i } else {
-            w.ring[k] = w.ring[last[r].to_u64()]
-            w.ring[last[r].to_u64()] = i
-        }
-        last[r] = i
-    }
-    if !slept { return }
-    // Pairs with nobody awake are set aside with their contacts. The rest stay, and remember where theirs are.
-    let kept: Vec<u64> = []
-    let touch: Vec<u8> = []
-    let now: Vec<Narrow> = []
-    for i in 0..w.pairs.len() {
-        let key = w.pairs[i]
-        let (c, k) = (i / CHUNK, i % CHUNK)
-        let (lo, hi) = (w.now[c].first[k], w.now[c].first[k + 1])
-        if w.up(key >> 32) || w.up(key & 0xffffffff) {
-            if kept.len() % CHUNK == 0 { now.push(Narrow {}) }
-            let n = now.len() - 1
-            now[n].first.push(now[n].m.len().to_u32())
-            for z in lo..hi { now[n].m.push(w.now[c].m[z.to_u64()]) }
-            kept.push(key)
-            touch.push(w.touch[i])
-        } else {
-            w.rest.push(Rest { key, touch: w.touch[i], first: w.rest_m.len().to_u32(), count: hi - lo })
-            for z in lo..hi { w.rest_m.push(w.now[c].m[z.to_u64()]) }
-        }
-    }
-    for n in mut now { n.first.push(n.m.len().to_u32()) }
-    w.pairs = kept
-    w.touch = touch
-    w.now = now
-}
-fn root(mut up: Vec<u32>, x: u32) -> u32 {
-    let i = x
-    while up[i.to_u64()] != i {
-        up[i.to_u64()] = up[up[i.to_u64()].to_u64()]
-        i = up[i.to_u64()]
-    }
-    i
-}
-fn unite(mut up: Vec<u32>, a: u32, b: u32) {
-    let (x, y) = (root(mut up, a), root(mut up, b))
-    if x < y { up[y.to_u64()] = x } else { up[x.to_u64()] = y }
 }

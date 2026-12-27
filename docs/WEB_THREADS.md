@@ -138,8 +138,14 @@ Waking a helper costs some microseconds. A place in the code whose work took und
 helpers are asked once it takes longer. A place where the page was slower with helpers four times running goes on alone for
 100 turns, unless a turn takes over 4 ms. Both only move work about; they cannot change a result.
 
+`par.crew` is one long job whose hands share it out themselves, as the solver of `phys` does. None of this counts there: the first hand may do all of it, so by the time
+that says anything there is nothing left to share. Helpers are asked at once, and whoever calls it knows that the job is worth it (`par.hands` says how many threads would come).
+In such a job a thread waits for the others at the end of every pass. It must not give up too soon: on processors whose cores lie in two groups, each with a cache of its own, what
+another thread wrote last comes slowly, and until 0.8 helpers of the solver often went home for the rest of the tick after some hundredths of a millisecond (`PATIENCE` in `engine/phys/passes.blood`).
+Which cores the threads got decided that, so the same page was fast on one visit and slow on the next.
+
 ## What is patched, and why
-Blood 0.0.23 has atomics and thread-local state, but cannot build wasm for shared memory. Three things are missing, and the link step
+Blood 0.0.24 has atomics and thread-local state, but cannot build wasm for shared memory. Three things are missing, and the link step
 supplies them (`tools/wasm-ld-threads.sh`, `tools/wasm/`), without touching the compiler:
 
 1. **Atomics in the list of features.** Every function in Blood's bitcode carries `"target-features"="…,+mutable-globals,…"`, without
@@ -147,8 +153,9 @@ supplies them (`tools/wasm-ld-threads.sh`, `tools/wasm/`), without touching the 
    list in copies of the bitcode, to text of the same length.
 2. **A lock round the allocator**, which for wasm expects one thread. `threads.c` wraps it with the linker's `--wrap`.
 3. **A way to hand a job to other threads.** `std.tasks.PoolTasks` compiles for wasm since Blood 0.0.20, but has a width of 1 there and
-   starts no thread. `par.team` does one chunk per call;
-   `threads.mjs after` finds it by name in the linked file and puts `bones_team` of `threads.c` in its place.
+   starts no thread. `par.team` does one chunk per call, and there is one for each type of the items; `par.member` does one hand of a crew, and `par.here` says how many there are;
+   `threads.mjs after` finds them all by name in the linked file. Each then leaves its arguments on the stack and calls `bones_team` of
+   `threads.c` with its number, by which the threads find the way back to it (`bones_step`).
 
 **A fault of Safari** (WebKit 26.2 on macOS 26.2; not in the WebKit 26.4 of Playwright, nor in Firefox 150): when one thread makes shared memory larger, `memory.copy` and
 `memory.fill` in the others go on with the old size and trap with "Out of bounds memory access" beyond it. Plain reads and writes are right. Every helper tries for
@@ -156,7 +163,7 @@ it at its birth, with a small memory of its own (`HELPER` in `host.js`). Where t
 size of shared memory`; it ends by itself when the browser is mended. The worker is not touched by it.
 
 Each step refuses anything it does not know exactly: an object that is no bitcode, another list of features, `par.team` missing or with
-other arguments. Then the build says so in one line, `GAME runs on one thread in browsers: threads: …`, and ships `game.wasm` alone.
+arguments of another kind. Then the build says so in one line, `GAME runs on one thread in browsers: threads: …`, and ships `game.wasm` alone.
 Expect that after an update of Blood, and run `node tools/test-threads.mjs`.
 
 **What to ask for in Blood:** one switch, for instance `BLOOD_CPU=-matomics`, that adds `+atomics` to the features of every function for
@@ -182,7 +189,7 @@ sends slow places back to one thread. A helper that traps stops the game with th
 and the console says `[bones] a helper stopped:` with the reason and the place.
 
 ## Tests
-- `node tools/test-threads.mjs`: 25 scenarios on 1, 2, 4 and 8 threads against one, tick by tick; a helper that traps; refusals of the link step;
+- `node tools/test-threads.mjs`: the 34 scenarios of `games/same` on 1, 2, 4 and 8 threads against one, tick by tick; a helper that traps; refusals of the link step;
   `threads.o` against `threads.c`. With `tools/same.sh`, which compares native and wasm, that makes native = wasm = wasm with threads.
 - `node tools/test-web-threads.mjs`: every way back to one thread in Chromium, and the hashes in Chromium, Firefox and WebKit where
   Playwright has them. Tried: Chromium, Firefox 150 and WebKit 26.4 on Linux and on a Mac.

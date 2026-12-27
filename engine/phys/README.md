@@ -3,9 +3,10 @@
 Rigid bodies at a fixed 60 ticks per second. The same calls give the same bits on 1 or 10 threads, native and wasm.
 
 - **Shapes**: sphere, box, capsule, cylinder, convex hull (`World.hull`, `Hull.from_points`), compound, triangle mesh, height field, grid.
-- **Grids**: `World.grid(cells, size, cell, kinds)` is a block of cells, one bit each, for worlds one can dig: its flat faces have no seams to stumble over. `set_cells` changes it in place and wakes who lay on it.
+- **Grids**: `World.grid(GridDesc)` is a block of cells, one bit each, for worlds one can dig: its flat faces have no seams to stumble over. `set_cells` changes it in place and wakes who lay on it.
 - **Weight**: `World.ballast(shape, center, inertia)` copies a shape with its centre of mass where you put it: cars, boats, tumblers. The inertia is `.Some(yours)`, or `.None` to have it worked out.
 - **Joints**: `ball_joint`, `hinge`, `slider`, `weld`, `rope` (distance), `cone_twist`, and `join` for any mix of six axes. Limits, motors, springs, breaking. `drive_to` turns one body towards a rotation, for muscles that follow an animation. `ragdoll` builds a jointed person.
+- **Heavy on light**: `BodyDesc.steady` works out one body, and all that hangs together with it, in 8 small steps with stiffer contacts and joints. For a long chain or a tow rope, one `World.rope` from its first body to its last, beside the joints, holds the length and costs next to nothing: 20 links with 100 times their weight at the end give way by 0.1 mm instead of 306.
 - **World**: triggers, layers and masks, enter/stay/exit events with impulse, kinematic platforms, forces, impulses, blasts, surface kinds, sleep.
 - **Casts**: `ray`, `sweep`, `overlap`, `closest`; `_if` takes a filter closure, `_all` returns every hit. All answer with `geo.Hit`.
 - **Character**: steps, slopes, ledges, crouch, jump, moving platforms, pushing. `CharacterDesc.stride` tells `nav.Walker.of` what it can climb and leap, so ways are planned for this very body.
@@ -31,19 +32,28 @@ let saved = w.snapshot(); let _ = w.restore(saved); let h = w.hash()
 
 ## Numbers
 
-M4 (4 fast + 6 slow cores), 10 threads, **with other builds running (load 8 to 17)**; ms per tick, median / best tenth, spread over two runs. `build/phys_bench time heap 5000`.
+Linux arm64 on fast cores (Cortex-X925), nothing else on them; ms per tick, median and slowest of ticks 60 to 200, mean of two runs. In brackets: before contacts were kept, joints went in lanes and threads kept their share (0.7's solver, built with the same compiler).
 
-| Bodies | Heap of mixed shapes, all awake | Pyramids (840, 4,830, 9,870 boxes), awake | Asleep |
+| Scene, all awake | 1 thread | 4 threads | 10 threads |
 |---|---|---|---|
-| 1,000 | 1.7 to 1.8 / 1.5 (2.7k contact patches) | 0.73 / 0.64 | 0.01 |
-| 5,000 | 7.4 to 9.5 / 5.9 to 7.1 (13.6k) | 4.3 / 2.9 | 0.05 to 0.09 |
-| 10,000 | 16.5 to 22 / 13.4 to 15.6 (27.4k) | 10.5 / 6.8 | 0.2 to 0.3 |
+| Heap of 5,000 mixed shapes | 10.9, slowest 16.4 (16.6, 18.0) | 4.3, 6.0 (6.8, 7.6) | 4.1, 5.7 (5.2, 7.1) |
+| 4,000 bodies on a triangle mesh | 10.5, 19.3 (26.2, 27.0) | 4.0, 6.8 (8.5, 9.3) | 3.1, 4.8 (5.1, 6.8) |
+| Pyramid of 5,050 boxes | 7.8, 8.2 (10.3, 10.5) | 3.1, 3.4 (4.7, 6.2) | 2.3, 5.3 (3.6, 6.6) |
+| 160 ragdolls in a pile | 2.7, 4.6 (4.8, 6.3) | 1.3, 2.3 (2.5, 3.9) | 1.4, 2.3 (1.9, 4.1) |
 
-Heap of 5,000 by threads: 1: 29.5, 2: 18.7, 4: 12.7, 8: 10.0. A 100-ragdoll pile: 2.6. Snapshot: 460 bytes per body, 5,000 bodies in 1.8 ms.
+While things fall and tumble little can be kept, so the slowest ticks gain less than the median. Snapshot of the heap: 580 bytes per body, 5,000 bodies in about 2 ms.
 
-**Same bits**: `phys_bench hash 3000` plays 420 bodies of all kinds, ragdolls, a bridge, a lift, a trigger and a character for 3,000 ticks, with a rollback of 60 ticks in the middle. Native with 1, 3 and 10 threads and wasm in node (`node games/phys_bench/hash.mjs 3000`, 2.6 ms per tick) all end at `8915790972384908685`.
+**Same bits**: `phys_bench hash 3000` plays 420 bodies of all kinds, ragdolls, a bridge, a lift, a trigger and a character for 3,000 ticks, with a rollback of 60 ticks in the middle. Native with 1, 4 and 10 threads and wasm in node (`node games/phys_bench/hash.mjs 3000`) all end at `5658000524613357213`.
 
 [`phys_demo`](https://github.com/spacemandev-git/bones-games-engine/tree/v0.4.0/games/phys_demo) of v0.4.0 at 1080p: drawing takes 0.1 to 0.6 ms of CPU. GPU (opaque / late / post) 0.8 / 0.5 / 0 for the bridge and 2.0 / 2.2 / 2.5 for 1,000 boxes. The heap of 5,000 read 14 / 13 / 2 at best and up to three times that; the GPU was shared with other programs, and even a nearly empty scene read 2.4 to 17, so measure again on a quiet machine. The shadow slot always read 0.
+
+## Contacts that are kept
+
+What was worked out for a pair of bodies (points, normal, levers) stays until the two have moved against each other by a quarter of the smaller one's inner radius, at most 5 cm, or turned by one degree; only the gaps are measured anew. A body that was put somewhere (`teleport`) or whose shape changed (`set_shape`, `recompound`, `reheight`, `set_cells`) starts afresh.
+
+The levers stay as they were, in the world's directions. Levers that turn with the bodies lean a tower further with every tick, and it falls. They do follow a turn about the contact's normal, and ground that is moved by hand, or a crate would slide off a deck that turns.
+
+A snapshot holds the kept contacts: 20 bytes a point and 48 a pair that has any.
 
 ## Limits
 
@@ -59,4 +69,4 @@ Heap of 5,000 by threads: 1: 29.5, 2: 18.7, 4: 12.7, 8: 10.0. A 100-ragdoll pile
 
 ## Papers
 
-Macklin et al., *Small Steps in Physics Simulation* (2019). Catto, *Soft Constraints* (GDC 2011). Gilbert, Johnson, Keerthi (1988). van den Bergen, *Proximity Queries and Penetration Depth Computation* (2001). Gregorius, *The Separating Axis Test between Convex Polyhedra* (GDC 2013). Mirtich, *Impulse-based Dynamic Simulation* (1996), for conservative advancement. Lauterbach et al., *Fast BVH Construction on GPUs* (2009), for trees along a Morton curve.
+Macklin et al., *Small Steps in Physics Simulation* (2019). Catto, *Soft Constraints* (GDC 2011). Catto, *Contact Manifolds* (GDC 2007), for points that live longer than a tick. Gilbert, Johnson, Keerthi (1988). van den Bergen, *Proximity Queries and Penetration Depth Computation* (2001). Gregorius, *The Separating Axis Test between Convex Polyhedra* (GDC 2013). Mirtich, *Impulse-based Dynamic Simulation* (1996), for conservative advancement. Lauterbach et al., *Fast BVH Construction on GPUs* (2009), for trees along a Morton curve.

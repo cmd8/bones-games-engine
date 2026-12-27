@@ -8,6 +8,8 @@ PATCH goes up when things are only repaired or made faster. Entries that ask som
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-26
+
 0.7.0 makes games start sooner and draw faster without a change to them, puts Bones beside three.js scene by scene, and lets your agent find faults in models, cameras and files by itself. Build your game again and it has the first part:
 
 * shaders compile in about half the time, so the first picture of a first visit comes sooner: `starter` after 1.26 instead of 1.49 s, `show_players` after 1.15 instead of 1.36 (Chromium, Linux, RTX 5090), and a plain page with one glTF helmet after 0.53 instead of 0.90;
@@ -15,7 +17,7 @@ PATCH goes up when things are only repaired or made faster. Entries that ask som
 * many copies of a fine model get their levels of detail by themselves: with 100,000 copies the card has 1.07 instead of 2.88 ms of work for a picture (Chromium, Linux, RTX 5090);
 * what is new in the picture, such as a first effect, no longer costs a picture when its shader is ready in time;
 * the camera of `kit` no longer jumps to the player's back at a wall: 3 jumps instead of 53 in twelve minutes of random walking through `start_third`;
-* TODO(number: first picture at the first and second visit, thread and card of the twelve untouched starters, 0.6.0 → 0.7.0, the frozen commit on the DGX Spark).
+* the twelve games of `tools/bones new`, untouched, show their first picture 4 to 16 % sooner at a first visit, and the card has 3 to 24 % less work in nine of them; the longest pause in the first seconds is gone in four. The thread that draws has more to do in the first seconds of some, most in `start_first`: 1.49 instead of 0.85 ms (DGX Spark, Chromium). <!-- WAITS: final commit -->
 
 New to work with: a whole scene as one file for Blender or three.js (`bones scene export`), promises in model recipes that are measured (`must leg on ground`), models cut open and at any moment of a clip, a check of the shape of files from elsewhere, rock with flat faces, two looks for models that are no toys, a playtester that watches the camera, motion capture from `.bvh` files on every figure, and flat pictures that bend where pins move them.
 
@@ -27,7 +29,8 @@ What it costs:
 * What the levels of detail take off the card they ask in part of the thread that draws: with 40,000 large things that stand still it needs 0.69 instead of 0.44 ms a picture, the card 0.66 instead of 1.13.
 * In a browser the ground turns wet, and a new kind of effect shows, a moment later when this first happens in play.
 
-**Beside three.js** (r188, WebGPU, both drawing the same): `show_isle` shows 1.27 to 2.7 times as many pictures a second on three machines, `show_worlds` 1.37 times on one. Bones is behind where thousands of small things each move or each have a material of their own, in the memory of the card, and in the longest pause of a first visit. With hardly anything on the screen the browser's own work decides, and nobody can be much faster there. These are numbers of 0.6.0; TODO(number: the same with 0.7.0, five games and nine small scenes, Mac mini M4, RTX 5080 on Windows, RTX 5090 on Linux). [All of it, the losses too](docs/PERFORMANCE.md#beside-threejs).
+**Beside three.js** (r188, WebGPU, both drawing the same, three.js in its fastest way). The aim was 1.2 times as many pictures a second in every scene; **it is not reached**. On an RTX 5090 under Linux Bones is behind with panes that blend (0.75 times), with 4,000 things that each have a material of their own as long as it still looks at their meshes (0.35 times for the first 2.5 s, or 13.75 s at 60 pictures a second, then 1.75), and with 20,000 moving things sent in a plain loop (0.93; 1.37 with `Batch.push_all`). It is ahead with 100,000 copies (1.26), a crowd (1.5) and 40,000 large things (2.07). Of five whole games on a Mac mini M4 it is ahead in four in motion (1.2 to 1.44 times) and **behind in `show_players` (0.90)**; standing still `show_players` and `dogfight` are level. The longest gap in the first seconds of a first visit is worse there in three of them. Of twelve examples of three.js itself it is behind in six on that Mac, down to 0.67 times. It also holds more memory on the card in four of five games on an RTX 5080. We saw these scenes before we changed 0.7; the numbers of 0.6.0 are the untouched first try. [All of it, the losses first](docs/PERFORMANCE.md#beside-threejs). <!-- WAITS: final commit -->
+<!-- WAITS(judge-m4: the nine small scenes, Mac mini M4) -->
 
 [Before and after, with machine and browser](docs/PERFORMANCE.md#070-beside-060).
 
@@ -47,6 +50,13 @@ A game written for 0.6.0 needs no change to build. What may look or behave other
 - `gltf.read` gives the lights of a file in `Import.lights`, which was empty before. A game that lights those itself must not do it twice.
 - What a game in a worker writes appears once on the console of its page, also for tools that listen over the browser's debugging protocol.
 - Shaders of your own: `bones_lamps_crowded`, which no paper named, is gone; `bones_lamps` does its work.
+- What an agent reads first comes back in one answer: `packages.md` has two pages of examples beside it, the README of `kit` a second one, [MORE.md](engine/kit/MORE.md). No page of the skill is over 20,000 characters; the suite `docs` sees to it.
+- `web.md`, `AGENTS.md` and the skill name `bones playtest NAME --web`, which plays the browser build, and `app.log`, a line of the page's console.
+- `gfx`: a frame of your own that ends with `skip_late` no longer copies its depth when nothing is known to read it, and on GPUs that draw tile by tile the depth then stays in the tile. Games of the kit keep the copy, for their particles fall on what the last picture showed. Whatever reads it is noticed by itself, from its first picture on. Only something that comes in the middle of a game and at once wants the depth of the picture before finds that of an older picture, once; set `Frame.keep_depth` for that.
+- In a browser the first lamp with a shape, decal, contact shadow or mirror of a running game shows a moment later: its shaders are made while the picture goes on. Natively the picture waits once, as before. Whoever wants it at once has one in the first frame, or says `rhi.part("shaped")`, `"decals"`, `"contact"` or `"mirror"` while loading; `rhi.more()` still joins all of them.
+- **For makers of shaders:** a shader of your own that calls `bones_shaped` between `//#more` and `//#end` should call it between `//#shaped` and `//#end` now. `gfx` no longer says `rhi.more()` when the first lamp with a shape comes, so without the change such lamps can be missing on what your shader draws. In the same way `bones_decals` belongs under `//#decals`, `bones_contact` under `//#contact`, and the mirror's functions under `//#mirror`. A shader that only calls `bones_light` needs no change.
+- A spot with `inner` that throws no shadow is a plain lamp now. It also lights what only plain lamps light: fog, water, fluids and strands. On surfaces it looks as before but for the edge of its glint on polished metal (by at most 11 of 255 on some 20 pixels in the test).
+- `gltf`: a solid material of a glTF file that does not say `doubleSided` is now drawn from the front only, as the format asks and other viewers do. A model with holes, through which one sees the inside of its far wall, loses that wall: set `doubleSided` for that material in the file ("Backface Culling" off in Blender), or write `for i in 0..m.materials.len() { m.materials[i].sides = .Any }` after loading. Packs made before keep both sides until they are made again.
 
 ### Added
 - **Your scene in other programs**
@@ -81,6 +91,23 @@ A game written for 0.6.0 needs no change to build. What may look or behave other
   - `bones_far_light`: a shader that lights what is far away in fewer steps shares lamps, rain and decals with `bones_light` ([how](engine/gfx/README.md)).
   - `Batch.expect` asks for the plain scene shader early, so that a browser makes it while the game builds its world. A game with `Kit` has it already.
   - `rhi`: a part of a shader between `//#if WORDS` and `//#end if` is in it only when the shader says one of the words elsewhere; `rhi.part_gently` joins a part while the game runs on. `PipelineDesc.until` names a pipeline that draws in the place of another while a browser still makes that one.
+- `bones check NAME` reads the recipes of a game too, in its source and its assets: land, models, people, moves, sounds, effects, materials and scenes. A wrong word is told with file, line and the words that exist. Before, `noise kind=hills` gave flat land and no error.
+- `app.mistake(text)`: a line of the log that begins with `mistake:`, for what the author has to mend. `bones screenshot`, `look`, `preflight` and `playtest` repeat such lines with their answers.
+- `kit` tells once when a game plays a sound or an effect by a name that it has not given, and when nothing in the words of a sound was understood, which is then a wooden knock.
+- `Kit.seed`: the seed for a game's chance, another one at every start and 1 for tools, so that two playtests are the same game. `SEED=4` before the command, or `?SEED=4` in a browser, asks for one.
+- [How to drive the pieces](skills/bones/references/drive.md): one whole small game with a land, a hero on it, a page of its own, sky, chance, quality, a stored function and the console, in the order of its calls. The suite `docs` compiles it.
+- [Light, water, mist, glow, and shaders of your own](skills/bones/references/pictures.md): the line for each, and two shaders that compile. `web.md` says what a page weighs, beside three.js, and what a browser without WebGPU does and does not draw.
+- `rhi`: `Cmd.at_last` draws something behind everything at the end of a pass, and `Pipeline.solid` says what hides it.
+- `gfx.Batch.push_all`: pushes thousands of copies that move, shared among the threads of the machine, in a browser as well with `provide { par.Web }`. The picture is that of a loop with `push_tinted`.
+- `gfx.Frame.keep_depth`: `scene_depth` is there after every picture. `rhi.Caps.reads_depth` says whether a shader, group, view or copy is known that reads it.
+- `gfx.Batch.apart`: natively, too, a shader of its own for what has no textures. It is off there, for the first picture then comes 0.1 to 0.45 s later until the driver has kept that shader.
+- `sorting`: `sorting.by(mut list) { a, b => … }` puts a list in order as `sort_by` does, for a twentieth of the code in a browser game.
+- `held.picture`: reads a picture with the formats a browser build has in it.
+- `geo.Material.sides`: `.Front` draws only the front of a solid part's triangles, also of skinned and bent ones. `mat.Painter.set_sides(material, .Front)` is the same for things of a painter. Both are `.Any` unless somebody says otherwise.
+- The suite `webgl2` translates every shader the engine makes in a browser without WebGPU, without a browser and without a graphics card, in half a minute. One that WebGL2 cannot draw is found before any game is built.
+- `App.rehearse` and `App.making`: a game with a loading screen of its own draws its world unseen first, so that a browser makes the pipelines while the loading screen still moves.
+- `gfx.DepthFirst`: draws with a dear shader of your own light every pixel once, however many walls stand behind each other. The picture is the same; in `show_worlds` the scene pass takes 1.1 instead of 1.5 ms at 3840 x 2160 (RTX 5090).
+- `gfx.Frame.sun_casts`: a game without a sun that throws shadows sets it to false and keeps the 64 MB of its shadow maps.
 
 ### Faster
 Nothing to do for any of it but to build again. Each was measured alone, on the machine named beside it, before all was joined; what is known of the joined version is in [docs/PERFORMANCE.md](docs/PERFORMANCE.md#070-beside-060).
@@ -97,6 +124,38 @@ Nothing to do for any of it but to build again. Each was measured alone, on the 
   - Cuts take a third to half of the time, and leave fewer triangles: a plate with 8 by 8 round holes has 8,460 instead of 2.8 million and is there in 0.3 s instead of 9.5.
   - Drawings with many corners or holes take a time that grows with their corners and no longer with the cube of them: an outline of 1,600 corners 1.2 ms instead of 1,400, a plate drawn with 100 round holes 3 ms instead of 7,400. Flat faces with holes get wider triangles, so they shade more evenly.
 - **`bones model look` and `view`** draw in about half the time, and the picture is the same to the byte on any number of threads: `look chest` 130 instead of 242 ms, `lantern` 118 instead of 244, `robot` 175 instead of 299, `balloon` 230 instead of 332. (The program alone, middle of five, Intel Core Ultra 9 285K, 24 threads, other work beside it; the command `bones` adds 50 to 75 ms.)
+- `sky`: the air volume keeps no account of fog until a game first has some. That is a third of its work: 0.16 ms a picture on a plain M4. The picture is the same but for rounding: at most 2 of 255 steps of colour in a clear sky, as an empty fog took a two thousandth of the light. Games need no change; fog that comes while a game runs in a browser may show a few pictures later, as rain does.
+- `ui`: the blur behind glass works only where glass is, and a little around it. With the three panels of `show_players` it costs a seventh of what it did, 0.12 ms a picture less on a plain M4 in a browser. What the panels show is the same to the last bit. Games need no change.
+- Chrome and Edge: very light pictures take 0.11 to 0.13 ms less, about a fifth: four of five scenes that took under 0.8 ms at 1920x1080 (RTX 5090, Chromium 148, Linux). Heavier ones gain nothing: those that take a millisecond or more, at 1920x1080 or 3840x2160, are as fast as before. One with 24,000 moving copies may take up to 0.1 ms more; that is likely, not proven. Bones asked for an opaque canvas, and there Chrome sets the alpha of every picture to 1 by itself, with a pass and a submit that no counter of a page shows. There the canvas is premultiplied now, with black behind it, and what is seen is the same to the last bit; Safari and Firefox keep the opaque one. Games need no change. Only where a pass of your own leaves alpha below 1 on the screen itself, a page that saves the canvas (`toBlob`) now saves that alpha too: write 1 there.
+- Many people, animals or other things that joints bend get coarser meshes by themselves as well, in the picture and in every shadow map: `gfx.Batch.push_skinned` and `push_posed` do it, and a game changes nothing. A coarser mesh keeps the corners that a knee needs to bend.
+- `anim.Crowd` ticked by a clock of short ticks, as on a fast screen, no longer poses everybody in every one: those near get at least 100 poses a second, those far away as many as at 60 ticks a second, and all move evenly in between. At 60 ticks a second everything is as it was.
+- Every figure that joints bend costs the processor less: `gfx.Batch` writes joints into its buffer in place.
+- People of an `anim.Crowd` who only play a clip share its poses. Each is worked out once, stays on the graphics card, and `b.push_skinned(model, place, crowd.skin(i))` finds it there by itself: a game changes nothing. It holds for people further away than half of `CrowdDesc.near` whose clip at least four play, at half its speed or faster. Those near, in a fade or in slow motion are worked out as before, and so is a pose that the game has changed. At most 8 MB of memory for a crowd, and 12 MB each in the batch and on the card; a crowd with one walk takes under 1 MB.
+- Browsers: a first visit starts the game while the browser still opens the graphics card, as a second visit did already, and its shaders go to the card before everything else. In Chrome; elsewhere from the second visit on, as before. Games need no change. `BONES_EARLY=0` in the address switches it off.
+- Browsers: of the shaders a picture waits for, Chrome gets the longest first.
+- Browsers: behind the first picture a game no longer waits for a beat of the screen in Chrome. Its next frame comes about 17 ms earlier.
+- `kit`: the shader of the plants of a `cover` takes half as long to make (215 ms and not 440 on an NVIDIA Blackwell card), with the same picture, and a level asks for it as soon as it has read its scene, not when the world stands. The first picture of `start_third` waited for it.
+- `terrain`: the eight materials of the ground and its noise are painted by nine small shaders and not by one. A browser makes them side by side, in 0.17 s instead of 0.62 on an NVIDIA Blackwell card, and the first picture of `dogfight` no longer waits for them on a first visit. The materials are the same.
+- `gfx`: a game pays only for what its look shows. What `Frame.post` has switched off is neither made nor drawn: no glow without `bloom`, no light meter with a fixed exposure, and without FXAA and sharpening the picture is developed straight into the window. A look with all of it off takes three passes instead of four and two that compute. The picture is the same. Games need no change; one that wants a plain look from the start sets `post` before `Frame.equip`.
+- `gfx`: the plain sky is drawn last, only where nothing stands before it. The picture is the same.
+- `mat`: `Painter` packs a thing once, when it is pushed, in 80 bytes instead of 112, and puts in order what was pushed together instead of every thing.
+- `mat`: in a browser a shader of `Painter` is asked for at once, no longer after the browser has judged it. Until then the checker stood in, and the first picture waited for its shader as well.
+- `gfx`: many different solid things that were placed one by one are drawn without their far sides even when one among them is open. Before, that one kept the far sides of all beside it, and nothing was left out until every mesh had been looked through.
+- `gfx`: which meshes are closed is known sooner. Balls, boxes, rods and what is put together from them are known at once: six in ten of the closed meshes of the library's recipes, and nearly nine in ten of those of houses and castles. A small mesh among the others takes a third less time.
+- Many different meshes in one `gfx.Batch`: meshes share large buffers, and things that stand still for a while are drawn together, so thousands of models with a material each need tens of draw calls and not thousands. Games need no change.
+- Thousands of copies of one mesh that move: `gfx.Batch` hands each view a list of the copies in it, so there is one call for a mesh in place of one for each group. Games need no change.
+- Games draw faster in a browser without WebGPU that has a graphics card: `start_top` 99 instead of 73 pictures a second, `start_third` 52 instead of 43, `start_side` 90 instead of 79 (Mac mini M4, Chromium 160, 1280x720 at High, without the screen's limit, against a state just after 0.6.0). `start_boat` is as fast as before. With WebGPU `start_third` shows 153 instead of 136 there and the other three as many as before.
+- `gfx`: what has no textures is drawn by a shader that knows none; before, the graphics card paid for four pictures that nobody reads. Lighting 400 panes of glass takes 0.73 instead of 0.86 ms, 40000 solid things that stand still 0.19 instead of 0.22 (Chromium, 1920x1080, RTX 5090). The picture is the same. Games need no change: in a browser the shader of before draws until the new one is ready, so no first picture waits for it. Without WebGPU and natively all stays as it was.
+- **A scene compiles only the light it has.** Lamps with a shape, decals, contact shadows and mirrors came together with the first of them; now each comes alone, and a soft-edged spot without a shadow needs none. A room with one such spot compiles its shader in 123 instead of 312 ms, and its first picture comes after 0.62 instead of 0.89 s (Chromium, Linux arm64, one NVIDIA GPU, nothing kept, middle of 7). Its picture is the same but for 2 of 255 in single pixels, that of a plain scene to the bit.
+- Browsers: a second visit starts the game while the browser still opens the graphics card, which takes a sixth of a second. Pipelines, files and figures come during that wait and not after it. `BONES_EARLY=0` in the address switches it off.
+- Browsers: a game carries only the readers of the picture and model formats it has. A small page with one JPEG gets 1.0 MB of `game.wasm` instead of 2.1, one with a plain `.glb` 1.3 instead of 2.3, and `show_sprites` 2.7 instead of 3.2.
+- Every browser game is 130 to 300 kB smaller, for the engine sorts its lists with one copy of the code instead of two dozen.
+- Imported figures and other fine models: the opaque pass takes a quarter to a third less where far sides are left out (400 skinned figures 1.82 to 1.23 ms, 300 dancers of 28,000 triangles 3.45 to 2.40 ms, 1,000 heads of a painter 0.56 to 0.37 ms; GB10, 1920x1080).
+- `vfx`: effects that only add light, as fire, sparks and magic do (`cover 0`), are no longer sorted by distance: light adds up the same in any order. With 200,000 sparks that is 0.18 ms a picture less on a plain M4 in a browser. As soon as something plays that hides or bends what is behind it, everything is sorted again. Games need no change.
+- `vfx`: sprites that only add light in one colour (`cover 0`, `ramp 0`) have a small shader of their own, which looks up colour and strength once for each sprite and not for every pixel. With the entry above, a picture with 200,000 sparks takes 3.75 ms on a plain M4 in a browser and not 5.70. The picture is the same, to within one of 255 steps of colour. It is one pipeline more, and only in games that define such an effect. Games need no change.
+- `sprite`: many moving pictures cost the processor less by themselves, turned ones above all. The card turns them now, and pictures that differ only in place and angle share the rest of their numbers, so that a third as much goes to the card. 50,000 that fly and turn, all new in every picture, take 0.93 instead of 2.71 ms of the game's thread in a browser, and 841,000 instead of 356,000 fit into a sixtieth of a second (rented RTX 5090, for comparing the sides). Pictures and names stay the same; games need no change.
+- `show_worlds` needs 13 % less of the graphics card at 3840 x 2160, 2.71 instead of 3.12 ms, and 67 MB less of its memory.
+- `show_worlds` no longer stands still in a browser when the street appears: the longest wait in the first three seconds is 0.10 to 0.14 instead of 0.30 to 0.53 s on a first visit, 0.05 instead of 0.28 to 0.42 on the next (Chromium, Linux, RTX 5090).
 
 ### Fixed
 - **The camera at walls** (`seq.Rig`, and with it every game on `kit`)
@@ -126,6 +185,33 @@ Nothing to do for any of it but to build again. Each was measured alone, on the 
 - `bones playtest` says when a goal cannot be reached because it lies under the ground, and which command lifts it.
 - `bones assets check` no longer refuses every good .obj, .stl and .ply with "not a glTF".
 - `bones model export`: a bright picture under dark vertex colours lost its light parts to white. The vertex colours take now what the picture has no room for.
+- `mixer`: "fanfare", "victory", "click", "tick", "beep", "hover", "confirm", "error", "rumble" and "squish" gave a wooden knock. Five starters asked for a fanfare. "thud", "thump" and "bump" are understood as the knock that they are.
+- Without WebGPU every game with a wide land (`kit.Country`, `terrain.View`) ended with "This game needs WebGPU", since its ground is painted by nine shaders. They are shaders that WebGL2 has a way for again.
+- `launch(true)` of `tools/browser.mjs`, a browser with WebGL2 instead of WebGPU, asks for NVIDIA's own driver on Linux: Mesa's, which draws with the processor, was found first.
+- Browsers on Linux with an NVIDIA card: a game no longer ends with "The GPU was reset" while it starts. Two shaders at once in a browser that had made none could crash the driver (620.85); it now gets one small one first, which takes about 10 ms. A card whose maker the browser does not name gets it, too.
+- Browsers: a game that began before the graphics card was there, and then got none, plays through WebGL2 without errors.
+- `seq`: a camera that saw a thin thing coming, such as a lamp post after a quick turn of the mouse, could hop almost a metre nearer in one frame. It keeps to its limit now.
+- `bones playtest` came to grief at a place where one has to wait: it jumped too early for a ferry, went back and jumped too early again, without end. It now stands still a little longer each time. Nor does it follow the way to the goal before for a moment.
+- `gfx`: windows, softboxes and tubes (`Light.form` other than `.Lamp`) no longer draw stripes into the soft edges of the shadows they throw. Each pixel searched for what stands in the way in a direction of its own, so neighbours found different things. The shadows lie where they did, their edges are even, and they cost no more. Games need no change.
+- `bones profile GAME --web`: on Apple's cards the verdict named the pass that waited, mostly `final`, and not the one that took the time. It now names the pass by its own time. The rows of the report are as before.
+- `gfx`: `Batch.push_all` with several threads could be a sixth of a millisecond slower for 20,000 copies in one build than in another with the same code: the counters of two threads lay in one line of memory, or did not, by where the list of them happened to begin. They are kept apart now, and it is as fast at each of five places tried, with 16,000, 20,480 and 24,000 copies (RTX 5090, Linux, four threads). Games need no change.
+- `sprite`: the threads of `Batch.put_all` are kept apart in the same way, as a precaution: 50,000 pictures took 0.41 ms before and after.
+- `nav`: walkable ground no longer runs straight through a wall. Where the outline of a piece of ground began in the middle of a side, that side could be drawn across whatever lay between, and `path` led walkers into a wall or a door post. Any mesh could have it; bake again.
+- `nav`: some ways were many times too long: 1,100 m where 130 would do, on rough land about one way in eight. Where a way turned at a corner that two tiles share, the last bit of its place could differ, and from there on the search took every detour for a straight line. Flow fields use the same code and are mended too.
+- `nav`: somebody who started exactly on the border of two tiles sometimes went to the end of it and back first: 27 m for 6. One start in fifty on such a border.
+- In browsers that start a game before the graphics card is there, a shader that a game compiles itself (`rhi.try_shader`, and so every `mat.Painter` shader of a game's own) no longer brings `bad handle: shader … is gone, or never was`. The picture was right.
+- `ui_demo`: a page of it opens by address in a browser again, `?UI_PAGE=pads`. The old name `BONES_PAGE` is what a page in a browser says its own address with.
+- Tools: the check of gamepads in a browser, `tools/test/pads.mjs`, is a suite of its own now, `tools/test.sh pads`. It presses for some pictures and not for a time, so a busy machine no longer makes it fail.
+- With `Environment.mirror` the picture went black on Medium and Low when nothing in view needed a second pass: the scene ended in the very picture its surfaces mirrored.
+- `Batch.repaint` with corners that lie elsewhere: a closed thing that got a hole by it was still drawn without the far sides of its triangles.
+- Browser builds: a parameter of a game's own shader (`mat.Painter`, `mat.Screen`) keeps the range, the default and the colour mark written behind it. Before, the build took them out with the other comments, and every value was held between 0 and 1 without a word: a sun stood elsewhere, and the ready looks drew other steps and lines than natively.
+- `foliage` in browsers without WebGPU: a tree that changes over from one level of detail to the next no longer lets the sky through. Both levels filled the same samples of a pixel, and the others stayed empty; now each pixel belongs to one of the two.
+- Pictures, sheets and recorded moves that are not there kept one of the 255 places for open files for ever: a game that asked for a missing one again and again could at last read nothing more, no sound and no level either.
+- `water`: a sea with a seed above 33,554,431 stopped the game with `integer_overflow`. Every seed is a sea now; smaller ones give the same sea as before.
+- `bones screenshot GAME --web` (and `--at` with several pictures) of a game without `engine/agent` no longer waits two minutes and fails. A page counts the pictures it has shown, and the first frames of a game run ahead of its picture: a game of 60 frames ended at 45 pictures, and the tool waited for the 61st.
+- `town` in a browser without WebGPU: the game no longer ends with "This game needs WebGPU" when a house goes over from one level of detail to the next.
+- `fluid.Coat` in a browser without WebGPU: it is left out, with a line in the log, as the rest of `fluid` is. Before, a game that drew one ended.
+- A browser without WebGPU: the game no longer ends once 1023 shaders have been translated in one visit. `show_worlds` needs 148; a game that makes new shaders all the time could get there.
 
 ### Known limits
 - The camera of `kit` can still hop by up to half a metre where a thin post or a corner comes between it and the player.
@@ -133,6 +219,7 @@ Nothing to do for any of it but to build again. Each was measured alone, on the 
 - Motion capture: while somebody turns on one foot, that foot can slide for moments, by up to 20 cm a second. Fingers one by one, faces, two people who touch and stairs are left out; feet are held on level ground only.
 - A picture with pins gets slimmer at the shoulders when arms are raised far.
 - Recipes: an edge without any room for its `round=` or `bevel=` stays sharp without a word, and `round=` on a `rock` does nothing. Twelve recipes of the library have small folds that `bones model check` does not name. `shell=` refuses a part that it cannot make clean, one of 300 made-up ones.
+- `start_third` shows about 3 instead of 4 pictures a second on a computer without a graphics card; its first picture comes 2 to 3 s sooner there (Mac mini M4, Chromium 160, 1280x720, three rounds against a state just after 0.6.0). The cause is not known yet.
 
 ## [0.6.0] - 2026-12-25
 
@@ -1039,7 +1126,8 @@ The first complete version, kept private: 0.2.0 is the first public one. Needs t
 - No Windows build. Browser games run on one thread. No hardware ray tracing.
 - In Safari the first visit to a large scene can take a minute, while Safari prepares the shaders.
 
-[Unreleased]: https://github.com/spacemandev-git/bones-games-engine/compare/v0.6.0...main
+[Unreleased]: https://github.com/spacemandev-git/bones-games-engine/compare/v0.7.0...main
+[0.7.0]: https://github.com/spacemandev-git/bones-games-engine/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/spacemandev-git/bones-games-engine/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/spacemandev-git/bones-games-engine/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/spacemandev-git/bones-games-engine/compare/v0.3.0...v0.4.0
