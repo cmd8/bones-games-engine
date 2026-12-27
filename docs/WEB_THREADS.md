@@ -183,7 +183,7 @@ sends slow places back to one thread. A helper that traps stops the game with th
 and the console says `[bones] a helper stopped:` with the reason and the place.
 
 ## Tests
-- `node tools/test-threads.mjs`: 25 scenarios on 1, 2, 4 and 8 threads against one, tick by tick; a helper that traps; refusals of the link step;
+- `node tools/test-threads.mjs`: the 34 scenarios of `games/same` on 1, 2, 4 and 8 threads against one, tick by tick; a helper that traps; refusals of the link step;
   `threads.o` against `threads.c`. With `tools/same.sh`, which compares native and wasm, that makes native = wasm = wasm with threads.
 - `node tools/test-web-threads.mjs`: every way back to one thread in Chromium, and the hashes in Chromium, Firefox and WebKit where
   Playwright has them. Tried: Chromium, Firefox 150 and WebKit 26.4 on Linux and on a Mac.
