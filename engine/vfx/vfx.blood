@@ -123,6 +123,9 @@ pub struct Vfx {
     /// A bit for every look of an effect defined so far, by its code in `LOOKS`, and those whose part of the shaders has joined.
     looks: u32 = 0
     joined: u32 = 0
+    /// Some effect has a lamp, which throws shadows; and the frames until the shaders of a scene get the part for those.
+    lamps: bool = false
+    calm: u32 = 60
     /// Some effect has a layer with `collide scene`: only that reads the depth of the last picture. What fades out softly finds the depth of this one, or that of the occlusion.
     looks_back: bool = false
     all: Vec<Instance> = []
@@ -413,6 +416,7 @@ pub fn Vfx.define(mut v: Vfx, e: Effect) -> Known {
     v.known.push(Entry { effect: e.clone(), first: v.def_count })
     for l in e.layers {
         v.looks_back = v.looks_back || (l.collide is .Scene)
+        v.lamps = v.lamps || (l.kind is .Light)
         if v.def_count < MAX_DEFS {
             for x in l.record() { v.def_words.push(x) }
             let look = code_of(LOOKS, l.look).to_u32()
@@ -821,6 +825,11 @@ pub fn Vfx.upload(mut v: Vfx) needs { rhi.Host } {
     }
     v.fit()
     v.join_looks()
+    // A second after the start, in a calm moment: when the first of them flashes its shadow would come too late.
+    if v.lamps && v.calm > 0 {
+        v.calm -= 1
+        if v.calm == 0 { rhi.part_gently("lampshade") }
+    }
     if v.land_stale { v.send_land() }
     for l in v.lists { if l.1.len() > 0 { rhi.write_u32(v.b.blocks, l.0.to_u64() * 4, l.1) } }
     v.lists.clear()
