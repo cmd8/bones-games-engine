@@ -118,6 +118,11 @@ test "what is said to be bare is bare" {
     for q in ["a woman with a bare chest", "a shirtless boy"] { assert !told_lines(q, "facet").contains("/torso") }
     let a = told_lines("innkeeper with bare arms", "facet")
     assert !a.contains("sleeves") && a.contains("bodice") && a.contains("/arms")
+    // The shirt lies under the apron, and no coat of the dice comes between.
+    for q in ["innkeeper with bare arms and a white apron", "a strong butcher woman with bare arms and a white apron"] { for look in ["painted", "real"] {
+        let r = told_lines(q, look)
+        assert r.split("wear tanktop").len() == 2 && r.split("wear tanktop")[1].contains("wear apron") && !r.contains("wear coat") && !r.contains("wear jacket")
+    } }
     let f = told_lines("a boy in dungarees and bare feet", "facet")
     assert f.contains("/feet") && f.contains("pinafore") && !f.contains("boots")
 }

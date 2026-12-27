@@ -292,6 +292,8 @@ fn Sitter.garment(mut s: Sitter, noun0: str, t: [Trait]) -> bool {
         let row = if s.flat() { c.2.clone() } else { c.3.clone() }
         if noun == "dress" && told_has(t, "long") { row = if s.flat() { row.replace("low=0.24", "low=0.12") } else { "wear gown top=1.465 color=@main/wear shoes" } }
         if noun == "skirt" && told_has(t, "long") && s.flat() { row = row.replace("low=0.30", "low=0.14") }
+        // Painted chests are rounder than the shirt on them.
+        if noun == "apron" && s.look == "painted" { row = "${row} ease=+0.014" }
         if row == "-" { return false }
         s.bare = [b.clone() for b in s.bare if b != c.1]
         // A turban with a cloth before the face is one piece.
@@ -552,7 +554,10 @@ fn Sitter.finish(mut s: Sitter) -> str {
         off.push(p.clone())
         // A shirt or trousers do away with a dress, and a coat with another coat.
         if p == "top" || p == "legs" { off.push("whole") }
+        // Nobody buttons an apron over a coat that the dice put on.
+        if p == "apron" && !flat && calling.is_empty() { off.push("over") }
     }
+    if s.show.contains("arms") && !flat && calling.is_empty() { off.push("over") }
     let had_whole = false
     for l in lines { if place_of(l) == "whole" { had_whole = true } }
     lines = [l.clone() for l in lines if !off.contains(place_of(l)) || place_of(l).is_empty()]
@@ -650,7 +655,17 @@ fn Sitter.uncover(s: Sitter, mut lines: Vec<str>, age: f32) {
     if chest {
         left.push("torso")
         if !left.any({ l => place_of(l) == "legs" }) { left.push(if flat { "trousers color=second" } else { "wear trousers color=second" }) }
-    } else if had && !robe && !left.any({ l => place_of(l) == "top" || place_of(l) == "whole" }) { left.push("wear tanktop color=main") }
+    } else if had && !robe && !left.any({ l => place_of(l) == "top" || place_of(l) == "whole" }) {
+        // Clothes lie on what was written before them: the shirt goes under an apron or a coat.
+        let (under, over, open): (Vec<str>, Vec<str>, bool) = ([], [], true)
+        for l in left {
+            if place_of(l) == "apron" || place_of(l) == "over" { open = false }
+            if open { under.push(l.clone()) } else { over.push(l.clone()) }
+        }
+        under.push("wear tanktop color=main")
+        for l in over { under.push(l.clone()) }
+        left = under
+    }
     if flat || chest { left.push("arms") }
     lines = left
 }

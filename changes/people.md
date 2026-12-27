@@ -14,3 +14,4 @@
 ### Fixed
 - `cast`: a shirt no longer shows between the leather panels over it, and the corners of a cloak no longer come out through the hood that lies on it.
 - `cast`: a knife or a blade at a belt (`at=on_belt…`) hangs with its point down.
+- `cast.described`: a shirt lies under the apron that was named with it, and no coat of the dice comes through it.
