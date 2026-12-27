@@ -12,7 +12,7 @@ pub struct Hero { x: f32 = -1.0, y: f32 = 0.0, z: f32 = 0.0, vy: f32 = 0.0, face
 pub struct Game { k: kit.Kit, at: u64 = 0, hero: Hero, flat: Vec<Flat> = [], paint: sprite.Painter, tube: mat.Screen, glass: bool = false, still: bool = false, level: Vec<kit.Level> = [], figure: Option<standee.Kin> = .None, bar: Option<ui.Image> = .None }
 
 pub fn init() -> Game needs { rhi.Host, plat.Plat } {
-    let k = kit.Kit.open(kit.KitDesc { title: "Points", tagline: "Ten looks of pixel art", assets: "games/show_pixels/assets", letters: "block", camera: "fixed", mouse_look: false, sun: 24.0, bearing: 250.0, weather: sky.Weather.CLEAR })
+    let k = kit.Kit.open(kit.KitDesc { title: "Points", tagline: "Ten looks of pixel art", assets: "games/show_pixels/assets", camera: "fixed", mouse_look: false, sun: 24.0, bearing: 250.0, weather: sky.Weather.CLEAR })
     k.bind("jump", "Jump", app.KEY_SPACE, kit.PAD_A)
     k.bind("next", "Next look", app.KEY_TAB, kit.PAD_X)
     k.bind("glass", "Glass tube", app.KEY_C, kit.PAD_Y)
@@ -101,6 +101,7 @@ pub fn frame(mut g: Game) needs { rhi.Host, plat.Plat, std.tasks.Tasks } {
     if !g.k.drawing() { return }
     let t = g.k.app.time.to_f32()
     if g.flat.len() > 0 {
+        g.flat[0].bare = g.k.menu is .Title | .Over
         g.flat[0].show(STYLES[g.at], g.hero, t, g.k.app.w, g.k.app.h)
         let cmd = rhi.Cmd.new()
         if g.glass { g.tube.upload_flat(g.k.app.w, g.k.app.h, t, g.flat[0].batch.view.points()) }

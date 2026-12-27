@@ -1,6 +1,6 @@
 /// Every widget, screen and theme of `ui`, over a lit 3D scene.
 ///
-/// Settings: UI_PAGE=title|hud|pause|settings|widgets|inventory|talk|results|loading|canvas|letters|pads, BONES_THEME=0..5, BONES_TAB=0..3,
+/// Settings: UI_PAGE=title|hud|pause|settings|widgets|inventory|talk|results|loading|canvas|letters|pads, BONES_THEME=0..13, BONES_TAB=0..3,
 /// BONES_LANG=en|de|uk|pseudo, BONES_TOUCH=1, BONES_DUMP=1 (print the tree and what `Ui.check` finds), BONES_MANY=n (n extra shapes).
 namespace ui_demo
 
@@ -75,6 +75,8 @@ pub fn frame(mut g: Game) needs { rhi.Host, plat.Plat } {
     g.state.revs = 0.2 + (g.state.speed / 55.0).fract() * 0.75
     let start = std.perf.now_ns()
     apply(mut g.ui, g.state, mut g.look)
+    // The letters of the theme.
+    g.ui.wear("")
     let safe = ui.phone_insets(g.app.w.to_f32(), g.app.h.to_f32())
     g.ui.safe = safe
     g.ui.begin(g.app.input, g.pad, g.app.w, g.app.h, g.app.dt)

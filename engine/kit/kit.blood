@@ -37,13 +37,15 @@ pub struct KitDesc {
     pub tagline: str = ""
     /// Folder of the game's files, such as `games/mine/assets`. `$BONES_ASSETS` replaces it unless it is a full path.
     pub assets: str = ""
-    /// How menus and words look: `Midnight`, `Parchment`, `Redline`, `Meadow`, `Relay` or `Lagoon` (`ui.themes()`). Empty takes the first.
+    /// How menus, counters and words look: letters, colours, frames, movements and sounds. `Midnight`, `Parchment`, `Redline`, `Meadow`, `Relay`, `Lagoon`, `Timber`, `Brass`, `Neon`,
+    /// `Chalk`, `Blocks`, `Comic`, `Arcade` or `Plain` (`ui.themes()`); or the lines of one of your own, as `ui.Theme.text()` writes them. Empty takes the one that suits the game (`kit.theme_of`),
+    /// always the same, and the console says which. `old`, or `old Parchment`, is the look of Bones 0.7.
     pub theme: str = ""
     /// Draws the whole game in an art style: `pencil`, or with what differs from it `pencil line=3 main=#c04020`. `bones style list` names those of library/styles/, and
     /// styles/NAME.style among the game's files is one of its own. A scene says it with `style art=pencil`. `Kit.draw_as` changes it while the game runs. Empty draws as ever.
     pub style: str = ""
     /// The face of titles and counters: `comic`, `paper`, `block`, `stencil`, `carved`, `racing`, `bubble` or `future`; the name of a theme or of an art
-    /// style for the one that belongs to it; or `NAME` for `fonts/NAME.ttf` among the game's files. Empty keeps the letters of all other text.
+    /// style for the one that belongs to it; or `NAME` for `fonts/NAME.ttf` among the game's files. Empty, the usual choice, takes those that the theme was made for.
     pub letters: str = ""
     /// A `seq.RigDesc` as text, the kind first: `orbit distance 6`, `chase distance 8` behind a vehicle, `shoulder`, `first` through the eyes,
     /// `top distance 22` and `iso distance 30` from above, `side`, `fly`, `fixed`, `group`, `watch`.
@@ -101,7 +103,7 @@ struct Burst { name: str, effect: vfx.Known }
 /// Weather that changes while the game runs: used instead of `KitDesc.weather`, and the ground gets wet with it.
 pub struct Air { pub weather: sky.Weather, pub wet: f32 = 0.0 }
 /// How the last round went, for the closing screen.
-struct Ending { title: str = "", words: str = "", stars: Option<u32> = Option.None, won: bool = false, rows: Vec<ui.Score> = [] }
+struct Ending { title: str = "", words: str = "", stars: Option<u32> = Option.None, won: bool = false, rows: Vec<ui.Score> = [], timed: bool = false }
 
 pub struct Kit {
     pub desc: KitDesc
@@ -226,6 +228,18 @@ pub struct Kit {
     /// Radians the player asked to turn since the last `follow`.
     turn: math.Vec2 = math.Vec2 { x: 0.0, y: 0.0 }
     back_to: Menu = Menu.Title
+    /// The theme of the game, its place among `ui.themes()`, what it was chosen from, and what the interface wears by it, see `wear.blood`.
+    own: ui.Theme = ui.Theme {}
+    home: u64 = 0
+    fitted_sun: f32 = 0.0
+    fitted_to: str = ""
+    worn: str = ""
+    settled: bool = false
+    /// Seconds since the title or the closing screen came, and the side its camera chose.
+    stage_time: f32 = 0.0
+    stage_side: f32 = 0.0
+    click: Option<mixer.Sound> = Option.None
+    click_of: str = ""
     ending: Ending = Ending {}
     fresh: bool = true
     /// Rounds that the player began over in a menu.
@@ -378,10 +392,12 @@ pub fn Kit.open(move d: KitDesc) -> Kit needs { rhi.Host, plat.Plat } {
     k.bind("left", "@ui.left", app.KEY_A, 13)
     k.bind("right", "@ui.right", app.KEY_D, 14)
     k.seat_all()
+    k.fit_theme()
+    k.look_again()
     // Tools and tests want the game, not its front page.
     let plain = k.agent.on || k.app.headless
-    k.menu = match app.env("KIT_MENU") ?? "" { "title" => .Title, "pause" => .Pause, "settings" => .Settings, "over" => .Over, "play" => .Play, "page" => .Page, _ => if plain { Menu.Play } else { Menu.Title } }
-    if k.menu == .Over { k.ending = sample_ending() }
+    k.menu = match app.env("KIT_MENU") ?? "" { "title" => .Title, "pause" => .Pause, "settings" => .Settings, "over" | "lost" => .Over, "play" => .Play, "page" => .Page, _ => if plain { Menu.Play } else { Menu.Title } }
+    if k.menu == .Over { k.ending = sample_ending(app.env("KIT_MENU") != .Some("lost")) }
     k
 }
 
@@ -395,7 +411,10 @@ fn seed_of(asked: Option<str>, watched: bool, ms: f64) -> u64 {
 }
 
 /// For looking at the closing screen without playing to the end.
-fn sample_ending() -> Ending { Ending { title: "Finished", words: "Everything found, with time to spare.", stars: .Some(2), won: true, rows: [ui.Score { label: "Time", value: "1:23", best: true }] } }
+fn sample_ending(won: bool) -> Ending {
+    if !won { return Ending { title: "So close", words: "The last one got away.", rows: [ui.Score { label: "@ui.time", value: "0:48" }] } }
+    Ending { title: "Finished", words: "Everything found, with time to spare.", stars: .Some(2), won: true, rows: [ui.Score { label: "Time", value: "1:23", best: true }] }
+}
 /// Names a control. `key` is an `app.KEY_*`, `pad` a gamepad button; the player can change both in the settings.
 /// Read it in a tick with `k.actions.pressed(name)`, `held`, `buffered` or `value`.
 pub fn Kit.bind(mut k: Kit, name: str, label: str, key: u32, pad: u32) {
@@ -496,6 +515,7 @@ pub fn Kit.begin(mut k: Kit) -> bool needs { rhi.Host, plat.Plat } {
     // Before the first picture nobody sees a stop.
     k.spare.begin(if k.at_once() || first { par.Share.ALL } else { k.goal() * if k.quality.still { 0.5 } else { 0.125 } })
     let dt = k.app.dt
+    if k.on_stage() { k.stage_time += dt }
     let was_drawn = k.drawn
     k.drawn = k.agent.drawing()
     // As the last picture had it: `begin` of the interface forgets it. A tool that draws no pictures has no field.
@@ -538,7 +558,7 @@ pub fn Kit.begin(mut k: Kit) -> bool needs { rhi.Host, plat.Plat } {
         k.agent.note("menu", match k.menu { .Title => "title", .Play => "play", .Pause => "pause", .Settings => "settings", .Over => "over", .Page => "page" })
         if k.agent.command("restart") { k.start() }
         for m in [("title", Menu.Title), ("pause", Menu.Pause), ("settings", Menu.Settings), ("over", Menu.Over), ("page", Menu.Page), ("play", Menu.Play)] { if k.agent.command("menu ${m.0}") {
-            if m.1 == .Over { k.ending = sample_ending() }
+            if m.1 == .Over { k.ending = sample_ending(true) }
             k.go(m.1)
         } }
     }
@@ -725,7 +745,14 @@ pub fn Kit.start(mut k: Kit) {
 fn Kit.go(mut k: Kit, m: Menu) {
     k.each_actions(false)
     if m == .Play && k.menu != .Play { k.each_actions(true) }
+    let was = k.on_stage()
     k.menu = m
+    // From play to a title, or back: another camera, and no picture grows out of the last.
+    if k.on_stage() != was {
+        k.stage_time = 0.0
+        k.stage_side = 0.0
+        k.frame.cut()
+    }
     k.turn = math.Vec2.ZERO
     for s in mut k.seats { s.turn = math.Vec2.ZERO }
 }
@@ -741,7 +768,7 @@ pub fn Kit.over(mut k: Kit, title: str, stars: u32, rows: [ui.Score]) { k.end_ro
 pub fn Kit.ended(mut k: Kit, title: str, words: str, won: bool, rows: [ui.Score]) { k.end_round(title, words, .None, won, rows) }
 fn Kit.end_round(mut k: Kit, title: str, words: str, stars: Option<u32>, won: bool, rows: [ui.Score]) {
     if k.menu != .Play { return }
-    k.ending = Ending { title: title.clone(), words: words.clone(), stars, won, rows: [ui.Score { label: r.label.clone(), value: r.value.clone(), best: r.best } for r in rows] }
+    k.ending = Ending { title: title.clone(), words: words.clone(), stars, won, rows: [ui.Score { label: r.label.clone(), value: r.value.clone(), best: r.best } for r in rows], timed: rows.is_empty() && !k.ui.theme.old }
     k.left = 0
     // A tool plays on: a menu would only be in its way. It is told, so that the playtester knows when it has lost.
     if k.agent.on {
@@ -762,6 +789,7 @@ pub fn Kit.follow(mut k: Kit, who: [seq.Subject], cast: |math.Vec3, math.Vec3, f
     let before = k.rig.clone()
     let _ = k.rig.tick(who, i, k.app.dt, { from, dir, max => cast(from, dir, max) })
     k.view = k.rig.out()
+    if who.len() > 0 && k.on_stage() { k.film_stage(who[0], { from, dir, max => cast(from, dir, max) }) }
     if std.os.target() is .Wasm {} else { if k.agent.on && k.me == 0 && who.len() > 0 { k.told_film(who[0], { from, dir, max => cast(from, dir, max) }) } }
     k.agent.eye(k.view.eye, k.view.rot, k.view.fov, k.app.w.to_f32() / k.app.h.to_f32().max(1.0))
     if k.view.wide > 0.0 { k.agent.eye_wide(k.view.wide) }
@@ -878,6 +906,7 @@ pub fn Kit.burst_as(mut k: Kit, name: str, at: vfx.Place) -> vfx.Playing {
 pub fn Kit.drawing(mut k: Kit) -> bool needs { rhi.Host, plat.Plat } {
     k.agent.zone_end()
     if k.drawn {
+        k.settle_theme()
         // Before anybody's display is laid out.
         k.arrange()
         k.arranged = true
@@ -1007,6 +1036,7 @@ fn Kit.weather_for(mut k: Kit, w: u32, h: u32, cam: gfx.Camera) -> gfx.Environme
     k.open_eye = e.exposure.max(0.05)
     e.exposure *= k.agent.vary("exposure", 1.0)
     e.shadow_distance = std.f32.max(k.shadows * k.quality.pick([0.5, 0.75, 1.0, 1.25]), std.f32.min(k.shadows, 40.0))
+    e.exposure *= k.closing_light()
     e.exposure *= 0.6 + 0.8 * k.settings.brightness
     if held.drawn() { if k.film.stops != 0.0 && k.filmed_by() { e.exposure *= k.film.stops.exp2() } }
     e
@@ -1198,6 +1228,7 @@ fn Kit.menus(mut k: Kit) needs { plat.Plat } {
     k.picked = .None
     k.picked_paused = .None
     if k.aside { return }
+    let before = k.menu
     match k.menu {
         .Play => {}
         .Title => {
@@ -1246,15 +1277,17 @@ fn Kit.menus(mut k: Kit) needs { plat.Plat } {
             }
         }
         .Over => {
+            k.reached()
             let e = k.ending
-            let pick = k.ui.ending_screen(e.title, e.words, e.stars, e.rows, [if e.won { "@ui.again" } else { "@ui.retry" }, "@ui.menu"])
+            let pick = k.ui.closing_screen(e.title, e.words, e.stars, e.rows, [if e.won { "@ui.again" } else { "@ui.retry" }, "@ui.menu"], e.won)
             if pick is .Some(n) { if n == 0 { k.start_over() } else { k.go(.Title) } }
         }
     }
+    if before != .Play { k.hear_menu() }
 }
 fn Kit.save_settings(k: Kit) needs { plat.Plat } {
     if k.agent.on || k.app.headless { return }
-    let _ = plat.Plat.store_set("settings", k.settings.text())
+    let _ = plat.Plat.store_set("settings", k.kept_settings())
     if !k.tongue.is_empty() { let _ = plat.Plat.store_set("language", k.tongue) }
 }
 /// The texts of the game in all its languages, see `ui.Strings`: `k.texts(MY_WORDS)` once after `open`. A game with several gets a choice in the settings.
@@ -1279,7 +1312,8 @@ fn Kit.open_settings(mut k: Kit, from: Menu) {
 }
 fn Kit.look_again(mut k: Kit) {
     let t = ui.themes()
-    k.ui.set_look(t[std.num.min(k.settings.theme, t.len() - 1)], k.settings.access)
+    k.ui.set_look(if k.settings.theme == k.home { k.own.clone() } else { t[std.num.min(k.settings.theme, t.len() - 1)].clone() }, k.settings.access)
+    k.worn = k.ui.theme.text()
 }
 /// The game's controls in one line, as the title shows them: for keys, for a gamepad or for fingers, whichever was used last.
 pub fn Kit.controls(mut k: Kit) -> str {
@@ -1310,7 +1344,7 @@ pub fn Kit.path(k: Kit, file: str) -> str needs { plat.Plat } {
 pub fn Kit.ready(mut k: Kit) needs { plat.Plat } {
     let v: Vec<u8> = Vec.filled(32768, 0u8)
     let n = plat.Plat.store_get("settings", mut v)
-    if n > 0 && n <= 32768 && !k.agent.on && !k.app.headless { k.settings.load(std.text.from_utf8_slice(v[0..n.to_u64()]) ?? "") }
+    if n > 0 && n <= 32768 && !k.agent.on && !k.app.headless { k.recall_settings(std.text.from_utf8_slice(v[0..n.to_u64()]) ?? "") }
     k.recall_language()
     k.look_again()
     k.wire()

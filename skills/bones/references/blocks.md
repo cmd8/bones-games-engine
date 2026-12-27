@@ -16,7 +16,7 @@ The recipe in LAND makes the ground. THINGS adds shapes relative to the start. X
 
 - **Hero** `jump_height = 1.25` → `jump_height = 1.6`
 - **Place** `box planks at=4,-3,-12 size=4,4,4` → `box planks at=4,-3,-12 size=6,5,3`. Rest lamps on solid ground, even in tall grass. `g.vox.map.get(x, y - 1, z) == 0` → `!g.vox.map.firm(x, y - 1, z)`
-- **Light** `theme: "Meadow"` → `theme: "Meadow", sun: 16.0` for low afternoon sun.
+- **Light** `camera: "first"` → `camera: "first", sun: 16.0` for low afternoon sun.
 - **Camera** `camera: "first"` → `camera: "first fov 66"`. A wider view takes in more blocks.
 - **Goal** `(-9, -4)` → `(-8, -3)`. Dug lamps count too. `points: Vec<[i32; 3]> = []` ↓ `taken: [bool; 5] = [false; 5]`. `g.points = []` ↓ `g.taken = [false; 5]`. `if !gone && at.distance` → `if !g.taken[i] && (gone || at.distance`. `< 1.6 {` → `< 1.6) {`. `found += 1` ↓ `g.taken[i] = true`. `, gone)` → `, g.taken[i])`.
 - **Foes** `box brick at=-6,-3,-9 size=3,5,3` ↓ `box brick at=2,-2,-4 size=1,4,1`. `let feet = g.hero.body.pos` ↓ `if feet.distance(g.home.add(math.Vec3.new(2.0, 0.0, -4.0))) < 1.6 { g.round.left = (g.round.left - 8.0 * kit.TICK).max(0.0) }`

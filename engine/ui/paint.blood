@@ -32,6 +32,8 @@ pub fn Ui.finish(mut u: Ui) {
         let blurred = l >= 10
         for i in 0..u.nodes.len() {
             if u.nodes[i].layer != l { continue }
+            // Counters of the game make room for its closing screen.
+            if u.alone && l == 0 && i > 0 { continue }
             if blurred {
                 u.canvas.backdrop()
                 blurred = false
@@ -39,7 +41,8 @@ pub fn Ui.finish(mut u: Ui) {
             let c = u.nodes[i].clip
             let r = u.nodes[i].r
             u.canvas.clip = Clip { r: Rect { x: c.x * s, y: c.y * s, w: c.w * s, h: c.h * s }, radius: 0.0 }
-            u.canvas.push(0.0, u.nodes[i].slide, 1.0, u.nodes[i].fade)
+            let g = u.nodes[i].grow
+            u.canvas.push(u.nodes[i].px * (1.0 - g) + u.nodes[i].slide_x, u.nodes[i].py * (1.0 - g) + u.nodes[i].slide, g, u.nodes[i].fade)
             if i > 0 {
                 let p = u.nodes[i].parent.to_u64()
                 u.nodes[i].paper0 = u.nodes[p].paper0
@@ -49,7 +52,7 @@ pub fn Ui.finish(mut u: Ui) {
             u.paint(i)
             u.canvas.mirror = .None
             u.canvas.pop()
-            let blocks = u.nodes[i].acts || !(u.nodes[i].area.look is .None | .Shade | .Backdrop) || u.nodes[i].area.scroll
+            let blocks = u.nodes[i].acts || !(u.nodes[i].area.look is .None | .Shade | .Backdrop | .Dusk) || u.nodes[i].area.scroll
             if blocks { u.hits.push(Hit { id: u.nodes[i].id, r: r.cut(c), layer: l, acts: u.nodes[i].acts && !u.nodes[i].off, parent: u.nodes[u.nodes[i].parent.to_u64()].id }) }
         }
     }
@@ -77,11 +80,56 @@ fn Ui.inherit(mut u: Ui, i: u64) {
     let p = u.nodes[i].parent.to_u64()
     u.nodes[i].fade *= u.nodes[p].fade
     u.nodes[i].slide = u.nodes[p].slide
+    u.nodes[i].slide_x = u.nodes[p].slide_x
+    u.nodes[i].grow = u.nodes[p].grow
+    u.nodes[i].px = u.nodes[p].px
+    u.nodes[i].py = u.nodes[p].py
     if u.nodes[i].area.appear && !u.access.reduced_motion {
-        let t = (u.states[u.nodes[i].state].age / 0.22).clamp(0.0, 1.0)
+        let age = u.states[u.nodes[i].state].age - u.nodes[i].area.late
+        let t = (age / 0.22).clamp(0.0, 1.0)
         let e = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t)
-        u.nodes[i].fade *= e
-        if !(u.nodes[i].area.anchor is .Fill) { u.nodes[i].slide += (1.0 - e) * 18.0 }
+        if u.nodes[i].area.anchor is .Fill {
+            u.nodes[i].fade *= e
+            return
+        }
+        let grow: f32 = 1.0
+        match u.theme.motion {
+            .Rise => {
+                u.nodes[i].fade *= e
+                u.nodes[i].slide += (1.0 - e) * 18.0
+            }
+            .Drop => {
+                // Falls in, swings past its place once and hangs.
+                let k = (age / 0.55).clamp(0.0, 1.0)
+                u.nodes[i].fade *= (k * 5.0).clamp(0.0, 1.0)
+                u.nodes[i].slide -= 90.0 * (-5.5 * k).exp() * (k * 9.0).cos() * (1.0 - k)
+            }
+            .Pop => {
+                let k = (age / 0.34).clamp(0.0, 1.0) - 1.0
+                u.nodes[i].fade *= (t * 2.5).clamp(0.0, 1.0)
+                grow = 1.0 + 0.4 * (2.7 * k * k * k + 1.7 * k * k)
+            }
+            .Slide => {
+                u.nodes[i].fade *= e
+                u.nodes[i].slide_x -= (1.0 - e) * 70.0
+            }
+            .Flicker => { u.nodes[i].fade *= if age < 0.0 { 0.0 } else if age < 0.05 { 0.8 } else if age < 0.11 { 0.15 } else if age < 0.17 { 0.9 } else if age < 0.22 { 0.4 } else { 1.0 } }
+            .Step => {
+                u.nodes[i].fade *= if age < 0.0 { 0.0 } else { 1.0 }
+                grow = if age < 0.06 { 0.4 } else if age < 0.12 { 0.7 } else { 1.0 }
+            }
+            .Drift => {
+                let k = (age / 0.7).clamp(0.0, 1.0)
+                u.nodes[i].fade *= k * k * (3.0 - 2.0 * k)
+                u.nodes[i].slide += (1.0 - k) * (1.0 - k) * 8.0
+            }
+        }
+        if grow != 1.0 {
+            let r = u.nodes[i].r
+            u.nodes[i].grow = grow
+            u.nodes[i].px = r.cx()
+            u.nodes[i].py = r.cy()
+        }
     }
 }
 fn Ui.show_toasts(mut u: Ui) {
@@ -228,7 +276,9 @@ fn Ui.paint(mut u: Ui, i: u64) {
         .Bar => u.paint_bar(i)
         .Icon => {
             let (k, r, c) = (u.nodes[i].icon, u.nodes[i].r, u.nodes[i].color)
-            u.canvas.icon(k, r.middle(std.f32.min(r.w, r.h)), c)
+            let (size, inner) = (std.f32.min(r.w, r.h), u.nodes[i].a)
+            if inner > 0.0 { u.canvas.icon(k, r.middle(size), u.nodes[i].style.color) }
+            u.canvas.icon(k, r.middle(size * (if inner > 0.0 { inner } else { 1.0 })), c)
         }
         .Keys => u.paint_keys(i)
         .Slot => u.paint_slot(i)
@@ -237,6 +287,7 @@ fn Ui.paint(mut u: Ui, i: u64) {
         .Minimap => u.paint_minimap(i)
         .Rule => {
             let r = u.nodes[i].r
+            if !(u.theme.stuff is .Plain) { return u.made_rule(r) }
             let c = u.theme.border
             u.canvas.rect(rect(r.x, r.cy(), r.w, 1.0), Paint { fill: c.alpha(std.f32.max(c.a, 0.25)) })
         }
@@ -250,6 +301,7 @@ fn Ui.paint(mut u: Ui, i: u64) {
         .Pad => u.paint_touch_button(i)
         .PadPicture => u.paint_drawing(i)
         .Free => u.paint_free(i)
+        .Rain => u.paint_rain(i)
         .Swatch => {
             let (r, c, on) = (u.nodes[i].r, u.nodes[i].color, u.nodes[i].on)
             let s = u.states[u.nodes[i].state]
@@ -266,6 +318,7 @@ fn Ui.paint_group(mut u: Ui, i: u64) {
     match look {
         .None => {}
         .Panel => {
+            if !(t.stuff is .Plain) { u.made_panel(i) } else {
             // Small panels get smaller corners and shadows.
             let k = (std.f32.min(r.w, r.h) / 120.0).clamp(0.35, 1.0)
             let q = std.f32.min(t.radius * (if k < 0.9 { 0.7 } else { 1.0 }), std.f32.min(r.w, r.h) * 0.5)
@@ -273,18 +326,19 @@ fn Ui.paint_group(mut u: Ui, i: u64) {
             u.canvas.rect(r, Paint { fill: t.surface, radius: q, cut: t.cut, border: t.border_width, border_color: t.border, blur: t.surface.a < 1.0, gloss: t.gloss })
             u.wrote(i, CLEAR, .Some(t.surface))
             if k >= 0.9 { u.ornament(r, q) }
+            }
         }
         .Card => {
             let q = std.f32.min(t.radius * 0.7, 20.0)
-            u.canvas.rect(r, Paint { fill: t.raised, radius: q, cut: t.cut, border: t.border_width * 0.5, border_color: t.border.fade(0.6) })
-            u.wrote(i, CLEAR, .Some(t.raised))
+            u.canvas.rect(r, Paint { fill: t.raised, radius: q, cut: t.cut, border: t.border_width * 0.5, border_color: t.border.fade(0.6), stuff: t.stuff, rough: t.rough * 0.6, seed: r.w * 0.017 })
+            u.laid_on(i, CLEAR, t.raised)
         }
         .Well => {
-            u.canvas.rect(r, Paint { fill: t.well, radius: std.f32.min(t.radius * 0.7, 20.0), cut: t.cut, border: 1.0, border_color: t.border.fade(0.5) })
-            u.wrote(i, CLEAR, .Some(t.well))
+            u.canvas.rect(r, Paint { fill: t.well, radius: std.f32.min(t.radius * 0.7, 20.0), cut: t.cut, border: if t.stuff is .Plain { 1.0 } else { std.f32.min(t.border_width, 2.0) }, border_color: t.border.fade(0.5), stuff: if t.stuff is .Sky | .Comic { Stuff.Plain } else { t.stuff }, rough: t.rough * 0.6, seed: r.w * 0.017 })
+            u.laid_on(i, CLEAR, t.well)
         }
         .Scrim => {
-            let k = t.bg.darker(0.35).alpha(0.62)
+            let k = if t.old { t.bg.darker(0.35).alpha(0.62) } else { t.edge.alpha(0.46) }
             u.canvas.rect(r, Paint { fill: k, blur: true })
             u.wrote(i, CLEAR, .Some(k))
         }
@@ -301,6 +355,23 @@ fn Ui.paint_group(mut u: Ui, i: u64) {
                 u.canvas.rect(rect(r.x, r.y, r.w * 0.2, r.h), Paint { fill: k })
                 u.canvas.rect(rect(r.x + r.w * 0.2, r.y, r.w * 0.4, r.h), Paint { fill: k, fill2: .Some(k.alpha(0.0)), angle: 0.0 })
             }
+        }
+        .Dusk => {
+            // Deep enough for a title over white, and so soft that nobody sees where it ends. Letters with a thick rim and all smaller words have an edge of their own.
+            let k = t.edge.alpha(std.f32.min(veil(t.mark, t.edge, if t.title_outline >= 3.0 { 1.9 } else { 3.05 }) / 0.88, 1.0))
+            if u.nodes[i].area.anchor is .Top {
+                // Over the middle it is the upper edge of the whole picture that grows dark, as evening does: no cloud with an end at each side.
+                let (y, w) = (r.bottom() + 8.0, u.w)
+                u.canvas.rect(rect(0.0, 0.0, w, y), Paint { fill: k, fill2: .Some(k.fade(0.88)) })
+                u.canvas.rect(rect(0.0, y, w, 60.0), Paint { fill: k.fade(0.88), fill2: .Some(k.fade(0.4)) })
+                u.canvas.rect(rect(0.0, y + 60.0, w, 110.0), Paint { fill: k.fade(0.4), fill2: .Some(k.fade(0.0)) })
+            } else {
+                // It reaches beyond the edge that the words stand at.
+                let q = r.inset(-50.0)
+                // No softer than the box is high: a low one would never grow dark in its middle.
+                u.canvas.shadow(Rect { x: q.x - 200.0, w: q.w + 200.0, ..q }, 150.0, std.f32.min(170.0, q.h * 0.6), k)
+            }
+            u.wrote(i, CLEAR, .Some(k.fade(0.88)))
         }
         .Backdrop => {
             u.canvas.rect(r, Paint { fill: t.bg, fill2: .Some(t.bg2), angle: 1.2 })
@@ -390,7 +461,14 @@ fn Ui.paint_button(mut u: Ui, i: u64) {
     let paper = a
     let push = s.press * 2.0
     let face = r
-    match t.button {
+    let own = !(t.stuff is .Plain) && !quiet
+    if own {
+        push = 0.0
+        let made = u.made_button(i)
+        face = made.0
+        ink = made.1
+        paper = made.2
+    } else { match t.button {
         .Lip => {
             let drop: f32 = if quiet { 0.0 } else { 4.0 }
             face = Rect { y: r.y + s.press * 3.0, h: r.h - drop, ..r }
@@ -418,13 +496,13 @@ fn Ui.paint_button(mut u: Ui, i: u64) {
                 u.canvas.rect(r, Paint { fill: a.lighter(hot * 0.14).fade(fade), fill2: .Some(b.lighter(hot * 0.1).fade(fade)), radius: q, cut: t.cut, border: t.border_width, border_color: edge.fade(fade), gloss: t.gloss * fade })
             }
         }
-    }
-    let dy: f32 = if t.button is .Lip { 0.0 } else { push * 0.5 }
+    } }
+    let dy: f32 = if own || t.button is .Lip { 0.0 } else { push * 0.5 }
     let st = TextStyle { color: ink.fade(fade), ..u.nodes[i].style }
     let label = u.nodes[i].text.clone()
     let icon = u.nodes[i].icon
     let side = st.size * 1.2
-    u.wrote(i, if off || label.is_empty() { CLEAR } else { ink }, if paper.a > 0.0 { .Some(paper.alpha(1.0).lighter(t.gloss * 0.25)) } else { .None })
+    if own { u.laid_on(i, if off || label.is_empty() { CLEAR } else { ink }, paper) } else { u.wrote(i, if off || label.is_empty() { CLEAR } else { ink }, if paper.a > 0.0 { .Some(paper.alpha(1.0).lighter(t.gloss * 0.25)) } else { .None }) }
     let cap = u.nodes[i].more.clone()
     if !cap.is_empty() {
         // The key that takes it sits at the right end; the words keep the middle, or that of what is left where they would touch it.
@@ -563,8 +641,10 @@ fn Ui.paint_bar(mut u: Ui, i: u64) {
     let c = bright(t.toned(u.nodes[i].tone))
     let icon = u.nodes[i].icon
     let b = if icon is .None { r } else { Rect { x: r.x + r.h * 0.5, w: r.w - r.h * 0.5, ..r } }
-    let back = rgba(0x05070c, 0.72)
-    u.canvas.rect(b, Paint { fill: back, radius: q, cut: t.cut, border: 1.5, border_color: rgba(0xffffff, 0.22) })
+    let own = !(t.stuff is .Plain)
+    let back = if own { t.edge.alpha(0.82) } else { rgba(0x05070c, 0.72) }
+    if own { q = std.f32.min(t.radius, r.h * 0.5) }
+    u.canvas.rect(b, Paint { fill: back, radius: q, cut: t.cut, border: if own { std.f32.max(std.f32.min(t.border_width, 3.0), 1.5) } else { 1.5 }, border_color: if own { t.border.over(t.edge).lighter(0.12) } else { rgba(0xffffff, 0.22) }, stuff: if t.stuff is .Points { Stuff.Points } else { Stuff.Plain }, rough: t.rough * 0.5 })
     let lag = u.states[u.nodes[i].state].lag
     let start: f32 = if icon is .None { 0.0 } else { r.h * 0.5 }
     let room = b.w - 6.0 - start
@@ -574,7 +654,7 @@ fn Ui.paint_bar(mut u: Ui, i: u64) {
     if v > 0.0 {
         let low: f32 = if v < 0.25 && !u.access.reduced_motion { (u.time * 7.0).sin() * 0.5 + 0.5 } else { 0.0 }
         let f = Rect { w: std.f32.max(start + room * v, inner.h), ..inner }
-        u.canvas.rect(f, Paint { fill: c.lighter(0.22 + low * 0.3), fill2: .Some(c.darker(0.12)), radius: qi, cut: t.cut, gloss: t.gloss })
+        u.canvas.rect(f, Paint { fill: c.lighter(0.22 + low * 0.3), fill2: .Some(c.darker(0.12)), radius: qi, cut: t.cut, gloss: t.gloss, stuff: if t.stuff is .Sky { Stuff.Plain } else { t.stuff }, rough: t.rough * 0.4 })
     }
     let text = u.nodes[i].text.clone()
     let st = u.nodes[i].style

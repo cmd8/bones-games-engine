@@ -22,6 +22,11 @@ namespace ui
     /// The shine of glass and gel, 0 to 1: a bright cap on the upper half, a glow of its own colour at the foot, a light edge. Glass is `blur` with a `fill` that lets
     /// much through; gel is a full colour.
     pub gloss: f32 = 0.0
+    /// What the box is made of: grain, fibres, dots or stars over its fill, in units, so that they are as fine on every screen. For `Canvas.rect` alone.
+    pub stuff: Stuff = Stuff.Plain
+    /// How uneven its edge is, in units, and which of many such edges it has.
+    pub rough: f32 = 0.0
+    pub seed: f32 = 0.0
 }
 /// A picture in the shared image atlas, from `Canvas.add_image`, or a texture slot from `Painter.set_texture`.
 @derive(Copy) pub struct Image { pub u: f32 = 0.0, pub v: f32 = 0.0, pub w: f32 = 0.0, pub h: f32 = 0.0, pub slot: u32 = 0 }
@@ -210,7 +215,8 @@ fn Canvas.put(mut c: Canvas, i: Item, reach: f32) {
 fn Canvas.tone(c: Canvas, k: Color) -> u32 { k.fade(c.form.a).pack() }
 fn Paint.flags(p: Paint, kind: u32) -> u32 {
     let g: u32 = if p.fill2.is_none() { 0 } else if p.radial { 2 } else { 1 }
-    kind | g << 8 | (if p.cut { 1 } else { 0 }) << 12 | (if p.blur { BLURRED } else { 0 }) | (if p.gloss > 0.0 { 1 } else { 0 }) << 14
+    let s: u32 = match p.stuff { .Plain => 0, .Paper => 1, .Wood => 2, .Enamel => 3, .Neon => 4, .Chalk => 5, .Toy => 6, .Comic => 7, .Sky => 8, .Points => 9 }
+    kind | s << 20 | g << 8 | (if p.cut { 1 } else { 0 }) << 12 | (if p.blur { BLURRED } else { 0 }) | (if p.gloss > 0.0 { 1 } else { 0 }) << 14
 }
 /// A gradient's direction with left and right changed.
 fn Canvas.lean(c: Canvas, a: f32) -> f32 { if c.mirror.is_some() { std.f32.PI - a } else { a } }
@@ -224,7 +230,7 @@ pub fn Canvas.rect(mut c: Canvas, r: Rect, given: Paint) {
     // A blurred panel fades as a whole; other shapes carry the fade in their colours.
     let a = if p.blur { p.fill.pack() } else { c.tone(p.fill) }
     let border: f32 = if p.border > 0.0 { std.f32.max(p.border * s, 1.0) } else { 0.0 }
-    c.put(Item { r: m, p: math.Vec4.new(std.f32.min(q.0 * s, most), std.f32.min(q.1 * s, most), std.f32.min(q.2 * s, most), std.f32.min(q.3 * s, most)), border, turn: p.turn, a, b: if p.fill2 is .Some(k) { c.tone(k) } else { a }, line: c.tone(p.border_color), flags: p.flags(K_BOX), g: math.Vec4.new(c.lean(p.angle), c.form.a, p.gloss * c.form.a, s) }, if p.turn == 0.0 { 1.0 } else { most })
+    c.put(Item { r: m, p: math.Vec4.new(std.f32.min(q.0 * s, most), std.f32.min(q.1 * s, most), std.f32.min(q.2 * s, most), std.f32.min(q.3 * s, most)), uv: math.Vec4.new(p.rough, p.seed, 0.0, 0.0), border, turn: p.turn, a, b: if p.fill2 is .Some(k) { c.tone(k) } else { a }, line: c.tone(p.border_color), flags: p.flags(K_BOX), g: math.Vec4.new(c.lean(p.angle), c.form.a, p.gloss * c.form.a, s) }, (if p.turn == 0.0 { 1.0 } else { most }) + p.rough * s)
 }
 /// A soft shadow, or a glow when `color` is bright. `blur` is how far it fades.
 pub fn Canvas.shadow(mut c: Canvas, r: Rect, radius: f32, blur: f32, color: Color) {

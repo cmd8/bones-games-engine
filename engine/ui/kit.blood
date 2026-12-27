@@ -6,8 +6,9 @@ namespace ui
 @derive(Copy, Eq) pub enum Side { Start, Center, End, Stretch, Between }
 /// `Flow` places a box after its siblings. Any other value floats it over the parent's inside instead.
 @derive(Copy, Eq) pub enum Anchor { Flow, TopLeft, Top, TopRight, Left, Center, Right, BottomLeft, Bottom, BottomRight, Fill }
-/// `Shade` washes the left half of a wide screen, or all of a tall one, so words read over the game picture.
-@derive(Copy, Eq) pub enum Look { None, Panel, Card, Well, Scrim, Veil, Shade, Backdrop }
+/// `Shade` washes the left half of a wide screen, or all of a tall one, so words read over the game picture. `Dusk` is a soft dark behind this box alone,
+/// just as deep as words in the theme's `mark` need over the brightest scene. `Veil` takes a little light from the whole picture.
+@derive(Copy, Eq) pub enum Look { None, Panel, Card, Well, Scrim, Veil, Shade, Backdrop, Dusk }
 
 /// How a container lays out its children. Units are 1/720 of the screen height on a wide screen.
 @derive(Copy) pub struct Area {
@@ -39,12 +40,14 @@ namespace ui
     pub scroll: bool = false
     /// Fades and slides in when it first appears.
     pub appear: bool = false
+    /// Seconds to wait before it appears.
+    pub late: f32 = 0.0
     /// Gives way: a box at the lower edge moves up, any other down, until it covers nothing that others have put on the screen.
     pub yields: bool = false
 }
 @derive(Copy, Eq) pub enum Tone { Normal, Accent, Danger, Quiet, Good, Warn }
 
-@derive(Copy, Eq) priv enum Kind { Group, Text, Button, Toggle, Slider, Field, Choice, Tab, Row, Bar, Icon, Keys, Slot, Gauge, Speedo, Minimap, Rule, Space, Picture, Stick, Pad, Swatch, PadPicture, Free }
+@derive(Copy, Eq) priv enum Kind { Group, Text, Button, Toggle, Slider, Field, Choice, Tab, Row, Bar, Icon, Keys, Slot, Gauge, Speedo, Minimap, Rule, Space, Picture, Stick, Pad, Swatch, PadPicture, Free, Rain }
 const NONE: u32 = 0xffffffffu32
 
 priv struct Node {
@@ -81,6 +84,11 @@ priv struct Node {
     image: Image = Image {}
     fade: f32 = 1.0
     slide: f32 = 0.0
+    slide_x: f32 = 0.0
+    /// Grows about a place while it appears.
+    grow: f32 = 1.0
+    px: f32 = 0.0
+    py: f32 = 0.0
     /// For the contrast check: the letters, and what lies behind them over a black and over a white scene.
     ink: Color = Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 }
     paper0: Color = Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }
@@ -191,6 +199,8 @@ pub struct Ui {
     roomy: bool = false
     pressed: bool = false
     released: bool = false
+    /// What the pointer or the keys were on when `felt` was asked last.
+    touched: u64 = 0
     dragged: f32 = 0.0
     wheel: f32 = 0.0
     hot: u64 = 0
@@ -241,6 +251,8 @@ pub struct Ui {
     layer: u32 = 0
     modal: u32 = 0
     was_modal: u32 = 0
+    /// Nothing but the closing screen is drawn.
+    alone: bool = false
     faults: Vec<str> = []
 }
 /// Marks a key among `Ui.strokes`; code points are smaller.
@@ -405,6 +417,7 @@ pub fn Ui.begin(mut u: Ui, i: app.Input, p: Pad, w: u32, h: u32, dt: f32) {
     u.faults.clear()
     u.layer = 0
     u.modal = 0
+    u.alone = false
     u.tip = .None
     // A tap beside the field puts the phone's keyboard away.
     if u.touch && u.typing && u.pressed && u.hot != u.focus { u.focus = 0 }
@@ -641,6 +654,14 @@ pub fn Ui.hint(mut u: Ui, text: str) {
     if on && u.states[s].rest > 0.45 { u.tip = .Some((s, u.shown(text))) }
 }
 
+/// For the sound of a menu, asked once a frame when its widgets are made: 2 when one was pressed, 1 when the pointer or the keys came to another, else 0.
+pub fn Ui.felt(mut u: Ui) -> u32 {
+    let at = if u.nav || u.touch { u.focus } else { u.hot }
+    let was = u.touched
+    u.touched = at
+    if u.released && u.active != 0 && u.hot == u.active || u.accept && u.focus != 0 || u.main && u.offer != 0 { return 2 }
+    if at != 0 && at != was && !u.touch { 1 } else { 0 }
+}
 /// What the player did to a widget.
 @derive(Copy) priv struct Act { click: bool = false, hold: bool = false, focus: bool = false }
 fn Ui.act(mut u: Ui, i: u64) -> Act {

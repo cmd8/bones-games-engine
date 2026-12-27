@@ -179,12 +179,63 @@ test "a game may say what the ready screens say in its own way, and need not rep
 }
 test "themes survive being written and read" {
     let all = themes()
-    assert all.len() == 6
+    assert all.len() == 14
     for t in all {
         let .Ok(b) = Theme.parse(t.text()) else { assert false; return }
         assert b.text() == t.text()
     }
     assert Theme.parse("radius wide").is_err() && Theme.parse("nonsense 3").is_err()
+}
+test "each theme has its own stuff or colours, letters that come with the engine, and a dark that carries its title over white" {
+    let all = themes()
+    let known = faces()
+    for i in 0..all.len() {
+        let t = all[i].clone()
+        assert known.contains(t.letters) && !t.sound.is_empty() && !t.old
+        assert contrast(t.mark, t.edge.alpha(veil(t.mark, t.edge, 3.05)).over(WHITE)) >= 3.0
+        for j in 0..i { assert all[j].accent != t.accent || all[j].stuff != t.stuff }
+    }
+    assert Theme.named("Timber").is_some() && Theme.named("timbre").is_none() && Theme.named("old Timber").is_none()
+}
+test "old is the look of Bones 0.7, alone for its first theme and before the name of the other five" {
+    for w in ["old", "old Midnight", "old Parchment", "old Redline", "old Meadow", "old Relay", "old Lagoon"] {
+        let .Some(t) = Theme.named(w) else { assert false; return }
+        assert t.old && t.letters.is_empty() && t.stuff == .Plain && t.sound.is_empty()
+        let .Ok(b) = Theme.parse(t.text()) else { assert false; return }
+        assert b.old && b.text() == t.text()
+    }
+}
+test "a long title breaks into lines and gets smaller, and never leaves the screen" {
+    let out = ""
+    for name in ["Ark", "The Unbelievably Long Voyage of the Lantern Keepers", "Donaudampfschifffahrtsgesellschaft"] { for (w, h) in [(1280u32, 720u32), (844, 390), (390, 844), (3840, 2160)] { for t in [0u64, 4, 11] {
+        let (u, i) = (Ui.new(), app.Input.new())
+        u.set_look(themes()[t], Access {})
+        for k in 0..40u32 {
+            u.begin(i, Pad.new(), w, h, 0.02)
+            let _ = u.title_screen(name, "Every lamp must burn by dawn", ["@ui.play", "Play together", "@ui.settings"], "")
+            u.finish()
+        }
+        for p in u.check() { out.push("$name $w $h $t: ${p.text}\n") }
+    } } }
+    assert out == ""
+}
+test "a menu tells once when the pointer comes to a button, and when it is pressed" {
+    let (u, i) = (Ui.new(), app.Input.new())
+    let heard: Vec<u32> = []
+    for k in 0..40u32 {
+        i.mouse_x = if k < 12 { 5.0 } else { 640.0 }
+        i.mouse_y = if k < 12 { 5.0 } else { 360.0 }
+        i.button_pressed[1] = k == 20
+        i.button[1] = k >= 20 && k < 24
+        u.begin(i, Pad.new(), 1280, 720, 0.02)
+        u.open("middle", Area { anchor: .Center })
+        let _ = u.button("Play")
+        u.close()
+        let f = u.felt()
+        if f > 0 { heard.push(f) }
+        u.finish()
+    }
+    assert heard == [1u32, 2]
 }
 test "settings survive being written and read" {
     let s = Settings {}
@@ -595,6 +646,7 @@ test "an ending says what happened, and its main button which key goes on" {
     assert u.check().is_empty()
 }
 test "the picture stays in sight behind an ending, on a wide screen and on a phone" {
+    let out = ""
     for (w, h) in [(1280u32, 720u32), (844, 390), (390, 844)] {
         let (u, i) = (Ui.new(), app.Input.new())
         for k in 0..30u32 {
@@ -602,12 +654,14 @@ test "the picture stays in sight behind an ending, on a wide screen and on a pho
             let _ = u.ending_screen("Home by dawn", "All nine sheep are in the fold.", .Some(2), [Score { label: "Time", value: "1:23", best: true }], ["@ui.again", "@ui.menu"])
             u.finish()
         }
-        let r = u.rect_of("results") ?? Rect {}
-        // What the game is about stands in the middle of a wide picture and in the upper half of an upright one.
-        if w > h { assert r.x > u.w * 0.5 } else { assert r.y > u.h * 0.4 }
-        assert r.x >= 0.0 && r.right() <= u.w && r.y >= 0.0 && r.bottom() <= u.h && u.check().is_empty()
+        let (title, panel) = (u.rect_of("results title") ?? Rect {}, u.rect_of("results panel") ?? Rect {})
+        // The hero stands right of the words where those are at the left, else between them.
+        let (cx, cy) = (u.w * (if u.theme.place is .Middle { 0.5 } else if w > h { 0.68 } else { 0.5 }), u.h * 0.5)
+        for r in [title, panel] { if r.has(cx, cy) || r.w <= 0.0 || r.x < 0.0 || r.right() > u.w || r.y < 0.0 || r.bottom() > u.h { out.push("$w $h: ${r.x} ${r.y} ${r.w} ${r.h} of ${u.w} ${u.h}\n") } }
+        for p in u.check() { out.push("$w $h: ${p.text}\n") }
         assert !u.nodes.any { n => n.area.look is .Scrim | .Backdrop }
     }
+    assert out == ""
 }
 test "Enter resumes a pause although keys chose something in an earlier menu" {
     let (u, i) = (Ui.new(), app.Input.new())
