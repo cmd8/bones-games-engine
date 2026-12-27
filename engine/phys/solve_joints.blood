@@ -15,7 +15,7 @@ struct JointRun {
 /// Joints with other rows than the first of these go into blocks together, as they come.
 const MIXES: u64 = 8
 
-fn World.joints_up(w: World, mut s: Solver, moves: [bool], h: f32) -> JointRun needs { std.tasks.Tasks } {
+fn World.joints_up(w: World, mut s: Solver, moves: [bool], hertz: f32, h: f32) -> JointRun needs { std.tasks.Tasks } {
     let live: Vec<u32> = []
     let (ja, jb): (Vec<u32>, Vec<u32>) = ([], [])
     // Which rows each has, and which of the mixtures of rows that is.
@@ -36,7 +36,7 @@ fn World.joints_up(w: World, mut s: Solver, moves: [bool], h: f32) -> JointRun n
         mix.push(k.to_u8())
     }
     let jc = color(ja, jb, moves)
-    let run = JointRun { imp: [], hard: soft(fmin(60.0, 0.25 / h), 2.0, h), lanes: std.mem.take(mut s.joint_lanes), data: std.mem.take(mut s.joint_data), start: [0] }
+    let run = JointRun { imp: [], hard: soft(fmin(hertz, 0.25 / h), 2.0, h), lanes: std.mem.take(mut s.joint_lanes), data: std.mem.take(mut s.joint_data), start: [0] }
     run.lanes.clear()
     // Blocks from one colour, like beside like. `at` holds the place in `live` for now.
     let line: Vec<u32> = []
