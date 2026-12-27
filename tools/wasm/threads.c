@@ -47,24 +47,30 @@ static u32 take(u32 a, u32 b) { for (u32 n = 0;;) { u32 r = bones_step(a, b); n 
 static void invite(u32 a, u32 b) {
   job[0] = a; job[1] = b; theirs = 0; __atomic_store_n(&gate, 1, NEW); __atomic_fetch_add(&turn, 1, NEW); __builtin_wasm_memory_atomic_notify((int *)&turn, helpers);
 }
+// No chunk is left to begin: helpers still inside are at their last one, and the page waits awake. If one trapped, this thread traps, as it would have without helpers.
+static void gather(void) { __atomic_fetch_and(&gate, ~1u, NEW); while (__atomic_load_n(&gate, NEW)) {} if (__atomic_load_n(&broken, NEW)) __builtin_trap(); }
+static u32 busy(void) { return helper || !__atomic_load_n(&helpers, NEW) || __atomic_load_n(&gate, NEW); }
+/// What par.hands says: how many threads would share a job that begins now.
+OUT(bones_hands) u32 bones_hands(void) { return busy() ? 1 : 1 + __atomic_load_n(&helpers, NEW); }
+/// Every par.crew calls this. The first hand may do the whole job, so nothing can be learnt from it before helpers are asked: they are asked at once. Who calls it knows that the job is worth it.
+OUT(bones_crew) u32 bones_crew(u32 a, u32 b) { if (busy()) { take(a, b); return 0; } invite(a, b); take(a, b); gather(); return 0; }
 // Waking a helper costs some microseconds, and on a busy machine a helper may hold a chunk while it waits for a core. So a
 // site of work that was done within SMALL ms the last time is begun alone, and helpers are asked when it takes longer after
 // all; and one where the page was slower with them several times running goes on alone for a while, unless it takes LONG ms.
 // Sites are told apart by the address of their code; a mix-up only costs time, never changes a result.
 #define SMALL 0.03
 #define LONG 4.0
-static struct { unsigned char small, lost, alone; } sites[256];
+static struct { unsigned char small, lost, alone; } sites[1024]; // more than any game has functions that are called by address: `same`, with all scenarios, has 338
 // Every par.team calls this. All chunks are done when it returns, so there is never a next turn.
 OUT(bones_team) u32 bones_team(u32 a, u32 b, u32 code) {
-  if (helper || !__atomic_load_n(&helpers, NEW) || __atomic_load_n(&gate, NEW)) { take(a, b); return 0; }
-  __typeof__(&sites[0]) s = &sites[(code ^ code >> 8) & 255]; double began = bones_now(), asked = -1, after = s->alone ? LONG : SMALL; u32 mine = 0, r;
+  if (busy()) { take(a, b); return 0; }
+  __typeof__(&sites[0]) s = &sites[code & 1023]; double began = bones_now(), asked = -1, after = s->alone ? LONG : SMALL; u32 mine = 0, r;
   if (s->alone) s->alone--;
   else if (!s->small) { asked = began; invite(a, b); }
   do { r = bones_step(a, b); if (asked >= 0) mine += r > 0; else if (r > 1) { double t = bones_now(); if (t - began > after) { asked = t; invite(a, b); } } } while (r > 1);
   double done = bones_now(); s->small = done - began < SMALL;
-  if (asked >= 0) { // no chunk is left to begin: helpers still inside are at their last one, and the page waits awake
-    __atomic_fetch_and(&gate, ~1u, NEW); while (__atomic_load_n(&gate, NEW)) {}
-    if (__atomic_load_n(&broken, NEW)) __builtin_trap(); // it trapped, as this thread would have without helpers
+  if (asked >= 0) {
+    gather();
     // Alone, the page would have needed its own time for their chunks too. Did it wait for longer than that?
     if (bones_now() - done <= (done - asked) * theirs / (mine ? mine : 1)) s->lost = 0; else if (++s->lost == 4) { s->lost = 0; s->alone = 100; }
   }

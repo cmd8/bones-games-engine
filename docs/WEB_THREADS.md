@@ -138,6 +138,12 @@ Waking a helper costs some microseconds. A place in the code whose work took und
 helpers are asked once it takes longer. A place where the page was slower with helpers four times running goes on alone for
 100 turns, unless a turn takes over 4 ms. Both only move work about; they cannot change a result.
 
+`par.crew` is one long job whose hands share it out themselves, as the solver of `phys` does. None of this counts there: the first hand may do all of it, so by the time
+that says anything there is nothing left to share. Helpers are asked at once, and whoever calls it knows that the job is worth it (`par.hands` says how many threads would come).
+In such a job a thread waits for the others at the end of every pass. It must not give up too soon: on processors whose cores lie in two groups, each with a cache of its own, what
+another thread wrote last comes slowly, and until 0.8 helpers of the solver often went home for the rest of the tick after some hundredths of a millisecond (`PATIENCE` in `engine/phys/passes.blood`).
+Which cores the threads got decided that, so the same page was fast on one visit and slow on the next.
+
 ## What is patched, and why
 Blood 0.0.24 has atomics and thread-local state, but cannot build wasm for shared memory. Three things are missing, and the link step
 supplies them (`tools/wasm-ld-threads.sh`, `tools/wasm/`), without touching the compiler:
@@ -147,7 +153,7 @@ supplies them (`tools/wasm-ld-threads.sh`, `tools/wasm/`), without touching the 
    list in copies of the bitcode, to text of the same length.
 2. **A lock round the allocator**, which for wasm expects one thread. `threads.c` wraps it with the linker's `--wrap`.
 3. **A way to hand a job to other threads.** `std.tasks.PoolTasks` compiles for wasm since Blood 0.0.20, but has a width of 1 there and
-   starts no thread. `par.team` does one chunk per call, and there is one for each type of the items;
+   starts no thread. `par.team` does one chunk per call, and there is one for each type of the items; `par.member` does one hand of a crew, and `par.here` says how many there are;
    `threads.mjs after` finds them all by name in the linked file. Each then leaves its arguments on the stack and calls `bones_team` of
    `threads.c` with its number, by which the threads find the way back to it (`bones_step`).
 

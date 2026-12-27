@@ -20,6 +20,8 @@ The package that calls it needs `Dep { name: "par", caps: [.Scheduler] }` and `c
 
 In a browser up to four threads share the work, from a player's second visit on, where the page may share memory; else it runs on one. The game does not change: [docs/WEB_THREADS.md](../../docs/WEB_THREADS.md).
 
+**One long job of many short passes**, each of which must end before the next begins, as in the solver of `phys`: handing out every pass would cost more than it is worth. `crew(n, f)` calls `f(hand)` once for each hand, and the hands share the passes out among themselves with counters of their own. `hands()` says how many threads would come, in a browser too, where `Tasks.width()` is always 1. A hand may begin late or not meet the others at all, so each must be able to do everything alone, and a result must not depend on how many there are.
+
 ## Work for several frames
 What is too long for one frame and not needed at once is a job in a row: something with a `step` that does a little and says whether there is more.
 
