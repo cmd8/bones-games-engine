@@ -198,7 +198,7 @@ fn settle(mut m: terrain.Map) -> (town.Town, worlds.Road) needs { std.tasks.Task
     (t, road)
 }   // draw and collide with a deck for each of road.bridges
 ```
-`games/isle_demo` makes a whole island this way from one seed: beach, village, road, crypt.
+`games/isle_demo` makes a whole island this way from one seed: beach, village, road, crypt. A land without an end is `worlds.Endless`: `tools/bones guide worlds`, `games/show_endless`.
 
 ### floorplan, plans: a drawing of a floor plan becomes a house
 Reads walls, doors, windows and rooms from a PNG, crooked scans included; one storey, no stairs.

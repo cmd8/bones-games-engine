@@ -145,13 +145,19 @@ For a sign that always faces the player, add one unit quad with `gfx.face(1.0, 1
 | a village with houses to walk into | `tools/bones town look "timber river village with a chapel and a market"` | [town](../../engine/town/README.md) |
 | a town, castle or station from pieces that fit, that players build on | `tools/bones pieces print harbour --save build/mine.pieces`, then `pieces check` and `pieces look` | [pieces](../../engine/pieces/README.md) |
 | a ruin, a castle | `RECIPE="ruined stone village with a chapel" build/town_demo`, `HOUSES="castle style stone" build/town_demo` | [town](../../engine/town/README.md) |
-| a dungeon, mine, bunker or space station | `dungeon.Recipe.describe("a small dark crypt with 3 locks").build()` | [dungeon](../../engine/dungeon/README.md) |
+| a dungeon, mine, bunker or space station | `dungeon.Recipe.describe("a small dark crypt with 3 locks").build()` | `tools/bones guide dungeon`, [dungeon](../../engine/dungeon/README.md) |
+| a land without an end | copy [`show_endless`](../../games/show_endless) | `tools/bones guide worlds`, [Endless](../../engine/worlds/ENDLESS.md) |
+| village, road and crypt that find their places on an island | [`isle_demo`](../../games/isle_demo) | [worlds](../../engine/worlds/README.md) |
+| thousands of things that all differ | `tools/bones guide "many things"` | [gfx](../../engine/gfx/README.md) |
 | houses that break, collapse and burn | `building kind=house style=timber breaks=yes` in the scene | [Things that break](../../engine/kit/MORE.md#things-that-break), [ruin](../../engine/ruin/README.md) |
 | your own objects | `tools/bones guide models` | [model](../../engine/model/README.md) |
-| sky, rain, snow, storm | a `sky.Look` by name, such as `rainy_dusk` | [sky](../../engine/sky/README.md) |
+| an hour, a season, rain, snow, a night to play in | `sky look=moonlit` in the scene, one of twenty | `tools/bones guide ground`, [sky](../../engine/sky/README.md) |
+| grass, leaves, sand or snow on the ground, and plants | `cover leaves`, `plants say="autumn birch forest"` | `tools/bones guide ground` |
+| the whole game as a cartoon, a watercolour, a pencil drawing, an old tape | `style art=cel` in the scene | `tools/bones guide styles`, [style](../../engine/style/README.md) |
+| title, menus and counters in one look | `theme: "Timber"` in `KitDesc`, one of 14 | `tools/bones guide interface`, [ui](../../engine/ui/README.md) |
 | forests and meadows | [a forest with a clearing](../RECIPES.md#a-forest-with-a-clearing) | [foliage](../../engine/foliage/README.md) |
 | cars, boats, planes, helicopters | [a car that drives](../RECIPES.md#a-car-that-drives) | [vehicle](../../engine/vehicle/README.md) |
-| things that fall, break, hang | [crates that fall over](../RECIPES.md#crates-that-fall-over-when-i-throw-something) | [phys](../../engine/phys/README.md), [cloth](../../engine/cloth/README.md) |
+| things that fall, break, hang | [crates that fall over](../RECIPES.md#crates-that-fall-over-when-i-throw-something) | `tools/bones guide physics`, [phys](../../engine/phys/README.md), [cloth](../../engine/cloth/README.md) |
 | characters with faces and clothes | `npc who=witch` in the scene, `kit.Hero.cast` in code; your own: `tools/bones character new hero --look facet` | [Characters](../CHARACTERS.md), [cast](../../engine/cast/README.md), [anim](../../engine/anim/README.md) |
 | the sea, rivers, a tide | [a boat on the sea](../RECIPES.md#a-boat-on-the-sea) | [water](../../engine/water/README.md) |
 | cutscenes, trailers | `tools/bones guide films` | [seq](../../engine/seq/README.md) |

@@ -127,7 +127,7 @@ Where the frame rate stays, the graphics card itself is the limit (village, ruin
 were on their way and a picture came 1.5 to 3.8 s late; now three, and 0.06 to 0.18 s, with the card as busy as before.
 
 An engine that does not hold back is still called 60 times a second, but fewer of its pictures arrive. `show_sprites` on a machine with 50 to 90 programs at work, five runs by turns: 40 new pictures a second reach the screen with the hold-back and
-42 without, one in twenty more than 0.06 s after its submit with it and 0.25 s without. The same game in three.js, which has none: 27, and 0.9 s, at 60 calls a second. Count what `onSubmittedWorkDone` finishes, not the calls of `requestAnimationFrame`.
+42 without, one in twenty more than 0.06 s after its submit with it and 0.25 s without. Count what `onSubmittedWorkDone` finishes, not the calls of `requestAnimationFrame`.
 
 It holds in the worker and on the page alike. With a pass that takes the graphics card 60 ms (`tools/test/profile-web.mjs`), a picture was done 7 to 10.8 s after its frame began, and is now after 0.21 s, at the same 16.5 frames a second.
 

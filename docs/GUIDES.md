@@ -119,6 +119,18 @@ units/blue/* comic-ink main=#2f6fd0
 ```
 Look at small things at the size they have in the game: `--with size=38`. A .glb cannot hold outlines and steps of light; the command says what your game needs a shader for. `bones style guide make` leads to a style of your own.
 
+**A whole running game in a style**, with its people, ground, water and sky, natively and in browsers: one line, and nothing is made anew.
+```
+style art=cel line=3                              in a scene, in an entity such as `air`; a second line below it adds a camera: style art=tape
+KitDesc { style: "watercolour", … }               or in code; the scene counts first
+k.draw_as("watercolour + old-film")               while it runs; k.draw_as("") takes it off
+bones style list --what looks                     the 24 looks: cel, pencil, ink-wash, one-bit, oil, clay, yarn …
+bones style list --what cameras                   the 7 cameras that film it: tape, fish-eye, night-vision, old-film …
+bones style show cel                              what it can be told
+bones screenshot GAME --env BONES_STYLE=cel       a try, without a change to the game
+```
+Look at your game in it before you promise it: each look loses something, small red flowers or lamps for instance; the README of `style` says what. A picture whose colours must come out as written, without a look: `picture flat 1`.
+
 ## many
 packages: net, lobby
 about: worlds for many: two friends in a room, or strangers on a server
@@ -149,7 +161,7 @@ bones scene near GAME --name well               what stands around it
 bones scene edit GAME --say "move well by 2,0,0; set lamp light.power=8"
 bones scene undo GAME
 ```
-Bare ground and the same tree twenty times look unfinished. Beside `terrain` write `cover meadow` (or grass, lawn, dry, forest, sand, snow, stones) and `vary`; give a `path` something to be laid with: `path points=0,20;0,-8 width=2 of=stones` (cobbles, planks).
+The same tree twenty times looks unfinished: write `vary` beside `terrain`, and give a `path` something to be laid with: `path points=0,20;0,-8 width=2 of=stones` (cobbles, planks). What covers the ground, plants, the hour and the weather: `bones guide ground`.
 
 Every block at work: `games/scene_view/assets/yard.scene`. `bones scene guide` prints the edit and place commands. Give places as relations ("place along the street, every 6 m"), not as numbers: the rules keep them true.
 
@@ -209,6 +221,7 @@ bones character film hero --move wave                 a move from start to end
 bones character list haircuts --look facet            what there is, with pictures: wardrobe, gear, poses, moods, moves
 bones character words face                            looks a word up
 ```
+Not only people: "frog man in a cloak" has the head of an animal (`animal_head kind=`), "stone golem with moss on its shoulders" is built from boulders (`golem`), "small and round" has large eyes (`body proportions=round`); `headwear kind=` has nineteen hats and helmets. A cloak or a long skirt hangs and swings by itself. Figures of 0.7 as they were: `drawn as=0.7`. Figures of pixel art in a 3D world: `standee coat=#a03840 hat=#708090 clip=walk high=1.8` in a scene.
 Change a line of the recipe and draw again: nothing is built. A slip is answered with its line and the nearest word.
 The player: `kit.Hero.cast(mut k, mut world, "knight", cast.Options { height: 1.75, without: ["sword"] }, at, yaw)`. Your own text goes through `cast.from_text`. In code without kit: `cast.make`, then `cast.Actor`. All moves of `anim` work on all of them.
 From the first figure to a hero, step by step: `docs/CHARACTERS.md`; every word with its range: `docs/CHARACTER_WORDS.md`.
@@ -279,6 +292,7 @@ packages: ui
 about: widgets that fit every screen
 `k.ui` draws widgets by name, sized in units that fit every screen. `bones state` shows a note `interface` with clipped, overlapping, off-screen, too small or
 low-contrast widgets of the present frame; `bones preflight GAME --only interface` looks at every screen at five sizes.
+**One look for title, menus, counters and end**: `KitDesc.theme: "Timber"`, or Midnight, Parchment, Redline, Meadow, Relay, Lagoon, Brass, Neon, Chalk, Blocks, Comic, Arcade, Plain; each brings its letters, frames, buttons, movements and sounds. Without a name the game gets one that suits it, and a line of the console says which. `"old"` is the look of Bones 0.7. Your own is a few lines of text in the same field. Letters set free, turned, bent or dancing: `Canvas.free`, `Canvas.letters`.
 **Several languages**, in a kit game: put a table into a file `words.blood` of the game:
 ```blood
 const MY_WORDS: str = """
@@ -337,6 +351,81 @@ packages: gfx
 about: measuring, and the budget
 `bones profile GAME --save` measures CPU zones and GPU passes and names the worst; the next run compares. `bones profile GAME --web` does it in Chrome, as a player has it (`docs/PERFORMANCE.md`). Goal: 16 ms for a whole frame at 1080p on an M4.
 Measure only while the machine is quiet; the report says when it is not.
+**Edges in motion** cost: `KitDesc.taa: true` keeps them calm for about half a million pixels more. `one_sample: true` beside it takes a sixth to a fifth off the graphics card's time (measured on an RTX 5090 only), and thin bright lines flicker more while the camera turns: for dense scenes on weak cards, not for wires and grass.
+**Without a graphics card** the game draws plainer by itself, natively too, and one line of the console says so. `BONES_GPU=card` draws there as players with a card see it, only slowly: set it for pictures from such a machine.
+
+## many things
+packages: gfx, mat
+about: thousands of copies, or thousands of things that each have a shape of their own
+- **Copies of one shape**: `k.batch.push_all(id, n) { … }` for what moves in every picture, `batch.place(id, places)` once for what stands. Coarser meshes for the far ones come by themselves.
+- **Different things, each with a mesh or a material of its own**: give all of them to `batch.add_mesh` or `batch.add` before the first picture and `place` them in one go; what comes by the hundred shares its buffers. What you place after `upload` is drawn from the next `upload` on. Some thousands are fine; with 64,000 a start takes six seconds or, on Windows, twenty and more, so make meshes and materials shared where the eye does not see it.
+- **Shaders of your own on many things**: `mat.Painter`, with `place` for what stands and `push_all` for what moves. It sends only what changed.
+- **What stands stays cheap**: a shadow map that would show the same again is not drawn again.
+- **Many different meshes, made by you**: `geo.Mesh.settle` before the game starts settles whether far sides may be left out, or the batch looks at each in the first half second.
+Look at `bones profile GAME` before you change anything: with things that differ the thread is short first, with large ones the graphics card.
+
+## ground
+packages: kit, foliage, water
+about: what covers the land, plants, the hour, the weather and water, all as words in a scene
+```
+entity air
+  sky look=moonlit                                          fair spring golden_hour dawn blue_hour moonlit night misty_night dark_night rain storm snowfall winter autumn tropical desert …
+entity ground
+  terrain size=130 relief=6 color=#4f7049                   covers itself with what suits its colour, and wears ways between the places
+  cover leaves                                              or meadow grass lawn dry forest earth sand snow stones; none: bare ground
+  plants say="autumn birch forest" spacing=6 clear=26       or kinds="oak 2, birch, bush 0.5"; clear: metres kept free in the middle
+  vary                                                      no two trees and rocks are alike
+entity pond at=20,0,-10
+  water size=14,10
+  plants kinds=reeds spacing=0.9 shore=yes reach=12
+```
+Save the scene while the game runs, and it follows. `bones scene blocks` has every field.
+- **Night**: things keep enough light to play in. `sky black=1` takes that away, for horror, and for lamps that shall be all there is. A `mesh` with `glow` lights the ground round it at night.
+- **From code**: `KitDesc.look: "moonlit"`, `k.wear("storm")` while it runs. Mist, two colours of fog: `sky fog_near=#e8c8a0 fog_far=#7a90b0`.
+- **A land that never ends**, places by wish, roads and villages on one map: `bones guide worlds`. The land itself from a sentence: `bones guide terrain`.
+
+## worlds
+packages: worlds
+about: a land without an end, or one map of an island on which places, roads and villages find each other
+```
+BONES_HEADLESS=1 BONES_FRAMES=60 BONES_SHOT=build/land.png build/show_endless     after: tools/blood build show_endless.main -o build/show_endless
+```
+- **Without an end**: `worlds.Endless.new(seed.Seed.new(7), worlds.Rules { height, things, plants, places, regions })`, then `follow` once a frame. `games/show_endless` is a whole game of it to copy from, `engine/worlds/ENDLESS.md` the guide: digging and felling that are saved as a short text, ground for `phys` and `nav`, several players, a server without a card.
+- **One finite land**: `worlds.Chart.of(map, 4.0)` knows heights, water and claims. `find` gives a place by wish, `road` the cheapest way with bridges, `town` a village on the land as it is. A refusal is a sentence that names what to loosen. `games/isle_demo` makes an island so, with beach, village, road and crypt.
+- **One seed for all of it**: `seed.Seed.new(7).of("floor", 3)`; a new part of the game changes no other.
+
+## dungeon
+packages: dungeon
+about: crypts, sewers, mines, bunkers and space stations in 3D, with locks, keys, foes and lamps; new ones from every seed
+`dungeon.Recipe.describe("a small dark crypt on two storeys with three locked doors").build()` in code. A recipe is text too, so a level may lie in `assets` and rooms may be drawn by hand:
+```
+dungeon The Undercroft
+style crypt
+gate stair up=6 turn=20
+room vault for=treasury A=altar o=pillar
+  #########
+  #A.....$#
+  #..o.o..#
+  +.......#
+  ####++###
+```
+`d.map(0)` prints a storey in letters, `d.notes` says which wish found no room. `r.builder()` makes the next level in steps of a millisecond while this one is played.
+Seen from above in 2D it is `bones guide levels`; its place in a land comes from `bones guide worlds`.
+
+## physics
+packages: phys
+about: bodies that fall, stack, hang and roll: in a scene, or in code
+In a scene: `body kind=dynamic mass=4` beside a `mesh` or `model`. In code, in a kit game `l.world`:
+```blood
+let crate = w.add(phys.BodyDesc { shape: w.box(math.Vec3.ONE), pos: at, density: 400.0, events: true })
+w.push(crate, math.Vec3.new(0.0, 0.0, -300.0))
+let motor = w.hinge(phys.WORLD, crate, at, math.Vec3.Z, -1.0, 1.0)      // also ball_joint, rope, and join for all others
+let doll = w.ragdoll(phys.person(at, math.Quat.IDENTITY, 1.8), phys.RagdollDesc {})
+let _ = w.add(phys.BodyDesc { shape: w.box(math.Vec3.ONE), pos: at, mass: 10.0, steady: true })     // bears a hundred times its weight
+```
+- **Stacks stand** by themselves. `steady: true` is for heavy loads on light things, cranes and long chains: it costs that group about twice the time. A `rope` from the first link to the last holds the length of a chain and costs next to nothing.
+- **Threads**: `step` shares the work out, in browsers too where the page may share memory, with the same bits on any number. 5,000 awake bodies are a sensible most.
+- **Replays and rooms** of an older version of Bones do not go on after an update: raise `RoomDesc.version`.
 
 ## browser
 packages: rhi, plat
@@ -346,6 +435,8 @@ about: building for the browser, publishing, and what the web build needs
 **To publish it**: `tools/pack.sh GAME "Title"` makes `build/release/GAME`: a program for this machine, and a zip of the page for any host of plain files (itch.io, GitHub Pages).
 `bones screenshot GAME --web` builds and films the browser version and fails on any GPU error. Browsers allow 8 storage buffers per stage and 4 bind groups, want
 `(a & b) << c` with its parentheses, and may run only one thread, on hosts like GitHub Pages always so on a first visit: keep loading light.
+**To start soon**: the first picture waits for the shaders and models that it shows, so show little first, a title before the land. What a scene does not use (lamps with shadows, fog, glass) is left out of its shaders, and what comes later is made behind the game. Pictures of a `.glb` are decoded beside it. The second visit finds models, land and people in the browser's store, by itself; `bones playtest GAME --web` and a look at the page with an empty profile show the first. A long start says on the console what it waited for.
+**To drive the page yourself** over `BONES_LINK`, build it with `BONES_AGENT=1 tools/build-web.sh GAME`: a plain build leaves the package `agent` and its link out. The tools of `bones` build their own copy with it.
 
 ## puppets
 packages: puppet, sprite
