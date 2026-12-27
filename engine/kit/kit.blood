@@ -999,7 +999,7 @@ pub fn Kit.solids(mut k: Kit, mut c: rhi.Cmd) needs { rhi.Host } {
     k.frame.begin_opaque(mut c)
     k.batch.draw(mut c)
     if held.greens() { for g in mut k.cover {
-        g.prepare(c, k.quality.pick([0.35, 0.65, 1.0, 1.0]))
+        g.prepare(c, k.quality.pick([0.3, 0.55, 0.8, 1.0]))
         g.draw(mut c)
     } }
     if held.woods() { for w in k.woods { w.forest.draw(mut c) } }

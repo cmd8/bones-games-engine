@@ -98,7 +98,10 @@ export function sceneSettings(kind, { hits, omit }) {
   return values
 }
 export function tuneScene(source, values) {
-  if (!values.length || !/^ +sun(?: |$)/m.test(source)) return source
+  if (!values.length) return source
+  // `sky look=…` brings its own sun; a line without direction or height leaves it where it is.
+  if (!/^ +sun(?: |$)/m.test(source)) source = source.replace(/^( +)sky\b.*look=.*$/m, '$&\n$1sun')
+  if (!/^ +sun(?: |$)/m.test(source)) return source
   if (values.some(([block]) => block === 'sky') && !/^ +sky(?: |$)/m.test(source)) {
     source = source.replace(/^( +)sun\b.*$/m, '$&\n$1sky')
   }
