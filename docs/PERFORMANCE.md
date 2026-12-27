@@ -57,27 +57,29 @@ A new game of 0.8 has more in its picture than one of 0.7: plants, cover on the 
 The very first visit on that Mac, once and with 0.8 only, took 11.6 s, 10.8 of them for shaders. Later visits show their first picture after 1.0 s, and the game then runs at the 60 pictures a second of the screen. Chrome was not timed beside it, and no other game. What the engine compiles is [below](#what-a-shader-costs-to-compile).
 
 ### Bytes of 0.8.0
-A plain build leaves `agent` out, the package behind `BONES_LINK`; `BONES_AGENT=1` brings it back.
+**Most games are 4 to 7 % larger over the line than with 0.7.0**; `start_tiles`, `show_isle` and `show_sprites` are smaller. Built by `tools/build-web.sh` on Linux x86-64, one thread, from 80c2ca1c5 and the tag v0.7.0, 27 December 2026.
+
+A plain build of 0.8 leaves `agent` out, the package behind `BONES_LINK`; `BONES_AGENT=1` brings it back. In `start_tiles` that is 47 KB of the 78 saved, packed. So what the games hold of the engine grew by more than the table shows.
 
 | `game.wasm`, MB, 0.7.0 → 0.8.0 | As it is | With `gzip -9` | Packed |
 | --- | --- | --- | --- |
-| `starter` | [0.8: MB] | [0.8: MB] | [0.8: %] |
-| `start_first` | [0.8: MB] | [0.8: MB] | [0.8: %] |
-| `start_third` | [0.8: MB] | [0.8: MB] | [0.8: %] |
-| `start_side` | [0.8: MB] | [0.8: MB] | [0.8: %] |
-| `start_top` | [0.8: MB] | [0.8: MB] | [0.8: %] |
-| `start_boat` | [0.8: MB] | [0.8: MB] | [0.8: %] |
-| `start_flight` | [0.8: MB] | [0.8: MB] | [0.8: %] |
-| `start_race` | [0.8: MB] | [0.8: MB] | [0.8: %] |
-| `start_tiles` | [0.8: MB] | [0.8: MB] | [0.8: %] |
-| `start_blocks` | [0.8: MB] | [0.8: MB] | [0.8: %] |
-| `start_coop` | [0.8: MB] | [0.8: MB] | [0.8: %] |
-| `start_world` | [0.8: MB] | [0.8: MB] | [0.8: %] |
-| `show_isle` | [0.8: MB] | [0.8: MB] | [0.8: %] |
-| `show_players` | [0.8: MB] | [0.8: MB] | [0.8: %] |
-| `show_worlds` | [0.8: MB] | [0.8: MB] | [0.8: %] |
-| `show_sprites` | [0.8: MB] | [0.8: MB] | [0.8: %] |
-| `dogfight` | [0.8: MB] | [0.8: MB] | [0.8: %] |
+| `starter` | 5.47 → 5.83 | **2.15 → 2.28** | +6 % |
+| `start_first` | 6.92 → 7.41 | **2.75 → 2.94** | +7 % |
+| `start_third` | 7.72 → 8.21 | **3.07 → 3.25** | +6 % |
+| `start_side` | 6.90 → 7.39 | **2.75 → 2.93** | +7 % |
+| `start_top` | 11.05 → 11.55 | **4.38 → 4.57** | +4 % |
+| `start_boat` | 3.70 → 3.94 | **1.40 → 1.48** | +6 % |
+| `start_flight` | 3.70 → 3.94 | **1.40 → 1.49** | +6 % |
+| `start_race` | 3.77 → 4.02 | **1.43 → 1.52** | +6 % |
+| `start_tiles` | 1.96 → 1.68 | 0.76 → 0.68 | −10 % |
+| `start_blocks` | 4.88 → 5.20 | **1.93 → 2.05** | +6 % |
+| `start_coop` | 11.82 → 12.33 | **4.65 → 4.84** | +4 % |
+| `start_world` | 10.76 → 11.60 | **4.28 → 4.59** | +7 % |
+| `show_isle` | 2.77 → 2.47 | 1.03 → 0.92 | −11 % |
+| `show_players` | 7.22 → 7.75 | **2.86 → 3.06** | +7 % |
+| `show_worlds` | 3.03 → 3.22 | **1.17 → 1.24** | +6 % |
+| `show_sprites` | 2.75 → 2.50 | 1.07 → 1.01 | −6 % |
+| `dogfight` | 4.86 → 5.08 | **1.93 → 2.00** | +4 % |
 
 ### Light with only what a scene has
 Lamps with shadows, fog, occlusion and the sky's light are parts of the light shader. In a browser of the Chromium family, with WebGPU and a graphics card, 0.8 leaves out those that a scene has not used, about two seconds after its first picture; Safari and Firefox keep the whole shader. The card's time for the scene alone, not for the whole picture, middle of five rounds, 27 December 2026.
@@ -1404,7 +1406,7 @@ A browser fetches and compiles all of `game.wasm` before the first picture. `too
    one small word is no mark), or any text in the code has its `//` and what follows. `//#later` and the other marks for `host.js` stay. `BONES_COMMENTS=1 tools/build-web.sh GAME` keeps all of them.
 6. **No comments in the page's scripts.** Those that have a line of their own leave `host.js` and its kind in the same step: 51 kB with Brotli become 38. The empty lines stay, so a message names the same line. `BONES_COMMENTS=1` keeps these too.
 
-What each game weighs now stands [above](#bytes). What the first two brought in 0.5, at 9f0e2142:
+What each game weighs now stands [above](#bytes-of-080). What the first two brought in 0.5, at 9f0e2142:
 
 | `game.wasm`, MB | Before | After |
 | --- | --- | --- |
