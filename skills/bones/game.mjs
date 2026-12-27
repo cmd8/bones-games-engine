@@ -18,6 +18,16 @@ export function files(kind, name) {
     delete game[name + '_tests.blood']
     return game
   }
+  // A page that prints its files whole: each stands under its name. The name the page prints becomes the one asked for.
+  const printed = page.match(/node skills\/bones\/game.mjs \w+ (\w+)/)?.[1], whole = [...page.matchAll(/^`([\w/.]+)`\n```(?:blood|text)\n([\s\S]*?)^```/gm)]
+  if (whole.length) {
+    delete game[name + '_tests.blood']
+    for (const [, f, text] of whole) game[f.replaceAll(printed, name)] = text.replaceAll(printed, name)
+    const dep = page.match(/`package.blood` gains `(Dep \{[^`]+\})`/)[1]
+    game['package.blood'] = game['package.blood'].replace('Dep { name: "phys", caps: [.Scheduler] }', 'Dep { name: "phys", caps: [.Scheduler] }, ' + dep)
+    if (!game['package.blood'].includes(dep)) throw Error('package.blood has no place for ' + dep)
+    return game
+  }
   // Each instruction names the exact text to replace, or a line to insert
   // after. Only the displayed lines are interpreted, never arbitrary code.
   for (const line of page.split('\n').filter(l => l.startsWith('- **') || l.startsWith('  In Blood '))) {

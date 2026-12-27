@@ -117,7 +117,7 @@ export function all() {
   const deps = {}; for (const [, t] of games_of('package.blood')) for (const m of t.matchAll(/Dep \{ name: "(\w+)"[^}]*\}/g)) { const d = deps[m[1]] ??= {}; d[m[0]] = (d[m[0]] ?? 0) + 1 }
   for (const f of [join(ROOT, 'docs'), join(ROOT, 'skills'), join(ROOT, 'engine'), join(ROOT, 'organs')].flatMap(d => walk(d, '.md'))) uses(textOf(f), guides)
   for (const p of Object.values(by)) weigh(p, games, guides, engine)
-  return read = { by, deps }
+  return read = { by, deps, games }
 }
 /// How often games use each name, and which names only other packages of the engine use so far.
 function weigh(p, games, guides, engine) {
@@ -289,7 +289,7 @@ function short(x, query) {
   const out = ['# ' + name + (f ? '.' + f.name : ''), sig, what.replace(/^[a-z]/, c => c.toUpperCase()) + (/[?!…]$/.test(what) ? '' : '.'), (e.entry ? 'Program entry point. Check: ' : 'Example: ') + e.code]
   if (!near.size) near.add(x.pkg)
   out.push('Near: ' + [...near].slice(0, 7).join(', '))
-  out.push('More: bones api ' + name + ' --more')
+  if (x.kind !== 'fn' && x.kind !== 'const') out.push('The whole type: bones api ' + name)
   return out.join('\n')
 }
 
@@ -318,17 +318,35 @@ function beside(x, texts) {
   for (const m of texts.join(' ').matchAll(/(?<![\w.])(?:([a-z]\w*)\.)?([A-Z]\w*)/g)) { const k = `${m[1] ?? x.pkg}.${m[2]}`, t = by[m[1] ?? x.pkg]?.items.find(y => y.name === m[2] && y.kind !== 'fn'); if (!t || seen.has(k) || by[t.pkg].lib) continue; seen.add(k); if (t.kind === 'enum' || x.kind === 'fn' && t.kind === 'struct' && t.fields.some(f => f.pub)) { const r = row(t, 3, t.pkg + '.'); out.push(r.length <= 1600 ? r : `${row(t, 2, t.pkg + '.').slice(0, 1600)}${row(t, 2).length > 1600 ? ' …' : ''}`) } }
   return out
 }
-function full(x) {
-  const p = all().by[x.pkg], put = d => d.trim().split('\n').map(l => '/// ' + l.trim()).join('\n'), out = [`# ${x.pkg}.${x.name}${p.lib ? ' (a library of Blood)' : ''}`]; if (x.doc) out.push(put(x.doc))
+/// Most letters that one name in full may take: a type with a hundred calls is told as far as games use it, the rest by name.
+const FULL = 8000
+function full(x, most = FULL) {
+  const p = all().by[x.pkg], put = d => d.trim().split('\n').map(l => '/// ' + l.trim()).join('\n'), name = `${x.pkg}.${x.name}`, out = [`# ${name}${p.lib ? ' (a library of Blood)' : ''}`]; if (x.doc) out.push(put(x.doc))
+  let cut = false
   if (x.kind === 'fn') out.push(x.sig.replace(/^pub /, ''))
   else if (x.kind === 'const') out.push(x.sig.length > 2500 ? x.sig.slice(4, 2500) + ' …' : x.sig.slice(4))
   else {
-    const shown = x.fields.filter(f => f.pub); out.push(`${x.sig.replace(/^pub /, '')} {${shown.length ? '' : x.fields.length ? ' /* its fields are its own: make it with a function below */ }' : ' }'}`)
-    if (shown.length) { let plain = []; const flush = () => { out.push(...packed(plain, '    ')); plain = [] }; for (const f of shown) { const t = f.text ?? `${f.name}: ${f.type}${f.def === undefined ? '' : ' = ' + f.def}`; if (f.doc) { flush(); out.push(`    /// ${f.doc}`, `    ${t}`) } else plain.push(t) } flush(); out.push('}') }
-    const fns = groups(p.items).find(g => g.items[0] === x)?.items.filter(y => y.kind === 'fn' && !y.inside) ?? []; if (fns.length) out.push('With it:', ...fns.map(y => '  ' + row(y, fns.length > 60 && !y.use ? 2 : 3)))
+    const shown = x.fields.filter(f => f.pub), fns = groups(p.items).find(g => g.items[0] === x)?.items.filter(y => y.kind === 'fn' && !y.inside) ?? []
+    const whole = f => f.text ?? `${f.name}: ${f.type}${f.def === undefined ? '' : ' = ' + f.def}`, wide = shown.reduce((n, f) => n + whole(f).length + (f.doc ? f.doc.length + 14 : 2), 0) + fns.reduce((n, y) => n + row(y, 3).length + 3, 0)
+    // In full when it fits. Else what games use most keeps its comment, in the order of the source, and the rest is told shortly: fields a third, calls the rest.
+    cut = wide + out.join('\n').length > most; const told = new Set(), level = new Map(fns.map(y => [y, cut ? 1 : 3]))
+    if (cut) {
+      const { games } = all(), often = f => games.get('.' + f.name) ?? 0; let size = shown.reduce((n, f) => n + field(f, 24).length + 2, 0)
+      for (const f of [...shown].filter(f => f.doc).sort((a, b) => often(b) - often(a))) { const more = first(f.doc, 90).length + 12; if (size + more > most / 3) break; told.add(f); size += more }
+      size = out.join('\n').length + size + fns.reduce((n, y) => n + last(y.name).length + 2, 0)
+      const by = [...fns].sort((a, b) => b.games - a.games || b.use - a.use), raise = (l, to) => { for (const y of l) { const more = row(y, to).length + 3 - (to === 2 ? last(y.name).length + 2 : row(y, 2).length + 3); if (level.get(y) === to - 1 && size + more <= most - 300) { level.set(y, to); size += more } } }
+      raise(by.filter(y => y.games), 2); raise(by, 3); raise(by, 2)
+    }
+    out.push(`${x.sig.replace(/^pub /, '')} {${shown.length ? '' : x.fields.length ? ' /* its fields are its own: make it with a function below */ }' : ' }'}`)
+    if (shown.length) { let plain = []; const flush = () => { out.push(...packed(plain, '    ')); plain = [] }; for (const f of shown) { if (cut) { if (told.has(f)) { flush(); out.push(`    ${field(f, 24)}  // ${first(f.doc, 90)}`) } else plain.push(field(f, 24)) } else if (f.doc) { flush(); out.push(`    /// ${f.doc}`, `    ${whole(f)}`) } else plain.push(whole(f)) } flush(); out.push('}') }
+    const rows = fns.filter(y => level.get(y) > 1), names = fns.filter(y => level.get(y) === 1)
+    if (rows.length) out.push('With it:', ...rows.map(y => '  ' + row(y, fns.length > 60 && !y.use ? Math.min(2, level.get(y)) : level.get(y))))
+    if (names.length) out.push(...packed(names.map(y => last(y.name)), '  also: '))
   }
-  const near = beside(x, x.kind === 'fn' ? [x.sig.slice(4)] : x.fields.filter(f => f.pub).map(f => f.type ?? f.text)); if (near.length) out.push(...near)
-  const e = sample(x); out.push(e.entry ? 'Program entry point. Check: ' + e.code : 'In a game: ' + e.code); return out.join('\n')
+  const near = beside(x, x.kind === 'fn' ? [x.sig.slice(4)] : x.fields.filter(f => f.pub).map(f => f.type ?? f.text)); let size = out.join('\n').length; for (const n of near) if (size + n.length < most + 1500) { out.push(n); size += n.length }
+  const e = sample(x); out.push(e.entry ? 'Program entry point. Check: ' + e.code : 'In a game: ' + e.code)
+  if (cut) out.push(`This is what games use of ${name}, enough to write with. A call or field in full: bones api ${name}.NAME`)
+  return out.join('\n')
 }
 
 // Finding by what a thing does
@@ -404,6 +422,8 @@ function likely(name) {
 const packs = () => Object.values(all().by).filter(p => !p.lib).sort((a, b) => b.items.reduce((s, x) => s + (x.games > 0), 0) - a.items.reduce((s, x) => s + (x.games > 0), 0))
 /// The programmatic index retains full entries by default. The CLI and MCP
 /// request the map or the short answer unless given --more or --all.
+/// A type asked for by its own name is told as one writes with it: its fields with their defaults and the calls on it. A call or a field is short.
+const whole = (x, query) => x.kind !== 'fn' && x.kind !== 'const' && last(x.name).toLowerCase() === last(clean(query)).toLowerCase()
 export function api(names = [], every = false, more = true) {
   const { by } = all()
   if (!names.length && !more && !every) return 'Ask for a map with bones api kit, a call with bones api kit.Hero.step or a search with bones api --find WORDS. Descriptions: bones api --more.\n' + packs().map(p => p.name).join(', ')
@@ -413,7 +433,7 @@ export function api(names = [], every = false, more = true) {
     const folder = n.replace(/^(engine|organs)\//, ''), p = by[n.toLowerCase()] ?? Object.values(by).find(p => p.folders.some(f => f.split('/')[1] === folder))
     if (p) { out.push(more || every ? list(p, every) : mapOf(p)); continue }
     const hit = meant(n); if (!hit.length) { bad.push(n); continue }
-    if (hit.length > 3) out.push(`${n} is the name of ${hit.length} things; ask for one of them:\n${hit.sort((a, b) => b.use - a.use).slice(0, 20).map(x => '  ' + told(x)).join('\n')}`); else out.push(...hit.map(x => more || every ? full(x) : short(x, n)))
+    if (hit.length > 3) out.push(`${n} is the name of ${hit.length} things; ask for one of them:\n${hit.sort((a, b) => b.use - a.use).slice(0, 20).map(x => '  ' + told(x)).join('\n')}`); else out.push(...hit.map(x => more || every || whole(x, n) ? full(x, Math.max(2500, Math.min(FULL, Math.floor(24000 / names.length)))) : short(x, n)))
   }
   for (const n of bad) {
     const why = `there is no public name "${n}"`
@@ -428,7 +448,7 @@ export function api(names = [], every = false, more = true) {
 export function finds(text, limit) { const l = find(text, limit); if (!l.length) throw new Refusal(`nothing fits "${text}"`, 'try other words for what it does, or list a package: bones api kit'); return l.map(told).join('\n') + '\nExample: bones api NAME' }
 /// The operation of `tools/bones` and of the MCP server.
 export const apiOp = {
-  about: 'A map (api kit), a signature and call (api kit.Hero.step), or a search by purpose (api --find "shake the camera"). Use --more for fields and related calls, --all for the whole package.',
+  about: 'A map (api kit), a type with its fields, defaults and calls (api kit.Hero), a signature and call (api kit.Hero.step), several names at once (api kit.Hero kit.Level.take ui.Area), or a search by purpose (api --find "shake the camera"). Never more than fits one reading. --more adds the types a call takes, --all is the whole package.',
   args: { names: { type: 'string', pos: 0, rest: true, about: 'packages or names, with spaces between; nothing lists the packages' }, find: { type: 'string', many: true, about: 'what it should do, in plain words, such as: draw a line' }, more: { type: 'boolean', about: 'show related fields, defaults, methods and comments' }, all: { type: 'boolean', about: 'the whole list with every comment, and what so far only the engine itself uses' } },
   run: (ctx, a) => { if (a.find !== undefined) return { text: finds([a.find, a.names ?? ''].join(' ').slice(0, 300), a.more || a.all ? 12 : 6) }; return { text: api((a.names ?? '').split(/[\s,]+/).filter(Boolean).slice(0, 20), a.all, !!a.more) } }
 }

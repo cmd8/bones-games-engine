@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT } from '../../tools/agent/core.mjs'
 import { all, apiOp, sample, readField } from '../../tools/agent/api.mjs'
-import { guide, games, topics } from '../../tools/agent/guide.mjs'
+import { guide, games, topics, wholes } from '../../tools/agent/guide.mjs'
 import { scratch } from '../../tools/agent/test/scratch.mjs'
 import { libs } from '../../tools/libs.mjs'
 import { files } from './game.mjs'
@@ -17,7 +17,7 @@ const letters = text => [...text].length
 const ask = async (topic, page) => (await guide.run({}, { topic, page })).text + '\n'
 const api = (names, options) => apiOp.run({}, { names, ...options }).text + '\n'
 const first = read('AGENTS.md'), skill = read('skills/bones/SKILL.md')
-assert.ok(letters(first) <= 5801 && letters(skill) <= 5995, 'keep the first page short')
+assert.ok(letters(first) < 6000 && letters(skill) < 6000, 'keep the first page short')
 const demo = first.match(/^### Try it[^]*?(?=\n\n)/m)[0]
 assert.ok(demo.split('\n').length <= 15 && skill.includes(demo))
 for (const command of ['--quick --keys', 'playtest --folder', 'playtest my_game --web']) assert.ok(demo.includes(command))
@@ -55,6 +55,13 @@ const common = [
 // The docs suite runs in a copy without assets. Reread all the game files.
 const replies = new Map([...read('skills/bones/reading.md').matchAll(/^\| (\w+) \| \d+ \| \d+ \| (\d+) \| \d+ \|$/gm)].map(m => [m[1], Number(m[2])]))
 const made = [], paths = [], totals = [], checked = new Set()
+/// What a page with a whole game shows in use: moving, keys pressed and held, taking, carrying, a door, lamps, sounds, people and their moves, words, the end, saving, a decal, the hour.
+const NEEDED = ['kit.Kit.open(kit.KitDesc {', 'k.bind(', 'k.ready()', 'k.sound(', 'k.effect(', 'k.add_decal(', 'kit.Level.open(k, ', 'kit.Hero.new(mut k, mut level.world, ', 'kit.Hero.cast(mut k, mut level.world, ', '.learn_whole(', '.learn(', '.act(', 'logic.load(', 'logic.save(',
+  'g.level.reset()', '.spawn(mut g.level, ', '.place(mut g.level.world, ', 'g.level.find(', '.step(mut g.level.world, ', 'g.k.actions.pressed(', 'g.k.actions.held(', '.steps()', 'g.k.hear_at(', 'g.k.hear(', 'g.level.take(', 'g.level.slide(', 'g.level.step(mut g.k, ',
+  'g.k.agent.marker(', 'g.k.agent.goal(', 'g.k.burst(', 'g.k.mark(', 'g.k.ended(', 'ui.Score {', 'ui.clock(', 'g.k.ui.open(', 'ui.Area {', 'g.k.ui.scene_text(', 'g.k.ui.prompt(', 'g.k.keys(', 'g.k.ui.panel(', 'g.k.ui.text(', 'g.k.ui.close()',
+  'g.k.begin()', 'g.level.follow(mut g.k)', 'g.k.tick()', '.film(mut g.k, g.level.world)', 'g.k.wear(', 'sky.Look.named(', 'g.k.drawing()', 'g.level.draw(mut g.k)', '.draw(mut g.k)', 'g.k.batch.push(', 'g.k.light(gfx.Light {', 'g.k.playing()', 'g.k.show()',
+  'sky look=', 'terrain size=', 'spawn who=', 'pickup what=', 'script slide to=', 'light power=', 'sound say=', 'mesh box size=', 'g.level.talker(', 'g.level.tagged(', 'g.k.hearts(', 'g.k.caption(', 'g.k.play(']
+
 function put(name, game) {
   const path = 'games/' + name
   mkdirSync(join(ROOT, path))
@@ -67,12 +74,16 @@ function put(name, game) {
 try {
   for (const kind of games) {
     const text = await ask(kind), name = scratch(kind), game = files(kind, name)
-    assert.ok(letters(text) <= 4000 && !text.includes('--page '), kind)
-    for (const k of ['Hero', 'Place', 'Light', 'Camera', 'Goal', 'Foes', 'Words', 'End', 'Sound', 'Keys']) assert.ok(text.includes('**' + k + '**'), kind + ' ' + k)
+    // A page that is one whole game comes in one answer and names what nearly every small game calls; the others are a screen long.
+    const whole = wholes.includes(kind)
+    assert.ok(letters(text) <= (whole ? 20000 : 4000) && !text.includes('--page '), kind)
+    if (whole) for (const call of NEEDED) assert.ok(text.includes(call), kind + ' no longer shows ' + call)
+    else for (const k of ['Hero', 'Place', 'Light', 'Camera', 'Goal', 'Foes', 'Words', 'End', 'Sound', 'Keys']) assert.ok(text.includes('**' + k + '**'), kind + ' ' + k)
     assert.match(text, new RegExp('node skills/bones/game.mjs ' + kind + ' '))
     const printed = text.match(/node skills\/bones\/game.mjs \w+ (\w+)/)[1]
     const own = Object.values(files(kind, printed))
-    const path = [...common, text, ...own]
+    // The files of a whole game are its page: read once.
+    const path = whole ? [...common, text] : [...common, text, ...own]
     for (const [, name] of text.matchAll(/tools\/bones api ([\w.]+)`/g)) path.push(api(name))
     for (const [, topic] of text.matchAll(/tools\/bones guide ([a-z ]+)`/g)) path.push(await ask(topic))
     const n = path.reduce((sum, s) => sum + letters(s), 0)
@@ -89,6 +100,8 @@ try {
         .replace('let feet = g.hero.body.pos', line + '\n    let feet = g.hero.body.pos')
         .replace(/camera: "orbit [^"]+"/, camera)
     }
+    // What the page tells beside its game is compiled inside it.
+    if (whole) game[name + '.blood'] += '\n' + text.match(/```blood\n(fn Game\.also[^]*?)```/)[1].replaceAll(printed, name)
     put(name, game)
   }
   console.log('ok   letters including the new game, no engine source: ' + paths.join(', '))

@@ -50,3 +50,14 @@ test('plain words find the name', () => {
   for (const [w, r] of Object.entries(wishes)) assert.ok(finds(w).split('\n').slice(0, 8).some(l => r.test(l.split('  //')[0])), `${w}:\n${finds(w)}`)
   assert.throws(() => finds('zzzzqqqq'), e => e.refusal); assert.match(apiOp.run({}, { find: 'draw\na line' }).text, /line/)
 })
+
+test('a type by its name is told as one writes with it, within one reading, and several names share one answer', () => {
+  const kit = api(['kit.Kit'], false, false); assert.ok(kit.length <= 8300, `kit.Kit takes ${kit.length} letters`)
+  // The calls games make keep their signature, and the answer says that it is enough.
+  for (const call of ['.light(l: gfx.Light)', '.hear_at(name: str, pos: math.Vec3)', '.ended(title: str, words: str, won: bool, rows: [ui.Score])', 'ticks: u64 = 0', 'enough to write with']) assert.ok(kit.includes(call), call)
+  // A small type is whole, with every comment; a call stays short and sends nobody on.
+  const hero = api(['kit.Hero'], false, false); assert.match(hero, /hidden: bool = false/); assert.match(hero, /\.learn_whole\(name: str, words: str, hold: bool\)/); assert.doesNotMatch(hero, /enough to write with/)
+  assert.doesNotMatch(api(['kit.Hero.step'], false, false), /--more/)
+  const many = api(['kit.Kit', 'kit.Level', 'kit.Hero', 'ui.Ui', 'gfx.Light', 'mixer.Play', 'kit.KitDesc', 'ui.Area', 'gfx.Frame', 'gfx.Batch', 'phys.World', 'logic.Actions'], false, false); assert.ok(many.length <= 30000, `twelve names take ${many.length} letters`)
+  for (const n of ['# kit.Kit', '# kit.Level', '# ui.Area', '# logic.Actions']) assert.ok(many.includes(n), n)
+})

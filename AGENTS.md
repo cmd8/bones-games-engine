@@ -7,7 +7,7 @@ Making a game or asset? Start here. Changing the engine, tools, library, docs or
 ## You want, you use
 | You want | Use |
 | --- | --- |
-| a game | `tools/bones guide third` gives a runnable game and ten edits. Also `first side top race tiles blocks board`. For a plan, `tools/bones guide "your idea"`. For a blank start, `tools/bones new my_game --kind third --empty` |
+| a game | `tools/bones guide third` (or `first`, `side`): one page, a whole running game with what small 3D games need: all you read before you write. Also `top race tiles blocks board`. Plan: `tools/bones guide "your idea"`. Blank: `tools/bones new my_game --kind third --empty` |
 | a model, also for other programs | `tools/bones assets search "garden chair"` first. Your own: `tools/bones model guide` is one page, all you need; write `build/chair.txt`, then `tools/bones model look build/chair.txt` and `model export build/chair.txt --save build/chair.glb` |
 | a flat picture, icon, tile | `tools/bones sprite guide` is one page, all you need; then `tools/bones sprite draw build/icon.draw --save build/icon.png` |
 | a sound | `tools/bones sound render "heavy wooden door slams" --save build/door.wav` |
@@ -36,7 +36,7 @@ if g.k.actions.pressed("jump") { g.k.app.log("jump") }
 `tools/bones playtest --folder DIR --keys "shot title, Enter"` tests the delivered folder alone. Page or GPU errors, missing files and outside requests fail it.
 `tools/build-web.sh my_game` builds for delivery. Add `--quick` for a trial in `build/try/my_game`. Compare states with `tools/bones playtest my_game --web`.
 
-`tools/bones api kit` maps the package. `tools/bones api kit.Hero.step` gives one call, `--more` the fields and methods, `--all` the full list. Find a name with `tools/bones api --find "shake the camera"`. [Whole game, live tuning and real keys](skills/bones/references/drive.md) · [light and shaders](skills/bones/references/pictures.md) · [browser](skills/bones/references/web.md).
+`tools/bones api kit.Level.take kit.Hero ui.Area` answers several names at once. `api --find "shake the camera"` finds one, `scene blocks` lists every block of a scene. With `check` that is enough: never read `engine/` or `library/` source. Later: [live tuning](skills/bones/references/drive.md) · [light](skills/bones/references/pictures.md) · [browser](skills/bones/references/web.md).
 
 ## Making a game
 Your files are in `games/my_game`: rules in `tick` or `step` (60 times a second, no clocks, only seeded chance), pictures in `frame`. Keep it running at every step: rules with plain boxes first, then light and ground, then models, then sound.
