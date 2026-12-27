@@ -16,11 +16,11 @@ test('the real page accepts named pictures and keys, rejects paths and malformed
 
 test('a delivered page gets real input and a fresh context on a warm browser', { timeout: 180000 }, async () => {
   const s = new Session('test-page-' + process.pid), dir = mkdtempSync(join(tmpdir(), 'bones-page-'))
-  const play = keys => exec('tools/bones', ['playtest', '--folder', dir, '--keys', keys], { env: { BONES_SESSION: s.name }, timeout: 60000 })
+  const play = (keys, ...more) => exec('tools/bones', ['playtest', '--folder', dir, '--keys', keys, ...more], { env: { BONES_SESSION: s.name }, timeout: 60000 })
   const log = r => readFileSync(join(ROOT, /console: (.*)/.exec(r.out)[1]), 'utf8')
   try {
     writeFileSync(join(dir, 'index.html'), `<!doctype html><p>Page</p><script>
-      console.log('start', localStorage.getItem('old')); localStorage.setItem('old','yes')
+      console.log('address', location.search); console.log('start', localStorage.getItem('old')); localStorage.setItem('old','yes')
       onkeydown = e => console.log('down', e.code, e.isTrusted)
       onkeyup = e => console.log('up', e.code, e.isTrusted)
       onwheel = e => console.log('wheel', e.deltaY, e.isTrusted)
@@ -33,9 +33,10 @@ test('a delivered page gets real input and a fresh context on a warm browser', {
     assert.match(lines, /wheel 100 true/)
     assert.match(lines, /\+\d+ms warning click 312 128 true/)
     assert.ok(existsSync(join(ROOT, /pictures: (.*here\.png)/.exec(first.out)[1])))
-    const pid = Runs.list(s)[0].pid, again = await play('Enter')
+    const pid = Runs.list(s)[0].pid, again = await play('Enter', '--env', 'START=boss')
     assert.equal(again.code, 0, again.all)
     assert.equal(Runs.list(s)[0].pid, pid)
+    assert.match(log(again), /address \?START=boss/)
     assert.match(log(again), /start null/)
     writeFileSync(join(dir, 'index.html'), `<script>
       for (const p of ['../outside','https://example.invalid/data','missing.txt']) fetch(p).catch(() => {})

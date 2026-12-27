@@ -105,6 +105,7 @@ g.agent.zone_start("ai") … g.agent.zone_end(); g.agent.count(c)      what the 
   A pass with `CALM=1` tests the controls and that the goals can be reached, not that the game can be won at normal difficulty.
   With an autopilot, `agent.tune("autopilot", …)` at 1, the tester keeps its hands off.
 
+A goal that wants more than walking there (a lever held for 3 s, a code) says how in a note named after it: `agent.note("lever by", "hold use 3s")`, input as for `play`, with the names of controls for keys. Without it the tester turns to the marker and tries every key, tapped and held up to 4 s.
 A goal without a place can offer `probe("key distance", d)`: the tester then searches for input that makes it smaller. With a place too, as for a wave of enemies, it goes there and keeps hitting while the number falls.
 
 **When the player can be hurt**, offer a calm world for the tester: it walks straight to its goals and neither flees nor fights well. A line in `frame` is enough, such as `if app.env("CALM") is .Some(_) { g.run.hearts = HEARTS }` before each tick,

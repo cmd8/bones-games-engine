@@ -157,5 +157,8 @@ await v.close()                                                     // fails whe
 - **Storing a function.** A field may hold a named `fn`, as in `Kind` above; put such a table into a function, not into `Game`, which tools save and take back. An `enum` with a `match` does the same and can be saved.
 - **A page over a round**: `k.lay_aside(true)`, draw it while `k.aside`, `k.lay_aside(false)`. For the pause menu `KitDesc.more_paused` and `k.picked_paused`.
 - **The sky changes**: `k.air_now` is the weather and sun of one picture. With `KitDesc.sky: false` set `k.env` yourself.
+- **A late moment at once**, one way for every tool: a setting of your own, asked where the round begins, `if app.env("START") == .Some("boss") { g.to_boss() }` (`needs { plat.Plat }`). Then `tools/bones screenshot my_moor --env START=boss`, `tools/bones playtest my_moor --quick --env START=boss --keys "Enter, wait 1s, shot boss"`; in a browser `?START=boss`.
+- **A goal that needs more than walking there**: the tester turns to the marker and tries each key, held up to 4 s too. What it cannot guess say beside the goal: `g.k.agent.note("safe by", "press 1, press 4, hold use 3s")`, the goal's name and `by`, then input as for `--play`.
+- **Title and closing screen**: a tool starts in the round and goes on with the next. `tools/bones screenshot my_moor --menus --play "press Enter, …"` has both, with their buttons.
 - **Try the browser build** without a script of your own: `tools/bones playtest my_moor --web` presses every control there, plays the best run and compares; `tools/bones screenshot my_moor --web` shows it.
 - **Anything else**: `tools/bones api kit`, `tools/bones api --find "shake the camera"`. The engine's source has nothing about driving it that is not here or there.

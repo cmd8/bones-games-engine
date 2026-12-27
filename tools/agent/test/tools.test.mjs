@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import { PassThrough } from 'node:stream'
 import { messages } from '../mcp.mjs'
-import { start, Runs } from '../link.mjs'
+import { start, Runs, Link, remedy } from '../link.mjs'
 import { spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { cpSync, symlinkSync, mkdirSync,mkdtempSync, rmSync, writeFileSync, readFileSync, readdirSync, realpathSync, existsSync } from 'node:fs'
@@ -11,14 +11,14 @@ import { pathToFileURL } from 'node:url'
 import { dirname, join } from 'node:path'
 import { ROOT, inside, output, settings, game, lock, Session, sleep, exec } from '../core.mjs'
 import { unheard } from '../web-start.mjs'
-import { compile, toFile, fromFile, isFile, chunks, EV, PADS, PAD_NUMBERS, padName, KEYS, keyName } from '../script.mjs'
+import { compile, toFile, fromFile, isFile, chunks, EV, PADS, PAD_NUMBERS, padName, KEYS, keyName, shown } from '../script.mjs'
 import { encode, decode, compare, sheet, suspicious, shrink } from '../png.mjs'
 import { items, search, signature } from '../docs.mjs'
 import { plan, techniques } from '../gameplay.mjs'
 import { shorten, refusals, create, kinds, test as tested } from '../build.mjs'
 import { digest, report, regressions, saveBaseline, trace } from '../profile.mjs'
-import { checked, OPS, TROUBLE } from '../ops.mjs'
-import { difference } from '../browser.mjs'
+import { checked, OPS, TROUBLE, unmet } from '../ops.mjs'
+import { difference, address } from '../browser.mjs'
 import { tables, lacks } from '../words.mjs'
 import { calm, checkpoints, lostText } from '../playtest.mjs'
 
@@ -110,6 +110,11 @@ test('explicit kind overrides a suggestion and early and late jump settings are 
   assert.match(source, /const JUMP_BUFFER: f32 = 0\.12$/m)
   assert.match(source, /const SHAKE: f32 = 0\.0$/m)
 })
+test('an idea without a known technique makes the game, ends well and says what was not matched', t => {
+  const root = workshop(t, 'starter'), result = spawnSync(join(root, 'tools/bones'), ['new', 'test_plain', '--idea', 'a lonely gardener who revives withered glimmerstones'], { encoding: 'utf8' })
+  assert.equal(result.status, 0, result.stderr); assert.ok(existsSync(join(root, 'games/test_plain/test_plain.blood')))
+  assert.match(result.stdout, /Not matched, which is no fault: .*glimmerstones.*plain starter.*bones guide "a lonely gardener/); assert.doesNotMatch(result.stdout, /No technique matches/)
+})
 test('NAME guide is guide NAME, and the browser build is found under every word for it', () => {
   const run = (...w) => { const r = spawnSync(process.execPath, ['tools/bones', ...w], { cwd: ROOT, encoding: 'utf8' }); return { code: r.status, text: r.stdout + r.stderr } }
   for (const [name, head] of [['terrain', /^terrain\n/], ['character', /^characters\n/], ['vfx', /^effects\n/], ['kit', /^start\n/], ['build', /^browser\n/]]) { const r = run(name, 'guide'); assert.equal(r.code, 0, `${name}: ${r.text.slice(0, 200)}`); assert.match(r.text, head) }
@@ -154,6 +159,24 @@ test('gamepad words become pad events', () => {
   assert.deepEqual(show('stick left 0,1 1s').filter(e => e[3]), [[0, EV.axis, 1, -1]], 'ahead is up'); assert.deepEqual(show('pad2 A 0.5s')[0], [0, EV.pad, 256, 1]); no(() => compile('pad Q 1s'), /"Q"/)
   assert.deepEqual([show('pad3 Start')[0], show('stick4 right 1,0 1s')[0], show('trigger3 left 1 1s')[0]], [[0, EV.pad, 518, 1], [0, EV.axis, 770, 1], [0, EV.axis, 516, 1]]); no(() => compile('pad5 A'), /not a step/)
   const guide = readFileSync(new URL('../../../docs/CONTROLLERS.md', import.meta.url), 'utf8'); PADS.forEach((_, i) => { assert.ok(PAD_NUMBERS.includes(`${padName(i)} ${i}`)); assert.ok(guide.includes(`| ${padName(i)} | ${i} |`), `${padName(i)} is ${i} in docs/CONTROLLERS.md`) })
+})
+test('buttons are laid out for the input that a person wrote, and the text of a playtest says which that was', async () => {
+  const a = compile('hold W 1s, click 640 380, wait 2s, press Enter, wait 1s'), lit = shown(a.events); assert.deepEqual(lit, [[48, 71], [174, 197]].map(([x, y], i) => [lit[i][0], lit[i][1]])); assert.ok(lit[0][0] <= 60 && lit[0][1] > 64)
+  assert.deepEqual(shown(compile('hold W 1s').events), []); assert.deepEqual(shown(a.events.map(({ ui, ...e }) => e)), [], 'the automatic player presses where nothing is drawn')
+  assert.deepEqual(shown(fromFile(toFile(a.events)).events), lit); assert.deepEqual(shown(fromFile(toFile(a.events.map(({ ui, ...e }) => e))).events), []); assert.deepEqual(shown(fromFile('60 5 1 640 380\n64 6 1 640 380').events), [[48, 71]])
+  const said = []; await Link.prototype.play.call({ ask: async l => { said.push(l.split(' ')); return {} } }, a.events, a.frames)
+  assert.equal(said.reduce((n, s) => n + +s[1], 0), a.frames); const at = said.map((s, i) => [said.slice(0, i).reduce((n, x) => n + +x[1], 0), s[2]]); assert.equal(at.find(([t]) => t === 60)[1], 'all'); assert.equal(at[0][1], 'none'); assert.equal(at.at(-1)[1], 'all')
+})
+test('a press on the closing screen, which tools leave out, is told with the way that has it', () => {
+  const over = { t: 100, text: 'Rung, 3 stars' }, at = s => compile(s).events
+  assert.match(unmet('moor', at('wait 2s, press Enter'), over, { jump: 44 }), /^the round ended by frame 100 \("Rung, 3 stars"\).*: the Enter of frame 120 met no button\. .*bones screenshot moor --menus --play "press Enter, …"$/); assert.match(unmet('moor', at('wait 2s, click 3 4'), over), /the click of frame 120/)
+  assert.ok(unmet('moor', at('hold W 3s'), over).note); assert.ok(unmet('moor', at('wait 2s, press Enter'), over, { fire: 40 }).note, 'a key of the game'); assert.ok(unmet('moor', at('click 1 1, wait 3s, click 3 4'), over).note, 'a game of clicks')
+})
+test('a known trap says what to change in the game', () => {
+  const trap = 'blood trap: bounds_check in ui:ui.Ui.add at engine/ui/kit.blood:585: index 0 out of bounds for len 0'; assert.match(remedy(`loading\n${trap}\nbye`), /behind `if !g\.k\.drawing\(\) \{ return \}`/); assert.equal(remedy('blood trap: bounds_check in my_game:my_game.step at x.blood:5: index 3 out of bounds for len 3'), '')
+})
+test('settings go into the address of the page that --keys visits', () => {
+  assert.equal(address({ game: 'agent_demo', env: { BUG: 'dead' } }), 'BUG=dead'); assert.equal(address({ game: 'agent_demo' }), ''); assert.equal(address({ folder: true, game: '/x', env: { START: 'a b' } }), 'START=a+b'); no(() => address({ game: 'agent_demo', env: { BUGG: '1' } }), /reads no setting named BUGG/)
 })
 test('a browser and a native state are compared by meaning', () => {
   const s = { player: [0, 1, 2, 0], values: { coins: 1 }, notes: {}, markers: { gate: [1, 2, 3, ''] }, cues: { gate: [1, 60, 0.2] } }; assert.equal(difference({ ...s, cues: { gate: [1, 60, 0.4] }, notes: { extra: 'x' } }, s), null); assert.equal(difference({ ...s, values: { coins: 2 } }, s), 'the value "coins" is 2 in the browser and 1 natively')
