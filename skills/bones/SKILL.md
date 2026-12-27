@@ -27,8 +27,8 @@ More starters in `tools/bones help new`.
 ### Try it in the game you will deliver
 In the empty third-person game change these lines.
 ```text
-assets/world.scene   sun azimuth=232 height=18           (low sun)
-                     material say="dry grass"            (under terrain)
+assets/world.scene   sky look=golden_hour                (hour and weather)
+                     cover dry                           (what grows on the land)
 my_game.blood        camera: "orbit distance 6 pitch -14" (KitDesc)
 ```
 In `Game.step`, log to the browser console in the same frame as the key.

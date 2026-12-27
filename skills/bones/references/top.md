@@ -16,7 +16,7 @@ The first command makes the whole game. Or take `tools/bones new watch_patrol --
 
 - **Hero** `anim.HumanDesc {}` → `anim.HumanDesc { head: 1.35, hair: math.Vec3.new(1.0, 0.35, 0.08), shirt: math.Vec3.new(0.02, 0.55, 0.96) }`
 - **Place** Scene `color=#c9835a` → `color=#73849a`
-- **Light** Scene `height=42` → `height=48`. Sun height is in degrees. Try 8 at dusk.
+- **Light** Scene `sky look=fair` → `sky look=spring`. One word gives hour and weather. Try `moonlit` or `rain`.
 - **Camera** `top distance 14.5 pitch -54 fov 40 lead 0.25` → `top distance 15 pitch -58 wide 13`
 - **Goal** Scene `entity point_1 of=point at=0,0,0` → `entity point_1 of=point at=2,0,0`. Keep a path around each obstacle.
 - **Foes** Scene `end of scene` ↓ `entity guard at=-3,0,3 tags=foe,ghost\n  mesh sphere size=1,1,1 color=#ef3028 glow=2\n  script lift to=6,0,0 period=5`.

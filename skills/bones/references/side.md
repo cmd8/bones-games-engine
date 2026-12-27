@@ -16,7 +16,7 @@ The world is 3D. Keep `g.hero.body.pos.z = 0.0` in `step` and all platforms on t
 
 - **Hero** `jump_height = 1.9` → `jump_height = 2.4`
 - **Place** Scene `size=2,1,2` → `size=2.6,1,2`
-- **Light** Scene `height=42` → `height=29`. Sun height is in degrees. Try 8 at dusk.
+- **Light** Scene `sky look=fair` → `sky look=dawn`. One word gives hour and weather. Try `moonlit` or `rain`.
 - **Camera** `side distance 12` → `side distance 10`
 - **Goal** Scene `entity point_5 of=point at=14,0,0` → `entity point_5 of=point at=13,0,0`. Put the lights on the tops of boxes at Y = 1.
 - **Foes** Scene `end of scene` ↓ `entity guard at=3.9,0,0 tags=foe,ghost\n  mesh sphere size=1,1,1 color=#ef3028 glow=2\n  script lift to=2.2,0,0 period=5`.
