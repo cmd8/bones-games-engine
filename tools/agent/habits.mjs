@@ -1,4 +1,4 @@
-// Five habits from other languages that cost makers of games several rounds each. `bones check` adds to the compiler's words the maker's own line put right, where that is certain, else a pattern.
+// Habits from other languages that cost makers of games several rounds each. `bones check` adds to the compiler's words the maker's own line put right, where that is certain, else a pattern.
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { ROOT } from './core.mjs'
@@ -44,6 +44,19 @@ export function habit(code, why, d, src, file, line) {
     if (m && results(file, m[2])) return [src.replace(m[0], `${m[1]}.ok()${m[3]}`)]
     return ['let n = load(t).ok() ?? 0', '(for a `Result`; what is no `Option` needs no `??`)']
   }
+  // `let w = g.level.world` only looks. Whoever thinks that it takes the world out wants to put it back.
+  if ((code === 'live_view' || code === 'view_escapes') && src) {
+    const back = new RegExp(`^(${SPOT})\\s*=\\s*(\\w+)$`).exec(src), m = / at \S+:(\d+):\d+ \(expr \d+\): `(\w+)` borrows/.exec(d), from = m && lines(file)[m[1] - 1]?.trim()
+    if (back && m && back[2] === m[2] && new RegExp(`^let\\s+${m[2]}\\s*=\\s*(${SPOT})$`).exec(from)?.[1] === back[1]) return { drop: `leave this line out: \`${from}\` only looks, \`${back[1]}\` was never taken out` }
+  }
+  // Two fields of one thing, one changed and one read by the call: the one that is read goes into a `let` before it, which only looks and may stay.
+  if (code === 'call_aliases' && src) {
+    const m = / at \S+:(\d+):(\d+) \(expr \d+\): borrows `(\w+)`/.exec(d), whole = m && +m[1] === line && lines(file)[line - 1]
+    // All that the call reads of the thing: a path, without the method at its end.
+    const read = whole ? [...new Set([...whole.slice(m[2] - 1).matchAll(new RegExp(`(?<![\\w.])(${m[3]}(?:\\.\\w+)+)(?!\\w)(\\()?`, 'g'))].map(x => x[2] ? x[1].replace(/\.\w+$/, '') : x[1]))] : [], spot = read.length === 1 && read[0].includes('.') && read[0]
+    const by = spot && /(\w+(?:\.\w+)+)\.\w+\(/.exec(whole.slice(0, m[2] - 1))?.[1], name = spot && spot.split('.').at(-1)
+    if (spot && by && spot.split('.')[0] === by.split('.')[0] && !`${spot}.`.startsWith(by + '.') && !`${by}.`.startsWith(spot + '.') && !new RegExp(`(?<![\\w.])${name}(?!\\w)`).test(whole)) { const now = whole.trim().replaceAll(new RegExp(`(?<![\\w.])${spot.replaceAll('.', '\\.')}(?!\\w)`, 'g'), name), head = /^.*?\bfn\b[^{]*(?:\{\}[^{]*)?\{ /.exec(now)?.[0]; return { both: head ? [`${head}let ${name} = ${spot}; ${now.slice(head.length)}`] : [`let ${name} = ${spot}`, now] } }
+  }
   if (code === 'dot_call' && /no method `\.(total_cmp|partial_cmp|cmp)` on `f(32|64)`/.test(why)) {
     const m = src && new RegExp(`(${SPOT})\\.(?:total_cmp|partial_cmp|cmp)\\((${SPOT})\\)(?:\\.unwrap\\(\\))?`).exec(src)
     if (m && /=>\s*$/.test(src.slice(0, m.index))) return [src.replace(m[0], ORDER(m[1], m[2]))]
@@ -51,4 +64,4 @@ export function habit(code, why, d, src, file, line) {
   }
 }
 /// The same as lines of an answer.
-export const like = l => l && l.map((t, i) => (i ? '                    or: ' : '    write it like this: ') + t.replace(/^or /, '')).join('\n')
+export const like = l => l && (l.drop ? '    ' + l.drop : l.both ? '    write it like this: ' + l.both.join('\n                        ') : l.map((t, i) => (i ? '                    or: ' : '    write it like this: ') + t.replace(/^or /, '')).join('\n'))

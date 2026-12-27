@@ -48,7 +48,9 @@ export async function check(ctx, g) {
 /// Refuses with the errors when `dir`, or the workspace without one, does not type check.
 async function typed(ctx, dir) {
   const r = await exec(BLOOD, ['--json', 'check', '--all-errors', ...(dir ? [dir] : [])], ctx), j = json(r.out); if (r.code === 0 && j?.ok !== false) return
-  const all = j?.diagnostics?.length ? j.diagnostics.map(shorten) : refusals(r.all), syntax = all.filter(x => x.includes(' syntax_error: '))
+  // A view that is handed back is refused twice for one line.
+  const told = j?.diagnostics?.length ? j.diagnostics.map(shorten) : refusals(r.all), spot = x => /^(\S+:\d+):\d+ (\w+):/.exec(x) ?? [], live = new Set(told.map(spot).filter(m => m[2] === 'live_view').map(m => m[1]))
+  const all = told.filter(x => { const m = spot(x); return m[2] !== 'view_escapes' || !live.has(m[1]) }), syntax = all.filter(x => x.includes(' syntax_error: '))
   // A file that does not parse makes everything that uses it fail too.
   const list = syntax.length ? syntax : all, rest = all.length - list.length
   throw new Refusal(`${list.length} error${list.length > 1 ? 's' : ''}\n${list.slice(0, 12).join('\n')}${list.length > 12 ? `\n… ${list.length - 12} more` : ''}${rest ? `\n${rest} other error${rest > 1 ? 's' : ''} may only follow from this` : ''}`)

@@ -1,4 +1,4 @@
-// node --test --test-force-exit tools/agent/test/habits.test.mjs: for five habits from other languages `bones check` writes the maker's own line put right, and the compiler takes that line.
+// node --test --test-force-exit tools/agent/test/habits.test.mjs: for habits from other languages `bones check` writes the maker's own line put right, and the compiler takes that line.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -32,4 +32,11 @@ test('the compiler takes every line that is written instead', async () => { asse
 test('where it is not certain, two short lines say how', async () => {
   const said = await asked('fn a() -> f32 {\n    let x = 0\n    2.0\n}\nfn c(mut l: Vec<u32>) -> u32 { l.remove(0) }\n')
   assert.match(said, /write it like this: let x: u64 = 0\n +or: let x: f32 = 0\.0/); assert.match(said, /write it like this: let _ = try list\.remove\(i\)\n +or: let \.Ok\(x\) = try list\.remove\(i\) else \{ return \}/)
+})
+test('what only looks is not put back, and what a call reads beside the thing it changes goes into a `let`', async () => {
+  const HEAD = 'pub struct Ear { n: f32 }\npub struct Two { ear: Ear, foe: Foe }\nfn Ear.hear(mut e: Ear, f: |u32| -> f32) { e.n = f(1) }\n', put = (...l) => HEAD + `fn r(mut t: Two) {\n    ${l.join('\n    ')}\n}\n`
+  const back = await asked(put('let w = t.foe', 't.ear.hear({ n => n.to_f32() + w.hp })', 't.foe = w')); assert.match(back, /^1 error\n/); assert.match(back, /live_view[\s\S]*leave this line out: `let w = t\.foe` only looks, `t\.foe` was never taken out/)
+  assert.equal(await asked(put('let w = t.foe', 't.ear.hear({ n => n.to_f32() + w.hp })')), '')
+  const both = await asked(put('t.ear.hear({ n => n.to_f32() + t.foe.hp })')), good = /write it like this: (.*)\n +(.*)/.exec(both); assert.ok(good, both); assert.equal(await asked(put(good[1], good[2])), '')
+  const one = await asked(HEAD + 'fn r(mut t: Two) { t.ear.hear({ n => n.to_f32() + t.foe.hp }) }\n'), line = /write it like this: (.*)/.exec(one); assert.ok(line, one); assert.equal(await asked(HEAD + line[1] + '\n'), '')
 })

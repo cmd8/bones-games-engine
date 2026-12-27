@@ -2,7 +2,7 @@
 
 ## What differs from Rust, Swift and TypeScript
 
-Read this screen before your first line; each row is a mistake that agents made, and the first five cost them most. For those `tools/bones check` writes your line put right.
+Read this screen before your first line; each row is a mistake that agents made, and the first six cost them most. For those `tools/bones check` writes your line put right.
 
 | You would write | Blood |
 | --- | --- |
@@ -11,6 +11,7 @@ Read this screen before your first line; each row is a mistake that agents made,
 | `list.remove(i)`, `let n = std.num.parse_u64(t)`, `xs.get(9)` | `unhandled_failure`: what may fail is handled where it stands. `let _ = try list.remove(i)`, `let .Ok(x) = try list.remove(i) else { return }`, `… ?? 0`, or `…?` in an `fn` that says `fails { … }` |
 | `load(t) ?? 0` where `load` gives a `Result` | `??` takes an `Option` or a call that may fail: `load(t).ok() ?? 0` |
 | `list.sort_by({ a, b => a.x.total_cmp(b.x) })` with an `f32` | it has no `cmp`: `{ a, b => if a.x < b.x { .Less } else if a.x > b.x { .Greater } else { .Equal } }` |
+| `g.k.mix.occlude({ a, b => … g.level … })`; or `let l = g.level`, use it, `g.level = l` | `call_aliases`, then `live_view`, `view_escapes`: `let l = g.level` only looks, so nothing is put back. Walls for the ears, once a tick: `let l = g.level`, `g.k.mix.occlude({ a, b => if l.hides("ears", a, b) { 0.7 } else { 0.0 } })` |
 | `let f = foes[0]`, then `f.hp -= 1` | **changes a copy, and nobody says so.** `foes[0].hp -= 1`, or `for f in mut foes { f.hp -= 1 }` |
 | `a - b` with `u64`, below zero | the program stops, as with every overflow: ask `if a > b` first, or take `i64` |
 | `let mut n`, a global `let` | `let n`: every `let` may change. Outside functions only `const` |
@@ -24,7 +25,7 @@ Read this screen before your first line; each row is a mistake that agents made,
 | `let r = try { .Some(f()?) } catch …` | `.Some` and `.None` do not know their type there: `let r: Option<u64> = try f()`, which is `.None` for every failure |
 | `null`, `o!`, `o?.x`, `if let` | `.None`, `o ?? 0`, `if o is .Some(x) { … }`, `let .Some(x) = o else { return }`. Give `.Some(x)` back, not `x` |
 | `catch (e)`, `Err(e) =>` | `load() catch { model.Bad { text } => return text.clone() }`; the names are the error's own fields. Or `load() ?? other` |
-| `mem::take(&mut g.canvas)` | only for what has a default (`Option`, `Vec`, numbers). Else `let c = g.canvas`, use it, `g.canvas = c` |
+| `mem::take(&mut g.canvas)` | only for what has a default (`Option`, `Vec`, numbers). Else `let c = g.canvas`, change it, `g.canvas = c`; what is only read is not put back |
 | `impl G { fn go(&mut self) }`, `f(&mut g)` | `fn G.go(mut g: G)`, called `g.go()`; a free function `f(mut g)` |
 | `mood == Mood.Calm` | `mood is .Calm`; `==` wants `@derive(Eq)` |
 | `import`, `use` | full names, `math.Vec3`; packages stand in `package.blood` |
