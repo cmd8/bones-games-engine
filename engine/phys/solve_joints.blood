@@ -1,0 +1,64 @@
+namespace phys
+
+// The joints of one tick: what is made ready before the passes, one unit of a pass, and what goes back into the world. One pass itself is in `joint`.
+
+/// `live`: joints that take part. `start`: where each colour begins among the units; there are `units` of them. `which`: the joint each unit works on. `ends`: its two bodies.
+struct JointRun {
+    live: Vec<u32> = []
+    start: Vec<u32> = []
+    units: u64 = 0
+    which: Vec<u32> = []
+    ends: Vec<(Slot, Slot)> = []
+    imp: Vec<Atomic<u64>>
+    hard: Soft
+}
+fn World.joints_up(w: World, s: Solver, moves: [bool], h: f32) -> JointRun {
+    let live: Vec<u32> = []
+    let (ja, jb): (Vec<u32>, Vec<u32>) = ([], [])
+    for j in 0..w.joints.len() {
+        let d = w.joints[j]
+        if !d.live { continue }
+        let (a, b) = (s.slot[d.a.to_u64()], s.slot[d.b.to_u64()])
+        if !moves[a.to_u64()] && !moves[b.to_u64()] { continue }
+        live.push(j.to_u32())
+        ja.push(a)
+        jb.push(b)
+    }
+    let jc = color(ja, jb, moves)
+    let run = JointRun { units: live.len(), imp: Vec.zeroed_atomic_u64(live.len() * J_WORDS), hard: soft(fmin(60.0, 0.25 / h), 2.0, h) }
+    for k in 0..live.len() {
+        let e = jc.list[k].to_u64()
+        let d = w.joints[live[e].to_u64()]
+        let (a, b) = (s.slots[ja[e].to_u64()], s.slots[jb[e].to_u64()])
+        // A joint may end at a body without a slot: the world, or something asleep.
+        if ja[e] == 0 { a = Slot { x: w.pos[d.a.to_u64()], q: w.rot[d.a.to_u64()] } }
+        if jb[e] == 0 { b = Slot { x: w.pos[d.b.to_u64()], q: w.rot[d.b.to_u64()] } }
+        run.ends.push((a, b))
+        run.which.push(live[e])
+        keep_joint(run.imp, k, d.j)
+    }
+    run.start = jc.start
+    run.live = live
+    run
+}
+fn keep_joint(imp: [Atomic<u64>], k: u64, j: [f32; 26]) { for z in 0..J_WORDS { imp[k * J_WORDS + z].store(pack(j[z * 2], j[z * 2 + 1]), .Relaxed) } }
+/// One pass over one unit.
+fn JointRun.pass(r: JointRun, i: u64, op: Op, joints: [Joint], st: [Atomic<u64>], h: f32) {
+    joint_pass(joints[r.which[i].to_u64()], r.ends[i].0, r.ends[i].1, st, r.imp, i * J_WORDS, op, h, r.hard)
+}
+/// Pushes and loads back into the joints, and those that broke into `World.broken`.
+fn World.joints_back(mut w: World, r: JointRun, h: f32) {
+    for k in 0..r.units {
+        let j = r.which[k].to_u64()
+        for z in 0..J_WORDS {
+            let u = r.imp[k * J_WORDS + z].load(.Relaxed)
+            w.joints[j].j[z * 2] = low(u)
+            w.joints[j].j[z * 2 + 1] = high(u)
+        }
+        let (f, t) = joint_effort(w.joints[j].d, w.joints[j].j, h)
+        w.joints[j].force = f
+        w.joints[j].torque = t
+        let d = w.joints[j].d
+        if (d.break_force > 0.0 && f > d.break_force) || (d.break_torque > 0.0 && t > d.break_torque) { w.broken.push(j.to_u32()) }
+    }
+}
