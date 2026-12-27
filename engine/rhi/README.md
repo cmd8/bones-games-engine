@@ -164,7 +164,8 @@ Browsers refuse more than native drivers, above all `fwidth`, `dpdx` and `textur
 
 ## A page of your own
 `index.html` asks for the game's file beside `host.js` and leaves the answer in `window.bonesGame = { url, stop, got }`; `boot` takes it when `url` is the file it wants, and else asks for its own. A page without it works as before, one trip to
-the server later. Two things keep Chrome from ever storing the compiled game for the next visit (tried with 148): a `<link rel=preload>` for the file, and handing the game an answer made anew, such as `new Response(r.body)`. To count bytes for a
+the server later. Two things keep Chrome from ever storing the compiled game for the next visit (tried with 148): a `<link rel=preload>` for the file, and handing the game an answer made anew, such as `new Response(r.body)`. A cover that fades away over the canvas gets
+`opacity: .996` from the start, as in `index.html`: else Chrome makes its own shader for the fade when the game is already to be seen, and the first pictures stood still for 0.1 to 0.3 s for it (M4). To count bytes for a
 loading bar read `r.clone()` and hand on `r` itself, as `tools/pack.html` does.
 
 ## Parts of a shader for later
