@@ -42,9 +42,11 @@ fn railing(mut b: gfx.Batch) needs { rhi.Host } {
 }
 /// How much the brightest pixel of a bar changes from one frame to the next in a slow pan, over all rows. Nothing in the scene changes, so
 /// all of it is flicker.
-fn flicker(taa: bool, scale: f32) -> f32 needs { rhi.Host } {
+fn flicker(taa: bool, scale: f32) -> f32 needs { rhi.Host } { flicker_from(taa, scale, false) }
+fn flicker_from(taa: bool, scale: f32, one: bool) -> f32 needs { rhi.Host } {
     let f = plain()
     f.post.taa = taa
+    f.post.one_sample = one
     f.post.scale = scale
     let b = gfx.Batch.new(f)
     railing(mut b)

@@ -230,3 +230,11 @@ test "one sample: grass, trees and an ink look draw as from four, chosen in the 
         }
     }
 }
+test "one sample: bars thinner than a pixel flicker less than four times as much in a pan as from four" {
+    provide { rhi.Host, plat.Plat } {
+        assert plat.Plat.open("test", SIDE, SIDE, 1) == 0
+        let (bare, four, one) = (flicker(false, 1.0), flicker(true, 1.0), flicker_from(true, 1.0, true))
+        app.log("one sample: thin bars in a pan flicker by $one, from four samples by $four, without taa by $bare")
+        assert one < four * 4.0
+    }
+}
