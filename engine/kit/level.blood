@@ -633,11 +633,13 @@ fn Level.shape_ground(mut l: Level, mut k: Kit, f: scene.Flat) -> bool needs { r
             l.soil[i * 4 + 3] = if l.soil[i * 4 + 3] > 0.0 { l.soil[i * 4 + 3].min(less[i]) } else { 0.0 }
         }
     }
-    if grown && l.ways.len() > 0 {
+    // Where feet go in sand and snow only the tone changes: another grain would end at a line in the ripples.
+    let cut = if kind == "sand" || kind == "snow" { trails.clone() } else { l.ways.clone() }
+    if grown && cut.len() > 0 {
         let (over, bare) = if faced is .Some(q0) {
             let q = q0.clone()
             q.meshes(a, b, trails)
-        } else { part_paths(land, l.ways) }
+        } else { part_paths(land, cut) }
         // A path that covers everything leaves nothing to grow, and one that lies elsewhere nothing bare.
         if over.idx.len() > 0 && bare.idx.len() > 0 {
             let trod = l.sward("earth")
