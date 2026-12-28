@@ -22,6 +22,7 @@ pub struct Ids {
     gen: Vec<u32> = []
     free: Vec<u32> = []
     dying: Vec<Entity> = []
+    // Empty until the first attachment. Then one row per slot.
     kin: Vec<Kin> = []
     pub count: u32 = 0
 }
@@ -32,7 +33,18 @@ impl State for Ids {
         o.field("gen", x.gen)
         o.field("free", x.free)
         o.field("dying", x.dying)
-        o.field("kin", x.kin)
+        // Keep the wire format identical even before the first attachment.
+        if x.kin.is_empty() && !x.gen.is_empty() {
+            o.key("kin", name_id("kin"))
+            if o.mode != .Text { o.word(x.gen.len(), 4) { => "" } }
+            let size = Kin.fixed()
+            for k in 0..x.gen.len() {
+                o.item(k, size)
+                State.put(Kin {}, mut o)
+                o.end_item(size)
+            }
+            o.end()
+        } else { o.field("kin", x.kin) }
         o.field("count", x.count)
     }
     fn get(mut x: Self, mut i: In) {
@@ -104,26 +116,27 @@ fn Ids.mend(mut w: Ids) {
     w.count = (w.gen.len() - w.free.len()).to_u32()
 }
 /// A new entity, alive at once. Lists made by earlier queries do not hold it.
-@overflow(wrap) pub fn Ids.spawn(mut w: Ids) -> Entity {
+@inline @overflow(wrap) pub fn Ids.spawn(mut w: Ids) -> Entity {
     w.count += 1
     if w.free.len() > 0 {
         let slot = w.free.pop() ?? 0
         let k = slot.to_u64()
         w.gen[k] += 1
-        w.kin[k] = Kin {}
+        if !w.kin.is_empty() { w.kin[k] = Kin {} }
         return Entity { slot, gen: w.gen[k] }
     }
     let slot = w.gen.len().to_u32()
     w.gen.push(1)
-    w.kin.push(Kin {})
+    if !w.kin.is_empty() { w.kin.push(Kin {}) }
     Entity { slot, gen: 1 }
 }
 @inline pub fn Ids.alive(w: Ids, e: Entity) -> bool { e.gen != 0 && e.slot.to_u64() < w.gen.len() && w.gen[e.slot.to_u64()] == e.gen }
 /// Removes `e` and everything attached below it at the next `flush`. Until then all of it stays readable.
-pub fn Ids.kill(mut w: Ids, e: Entity) { if w.alive(e) { w.dying.push(e) } }
+@inline pub fn Ids.kill(mut w: Ids, e: Entity) { if w.alive(e) { w.dying.push(e) } }
 pub fn Ids.is_dying(w: Ids, e: Entity) -> bool { w.dying.contains(e) }
 /// Carries out `kill`. Returns who died, parents before children. Call once, at the end of a tick.
 pub fn Ids.flush(mut w: Ids) -> Vec<Entity> {
+    if w.kin.is_empty() { return w.flush_roots() }
     let dead: Vec<Entity> = []
     let todo = std.mem.take(mut w.dying)
     for e in todo {
@@ -132,6 +145,22 @@ pub fn Ids.flush(mut w: Ids) -> Vec<Entity> {
             w.bury(e, mut dead)
         }
     }
+    dead
+}
+// With no hierarchy, reuse the queue itself for the ordered list of deaths.
+@overflow(wrap) fn Ids.flush_roots(mut w: Ids) -> Vec<Entity> {
+    let dead = std.mem.take(mut w.dying)
+    let n: u64 = 0
+    for k in 0..dead.len() {
+        let e = dead[k]
+        if !w.alive(e) { continue }
+        w.gen[e.slot.to_u64()] += 1
+        w.free.push(e.slot)
+        w.count -= 1
+        if n != k { dead[n] = e }
+        n += 1
+    }
+    dead.truncate(n)
     dead
 }
 @overflow(wrap) fn Ids.bury(mut w: Ids, e: Entity, mut dead: Vec<Entity>) {
@@ -158,6 +187,7 @@ pub fn Ids.attach(mut w: Ids, child: Entity, parent: Entity) -> bool {
         if up == child { return false }
         up = w.parent(up)
     }
+    if w.kin.is_empty() { w.kin = Vec.filled(w.gen.len(), Kin {}) }
     w.detach(child)
     let (c, p) = (child.slot.to_u64(), parent.slot.to_u64())
     let last = w.kin[p].last
@@ -168,7 +198,7 @@ pub fn Ids.attach(mut w: Ids, child: Entity, parent: Entity) -> bool {
     true
 }
 pub fn Ids.detach(mut w: Ids, child: Entity) {
-    if !w.alive(child) { return }
+    if w.kin.is_empty() || !w.alive(child) { return }
     let k = w.kin[child.slot.to_u64()]
     if k.parent.is_none() { return }
     let p = k.parent.slot.to_u64()
@@ -176,11 +206,11 @@ pub fn Ids.detach(mut w: Ids, child: Entity) {
     if k.next.is_none() { w.kin[p].last = k.prev } else { w.kin[k.next.slot.to_u64()].prev = k.prev }
     w.kin[child.slot.to_u64()] = Kin { first: k.first, last: k.last }
 }
-pub fn Ids.parent(w: Ids, e: Entity) -> Entity { if w.alive(e) { w.kin[e.slot.to_u64()].parent } else { Entity {} } }
+pub fn Ids.parent(w: Ids, e: Entity) -> Entity { if !w.kin.is_empty() && w.alive(e) { w.kin[e.slot.to_u64()].parent } else { Entity {} } }
 /// Children in the order they were attached.
 pub fn Ids.children(w: Ids, e: Entity) -> Vec<Entity> {
     let out: Vec<Entity> = []
-    if !w.alive(e) { return out }
+    if w.kin.is_empty() || !w.alive(e) { return out }
     let k = w.kin[e.slot.to_u64()].first
     while !k.is_none() {
         out.push(k)
@@ -195,22 +225,33 @@ pub struct Column<T: State> {
     pub data: Vec<T>
     /// Generation of the entity that owns each value; 0 for none.
     pub gen: Vec<u32>
+    // Until the first mark, every present component has revision 1.
     rev: Vec<u32>
     now: u32
     none: T
 }
 pub fn Column.new<T: State>() -> Column<T> { Column { data: [], gen: [], rev: [], now: 1, none: State.blank() } }
 /// Gives `e` this component, or replaces it.
-pub fn Column.set<T: State>(mut c: Column<T>, e: Entity, move value: T) {
+@inline pub fn Column.set<T: State>(mut c: Column<T>, e: Entity, move value: T) {
     let k = e.slot.to_u64()
-    while c.data.len() <= k {
+    if k < c.data.len() {
+        c.data[k] = move value
+        c.gen[k] = e.gen
+        if c.now > 1 { c.rev[k] = c.now }
+        return
+    }
+    c.grow(e, move value)
+}
+@inline(never) fn Column.grow<T: State>(mut c: Column<T>, e: Entity, move value: T) {
+    let k = e.slot.to_u64()
+    while c.data.len() < k {
         c.data.push(State.blank())
         c.gen.push(0)
-        c.rev.push(0)
+        if c.now > 1 { c.rev.push(0) }
     }
-    c.data[k] = move value
-    c.gen[k] = e.gen
-    c.rev[k] = c.now
+    c.data.push(move value)
+    c.gen.push(e.gen)
+    if c.now > 1 { c.rev.push(c.now) }
 }
 @inline pub fn Column.has<T: State>(c: Column<T>, e: Entity) -> bool { e.gen != 0 && e.slot.to_u64() < c.gen.len() && c.gen[e.slot.to_u64()] == e.gen }
 /// A copy of the component of `e`, or a blank one when it has none.
@@ -221,18 +262,19 @@ pub fn Column.set<T: State>(mut c: Column<T>, e: Entity, move value: T) {
 pub fn Column.edit<T: State>(mut c: Column<T>, e: Entity, f: |mut T| -> ()) {
     let k = e.slot.to_u64()
     if k < c.gen.len() && c.gen[k] == e.gen {
-        c.rev[k] = c.now
+        if c.now > 1 { c.rev[k] = c.now }
         f(mut c.data[k])
     }
 }
-pub fn Column.drop<T: State>(mut c: Column<T>, e: Entity) { if c.has(e) { c.gen[e.slot.to_u64()] = 0 } }
+@inline pub fn Column.drop<T: State>(mut c: Column<T>, e: Entity) { if c.has(e) { c.gen[e.slot.to_u64()] = 0 } }
 /// A mark for `changed`: remember it, and later ask what was set or edited since.
 pub fn Column.mark<T: State>(mut c: Column<T>) -> u32 {
+    if c.now == 1 { c.rev = Vec.filled(c.data.len(), 1u32) }
     c.now += 1
     c.now
 }
 /// Entities whose component was set or edited after `mark` was taken.
-pub fn Column.changed<T: State>(c: Column<T>, ids: Ids, mark: u32) -> Vec<Entity> { [e for e in ids.with(c) if c.rev[e.slot.to_u64()] >= mark] }
+pub fn Column.changed<T: State>(c: Column<T>, ids: Ids, mark: u32) -> Vec<Entity> { [e for e in ids.with(c) if mark <= 1 || (c.now > 1 && c.rev[e.slot.to_u64()] >= mark)] }
 /// The entities of `list` that have this component.
 pub fn Column.only<T: State>(c: Column<T>, list: [Entity]) -> Vec<Entity> { [e for e in list if c.has(e)] }
 /// The entities of `list` that lack it.
@@ -287,7 +329,24 @@ pub fn Ids.with<A: State>(w: Ids, a: Column<A>) -> Vec<Entity> {
 pub fn Ids.with2<A: State, B: State>(w: Ids, a: Column<A>, b: Column<B>) -> Vec<Entity> {
     let ga: [u32] = a.gen
     let gb: [u32] = b.gen
-    pick(w.gen, std.num.min(ga.len(), gb.len())) { k, g => ga[k] == g && gb[k] == g }
+    let n = std.num.min(w.gen.len(), std.num.min(ga.len(), gb.len()))
+    let g = w.gen[0..n]
+    if complete(g, ga[0..n], gb[0..n]) {
+        let out = Vec.filled(n, Entity {})
+        let rows = out.items.slice_mut(0, n)
+        for k in 0..n { rows[k] = Entity { slot: k.to_u32(), gen: g[k] } }
+        return out
+    }
+    pick(g, n) { k, id => ga[k] == id && gb[k] == id }
+}
+// A single mismatching bit disqualifies a block. Check current generations on
+// every pass, including public column edits, loads and slots reused since flush.
+@inline fn complete(g: [u32], ga: [u32], gb: [u32]) -> bool {
+    let n = g.len()
+    if ga.len() != n || gb.len() != n { return false }
+    let diff: u32 = 0
+    for k in 0..n { diff |= (g[k] ^ ga[k]) | (g[k] ^ gb[k]) }
+    diff == 0
 }
 pub fn Ids.with3<A: State, B: State, C: State>(w: Ids, a: Column<A>, b: Column<B>, c: Column<C>) -> Vec<Entity> {
     let ga: [u32] = a.gen
@@ -314,18 +373,55 @@ pub fn Ids.with3<A: State, B: State, C: State>(w: Ids, a: Column<A>, b: Column<B
 pub fn Ids.each<A: State>(w: Ids, mut a: Column<A>, f: |u64, mut A| -> () from {}) {
     for k in 0..std.num.min(w.gen.len(), a.data.len()) {
         if a.gen[k] == w.gen[k] {
-            a.rev[k] = a.now
+            if a.now > 1 { a.rev[k] = a.now }
             f(k, mut a.data[k])
         }
     }
 }
 /// The same over two kinds; the second is only read.
 pub fn Ids.each2<A: State, B: State>(w: Ids, mut a: Column<A>, b: Column<B>, f: |u64, mut A, B| -> () from {}) {
-    for k in 0..std.num.min(w.gen.len(), std.num.min(a.data.len(), b.data.len())) {
-        if a.gen[k] == w.gen[k] && b.gen[k] == w.gen[k] {
-            a.rev[k] = a.now
-            f(k, mut a.data[k], b.data[k])
+    let n = std.num.min(w.gen.len(), std.num.min(a.data.len(), b.data.len()))
+    if n == 0 { return }
+    visit2(w.gen[0..n], a.gen[0..n], b.gen[0..n], mut a.data.items.slice_mut(0, n), b.data[0..n], mut a.rev, a.now, f)
+}
+
+fn visit2<A: State, B: State>(g: [u32], ga: [u32], gb: [u32], mut a: [A], b: [B], mut rev: Vec<u32>, now: u32, f: |u64, mut A, B| -> () from {}) {
+    let n = a.len()
+    if ga.len() != n || gb.len() != n || g.len() != n || b.len() != n { return }
+    // The generation check and update touch six arrays. Keep the working
+    // set small, and let the compiler vectorize the full blocks.
+    let start: u64 = 0
+    while start < n {
+        let end = std.num.min(n, start + 1024)
+        if complete(g[start..end], ga[start..end], gb[start..end]) {
+            if now > 1 { for k in start..end { rev[k] = now } }
+            for k in start..end { f(k, mut a[k], b[k]) }
+        } else {
+            // Mixed blocks use one bit per matching slot. Visit low bits first.
+            let base = start
+            while base + 32 <= end {
+                let mask: u32 = 0
+                for j in 0..32u32 {
+                    let k = base + j.to_u64()
+                    let d = (ga[k] ^ g[k]) | (gb[k] ^ g[k])
+                    mask |= if d == 0 { 1u32 << j } else { 0 }
+                }
+                while mask != 0 {
+                    let k = base + mask.trailing_zeros().to_u64()
+                    if now > 1 { rev[k] = now }
+                    f(k, mut a[k], b[k])
+                    mask &= mask - 1
+                }
+                base += 32
+            }
+            for k in base..end {
+                if ga[k] == g[k] && gb[k] == g[k] {
+                    if now > 1 { rev[k] = now }
+                    f(k, mut a[k], b[k])
+                }
+            }
         }
+        start = end
     }
 }
 pub fn Ids.entity_in(w: Ids, slot: u64) -> Entity { Entity { slot: slot.to_u32(), gen: w.gen[slot] } }

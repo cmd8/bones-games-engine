@@ -41,6 +41,15 @@ For each overlapping hurtbox, apply damage if `strike.touch(target)`. Call `stop
 Strike remembers a small list of live entity IDs per swing and scans it linearly. For a landing, draw with `logic.squash(0.2)` and ease the amount back to zero.
 To budget route updates, take `let (lo, hi) = jobs.take(agents.len(), 8)` and loop over `lo..hi` in stable order. The last slice may be shorter.
 
+**Large worlds.** `ids.each2(mut pos, vel) { _, mut p, v => p.x += v.x }` checks
+both columns in blocks of 1,024. It updates complete blocks in order and uses a mask
+for gaps. At four million entities, adding two f32 velocity coordinates to position
+took 1.11 ms per pass on one M4 Pro core (Blood 0.0.25, release, 120 samples,
+flat world). A 1% match still scans the generation arrays. The first `attach`
+allocates links for all slots. The first `mark` allocates revisions for that column.
+Do these during setup if a one-time allocation matters. Loading a saved hierarchy
+also allocates its links.
+
 **Tools.** `tools/play.sh GAME record|watch|check FILE [web]` keeps, shows and tests runs. `tools/dev.sh GAME` plays while you edit: compile errors are
 printed and the game goes on; a changed type carries its state over by field name; after a trap the next edit brings the game back where it was.
 
