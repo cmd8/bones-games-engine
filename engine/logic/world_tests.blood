@@ -93,3 +93,96 @@ test "damaged saves of a world end, and nobody becomes their own parent" {
     let back: Column<u32> = Column.new()
     assert from_bytes(mut back, bytes) > 0
 }
+
+test "each2 agrees with a slot scan across full blocks, holes, reuse and tails" {
+    let w = Ids.new()
+    let a: Column<u32> = Column.new()
+    let b: Column<u32> = Column.new()
+    let r = Rng.new(314, "columns")
+    w.each2(mut a, b) { _, mut x, y => x += y }
+    let handles = [w.spawn() for _ in 0..2085u64]
+    for e in handles {
+        a.set(e, 7)
+        if e.slot < 2083 { b.set(e, e.slot + 1) }
+    }
+    for turn in 0..16u64 {
+        if turn > 1 {
+            for j in 0..600u64 {
+                let k = r.below(2085).to_u64()
+                let e = handles[k]
+                match r.below(5) {
+                    0 => a.drop(e)
+                    1 => b.drop(e)
+                    2 => a.set(e, r.below(1000))
+                    3 => b.set(e, r.below(1000))
+                    _ => {
+                        w.kill(e)
+                        let _ = w.flush()
+                        handles[k] = w.spawn()
+                        if j % 2 == 0 { a.set(handles[k], 9) }
+                    }
+                }
+            }
+        }
+        let mark = if turn > 0 { a.mark() } else { 1u32 }
+        let expected = a.data.clone()
+        let matches: Vec<Entity> = []
+        for e in handles {
+            if w.alive(e) && a.has(e) && b.has(e) {
+                matches.push(e)
+                expected[e.slot.to_u64()] += b.at(e) + e.slot
+            }
+        }
+        assert w.with2(a, b) == matches
+        w.each2(mut a, b) { k, mut x, y => x += y + k.to_u32() }
+        assert a.data == expected
+        if turn > 0 { assert a.changed(w, mark) == matches }
+    }
+}
+
+test "untracked columns can start tracking after growth and loading" {
+    let w = Ids.new()
+    let a: Column<u32> = Column.new()
+    let (one, two, three) = (w.spawn(), w.spawn(), w.spawn())
+    a.set(one, 1)
+    a.edit(one) { mut v => v += 1 }
+    w.each(mut a) { _, mut v => v += 1 }
+    assert a.changed(w, 1) == [one] && a.changed(w, 2).is_empty()
+    let m = a.mark()
+    assert a.changed(w, m).is_empty()
+    a.set(three, 3)
+    a.set(two, 2)
+    assert a.changed(w, m) == [two, three]
+    let next = a.mark()
+    w.each(mut a) { _, mut v => v += 1 }
+    assert a.changed(w, next) == [one, two, three]
+    let bytes = to_bytes(a)
+    let last = a.mark()
+    assert from_bytes(mut a, move bytes) == 0
+    assert a.changed(w, last) == [one, two, three]
+}
+
+test "flat worlds keep save bytes, death order and late attachments" {
+    let w = Ids.new()
+    let (a, b, c) = (w.spawn(), w.spawn(), w.spawn())
+    assert w.parent(b).is_none() && w.children(a).is_empty()
+    w.detach(a)
+    w.kill(b)
+    w.kill(b)
+    w.kill(c)
+    let loaded = Ids.new()
+    assert from_bytes(mut loaded, to_bytes(w)) == 0
+    assert to_bytes(w) == to_bytes(loaded) && hash(w) == hash(loaded) && dump(w) == dump(loaded)
+    assert w.flush() == [b, c] && loaded.flush() == [b, c]
+    assert hash(w) == hash(loaded)
+    let d = w.spawn()
+    assert d == loaded.spawn() && d.slot == c.slot && !w.alive(c)
+    w.kill(c)
+    assert w.flush().is_empty()
+    assert w.attach(d, a)
+    let e = w.spawn()
+    let f = w.spawn()
+    assert w.attach(e, d) && w.attach(f, e)
+    w.kill(a)
+    assert w.flush() == [a, d, e, f] && w.count == 0
+}
